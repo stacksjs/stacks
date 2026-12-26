@@ -1,6 +1,7 @@
 import type { CLI, TestingOptions } from '@stacksjs/types'
 import process from 'node:process'
 import { runAction } from '@stacksjs/actions/run-action'
+import { resolveNamedTestFiles, withinSuite } from '@stacksjs/actions/test/runner'
 import { bold, CommandExitError, cyan, dim, formatTable, green, intro, log, onSignal, onUnknownSubcommand, outro, red } from '@stacksjs/cli'
 import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
 import { Action } from '@stacksjs/enums'
@@ -22,6 +23,24 @@ export type { ParallelTestOptions, ParallelTestSummary, ParallelWorkerResult } f
  */
 function testPathEnv(paths: string[] | undefined): { STACKS_TEST_PATHS: string } | undefined {
   return paths?.length ? { STACKS_TEST_PATHS: JSON.stringify(paths) } : undefined
+}
+
+/**
+ * The test files under the paths a caller named, the way every other test
+ * command finds them, or null when none were named. A path that names no test
+ * ends the command: carrying on would report a pass for a test nobody ran.
+ */
+async function namedTestFiles(paths: string[] | undefined, suite?: 'unit' | 'feature'): Promise<string[] | null> {
+  if (!paths?.length)
+    return null
+  try {
+    const files = resolveNamedTestFiles(projectPath(), paths)
+    return suite ? withinSuite(files, suite, paths) : files
+  }
+  catch (error) {
+    await log.error(error instanceof Error ? error.message : String(error))
+    process.exit(ExitCode.FatalError)
+  }
 }
 
 /** What the command covered, so a caller who named paths is told. */
@@ -87,8 +106,10 @@ export function test(buddy: CLI): void {
           processes = parsed
         }
 
+        const suite = options.unit === options.feature ? undefined : options.unit ? 'unit' : 'feature'
+        const files = await namedTestFiles(paths, suite)
         const summary = await runParallelTests({
-          paths,
+          ...(files ? { files } : {}),
           cwd: projectPath(),
           processes,
           unit: Boolean(options.unit),
@@ -136,7 +157,8 @@ export function test(buddy: CLI): void {
       }
 
       if (options.coverage && !options.feature && !options.unit) {
-        const proc = spawnOwnedProcess([process.execPath, 'test', '--coverage', ...(paths ?? [])], {
+        const files = await namedTestFiles(paths)
+        const proc = spawnOwnedProcess([process.execPath, 'test', '--coverage', ...(files ?? [])], {
           cwd: projectPath(),
           stdout: 'inherit',
           stderr: 'inherit',

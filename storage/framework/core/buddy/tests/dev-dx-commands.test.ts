@@ -495,6 +495,19 @@ describe('buddy test --parallel', () => {
     expect(parseBunTestCounts(' 12 pass\n 1 fail\n 2 skip\n')).toEqual({ passed: 12, failed: 1, skipped: 2 })
   })
 
+  it('refuses a named path that holds no test, instead of reporting a clean run', () => {
+    const dir = makeTempDir('stacks-discover-missing-')
+    mkdirSync(join(dir, 'empty'))
+    writeFileSync(join(dir, 'helper.ts'), '')
+    writeFileSync(join(dir, 'a.test.ts'), '')
+
+    expect(() => discoverTestFiles(['a.test.ts', 'typo.test.ts'], { cwd: dir })).toThrow('Cannot run typo.test.ts: no such file')
+    expect(() => discoverTestFiles(['empty'], { cwd: dir })).toThrow('it holds no test files')
+    expect(() => discoverTestFiles(['helper.ts'], { cwd: dir })).toThrow('a test file is named')
+    // The default directories are optional: not every project has both suites.
+    expect(discoverTestFiles(undefined, { cwd: dir })).toEqual([])
+  })
+
   it('runs workers concurrently with isolated DB paths and cleans up temp DBs', async () => {
     const dir = makeTempDir('stacks-parallel-run-')
     const f1 = join(dir, 'one.test.ts')

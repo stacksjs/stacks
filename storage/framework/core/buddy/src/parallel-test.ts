@@ -68,13 +68,18 @@ function walkTestDir(dir: string, out: Set<string>): void {
 
 /**
  * Discover test files from explicit paths or the project's default test directories.
+ *
+ * A path the caller named that holds no test file throws: skipping it reported
+ * a clean run for a file that never opened. The default directories may be
+ * absent, since not every project has both suites.
  */
 export function discoverTestFiles(
   paths?: readonly string[],
   options: { cwd?: string, unit?: boolean, feature?: boolean } = {},
 ): string[] {
   const cwd = options.cwd ?? process.cwd()
-  const roots = paths && paths.length > 0
+  const named = paths !== undefined && paths.length > 0
+  const roots = named
     ? [...paths]
     : options.unit && !options.feature
       ? ['tests/unit']
@@ -85,13 +90,23 @@ export function discoverTestFiles(
   const found = new Set<string>()
   for (const target of roots) {
     const abs = isAbsolute(target) ? target : resolve(cwd, target)
-    if (!existsSync(abs))
+    if (!existsSync(abs)) {
+      if (named)
+        throw new Error(`Cannot run ${target}: no such file or directory`)
       continue
-    const stat = statSync(abs)
-    if (stat.isDirectory())
-      walkTestDir(abs, found)
-    else if (stat.isFile())
+    }
+    if (!statSync(abs).isDirectory()) {
+      if (!TEST_FILE_RE.test(abs))
+        throw new Error(`Cannot run ${target}: a test file is named *.test.ts or *.spec.ts (or .js, .tsx, .mts, ...)`)
       found.add(abs)
+      continue
+    }
+    const under = new Set<string>()
+    walkTestDir(abs, under)
+    if (named && under.size === 0)
+      throw new Error(`Cannot run ${target}: it holds no test files`)
+    for (const file of under)
+      found.add(file)
   }
 
   return [...found].sort()
