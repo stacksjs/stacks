@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'bun:test'
 import cancel from '@stacksjs/defaults/app/Actions/Payment/CancelSubscriptionAction.ts'
 import checkout from '@stacksjs/defaults/app/Actions/Payment/CreateCheckoutAction.ts'
+import createIntent from '@stacksjs/defaults/app/Actions/Payment/CreatePaymentIntentAction.ts'
 import create from '@stacksjs/defaults/app/Actions/Payment/CreateSubscriptionAction.ts'
 import active from '@stacksjs/defaults/app/Actions/Payment/FetchActiveSubscriptionAction.ts'
 import setDefault from '@stacksjs/defaults/app/Actions/Payment/SetDefaultPaymentAction.ts'
@@ -107,4 +108,22 @@ test('a stale active row cannot present a canceled provider subscription as acti
   }
   expect(await fetchPlan('canceled')).toBeNull()
   expect(await fetchPlan('active')).toMatchObject({ providerSubscription: { cancelAtPeriodEnd: true } })
+})
+
+test('a one-time payment is priced from the catalog its record is checked against', async () => {
+  const globals = globalThis as unknown as { PaymentProduct?: unknown }
+  const before = globals.PaymentProduct
+  // The catalog of one-time payments, as the action finds it: a global model.
+  globals.PaymentProduct = {
+    find: (id: unknown) => id === 7 ? { get: (key: string) => key === 'unit_price' ? 5000 : undefined } : undefined,
+  }
+  const createPayment = mock(async () => ({ id: 'pi_1' }))
+  try {
+    expect((await createIntent.handle(billingRequest({ productId: '7' }, { createPayment })) as Response).status).toBe(200)
+    expect(createPayment).toHaveBeenCalledWith(expect.objectContaining({ amount: 5000 }), expect.anything())
+    await expect(createIntent.handle(billingRequest({ productId: '0x7' }, { createPayment }))).rejects.toThrow('Product not found')
+  }
+  finally {
+    globals.PaymentProduct = before
+  }
 })

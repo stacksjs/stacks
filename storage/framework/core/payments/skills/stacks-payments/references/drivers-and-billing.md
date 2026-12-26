@@ -88,7 +88,7 @@ Stripe coupons are immutable: `stripe:setup` exits non-zero on discount conflict
 - Exact instance methods (`createBillableMethods` in `core/orm/src/traits/billable.ts`, narrowed by `isBillable(user)` -> `BillableMethods`):
   - **Provider-neutral:** `paymentCustomer()`, `charge(money, paymentMethodId, options)`, `createPayment(money, options)`, `checkout({ mode, lines, successUrl, cancelUrl })`, `paymentMethods()`, `removePaymentMethod(providerId)`, `newSubscription(type, price)`, `cancelSubscription(providerId, { atPeriodEnd })` (verifies ownership), `activeSubscription()`. Strip `.raw` before returning to browsers.
   - **Stripe-only (throws `PaymentUnsupportedError` on other drivers):** `createStripeUser`, `updateStripeUser`, `deleteStripeUser`, `createOrGetStripeUser`, `retrieveStripeUser`, `syncStripeCustomerDetails`, `setDefaultPaymentMethod(id)` (number = local row, string = `pm_...`), `addPaymentMethod`, `updateSubscription`, `createSetupIntent`, `subscriptionHistory`, Connect methods.
-  - **Local-only:** `defaultPaymentMethod()`, `storeTransaction(productId, options)`, `transactionHistory()`.
+  - **Local-only:** `defaultPaymentMethod()`, `storeTransaction(productId, options)` (reads the PaymentIntent or charge from Stripe and refuses one that is refunded, uncaptured, or not `payment_products.unit_price`), `transactionHistory()`.
 
 ## Metered billing, spend caps, and invoice previews
 

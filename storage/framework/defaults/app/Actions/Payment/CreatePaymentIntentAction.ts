@@ -4,21 +4,24 @@ import { HttpError } from '@stacksjs/error-handling'
 import { isBillable } from '@stacksjs/orm'
 import { BILLING_NOT_ENABLED } from '@stacksjs/payments'
 import { response } from '@stacksjs/router'
+import { positiveIdOrNull } from '@stacksjs/validation/input'
 import { forBrowser, paymentFailure } from './payment-response'
 
 /**
  * Start a payment for a product, completed in the browser on the provider's
  * SDK. Answers the payment with its `clientConfirmation`: a Stripe client
  * secret, or an Adyen session (which also needs `returnUrl`).
+ *
+ * `productId` names a `payment_products` row, the catalog `StoreTransactionAction`
+ * checks the payment against once it is made.
  */
 export default new Action({
   name: 'CreatePaymentIntentAction',
   description: 'Start a payment for a product, completed in the browser',
   method: 'POST',
   async handle(request: RequestInstance) {
-    const productId = Number(request.get('productId'))
-
-    const product = await Product.find(productId)
+    const productId = positiveIdOrNull(request.get('productId'))
+    const product = productId === null ? undefined : await PaymentProduct.find(productId)
 
     const user = await request.user()
 
@@ -39,7 +42,7 @@ export default new Action({
 
     try {
       const payment = await user.createPayment(
-        { amount: Number(product.get('price')), currency },
+        { amount: Number(product.get('unit_price')), currency },
         { reference: `product-${productId}`, ...(typeof returnUrl === 'string' && returnUrl ? { returnUrl } : {}) },
       )
       return response.json(forBrowser(payment))

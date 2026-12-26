@@ -77,7 +77,7 @@ const paymentStore = defineStore('payment', () => {
 
     const response = await fetch(url, {
       method: 'POST',
-      headers: requestHeaders(),
+      headers: requestHeaders(true),
     })
 
     if (!response.ok) {
@@ -105,8 +105,12 @@ const paymentStore = defineStore('payment', () => {
     return stripeClientSecret(await response.json())
   }
 
-  async function storeTransaction(id: number, productId: number): Promise<TransactionHistory> {
-    const body = { productId }
+  /**
+   * Record a one-time payment that went through. `providerId` is the confirmed
+   * PaymentIntent's id (`pi_...`), `brand` the card or method it was paid with.
+   */
+  async function storeTransaction(id: number, productId: number, payment: { providerId: string, brand: string, description?: string }): Promise<TransactionHistory> {
+    const body = { productId, ...payment }
 
     const url = `${apiUrl}/payments/store-transaction/${id}`
 

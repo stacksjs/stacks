@@ -58,7 +58,9 @@ export const manageTransaction: ManageTransaction = (() => {
     const candidateIds = new Set<string>([providerId])
 
     if (providerId.startsWith('pi_')) {
-      const intent = await stripe.paymentIntents.retrieve(providerId)
+      // Unexpanded, `latest_charge` is only an id, and a refunded payment still
+      // reads as `succeeded` on the intent itself.
+      const intent = await stripe.paymentIntents.retrieve(providerId, { expand: ['latest_charge'] })
       const intentCustomer = typeof intent.customer === 'string' ? intent.customer : intent.customer?.id
       if (intent.status !== 'succeeded') {
         throw new Error(`PaymentIntent ${providerId} is not succeeded (status: ${intent.status}).`)
@@ -75,11 +77,10 @@ export const manageTransaction: ManageTransaction = (() => {
       if (typeof intent.amount_received === 'number' && intent.amount_received < expectedAmount) {
         throw new Error('PaymentIntent received amount is less than the product price.')
       }
-      const latestCharge = intent.latest_charge
-      if (typeof latestCharge === 'string' && latestCharge) {
-        candidateIds.add(latestCharge)
-      }
-      else if (latestCharge && typeof latestCharge === 'object') {
+      const latestCharge = typeof intent.latest_charge === 'string'
+        ? await stripe.charges.retrieve(intent.latest_charge)
+        : intent.latest_charge
+      if (latestCharge) {
         if (latestCharge.id) candidateIds.add(latestCharge.id)
         if (latestCharge.refunded || (typeof latestCharge.amount_refunded === 'number' && latestCharge.amount_refunded > 0)) {
           throw new Error(`PaymentIntent ${providerId} has been refunded.`)
@@ -173,7 +174,7 @@ export const manageTransaction: ManageTransaction = (() => {
     const numericId = rawId != null ? Number(rawId) : Number.NaN
     const transaction = Number.isSafeInteger(numericId) && numericId > 0
       ? await db.selectFrom('payment_transactions').where('id', '=', numericId).selectAll().executeTakeFirst()
-      : await db.selectFrom('payment_transactions').where('provider_id', '=', providerId).selectAll().executeTakeFirst()
+      : await db.selectFrom('payment_transactions').where('provider_id', '=', canonicalProviderId).selectAll().executeTakeFirst()
 
     return transaction as unknown as PaymentTransactionsTable | undefined
   }
