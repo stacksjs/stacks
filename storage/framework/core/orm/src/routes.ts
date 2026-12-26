@@ -1859,7 +1859,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
             await deleteThroughModel(model, dbConn, fetchedRows, usesSoftDeletes, applyDelete)
         }
 
-        return jsonResponse({ message: `Successfully deleted ${validIds.length} ${uri}` })
+        return jsonResponse({ message: `Successfully deleted ${fetchedRows.length} ${uri}` })
       }
       catch (err) {
         if (isCancelledWrite(err))

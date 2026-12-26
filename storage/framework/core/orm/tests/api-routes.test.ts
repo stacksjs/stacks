@@ -66,7 +66,7 @@ describe('ApiRoutesFor mirrors the generated endpoints', () => {
     expect(types).toContain('output: undefined')
 
     // Bulk delete answers a message.
-    expect(generator).toContain('message: `Successfully deleted ${validIds.length} ${uri}`')
+    expect(generator).toContain('message: `Successfully deleted ${fetchedRows.length} ${uri}`')
     expect(types).toContain('output: { message: string }')
   })
 

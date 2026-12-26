@@ -72,6 +72,7 @@ assert.equal((await rows('SELECT id FROM stickers')).length, 0)
 await db.unsafe(`INSERT INTO tenant_rows (label, tenant_id) VALUES ('mine', 1), ('theirs', 2)`).execute()
 response = await Tenancy.run(1, () => call('POST /api/tenant-rows/bulk-delete', { body: { ids: [1, 2] } }))
 assert.equal(response.status, 200, await response.clone().text())
+assert.deepEqual(await response.clone().json(), { message: 'Successfully deleted 1 tenant-rows' }, 'only the rows that went are counted')
 assert.deepEqual((await rows('SELECT label FROM tenant_rows')).map(row => row.label), ['theirs'])
 assert.equal((await call('POST /api/tenant-rows/bulk-delete', { body: { ids: [2] } })).status, 403, 'a required tenant is required here too')
 
