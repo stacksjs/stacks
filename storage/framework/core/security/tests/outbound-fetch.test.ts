@@ -287,3 +287,33 @@ test.each([301, 302, 307, 308])('refuses non-replayable POST bodies on %i', asyn
     .rejects.toThrow('streaming request body cannot be sent again')
   expect(calls).toHaveLength(1)
 })
+
+describe('fetchPublicUrl over several addresses', () => {
+  const twoAddresses = async () => ['93.184.216.34', '93.184.216.35']
+  const failure = (code: string) => Object.assign(new TypeError(code), { code })
+  const failFirst = (code: string) => stubFetch((_call, index) => {
+    if (index === 0)
+      throw failure(code)
+    return new Response('ok')
+  })
+
+  test('does not send a POST again after a connection that may have delivered it', async () => {
+    const calls = failFirst('ECONNRESET')
+    await expect(fetchPublicUrl('https://webhook.example.com/hook', { method: 'POST', body: 'charge' }, { resolve: twoAddresses }))
+      .rejects.toThrow('ECONNRESET')
+    expect(calls).toHaveLength(1)
+  })
+
+  test.each(['ECONNREFUSED', 'EHOSTUNREACH'])('sends a POST to the next address after %s', async (code) => {
+    const calls = failFirst(code)
+    const response = await fetchPublicUrl('https://webhook.example.com/hook', { method: 'POST', body: 'charge' }, { resolve: twoAddresses })
+    expect(await response.text()).toBe('ok')
+    expect(calls.map(call => new URL(call.url).hostname)).toEqual(['93.184.216.34', '93.184.216.35'])
+  })
+
+  test('still reads from the next address after a broken connection', async () => {
+    const calls = failFirst('ECONNRESET')
+    await fetchPublicUrl('https://webhook.example.com/hook', {}, { resolve: twoAddresses })
+    expect(calls).toHaveLength(2)
+  })
+})

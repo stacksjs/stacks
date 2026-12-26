@@ -440,10 +440,31 @@ function isAllowedRedirectHost(hostname: string, allowlist: readonly string[]): 
   return false
 }
 
+/** Methods whose repetition changes nothing at the receiver (RFC 9110 9.2.2). */
+const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE', 'PUT', 'DELETE'])
+
+/** Failures to connect at all, after which the receiver has seen nothing. */
+const NEVER_CONNECTED = new Set(['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN', 'ENETDOWN', 'EADDRNOTAVAIL', 'EAFNOSUPPORT', 'ConnectionRefused', 'FailedToOpenSocket'])
+
+/**
+ * Whether a request that failed at one address may be sent to the next.
+ *
+ * A connection that broke after it opened says nothing about whether the
+ * request arrived: a receiver that took a POST and dropped the connection
+ * before answering would get it twice, and act on it twice. A stream that was
+ * partly read cannot be sent again whatever the method.
+ */
+function mayTryNextAddress(request: RequestInit, error: unknown): boolean {
+  if (NEVER_CONNECTED.has(String((error as { code?: unknown } | null)?.code)))
+    return true
+  return !(request.body instanceof ReadableStream) && IDEMPOTENT_METHODS.has((request.method ?? 'GET').toUpperCase())
+}
+
 /**
  * Fetch across every validated resolved IP address in order so an unreachable
  * first address (for example an AAAA record on an IPv4-only container host)
- * transparently falls back to the remaining validated addresses.
+ * transparently falls back to the remaining validated addresses. A request
+ * that may already have been acted on is not repeated.
  */
 async function fetchPinnedAddresses(parsed: URL, addresses: readonly string[], request: RequestInit, signal: AbortSignal): Promise<Response> {
   if (addresses.length <= 1) {
@@ -459,7 +480,7 @@ async function fetchPinnedAddresses(parsed: URL, addresses: readonly string[], r
     }
     catch (error) {
       lastError = error
-      if (signal.aborted || index === addresses.length - 1)
+      if (signal.aborted || index === addresses.length - 1 || !mayTryNextAddress(request, error))
         throw error
     }
   }
