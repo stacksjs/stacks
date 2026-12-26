@@ -10,6 +10,7 @@ import { enhanceRequest, runWithRequest } from '@stacksjs/router'
 import { makeHash } from '@stacksjs/security'
 import { createApiKey, clearApiKeyCache, verifyApiKey } from '../src/api-keys'
 import { Auth } from '../src/authentication'
+import { findAuthUserByEmail } from '../src/credential-user'
 import { createGuard } from '../src/guards'
 import { migrateImpersonationTables } from '../src/impersonation-store'
 import {
@@ -130,6 +131,20 @@ describe('@stacksjs/auth Round 7 P0 security hardening', () => {
     await resetDatabaseConnection()
     rmSync(tempDir, { recursive: true, force: true })
     releaseLock()
+  })
+
+  describe('a user read by email', () => {
+    test('is the stored one: saving it updates its row', async () => {
+      const email = `stored-${crypto.randomUUID()}@example.invalid`
+      await db.insertInto('users').values({ name: 'Before', email, password: await makeHash('secret-Pass-1') }).execute()
+
+      const user = await findAuthUserByEmail(email) as unknown as { name: string, save: () => unknown }
+      user.name = 'After'
+      // It was built as a new record, so this validated every field and threw.
+      await user.save()
+
+      expect(await db.selectFrom('users').where('email', '=', email).select(['name']).execute()).toEqual([{ name: 'After' }])
+    })
   })
 
   describe('1. Auth bypass via id-field injection blocked', () => {

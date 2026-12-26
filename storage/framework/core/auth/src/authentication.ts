@@ -12,7 +12,7 @@ import { config } from '@stacksjs/config'
 import { db, getDatabaseDialect, isInTransaction, parseSqlDateTime } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import type { EnhancedRequest } from '@stacksjs/bun-router'
-import { formatDate, User } from '@stacksjs/orm'
+import { formatDate, hydrateRow, User } from '@stacksjs/orm'
 import { getCurrentRequest, request } from '@stacksjs/router'
 import { requestToken } from './request-token'
 import { signInTokenOptions } from './request-fingerprint'
@@ -281,7 +281,7 @@ export class Auth {
         .where(definition.primaryKey || 'id', '=', userId).selectAll()
       if (definition.traits?.useSoftDeletes) query = query.whereNull('deleted_at')
       const row = await query.executeTakeFirst()
-      return row && !isDisabledAccount(row) ? await User.make(row) as UserModel : null
+      return row && !isDisabledAccount(row) ? hydrateRow(User, row) as UserModel : null
     }
     if (await isUserDisabled(userId))
       return null
@@ -601,7 +601,7 @@ export class Auth {
 
     // The row says whether the account is disabled; the model is built from it.
     const row = await findAuthUserRowByEmail(email)
-    const user = row ? await User.make(row) as UserModel : undefined
+    const user = row ? hydrateRow(User, row) as UserModel : undefined
     const authPass = credentials[password] || ''
 
     // Always run hash verification to prevent timing-based user enumeration

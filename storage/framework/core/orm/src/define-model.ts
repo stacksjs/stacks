@@ -7064,6 +7064,19 @@ function lifecycleOf(definition: unknown): ModelLifecycle {
   return (definition as { __lifecycle: ModelLifecycle }).__lifecycle
 }
 
+/**
+ * A row read with a query of your own, as the instance `find()` would have
+ * answered with: cast, and known to exist, so `save()` updates it.
+ * `Model.make(row)` is for a record that is not stored yet, whose `save()`
+ * validates every field and inserts it.
+ */
+export function hydrateRow<TModel extends { find: (..._args: any[]) => unknown, getDefinition: () => unknown }>(
+  model: TModel,
+  row: Record<string, unknown>,
+): NonNullable<Awaited<ReturnType<TModel['find']>>> {
+  return lifecycleOf(model.getDefinition()).hydrate([row])[0]
+}
+
 function createModelLifecycle(
   definition: BQBModelDefinition,
   hooks: BQBModelDefinition['hooks'] | undefined,

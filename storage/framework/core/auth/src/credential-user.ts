@@ -1,6 +1,6 @@
 type UserModel = NonNullable<Awaited<ReturnType<typeof User.find>>>
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
-import { User } from '@stacksjs/orm'
+import { hydrateRow, User } from '@stacksjs/orm'
 
 export function normalizeAuthEmail(value: string): string {
   return value.trim().toLowerCase()
@@ -66,5 +66,5 @@ export async function findAuthUserRowByEmail(value: string): Promise<Record<stri
 /** Resolve an email without making existing mixed-case accounts unloginable. */
 export async function findAuthUserByEmail(value: string): Promise<UserModel | undefined> {
   const row = await findAuthUserRowByEmail(value)
-  return row ? await User.make(row) as UserModel : undefined
+  return row ? hydrateRow(User, row) as UserModel : undefined
 }

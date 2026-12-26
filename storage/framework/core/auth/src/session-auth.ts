@@ -1,7 +1,7 @@
 type UserModel = NonNullable<Awaited<ReturnType<typeof User.find>>>
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
-import { ormReady, User } from '@stacksjs/orm'
+import { hydrateRow, ormReady, User } from '@stacksjs/orm'
 import { verifyHash } from '@stacksjs/security'
 import { config } from '@stacksjs/config'
 import { db, getDatabaseDialect, parseSqlDateTime, sqlDateTime, tableHasColumn } from '@stacksjs/database/runtime'
@@ -130,7 +130,7 @@ export async function sessionLogin(
 
   // The row says whether the account is disabled; the model is built from it.
   const row = await findAuthUserRowByEmail(normalizedEmail)
-  const user = row ? await User.make(row) as UserModel : undefined
+  const user = row ? hydrateRow(User, row) as UserModel : undefined
 
   // Always run hash verification to prevent timing-based user enumeration
   const hashToVerify = user?.password || DUMMY_BCRYPT_HASH
