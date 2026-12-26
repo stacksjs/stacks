@@ -85,6 +85,12 @@ export interface ServicesOptions extends HqServicesConfig {
     clientSecret: string
     redirectUrl: string
     scopes?: string[]
+    /**
+     * Client ids of this application's own iOS and Android apps. Google names
+     * the phone's client as the authorized party of the id_token it asks for
+     * on the server's behalf, and only the clients listed here are accepted.
+     */
+    nativeClientIds?: string[]
   }
 
   /**

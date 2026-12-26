@@ -1,3 +1,4 @@
+import type { ProviderConfig } from '../abstract'
 import type { ProviderInterface, SocialUser } from '../types'
 import { fetcher } from '@stacksjs/api'
 import { config } from '@stacksjs/config'
@@ -24,6 +25,17 @@ interface GoogleUser {
   locale: string
 }
 
+export interface GoogleProviderConfig extends ProviderConfig {
+  /**
+   * The client ids of this application's own iOS and Android apps, as
+   * registered in the same Google project. `GoogleSignIn` on a phone asks for
+   * an id_token addressed to the web client (`serverClientId`) and names the
+   * phone's client as the authorized party; without listing it here such a
+   * token is refused, like one minted through somebody else's app.
+   */
+  nativeClientIds?: string[]
+}
+
 export class GoogleProvider extends AbstractProvider implements ProviderInterface {
   protected baseUrl = 'https://accounts.google.com'
   protected apiUrl = 'https://www.googleapis.com'
@@ -41,6 +53,19 @@ export class GoogleProvider extends AbstractProvider implements ProviderInterfac
   protected certsUrl = 'https://www.googleapis.com/oauth2/v3/certs'
   /** Google issues its id_tokens under both spellings. */
   protected issuers: string[] = ['https://accounts.google.com', 'accounts.google.com']
+
+  private readonly nativeClientIds: string[] | undefined
+
+  constructor(providerConfig: GoogleProviderConfig) {
+    super(providerConfig)
+    this.nativeClientIds = providerConfig.nativeClientIds
+  }
+
+  /** Every client of ours a token may be for, or have been asked for by. */
+  private ownClientIds(): string[] {
+    const configured = this.nativeClientIds ?? config.services.google?.nativeClientIds ?? []
+    return [this.getConfig().clientId, ...configured].filter(Boolean)
+  }
 
   private getConfig() {
     // Instance values (constructor args or set*() calls) win over the
@@ -157,14 +182,12 @@ export class GoogleProvider extends AbstractProvider implements ProviderInterfac
    * that handed it over.
    */
   public async getUserByIdToken(idToken: string, options: { nonce?: string } = {}): Promise<SocialUser> {
-    const { clientId } = this.getConfig()
-
     let claims: Record<string, unknown>
     try {
       claims = await verifyIdToken(idToken, {
         jwksUrl: this.certsUrl,
         issuer: this.issuers,
-        audience: clientId,
+        audience: this.ownClientIds(),
         nonce: options.nonce,
       })
     }
@@ -196,8 +219,6 @@ export class GoogleProvider extends AbstractProvider implements ProviderInterfac
    * the old name, so both are read.
    */
   protected async assertTokenWasIssuedToUs(accessToken: string): Promise<void> {
-    const { clientId } = this.getConfig()
-
     const response = await fetch(this.tokenInfoUrl, {
       method: 'POST',
       headers: {
@@ -220,7 +241,7 @@ export class GoogleProvider extends AbstractProvider implements ProviderInterfac
     if (!audience)
       throw new Error('Google OAuth error: tokeninfo did not report an audience for the access token')
 
-    if (audience !== clientId)
+    if (!this.ownClientIds().includes(audience))
       throw new Error('Google OAuth error: access token was issued to a different client')
   }
 

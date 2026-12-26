@@ -175,3 +175,28 @@ describe('GoogleProvider.getUserByIdToken', () => {
     expect(seen.some(url => url.startsWith(TOKENINFO))).toBe(false)
   })
 })
+
+describe('GoogleProvider with native apps of its own', () => {
+  const PHONE = 'ours-ios.apps.googleusercontent.com'
+  const native = () => new GoogleProvider({ clientId: CLIENT_ID, clientSecret: 'secret', redirectUrl: 'https://example.com/cb', nativeClientIds: [PHONE] })
+
+  test('accepts the id_token a phone asked for on the server\'s behalf', async () => {
+    serve()
+    const token = googleIdToken(validClaims({ azp: PHONE }))
+    expect((await native().getUserByIdToken(token)).id).toBe('google-sub-001')
+    // Without the setting it is somebody else's client, and stays refused.
+    await expect(provider().getUserByIdToken(token)).rejects.toThrow('authorized party')
+  })
+
+  test('accepts tokens issued to the phone itself', async () => {
+    serve({ audience: PHONE })
+    expect((await native().getUserByIdToken(googleIdToken(validClaims({ aud: PHONE, azp: PHONE })))).id).toBe('google-sub-001')
+    expect((await native().getUserByToken('ya29.phone')).id).toBe('google-sub-001')
+  })
+
+  test('still refuses a client that is not listed', async () => {
+    serve({ audience: 'theirs.apps.googleusercontent.com' })
+    await expect(native().getUserByIdToken(googleIdToken(validClaims({ azp: 'theirs.apps.googleusercontent.com' })))).rejects.toThrow('authorized party')
+    await expect(native().getUserByToken('ya29.theirs')).rejects.toThrow('different client')
+  })
+})
