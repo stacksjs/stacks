@@ -45,7 +45,7 @@ export { useOptimistic } from './useOptimistic'
 export type { OptimisticHandle, OptimisticMutateOptions, UseOptimisticReturn } from './useOptimistic'
 
 // Form primitive (stacksjs/stacks#1940)
-export { emptyCategories, OPTIONAL_CATEGORIES, parseDecision, useCookieConsent } from './useCookieConsent'
+export { emptyCategories, openCookieSettings, OPTIONAL_CATEGORIES, parseDecision, useCookieConsent } from './useCookieConsent'
 export type { ConsentCategory, ConsentDecision, UseCookieConsentOptions, UseCookieConsentResult } from './useCookieConsent'
 export { useForm } from './useForm'
 export type {

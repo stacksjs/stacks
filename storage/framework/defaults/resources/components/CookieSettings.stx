@@ -1,0 +1,21 @@
+<script client>
+/**
+ * Opens the cookie banner again, for a visitor who wants to change their mind.
+ *
+ * Consent has to be as easy to withdraw as it was to give (GDPR Art. 7(3)), and
+ * once a decision is stored `<CookieConsent />` does not come back by itself.
+ * Put this in the footer of every page that renders the banner.
+ */
+import { openCookieSettings } from '@stacksjs/composables'
+
+interface CookieSettingsProps {
+  /** @default 'Cookie settings' */
+  label?: string
+}
+
+const { label = 'Cookie settings' } = defineProps<CookieSettingsProps>()
+</script>
+
+<template>
+  <button type="button" @click="openCookieSettings()" class="text-sm hover:underline">{{ label }}</button>
+</template>

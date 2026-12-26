@@ -101,7 +101,10 @@ fallback are not established by the primitive alone.
 `useCookieConsent({ policyVersion, storageKey, onChange })` stores a versioned
 decision. Necessary consent is always enabled; optional categories default to
 declined. `accept`, `acceptAll`, `declineAll`, and `withdraw` change it;
-`allows(category)` gates loading. A changed policy version asks again, blocked
+`allows(category)` gates loading. Every caller with the same `storageKey` shares
+one decision, across tabs, and `onChange` runs in each. `openCookieSettings()`
+(or `<CookieSettings />`) reopens `<CookieConsent />` through its `onOpen`. Outside
+a component, call `stop()`. A changed policy version asks again, blocked
 storage falls back to no stored decision, and returned visitor consent is
 independent of a signed-in session. Import this helper explicitly.
 

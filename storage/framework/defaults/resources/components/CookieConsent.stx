@@ -19,6 +19,10 @@
  *   accessibility sense but not a modal that traps the visitor until they
  *   choose - consent obtained by making the site unusable is not freely given.
  *
+ * Consent has to be as easy to take back as it was to give, so the banner opens
+ * again, with the visitor's choices filled in, whenever a `<CookieSettings />`
+ * button or `openCookieSettings()` asks for it. Put one in the footer.
+ *
  * `onChange` is where an app loads what a category gates, and where it records
  * a `ConsentEvent` if it wants the audit trail.
  */
@@ -49,32 +53,62 @@ const {
   message = 'We use necessary cookies to make this site work. With your permission we would also like to use optional ones to understand how it is used and to improve it.',
 } = defineProps<CookieConsentProps>()
 
-const consent = useCookieConsent({
-  policyVersion,
-  onChange: () => {
-    needsDecision.set(false)
-  },
-})
-
-// Bridge `useCookieConsent`'s Ref into client STX signals so `:if` toggles
-// reactively in the browser without leaking a server-side `@if` directive.
-const needsDecision = state<boolean>(consent.needsDecision.value)
+// Declared before `useCookieConsent`, which calls `onChange` at once for a
+// visitor who decided on an earlier visit.
+const visible = state(false)
+const decided = state(false)
 
 // Per-category toggles for the "choose" panel, starting from what is actually
 // consented - which on a first visit is nothing.
 const showChoices = state(false)
-const preferences = state(consent.allows('preferences'))
-const analytics = state(consent.allows('analytics'))
-const marketing = state(consent.allows('marketing'))
+const preferences = state(false)
+const analytics = state(false)
+const marketing = state(false)
 
-function handleAcceptAll(): void {
-  consent.acceptAll()
-  needsDecision.set(consent.needsDecision.value)
+const banner = useRef('banner')
+let openedFrom: HTMLElement | null = null
+
+const consent = useCookieConsent({
+  policyVersion,
+  onChange: (decision) => {
+    decided.set(decision !== null)
+    preferences.set(decision?.categories.preferences === true)
+    analytics.set(decision?.categories.analytics === true)
+    marketing.set(decision?.categories.marketing === true)
+
+    if (decision)
+      hide()
+    else
+      visible.set(true)
+  },
+  onOpen: () => {
+    showChoices.set(true)
+    visible.set(true)
+    // The banner sits at the end of the page, far from the button that asked.
+    nextTick(() => banner.current?.focus())
+  },
+})
+
+if (consent.needsDecision.value)
+  visible.set(true)
+
+function rememberOrigin(event: FocusEvent): void {
+  openedFrom = event.relatedTarget as HTMLElement | null
 }
 
-function handleDeclineAll(): void {
-  consent.declineAll()
-  needsDecision.set(consent.needsDecision.value)
+function hide(): void {
+  visible.set(false)
+  showChoices.set(false)
+  openedFrom?.focus()
+  openedFrom = null
+}
+
+/** Leave the choices as they were. */
+function close(): void {
+  preferences.set(consent.allows('preferences'))
+  analytics.set(consent.allows('analytics'))
+  marketing.set(consent.allows('marketing'))
+  hide()
 }
 
 function saveChoices(): void {
@@ -83,16 +117,18 @@ function saveChoices(): void {
   if (analytics()) chosen.push('analytics')
   if (marketing()) chosen.push('marketing')
   consent.accept(chosen)
-  needsDecision.set(consent.needsDecision.value)
 }
 </script>
 
 <template>
   <div
-    :if="needsDecision()"
+    :if="visible()"
+    ref="banner"
+    tabindex="-1"
+    @focus="rememberOrigin($event)"
     role="region"
     aria-label="Cookie consent"
-    class="bottom-0 fixed inset-x-0 z-50 p-4 sm:p-6"
+    class="bottom-0 fixed inset-x-0 z-50 p-4 sm:p-6 outline-none"
   >
     <div class="mx-auto p-4 sm:p-6 max-w-3xl bg-white dark:bg-neutral-900 border border-gray-200 rounded-lg dark:border-neutral-700 shadow-lg">
       <h2 class="font-semibold text-base text-gray-900 dark:text-white">{{ title }}</h2>
@@ -140,6 +176,10 @@ function saveChoices(): void {
 
       {{-- Decline is a peer of Accept, not a lesser link. --}}
       <div class="flex flex-col gap-2 sm:flex-row sm:justify-end mt-4">
+        {{-- Only once there is a decision to keep: closing must not pass for an answer. --}}
+        <button :if="decided()" type="button" @click="close()" class="px-4 py-2 font-medium text-gray-900 text-sm dark:text-white hover:underline">
+          Close
+        </button>
         <button :if="showChoices()" type="button" @click="saveChoices()" class="px-4 py-2 font-medium text-sm text-white dark:text-gray-900 bg-gray-900 dark:bg-white hover:bg-gray-700 dark:hover:bg-neutral-200 rounded-md">
           Save choices
         </button>
@@ -147,11 +187,11 @@ function saveChoices(): void {
           Choose
         </button>
 
-        <button type="button" @click="handleDeclineAll()" class="px-4 py-2 font-medium text-gray-900 text-sm dark:text-white hover:bg-gray-50 dark:hover:bg-neutral-800 border border-gray-300 rounded-md dark:border-neutral-600">
+        <button type="button" @click="consent.declineAll()" class="px-4 py-2 font-medium text-gray-900 text-sm dark:text-white hover:bg-gray-50 dark:hover:bg-neutral-800 border border-gray-300 rounded-md dark:border-neutral-600">
           Decline
         </button>
 
-        <button type="button" @click="handleAcceptAll()" class="px-4 py-2 font-medium text-gray-900 text-sm dark:text-white hover:bg-gray-50 dark:hover:bg-neutral-800 border border-gray-300 rounded-md dark:border-neutral-600">
+        <button type="button" @click="consent.acceptAll()" class="px-4 py-2 font-medium text-gray-900 text-sm dark:text-white hover:bg-gray-50 dark:hover:bg-neutral-800 border border-gray-300 rounded-md dark:border-neutral-600">
           Accept all
         </button>
       </div>

@@ -72,12 +72,12 @@ describe('CookieConsent', () => {
   })
 
   it('renders nothing once a decision exists via client-reactive :if directives', () => {
-    // The whole banner is behind client signal `needsDecision()`; a visitor who
+    // The whole banner is behind client signal `visible()`; a visitor who
     // has decided must not see it again on every page, and `@if` must not be
     // used on client signals or the banner fails to toggle reactively.
-    expect(source).toContain(':if="needsDecision()"')
+    expect(source).toContain(':if="visible()"')
     expect(source).toContain(':if="showChoices()"')
-    expect(source).not.toContain('@if(needsDecision')
+    expect(source).not.toContain('@if(visible')
     expect(source).not.toContain('@if(showChoices')
   })
 

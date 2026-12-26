@@ -1,5 +1,5 @@
 import type { Ref } from '@stacksjs/stx'
-import { ref } from '@stacksjs/stx'
+import { onUnmounted, ref } from '@stacksjs/stx'
 
 /**
  * Cookie consent, the GDPR-correct way round (stacksjs/stacks#365).
@@ -20,6 +20,12 @@ import { ref } from '@stacksjs/stx'
  * decision survives a reload without a server round trip. A visitor who blocks
  * storage gets the safe answer on every page: nothing is consented, and the
  * banner asks again.
+ *
+ * There is one decision however many callers there are. The banner, a "Cookie
+ * settings" button in the footer and the code that loads a tracker each call
+ * this on their own, so a decision made through one reaches the others, in
+ * this tab and in every other one. Without that a visitor who took consent back
+ * in the banner was still consenting as far as the tracker's caller could tell.
  */
 
 /** The categories a visitor decides about. */
@@ -47,11 +53,16 @@ export interface UseCookieConsentOptions {
   /** localStorage key. Versioned separately from the policy. */
   storageKey?: string
   /**
-   * Called whenever a decision is made or withdrawn, including when a stored
-   * decision is loaded. This is the hook for recording a `ConsentEvent`
+   * Called whenever a decision is made or withdrawn, here, by another caller or
+   * in another tab, and when a stored decision is loaded. This is the hook for recording a `ConsentEvent`
    * server-side, or for loading the scripts a category gates.
    */
   onChange?: (decision: ConsentDecision | null) => void
+  /**
+   * Called when something on the page asks for the cookie settings, such as
+   * `<CookieSettings />`. A banner shows itself here, decided or not.
+   */
+  onOpen?: () => void
 }
 
 export interface UseCookieConsentResult {
@@ -69,9 +80,36 @@ export interface UseCookieConsentResult {
   declineAll: () => ConsentDecision
   /** Forget the decision and ask again. */
   withdraw: () => void
+  /** Stop listening for decisions made elsewhere. A component does this itself. */
+  stop: () => void
 }
 
 const DEFAULT_KEY = 'stacks:cookie-consent:v1'
+
+/** A decision was made or withdrawn, and by whom. */
+const CHANGE_EVENT = 'stacks:cookie-consent:change'
+/** Someone asked for the settings. */
+const OPEN_EVENT = 'stacks:cookie-consent:open'
+
+interface ConsentChange {
+  storageKey: string
+  source: symbol
+  /** Carried rather than read back, so a browser that blocks storage agrees too. */
+  value: string | null
+}
+
+function announce(event: string, detail: unknown): void {
+  if (typeof globalThis.dispatchEvent === 'function' && typeof CustomEvent === 'function')
+    globalThis.dispatchEvent(new CustomEvent(event, { detail }))
+}
+
+/**
+ * Show the cookie settings again, so a visitor can change or take back what
+ * they agreed to. The banner on the page answers.
+ */
+export function openCookieSettings(storageKey: string = DEFAULT_KEY): void {
+  announce(OPEN_EVENT, { storageKey })
+}
 
 /** Nothing consented. The starting point, and the answer whenever in doubt. */
 export function emptyCategories(): Record<ConsentCategory, boolean> {
@@ -156,6 +194,9 @@ export function useCookieConsent(options: UseCookieConsentOptions = {}): UseCook
 
   const needsDecision = ref<boolean>(decision.value === null) as Ref<boolean>
 
+  /** Which caller announced a change, so it does not answer itself. */
+  const source = Symbol('cookie-consent')
+
   // Fired for a decision loaded from storage too: the scripts a category gates
   // have to be loaded on a return visit, not only on the visit that consented.
   if (decision.value)
@@ -173,10 +214,58 @@ export function useCookieConsent(options: UseCookieConsentOptions = {}): UseCook
 
     decision.value = next
     needsDecision.value = false
-    writeStored(storageKey, JSON.stringify(next))
+    const value = JSON.stringify(next)
+    writeStored(storageKey, value)
     options.onChange?.(next)
+    announce(CHANGE_EVENT, { storageKey, source, value } satisfies ConsentChange)
 
     return next
+  }
+
+  /** Take over a decision made somewhere else. */
+  function adopt(value: string | null): void {
+    decision.value = parseDecision(value, policyVersion)
+    needsDecision.value = decision.value === null
+    options.onChange?.(decision.value)
+  }
+
+  function onAnnounced(event: Event): void {
+    const change = (event as CustomEvent<ConsentChange>).detail
+    if (change.storageKey === storageKey && change.source !== source)
+      adopt(change.value)
+  }
+
+  function onOtherTab(event: Event): void {
+    const { key, newValue } = event as StorageEvent
+    // A null key is `localStorage.clear()`, which forgets this decision too.
+    if (key === storageKey || key === null)
+      adopt(newValue)
+  }
+
+  function onAsked(event: Event): void {
+    if ((event as CustomEvent<{ storageKey: string }>).detail.storageKey === storageKey)
+      options.onOpen?.()
+  }
+
+  const listeners = [[CHANGE_EVENT, onAnnounced], ['storage', onOtherTab], [OPEN_EVENT, onAsked]] as const
+
+  function stop(): void {
+    for (const [name, listener] of listeners)
+      globalThis.removeEventListener?.(name, listener)
+  }
+
+  // Only a browser has anyone to listen to; a server would keep the listeners
+  // of every request it ever rendered.
+  if (typeof window !== 'undefined') {
+    for (const [name, listener] of listeners)
+      globalThis.addEventListener(name, listener)
+
+    try {
+      onUnmounted(stop)
+    }
+    catch {
+      // Not in a component: the caller owns `stop`.
+    }
   }
 
   return {
@@ -214,6 +303,9 @@ export function useCookieConsent(options: UseCookieConsentOptions = {}): UseCook
       needsDecision.value = true
       writeStored(storageKey, null)
       options.onChange?.(null)
+      announce(CHANGE_EVENT, { storageKey, source, value: null } satisfies ConsentChange)
     },
+
+    stop,
   }
 }

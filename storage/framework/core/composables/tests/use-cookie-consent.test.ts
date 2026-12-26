@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { emptyCategories, parseDecision, useCookieConsent } from '../src/useCookieConsent'
+import { emptyCategories, openCookieSettings, parseDecision, useCookieConsent } from '../src/useCookieConsent'
 
 /**
  * Cookie consent (stacksjs/stacks#365).
@@ -180,5 +180,71 @@ describe('parseDecision', () => {
       decidedAt: new Date().toISOString(),
     })
     expect(parseDecision(stored, '1.0')!.categories.analytics).toBeFalse()
+  })
+})
+
+describe('several callers on one page', () => {
+  /** A page: enough of a window for the listeners, and gone again afterwards. */
+  let page: EventTarget
+  const names = ['window', 'addEventListener', 'removeEventListener', 'dispatchEvent'] as const
+  const before = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name))
+  beforeEach(() => {
+    page = new EventTarget()
+    const values = [page, page.addEventListener.bind(page), page.removeEventListener.bind(page), page.dispatchEvent.bind(page)]
+    names.forEach((name, index) => Object.defineProperty(globalThis, name, { value: values[index], configurable: true, writable: true }))
+  })
+  afterEach(() => {
+    names.forEach((name, index) => {
+      if (before[index]) Object.defineProperty(globalThis, name, before[index]!)
+      else delete (globalThis as any)[name]
+    })
+  })
+
+  it('share a decision, and one taken back', () => {
+    const heard: Array<boolean | null> = []
+    const tracker = useCookieConsent({ storageKey: KEY, onChange: decision => heard.push(decision?.categories.analytics ?? null) })
+    const banner = useCookieConsent({ storageKey: KEY })
+    const elsewhere = useCookieConsent({ storageKey: 'another-site-section' })
+
+    banner.accept(['analytics'])
+    expect([tracker.allows('analytics'), tracker.needsDecision.value]).toEqual([true, false])
+
+    banner.withdraw()
+    expect([tracker.allows('analytics'), tracker.needsDecision.value]).toEqual([false, true])
+    // Once each: the caller that decides does not hear itself again.
+    expect(heard).toEqual([true, null])
+    expect(elsewhere.needsDecision.value).toBeTrue()
+
+    tracker.stop()
+    banner.acceptAll()
+    expect(tracker.allows('analytics')).toBeFalse()
+  })
+
+  it('agree when the browser blocks storage', () => {
+    delete (globalThis as any).localStorage
+    const tracker = useCookieConsent({ storageKey: KEY })
+    useCookieConsent({ storageKey: KEY }).accept(['marketing'])
+    expect(tracker.allows('marketing')).toBeTrue()
+  })
+
+  it('follow a decision made in another tab', () => {
+    const consent = useCookieConsent({ storageKey: KEY })
+    const fromTab = (key: string | null, newValue: string | null) => page.dispatchEvent(Object.assign(new Event('storage'), { key, newValue }))
+
+    fromTab(KEY, JSON.stringify({ categories: { analytics: true }, policyVersion: '1.0', decidedAt: '2026-01-01T00:00:00.000Z' }))
+    expect(consent.allows('analytics')).toBeTrue()
+    fromTab('something-else', null)
+    expect(consent.allows('analytics')).toBeTrue()
+    fromTab(null, null)
+    expect(consent.needsDecision.value).toBeTrue()
+  })
+
+  it('open the settings only of the banner that was asked', () => {
+    const opened: string[] = []
+    useCookieConsent({ onOpen: () => opened.push('default') })
+    useCookieConsent({ storageKey: KEY, onOpen: () => opened.push(KEY) })
+    openCookieSettings()
+    openCookieSettings(KEY)
+    expect(opened).toEqual(['default', KEY])
   })
 })

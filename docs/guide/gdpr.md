@@ -10,8 +10,12 @@ what erasure does to them and how long they are kept. Access exports, erasure,
 retention pruning and the processing register all read those same declarations,
 so the register cannot describe behaviour the application does not have.
 
-Cookie consent is the other half, covered by `<CookieConsent />` and
-`useCookieConsent` in `@stacksjs/composables`.
+Cookie consent is the other half. `<CookieConsent />` asks before any optional
+cookie is set, and `<CookieSettings />` is the button that opens it again. Put
+the banner in your layout and the button in its footer, so a visitor can take
+consent back as easily as they gave it. Load what a category gates from
+`useCookieConsent({ onChange })` in `@stacksjs/composables`, which hears of every
+decision, wherever on the page or in which tab it was made.
 
 ## Declare personal data
 
