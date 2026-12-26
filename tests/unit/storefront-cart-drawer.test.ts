@@ -11,6 +11,17 @@ test('the header paints the count it is given, and hides an empty one', async ()
   expect(await badge(0)).toMatch(/\shidden(?=[\s>])/)
 })
 
+test('a page beside them keeps its own items, count and subtotal', async () => {
+  // stx leaves an expression to the browser when a client state on the page has its name.
+  const html = await renderStx(`<script server>
+const items = ['bowl', 'mug']
+const count = 2
+const subtotalLabel = '$12.00'
+</script>
+<Header :cartCount="2" /><p id="page">{{ items.length }} items, {{ count }}, {{ subtotalLabel }}</p><CartDrawer />`)
+  expect(html).toContain('2 items, 2, $12.00')
+})
+
 test.skipIf(!findChrome())('adding an item updates the badge and opens a cart that holds the focus until it closes', async () => {
   let quantity = 0
   await withStxPage(`<Header :cartCount="0" /><main><form action="/api/cart/add" method="POST"><input type="hidden" name="slug" value="bowl"><button type="submit" data-stx-add-to-cart>Add</button></form></main><CartDrawer />`, async (cdp) => {

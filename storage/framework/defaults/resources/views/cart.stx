@@ -150,7 +150,9 @@ const codeValue = requestContext.old('code', '')
                 class="block overflow-hidden flex-shrink-0 h-24 w-24 bg-stone-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900"
                 aria-label="View {{ item.name }}"
               >
-                <img src="{{ item.image }}" alt="" class="object-cover h-full w-full">
+                @if (item.image)
+                  <img src="{{ item.image }}" alt="" class="object-cover h-full w-full">
+                @endif
               </a>
               <div class="flex flex-1 flex-col min-w-0">
                 <div class="flex gap-3 items-start justify-between">

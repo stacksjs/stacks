@@ -22,9 +22,11 @@ interface CartDrawerItem {
   lineTotalLabel: string
 }
 
-const isOpen = state(false)
-const items = state<CartDrawerItem[]>([])
-const subtotalLabel = state('$0.00')
+// Named for the drawer: the layout puts it on every page, and stx fills in a
+// page's own `{{ items.length }}` from a client state that is called `items`.
+const drawerOpen = state(false)
+const drawerLines = state<CartDrawerItem[]>([])
+const drawerSubtotal = state('$0.00')
 const panelRef = useRef<HTMLDialogElement>('cartPanel')
 const scrollLocked = useScrollLock()
 
@@ -46,7 +48,7 @@ function safeUrl(raw: string | undefined): string {
 }
 
 function openDrawer(): void {
-  isOpen.set(true)
+  drawerOpen.set(true)
   scrollLocked.value = true
   if (!panelRef.current?.open)
     panelRef.current?.showModal()
@@ -58,7 +60,7 @@ function closeDrawer(): void {
 
 // Every way out ends here: the button, the backdrop, Escape and closeDrawer().
 function onClosed(): void {
-  isOpen.set(false)
+  drawerOpen.set(false)
   scrollLocked.value = false
 }
 
@@ -91,8 +93,8 @@ async function refreshCart(): Promise<void> {
         priceLabel: String(it.priceLabel || ''),
         lineTotalLabel: String(it.lineTotalLabel || ''),
       }))
-      items.set(nextItems)
-      subtotalLabel.set(String(data.subtotalLabel || '$0.00'))
+      drawerLines.set(nextItems)
+      drawerSubtotal.set(String(data.subtotalLabel || '$0.00'))
       globalThis.dispatchEvent(new CustomEvent('stx:cart:updated', { detail: { totalItems: Number(data.total_items) || 0 } }))
     }
     catch {
@@ -171,7 +173,7 @@ useEventListener('click', async (event: MouseEvent) => {
     </header>
 
     <div data-stx-cart-body class="overflow-y-auto flex-1 p-6 space-y-4">
-      <div :if="items().length === 0" data-stx-cart-empty class="py-12 text-center">
+      <div :if="drawerLines().length === 0" data-stx-cart-empty class="py-12 text-center">
         <div class="inline-flex items-center justify-center mx-auto h-14 w-14 bg-stone-100 rounded-full">
           <svg xmlns="http://www.w3.org/2000/svg" class="h-7 w-7 text-stone-400" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c.51 0 .956-.343 1.087-.835l1.872-7.024A1.125 1.125 0 0019.797 5.25H5.106M7.5 14.25L5.106 5.25M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" /></svg>
         </div>
@@ -183,8 +185,8 @@ useEventListener('click', async (event: MouseEvent) => {
         </a>
       </div>
 
-      <ul :if="items().length > 0" data-stx-cart-list class="space-y-4">
-        <li :for="item in items()" class="flex gap-3 items-start">
+      <ul :if="drawerLines().length > 0" data-stx-cart-list class="space-y-4">
+        <li :for="item in drawerLines()" class="flex gap-3 items-start">
           <a :href="'/products/' + item.slug" class="block overflow-hidden flex-shrink-0 h-16 w-16 bg-stone-200 rounded-xl">
             <img :if="item.image" :src="item.image" :alt="item.name" class="object-cover h-full w-full">
           </a>
@@ -197,10 +199,10 @@ useEventListener('click', async (event: MouseEvent) => {
       </ul>
     </div>
 
-    <footer :if="items().length > 0" data-stx-cart-footer class="p-6 space-y-4 border-stone-200 border-t">
+    <footer :if="drawerLines().length > 0" data-stx-cart-footer class="p-6 space-y-4 border-stone-200 border-t">
       <div class="flex justify-between text-sm">
         <span class="text-stone-600">Subtotal</span>
-        <span class="font-bold text-stone-900" data-stx-cart-subtotal>{{ subtotalLabel() }}</span>
+        <span class="font-bold text-stone-900" data-stx-cart-subtotal>{{ drawerSubtotal() }}</span>
       </div>
       <a href="/cart" class="block px-6 py-3 w-full font-semibold text-center text-sm text-stone-900 border border-stone-300 rounded-full hover:border-stone-900 transition-colors">View cart</a>
       <a href="/checkout/contact" class="block px-6 py-3 w-full font-semibold text-center text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full transition-colors">Checkout</a>
