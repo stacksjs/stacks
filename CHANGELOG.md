@@ -1,5 +1,20 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.15...v0.76.16)
+
+## 🐛 Bug Fixes
+
+- **deploy**: recognize a commit ts-cloud deployed twice ([4210e43](https://github.com/stacksjs/stacks/commit/4210e43)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **deploy**: purge Cloudflare host or zone cache across Vary variants ([280af11](https://github.com/stacksjs/stacks/commit/280af11)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ✅ Tests
+
+- **deploy**: record the Cloudflare API version the cache purge calls ([510ca50](https://github.com/stacksjs/stacks/commit/510ca50)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.14...v0.76.15)
 
 ## ✨ Features
