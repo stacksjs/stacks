@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.16...v0.76.17)
+
+## ✨ Features
+
+- **search-engine**: support SearchHQ pool in zig-search ([81d6540](https://github.com/stacksjs/stacks/commit/81d6540)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **pagination**: resolve through require in browser bundles ([773ffd0](https://github.com/stacksjs/stacks/commit/773ffd0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.15...v0.76.16)
 
 ## 🐛 Bug Fixes
