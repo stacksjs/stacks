@@ -208,10 +208,10 @@ describe('storefront money', () => {
 
   test('the cart drawer shows the labels /api/cart formatted', () => {
     const drawer = readFileSync(join(defaultsDir, 'resources/components/Storefront/CartDrawer.stx'), 'utf8')
-    expect(drawer).toContain('subtotalLabel.set(String(data.subtotalLabel')
+    expect(drawer).toContain('drawerSubtotal.set(String(data.subtotalLabel')
     expect(drawer).toContain('{{ item.priceLabel }}')
     expect(drawer).toContain('{{ item.lineTotalLabel }}')
-    expect(drawer).toContain('{{ subtotalLabel() }}')
+    expect(drawer).toContain('{{ drawerSubtotal() }}')
     const action = readFileSync(join(defaultsDir, 'app/Actions/Storefront/GetCartAction.ts'), 'utf8')
     expect(action).toContain('lineTotalLabel: storefrontMoney(lineTotal, currency)')
     expect(action).toContain('subtotalLabel: storefrontMoney(subtotal, currency)')

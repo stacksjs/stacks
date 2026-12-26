@@ -51,7 +51,7 @@ describe('CMS and commerce are off until installed', () => {
     // The cart and checkout lived in the dashboard bundle, so every app with a
     // dashboard mounted them and served `/cart` and `/checkout`.
     expect(DEFAULT_ROUTE_BUNDLE_FEATURES.storefront).toBe('commerce')
-    expect(DEFAULT_VIEW_ROUTE_BUNDLES.storefront).toEqual(['cart.stx', 'checkout', 'orders'])
+    expect(DEFAULT_VIEW_ROUTE_BUNDLES.storefront).toEqual(['cart.stx', 'checkout', 'orders', 'products'])
     expect(DEFAULT_VIEW_ROUTE_BUNDLES.dashboard).not.toContain('cart.stx')
     expect(mountedDefaultRouteBundles(name => name === 'dashboard', {}).has('storefront')).toBe(false)
     expect(mountedDefaultRouteBundles(name => name === 'dashboard' || name === 'commerce', {}).has('storefront')).toBe(true)

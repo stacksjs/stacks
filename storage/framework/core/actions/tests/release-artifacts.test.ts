@@ -167,14 +167,16 @@ describe('framework release artifact staging', () => {
   test('every abort path restores both committed lockfiles', () => {
     const src = source()
 
-    expect(src).toContain('function restoreCommittedLockfiles()')
-    expect(src).toContain('writeFileSync(bunLockPath, committedBunLock)')
-    expect(src).toContain('writeFileSync(pantryLockPath, committedPantryLock)')
+    // Remembered before the first write, with the manifests a release bumps.
+    const remembered = src.indexOf('const restoreReleaseFiles = rememberFiles(')
+    expect(remembered).toBeGreaterThan(-1)
+    expect(src.slice(remembered, src.indexOf('\n\n', remembered))).toContain("'bun.lock', 'pantry.lock'")
+    expect(remembered).toBeLessThan(src.indexOf('versionBump({'))
 
-    // All three aborts inside the lockfile block: a failed regeneration, a
+    // All the aborts inside the lockfile block: a failed regeneration, a
     // regeneration that wrote nothing, and a format mismatch.
     const block = src.slice(src.indexOf('const committedBunLock'))
-    expect(block.split('restoreCommittedLockfiles()').length - 1).toBeGreaterThanOrEqual(4)
+    expect(block.split('restoreReleaseFiles()').length - 1).toBeGreaterThanOrEqual(4)
 
     // And none of them may fall back to the single-file restore this replaced.
     // Scoped to this block: refreshPantryLock keeps its own local restore for
