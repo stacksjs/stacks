@@ -1,5 +1,4 @@
 import type { CategorizableTable } from '@stacksjs/orm'
-import { slugCandidates } from '@stacksjs/orm'
 import { getDb } from '../database'
 import { fetchById } from './fetch'
 import { isRow } from '../results'
@@ -32,6 +31,7 @@ export async function update(data: UpdateCategoryData): Promise<CategorizableTab
       if (data.name.trim() === '') {
         throw new Error('Category name cannot be empty')
       }
+      const { slugCandidates } = await import('@stacksjs/orm')
       data.slug = slugCandidates(data.name, data.name)[0]!
     }
 

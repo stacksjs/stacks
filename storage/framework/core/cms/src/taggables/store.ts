@@ -1,5 +1,4 @@
 import type { TaggableTable } from '@stacksjs/orm'
-import { slugCandidates } from '@stacksjs/orm'
 import { getDb } from '../database'
 import { resolveWrittenRow } from '../results'
 
@@ -76,6 +75,7 @@ export async function store(data: TagData): Promise<TaggableTable> {
       throw new Error('Tag taggable_type is required')
     }
 
+    const { slugCandidates } = await import('@stacksjs/orm')
     const slug = slugCandidates(data.name, data.name)[0]!
 
     // Enforce unique slugs

@@ -1,5 +1,4 @@
 import type { CategorizableTable } from '@stacksjs/orm'
-import { slugCandidates } from '@stacksjs/orm'
 import { getDb } from '../database'
 import { sqlDateTime } from '../dates'
 import { pageOfRows } from '../page'
@@ -92,6 +91,7 @@ export async function firstOrCreate(
     }
 
     // If category doesn't exist, create it
+    const { slugCandidates } = await import('@stacksjs/orm')
     const categoryData = {
       name,
       slug: slugCandidates(name, name)[0]!,

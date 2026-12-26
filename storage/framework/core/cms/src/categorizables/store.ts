@@ -1,5 +1,4 @@
 import type { CategorizableModelsTable, CategorizableTable } from '@stacksjs/orm'
-import { slugCandidates } from '@stacksjs/orm'
 import { getDb } from '../database'
 import { resolveWrittenRow } from '../results'
 
@@ -32,6 +31,7 @@ export async function store(data: CategoryData): Promise<CategorizableTable> {
       throw new Error('Category categorizable_type is required')
     }
 
+    const { slugCandidates } = await import('@stacksjs/orm')
     const categoryData = {
       name: data.name,
       slug: slugCandidates(data.name, data.name)[0]!,
@@ -108,6 +108,7 @@ export async function storeCategorizableModel(data: CategorizableModelData): Pro
 export async function bulkStore(data: CategoryData[]): Promise<CategorizableTable[]> {
   const db = await getDb()
   try {
+    const { slugCandidates } = await import('@stacksjs/orm')
     // Start a transaction to ensure all inserts succeed or fail together
     const results = await db.transaction(async (trx: any) => {
       const categories: CategorizableTable[] = []
