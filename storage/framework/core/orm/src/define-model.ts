@@ -7113,7 +7113,7 @@ function createModelLifecycle(
       if (!await runObserverHook(definition, 'restoring', row, eventsAreSuppressed)) return false
       if (events && !await events.dispatchBeforeEvent(`${events.modelName}:restoring`, events.toEventPayload(row))) return false
 
-      const out = await inTransaction<Awaited<T>>(cascadesInTransaction(definition), async () => {
+      const out: Awaited<T> = await inTransaction(cascadesInTransaction(definition), async (): Promise<any> => {
         const written = await write()
         if (softDeletes?.cascade?.length && written !== false)
           await cascadeSoftDelete(definition as unknown as Parameters<typeof cascadeSoftDelete>[0], softDeletes, id, 'restore')
