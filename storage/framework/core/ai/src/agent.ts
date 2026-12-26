@@ -111,7 +111,11 @@ export interface AgentRunResult {
   toolCalls: AgentToolCallRecord[]
   /** Accumulated token usage across all LLM calls in this run. */
   usage: AgentUsageSummary
-  /** Full conversation history including assistant tool turns and tool results. */
+  /**
+   * Full conversation history including assistant tool turns and tool results.
+   * Every tool call has a result, so it can be passed back as `messages` to go
+   * on. Calls made on the last allowed step were not run, and their results say so.
+   */
   messages: AIMessage[]
   finishReason?: string
 }
@@ -311,6 +315,14 @@ export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult
     // On the final exhausted step, no subsequent LLM turn will consume tool results —
     // skip executing side-effecting tools whose results would be discarded.
     if (step >= limit) {
+      // Answer the calls all the same: a provider refuses a conversation whose
+      // tool calls have no results, so `messages` could not be continued.
+      history.push(toolResultsTurn(requestedCalls.map(call => ({
+        toolCallId: call.id,
+        name: call.name,
+        content: `Error: "${call.name}" was not run. The agent stopped at its limit of ${limit} ${limit === 1 ? 'step' : 'steps'}.`,
+        isError: true,
+      }))))
       const stepResult: AgentStepResult = {
         step,
         text: result.content,

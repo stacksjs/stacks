@@ -414,6 +414,11 @@ describe('ai streaming, agent, ollama & durable retrieval fixes', () => {
     expect(exhausted.finishReason).toBe('max_steps')
     expect(sideEffects).toBe(0)
     expect(exhausted.toolCalls).toHaveLength(0)
+    // Every call in the conversation is answered, so it can be sent on.
+    expect(exhausted.messages.at(-1)).toEqual({
+      role: 'user',
+      content: [{ type: 'tool_result', toolResult: { toolCallId: 't1', name: 'chargeCard', content: 'Error: "chargeCard" was not run. The agent stopped at its limit of 1 step.', isError: true } }],
+    })
   })
 
   test('ollama adds AbortSignal.timeout, caps pullModel buffer, releases reader lock, and records usage in streamChatEvents', async () => {
