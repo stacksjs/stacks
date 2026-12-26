@@ -1,4 +1,6 @@
+import { zonedTimeToUtc } from '@stacksjs/datetime'
 import { escapeIcsText, foldIcsLine } from './feed'
+import { ianaZoneOf, instantInZone, TimeZoneReader, wallClockMs } from './timezone'
 
 /**
  * RFC 5545 VEVENT parser and RFC 5546 iTIP RSVP (`METHOD:REPLY`) builder.
@@ -35,6 +37,20 @@ export interface ParsedIcsEvent {
   organizerName: string
   attendees: ParsedIcsAttendee[]
   meetingUrl?: string
+  /**
+   * The IANA zone the start was given in, when there is one. An `rrule` repeats
+   * on that zone's clock: pass it to `expandRecurrence` as `timezone`.
+   */
+  timeZone?: string
+}
+
+export interface ParseIcsOptions {
+  /**
+   * IANA zone for times that name none ("floating" times, which mean the
+   * reader's own clock) or name one nobody can identify. Default: this
+   * process's zone.
+   */
+  timeZone?: string
 }
 
 function unfoldIcsLines(raw: string): string[] {
@@ -53,44 +69,67 @@ function unfoldIcsLines(raw: string): string[] {
 }
 
 function unescapeIcsText(value: string): string {
-  return value
-    .replace(/\\n/gi, '\n')
-    .replace(/\\,/g, ',')
-    .replace(/\\;/g, ';')
-    .replace(/\\\\/g, '\\')
+  // One pass: `\\n` is a backslash and an n, not an escaped line break.
+  return value.replace(/\\([\\;,n])/gi, (_, escaped: string) => escaped.toLowerCase() === 'n' ? '\n' : escaped)
 }
 
-function parseIcsDateValue(raw: string, params: Record<string, string>): { ms: number, iso: string, allDay: boolean } {
-  const clean = raw.trim()
-  const isDateOnly = params.VALUE?.toUpperCase() === 'DATE' || /^\d{8}$/.test(clean)
+type IcsProperty = NonNullable<ReturnType<typeof parsePropertyLine>>
 
-  if (isDateOnly) {
-    const m = clean.match(/^(\d{4})(\d{2})(\d{2})/)
+interface IcsMoment {
+  ms: number
+  allDay: boolean
+  /** The reading of the event's own clock, as if it were UTC. */
+  wallMs: number
+  /** The instant at which that clock shows a reading. */
+  at: (wallMs: number) => number
+  timeZone?: string
+}
 
-    if (m) {
-      const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0))
-      return { ms: d.getTime(), iso: d.toISOString(), allDay: true }
-    }
+const DAY_MS = 86_400_000
+
+function localInstant(wallMs: number, timeZone: string | undefined): number {
+  const iso = new Date(wallMs).toISOString().slice(0, 19)
+  // An ISO time with no offset is read in the process's zone.
+  return timeZone ? zonedTimeToUtc(iso, timeZone).getTime() : new Date(iso).getTime()
+}
+
+function parseIcsMoment(prop: IcsProperty, zones: TimeZoneReader['zones'], options: ParseIcsOptions): IcsMoment | null {
+  const clean = prop.value.trim()
+  const utc = (wallMs: number) => wallMs
+
+  if (prop.params.VALUE?.toUpperCase() === 'DATE' || /^\d{8}$/.test(clean)) {
+    const ms = wallClockMs(`${clean.slice(0, 8)}T000000`)
+    if (ms !== undefined)
+      return { ms, allDay: true, wallMs: ms, at: utc }
   }
 
-  const dt = clean.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?/i)
-
-  if (dt) {
-    const year = Number(dt[1])
-    const month = Number(dt[2]) - 1
-    const day = Number(dt[3])
-    const hour = Number(dt[4])
-    const minute = Number(dt[5])
-    const second = Number(dt[6])
-    const d = dt[7]
-      ? new Date(Date.UTC(year, month, day, hour, minute, second))
-      : new Date(year, month, day, hour, minute, second)
-    return { ms: d.getTime(), iso: d.toISOString(), allDay: false }
+  const wallMs = wallClockMs(clean)
+  if (wallMs === undefined) {
+    const ms = Date.parse(clean)
+    return Number.isFinite(ms) ? { ms, allDay: false, wallMs: ms, at: utc } : null
   }
+  if (/Z$/i.test(clean))
+    return { ms: wallMs, allDay: false, wallMs, at: utc }
 
-  const fallback = Date.parse(clean)
-  const ms = Number.isFinite(fallback) ? fallback : Date.now()
-  return { ms, iso: new Date(ms).toISOString(), allDay: false }
+  const tzid = prop.params.TZID
+  const at = (wall: number) => (tzid ? instantInZone(wall, tzid, zones) : undefined) ?? localInstant(wall, options.timeZone)
+  const timeZone = tzid ? ianaZoneOf(tzid, zones.get(tzid.trim())) : options.timeZone
+  return { ms: at(wallMs), allDay: false, wallMs, at, ...(timeZone ? { timeZone } : {}) }
+}
+
+/**
+ * Where a DURATION (`PT1H30M`, `P1DT2H`, `P2W`) from `start` ends. Weeks and
+ * days are calendar days on the event's clock, hours and less are elapsed time,
+ * which differ when the event crosses a DST change (RFC 5545, 3.3.6).
+ */
+function endAfter(start: IcsMoment, duration: string): number | undefined {
+  const match = duration.trim().toUpperCase().match(/^\+?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/)
+  if (!match)
+    return undefined
+  const [weeks, days, hours, minutes, seconds] = match.slice(1).map(part => Number(part ?? 0)) as [number, number, number, number, number]
+  const nominal = (weeks * 7 + days) * DAY_MS
+  const base = nominal > 0 ? start.at(start.wallMs + nominal) : start.ms
+  return base + ((hours * 60 + minutes) * 60 + seconds) * 1000
 }
 
 function parsePropertyLine(line: string): { name: string, params: Record<string, string>, value: string } | null {
@@ -157,13 +196,16 @@ function stripMailto(value: string): string {
   return value.trim().replace(/^mailto:/i, '').trim()
 }
 
-export function parseIcsEvent(rawIcs: string): ParsedIcsEvent | null {
+export function parseIcsEvent(rawIcs: string, options: ParseIcsOptions = {}): ParsedIcsEvent | null {
   if (!rawIcs || !/BEGIN:VEVENT/i.test(rawIcs))
     return null
 
   const lines = unfoldIcsLines(rawIcs)
   let method = 'REQUEST'
-  let inEvent = false
+  // The component a line belongs to. An event holds others: an alarm has its
+  // own DESCRIPTION, which is not the event's.
+  const open: string[] = []
+  const zones = new TimeZoneReader()
   let uid = ''
   let summary = ''
   let description = ''
@@ -173,33 +215,43 @@ export function parseIcsEvent(rawIcs: string): ParsedIcsEvent | null {
   let rrule: string | undefined
   let organizerEmail = ''
   let organizerName = ''
-  let start = { ms: 0, iso: '', allDay: false }
-  let end = { ms: 0, iso: '', allDay: false }
+  // Read once the whole file is: a VTIMEZONE may follow the event that uses it.
+  let startProp: IcsProperty | undefined
+  let endProp: IcsProperty | undefined
+  let duration: string | undefined
+  let read = false
   const attendees: ParsedIcsAttendee[] = []
 
   for (const line of lines) {
-    const upper = line.trim().toUpperCase()
-
-    if (upper === 'BEGIN:VEVENT') {
-      inEvent = true
-      continue
-    }
-
-    if (upper === 'END:VEVENT') {
-      if (inEvent)
-        break
-      continue
-    }
-
     const prop = parsePropertyLine(line)
     if (!prop)
       continue
 
-    if (!inEvent) {
-      if (prop.name === 'METHOD')
-        method = prop.value.trim().toUpperCase()
+    if (prop.name === 'BEGIN' || prop.name === 'END') {
+      const component = prop.value.trim().toUpperCase()
+      if (prop.name === 'BEGIN') {
+        open.push(component)
+        zones.begin(component)
+      }
+      else if (open.includes(component)) {
+        open.length = open.lastIndexOf(component)
+        zones.end(component)
+        read ||= component === 'VEVENT'
+      }
       continue
     }
+
+    const component = open.at(-1)
+    if (component !== 'VEVENT') {
+      if (component === 'VCALENDAR' && prop.name === 'METHOD')
+        method = prop.value.trim().toUpperCase()
+      else
+        zones.property(prop.name, prop.value)
+      continue
+    }
+    // Only the first event is read.
+    if (read)
+      continue
 
     switch (prop.name) {
       case 'UID':
@@ -224,10 +276,13 @@ export function parseIcsEvent(rawIcs: string): ParsedIcsEvent | null {
         rrule = prop.value.trim()
         break
       case 'DTSTART':
-        start = parseIcsDateValue(prop.value, prop.params)
+        startProp = prop
         break
       case 'DTEND':
-        end = parseIcsDateValue(prop.value, prop.params)
+        endProp = prop
+        break
+      case 'DURATION':
+        duration = prop.value
         break
       case 'ORGANIZER':
         organizerEmail = stripMailto(prop.value)
@@ -248,11 +303,16 @@ export function parseIcsEvent(rawIcs: string): ParsedIcsEvent | null {
     }
   }
 
-  if (!summary && !uid && !start.ms)
+  const start = startProp ? parseIcsMoment(startProp, zones.zones, options) : null
+  if (!summary && !uid && !start)
     return null
 
-  const startMs = start.ms || Date.now()
-  const endMs = end.ms > startMs ? end.ms : startMs + (start.allDay ? 86_400_000 : 3_600_000)
+  const startMs = start?.ms ?? Date.now()
+  const allDay = start?.allDay ?? false
+  const givenEnd = endProp
+    ? parseIcsMoment(endProp, zones.zones, options)?.ms
+    : start && duration ? endAfter(start, duration) : undefined
+  const endMs = givenEnd !== undefined && givenEnd > startMs ? givenEnd : startMs + (allDay ? DAY_MS : 3_600_000)
   const meetingUrl = extractMeetingUrl(`${location}\n${description}`)
 
   return {
@@ -260,11 +320,11 @@ export function parseIcsEvent(rawIcs: string): ParsedIcsEvent | null {
     summary: summary || '(Untitled event)',
     description,
     location,
-    startIso: start.iso || new Date(startMs).toISOString(),
-    endIso: end.iso || new Date(endMs).toISOString(),
+    startIso: new Date(startMs).toISOString(),
+    endIso: new Date(endMs).toISOString(),
     startMs,
     endMs,
-    allDay: start.allDay,
+    allDay,
     method,
     status,
     sequence,
@@ -273,6 +333,7 @@ export function parseIcsEvent(rawIcs: string): ParsedIcsEvent | null {
     organizerName,
     attendees,
     ...(meetingUrl ? { meetingUrl } : {}),
+    ...(start?.timeZone ? { timeZone: start.timeZone } : {}),
   }
 }
 
