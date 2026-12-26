@@ -33,6 +33,8 @@ const detailsRecord = state<PaymentRecord | null>(null)
 const refundRecord = state<PaymentRecord | null>(null)
 const refunding = state(false)
 const refundError = state('')
+// Sent with the refund, so one submitted again after a lost answer is recorded once.
+let refundKey = ''
 
 /** The select's four orders, as the server's sort and direction. */
 const SELECT_SORTS: Record<string, { sort: string, direction: 'asc' | 'desc' }> = {
@@ -152,6 +154,7 @@ function openRefund(): void {
     return
   detailsRecord.set(null)
   refundError.set('')
+  refundKey = `dashboard-${crypto.randomUUID()}`
   refundRecord.set(record)
 }
 
@@ -171,7 +174,8 @@ async function recordRefund(amount: number): Promise<void> {
   try {
     await dashboardApi(`/api/dashboard/commerce/payments/${encodeURIComponent(String(payment.id))}/refund`, {
       method: 'POST',
-      body: { amount },
+      // A corrected amount is a different refund.
+      body: { amount, idempotency_key: `${refundKey}-${amount}` },
     })
     refundRecord.set(null)
     pushToast('success', 'Refund recorded', {

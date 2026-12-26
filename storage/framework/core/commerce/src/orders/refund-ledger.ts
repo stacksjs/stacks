@@ -11,10 +11,11 @@
  */
 
 import type { OrderStatus } from './events'
-import { tableExists, tableHasColumn } from '@stacksjs/database/runtime'
+import { mutationCount, sqlHelpers, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
+import { env } from '@stacksjs/env'
 import { adjustInventoryOnConnection } from '../utils/inventory-adjustment'
-import { canTransition } from './events'
 import { isMissingTableError } from '../utils/missing-table'
+import { canTransition } from './events'
 
 export interface RestockedItem {
   productId: number
@@ -128,14 +129,9 @@ export async function carryOutPlannedRestock(trx: any, refundId: number, now: st
 /** Units sold on an order and not yet put back by a refund, by product. */
 export async function unitsLeftToRestock(trx: any, orderId: number, support: LedgerSupport): Promise<Map<number, number>> {
   const left = new Map<number, number>()
-  let items: Array<{ product_id?: number | null, quantity?: number | null }> = []
-  try {
-    items = await trx.selectFrom('order_items').where('order_id', '=', orderId).select(['product_id', 'quantity']).execute()
-  }
-  catch (err) {
-    if (!isMissingTableError(err))
-      throw err
-  }
+  if (!await hasTable('order_items'))
+    return left
+  const items = await trx.selectFrom('order_items').where('order_id', '=', orderId).select(['product_id', 'quantity']).execute() as Array<{ product_id?: number | null, quantity?: number | null }>
   for (const item of items) {
     const productId = Number(item.product_id)
     const quantity = Number(item.quantity)
@@ -164,6 +160,123 @@ export async function restock(trx: any, items: readonly RestockedItem[], now: st
       restocked.push(item)
   }
   return restocked
+}
+
+/** Give back the stock an order still holds, answering what moved. */
+export async function restoreOrderInventory(trx: any, orderId: number, now: string, support: LedgerSupport): Promise<RestockedItem[]> {
+  const left = await unitsLeftToRestock(trx, orderId, support)
+  return await restock(trx, [...left].map(([productId, quantity]) => ({ productId, quantity })), now)
+}
+
+/**
+ * Take an order's stock again, for one whose cancellation gave it back. All or
+ * nothing: when a product has run out, what was taken is returned and the
+ * product's id answered. A product that is gone or not tracked always passes.
+ */
+export async function retakeOrderInventory(trx: any, orderId: number, now: string, support: LedgerSupport): Promise<{ ok: true } | { ok: false, productId: number }> {
+  const taken: RestockedItem[] = []
+  for (const [productId, quantity] of await unitsLeftToRestock(trx, orderId, support)) {
+    if (quantity <= 0)
+      continue
+    if (await adjustInventoryOnConnection(trx, productId, -quantity, now) > 0) {
+      taken.push({ productId, quantity })
+      continue
+    }
+    const product = await trx.selectFrom('products').where('id', '=', productId).select(['inventory_count']).executeTakeFirst() as { inventory_count?: number | null } | undefined
+    if (product?.inventory_count == null)
+      continue
+    for (const item of taken)
+      await adjustInventoryOnConnection(trx, item.productId, item.quantity, now)
+    return { ok: false, productId }
+  }
+  return { ok: true }
+}
+
+export async function confirmRefundRow(trx: any, row: RefundRow, refundId: string | null, now: string): Promise<void> {
+  await trx
+    .updateTable('refunds')
+    .set({ status: 'succeeded', updated_at: now, ...(refundId ? { provider_refund_id: refundId } : {}) })
+    .where('id', '=', row.id)
+    .execute()
+}
+
+const BY_HAND = 'recorded:'
+
+/** The key a refund recorded by hand is stored under, which is how it is known as one. */
+export function handRecordedKey(key: string = crypto.randomUUID()): string {
+  return `${BY_HAND}${key}`
+}
+
+export function wasRecordedByHand(row: Pick<RefundRow, 'idempotency_key'>): boolean {
+  return row.idempotency_key?.startsWith(BY_HAND) ?? false
+}
+
+export interface MadeRefund {
+  amount: number
+  reason: string
+  providerRefundId?: string | null
+  idempotencyKey?: string | null
+  /** A row that already stands for it; without one, a new one is written. */
+  row?: RefundRow
+}
+
+/**
+ * Record a refund made outside `refundOrder()`: at the provider, or by hand.
+ * Counts it on the payment and brings the order in line. When it covers what
+ * was left of the whole order, the order moves to REFUNDED and its stock is
+ * given back; a smaller one leaves the order where it is.
+ *
+ * `payment` must have been read in this transaction, with its row locked.
+ */
+export async function recordMadeRefund(trx: any, payment: PaymentRow, refund: MadeRefund, now: string, support: LedgerSupport): Promise<{ becameRefunded: boolean }> {
+  const already = Number(payment.refund_amount ?? 0)
+  const total = already + refund.amount
+  const p = sqlHelpers(env.DB_CONNECTION || 'sqlite').param
+  // Compare-and-swap on `refund_amount` so a concurrent refundOrder() or an
+  // overlapping webhook delivery can never double-count or double-restock.
+  const cas = await trx.unsafe(
+    `UPDATE payments
+     SET refund_amount = ${p(1)}, updated_at = ${p(2)}
+     WHERE id = ${p(3)}
+       AND COALESCE(refund_amount, 0) = ${p(4)}`,
+    [total, now, Number(payment.id), already],
+  )
+  // Rolled back whole, a webhook's dedup row included, so its retry applies it.
+  if (mutationCount(cas) === 0)
+    throw new Error(`Payment ${payment.id} was refunded by someone else meanwhile; try again.`)
+
+  // A payment taken without an order has only itself to bring in line.
+  if (payment.order_id == null) {
+    await trx.updateTable('payments').set({ status: total >= Number(payment.amount) ? 'refunded' : 'partiallyRefunded', updated_at: now }).where('id', '=', payment.id).execute()
+    return { becameRefunded: false }
+  }
+
+  const orderId = Number(payment.order_id)
+  const orderBefore = await trx.selectFrom('orders').where('id', '=', orderId).select(['status']).executeTakeFirst() as { status?: string } | undefined
+  const settled = await settleOrderRefunds(trx, orderId, now, { support })
+  const restocked = settled.becameRefunded ? await restoreOrderInventory(trx, orderId, now, support) : []
+
+  if (refund.row) {
+    await confirmRefundRow(trx, refund.row, refund.providerRefundId ?? null, now)
+  }
+  else if (support !== 'none') {
+    await trx.insertInto('refunds').values({
+      order_id: orderId,
+      payment_id: Number(payment.id),
+      amount: refund.amount,
+      cash_amount: refund.amount,
+      credit_amount: 0,
+      tax_amount: 0,
+      reason: refund.reason,
+      provider_refund_id: refund.providerRefundId ?? null,
+      idempotency_key: refund.idempotencyKey ?? null,
+      status: 'succeeded',
+      ...(support === 'full' ? { restocked_items: restocked.length > 0 ? JSON.stringify(restocked) : null, order_status_before: orderBefore?.status ?? null } : {}),
+      created_at: now,
+      updated_at: now,
+    }).execute()
+  }
+  return { becameRefunded: settled.becameRefunded }
 }
 
 export interface SettledOrder {

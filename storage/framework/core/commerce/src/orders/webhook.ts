@@ -45,15 +45,13 @@
  */
 
 import type { PaymentDriver, PaymentEvent } from '@stacksjs/payments'
-import type { LedgerSupport, PaymentRow, RefundRow, RestockedItem } from './refund-ledger'
-import { db, lockRow, mutationCount, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
-import { env } from '@stacksjs/env'
+import type { PaymentRow } from './refund-ledger'
+import { db, lockRow, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
 import { handleLicensePaymentEvent } from '../licensing/service'
 import { completeUpsellPayment } from '../upsells'
-import { adjustInventoryOnConnection } from '../utils/inventory-adjustment'
 import { emitOrderCancelled, emitOrderPaid, emitOrderPartiallyRefunded, emitOrderPaymentNeedsRefund, emitOrderRefunded, emitOrderRefundFailed } from './events'
-import { carryOutPlannedRestock, isMissingTableError, refundLedgerSupport, refundRows, restock, settleOrderRefunds, unitsLeftToRestock } from './refund-ledger'
+import { carryOutPlannedRestock, confirmRefundRow, isMissingTableError, recordMadeRefund, refundLedgerSupport, refundRows, restoreOrderInventory, retakeOrderInventory, settleOrderRefunds, wasRecordedByHand } from './refund-ledger'
 import { applyUnmatchedPaymentEvents, keepUnmatchedPaymentEvent } from './unmatched-events'
 
 async function loadOrder(orderId: unknown): Promise<Record<string, unknown> | null> {
@@ -112,34 +110,6 @@ function isUniqueViolation(err: unknown): boolean {
     || /duplicate key value/i.test(msg) // postgres wording
 }
 
-/** Put back what an order's lines took, less what a refund already put back. */
-async function restoreOrderInventory(trx: any, orderId: number, now: string, support: LedgerSupport): Promise<RestockedItem[]> {
-  const left = await unitsLeftToRestock(trx, orderId, support)
-  return await restock(trx, [...left].map(([productId, quantity]) => ({ productId, quantity })), now)
-}
-
-/**
- * Take an order's stock again, for one whose failed payment gave it back. All
- * or nothing: when a product has run out, what was taken is returned and the
- * product's id answered. A product without tracked stock always passes.
- */
-async function retakeOrderInventory(trx: any, orderId: number, now: string): Promise<{ ok: true } | { ok: false, productId: number }> {
-  const taken: RestockedItem[] = []
-  for (const [productId, quantity] of await unitsLeftToRestock(trx, orderId, 'none')) {
-    if (await adjustInventoryOnConnection(trx, productId, -quantity, now) > 0) {
-      taken.push({ productId, quantity })
-      continue
-    }
-    const product = await trx.selectFrom('products').where('id', '=', productId).select(['inventory_count']).executeTakeFirst() as { inventory_count?: number | null } | undefined
-    if (product?.inventory_count == null)
-      continue
-    for (const item of taken)
-      await adjustInventoryOnConnection(trx, item.productId, item.quantity, now)
-    return { ok: false, productId }
-  }
-  return { ok: true }
-}
-
 /**
  * Open the event's transaction: find its payment, record the event, lock the
  * payment and read it fresh. The payment is looked up BEFORE the event is
@@ -180,6 +150,7 @@ async function handlePaymentSucceeded(event: PaymentEvent): Promise<boolean> {
   let paidOrder: unknown
   let needsRefund: { orderId: unknown, why: string } | null = null
 
+  const support = await refundLedgerSupport()
   const found = await withPayment(event, async (trx, payment, now) => {
     if (!TAKEN.has(String(payment.status)))
       await trx.updateTable('payments').set({ status: 'succeeded', failure_reason: null, updated_at: now }).where('id', '=', payment.id).execute()
@@ -199,7 +170,7 @@ async function handlePaymentSucceeded(event: PaymentEvent): Promise<boolean> {
         needsRefund = { orderId: order.id, why: 'the order was cancelled before the payment went through' }
         return
       }
-      const retaken = await retakeOrderInventory(trx, Number(order.id), now)
+      const retaken = await retakeOrderInventory(trx, Number(order.id), now, support)
       if (!retaken.ok) {
         needsRefund = { orderId: order.id, why: `product ${retaken.productId} sold out after the first attempt failed` }
         return
@@ -303,6 +274,9 @@ async function handleRefundSucceeded(event: PaymentEvent): Promise<boolean> {
     const own = (event.refundId ? rows.find(row => row.provider_refund_id === event.refundId) : undefined)
       // The provider can confirm a refund before `refundOrder()` has stored its id.
       ?? (event.refundId ? rows.find(row => row.status === 'pending' && !row.provider_refund_id && Number(row.amount) === oneRefund) : undefined)
+      // Someone recorded it by hand without its id. A provider that states the
+      // total needs no such match: the total says whether it is counted.
+      ?? (event.refundId && statedTotal === undefined ? rows.find(row => row.status === 'succeeded' && wasRecordedByHand(row) && !row.provider_refund_id && Number(row.amount) === oneRefund) : undefined)
 
     if (own && own.status !== 'failed') {
       if (own.status === 'pending') {
@@ -312,6 +286,10 @@ async function handleRefundSucceeded(event: PaymentEvent): Promise<boolean> {
           await carryOutPlannedRestock(trx, own.id, now)
         const settled = await settleOrderRefunds(trx, orderId, now, { support, markPartial: true })
         emit = { orderId, amount: Number(own.amount), full: settled.orderStatus === 'REFUNDED' }
+      }
+      else if (!own.provider_refund_id) {
+        // Its id, so the next refund of this size is not taken for this one.
+        await confirmRefundRow(trx, own, event.refundId ?? null, now)
       }
       return
     }
@@ -342,44 +320,13 @@ async function handleRefundSucceeded(event: PaymentEvent): Promise<boolean> {
       return
     }
 
-    const p = sqlHelpers(env.DB_CONNECTION || 'sqlite').param
-    // Compare-and-swap on `refund_amount` so a concurrent refundOrder() or
-    // overlapping webhook delivery can never double-count or double-restock.
-    const cas = await trx.unsafe(
-      `UPDATE payments
-       SET refund_amount = ${p(1)}, updated_at = ${p(2)}
-       WHERE id = ${p(3)}
-         AND COALESCE(refund_amount, 0) = ${p(4)}`,
-      [total, now, Number(payment.id), already],
-    )
-    // Rolled back whole, dedup row included, so the provider's retry applies it.
-    if (mutationCount(cas) === 0)
-      throw new Error(`Payment ${payment.id} was refunded by someone else meanwhile; the event will be retried.`)
-
-    const orderBefore = await trx.selectFrom('orders').where('id', '=', orderId).select(['status']).executeTakeFirst() as { status?: string } | undefined
-    const settled = await settleOrderRefunds(trx, orderId, now, { support })
-    const restocked = settled.becameRefunded ? await restoreOrderInventory(trx, orderId, now, support) : []
-
-    if (own) {
+    const settled = await recordMadeRefund(trx, payment, {
+      amount: refundAmount,
+      reason: `Refunded at ${event.provider}`,
+      providerRefundId: event.refundId ?? null,
       // Turned down once, then made after all.
-      await confirmRefundRow(trx, own, event.refundId ?? null, now)
-    }
-    else if (support !== 'none') {
-      await trx.insertInto('refunds').values({
-        order_id: orderId,
-        payment_id: Number(payment.id),
-        amount: refundAmount,
-        cash_amount: refundAmount,
-        credit_amount: 0,
-        tax_amount: 0,
-        reason: `Refunded at ${event.provider}`,
-        provider_refund_id: event.refundId ?? null,
-        status: 'succeeded',
-        ...(support === 'full' ? { restocked_items: restocked.length > 0 ? JSON.stringify(restocked) : null, order_status_before: orderBefore?.status ?? null } : {}),
-        created_at: now,
-        updated_at: now,
-      }).execute()
-    }
+      row: own,
+    }, now, support)
     if (settled.becameRefunded)
       emit = { orderId, amount: refundAmount, full: true }
   })
@@ -391,14 +338,6 @@ async function handleRefundSucceeded(event: PaymentEvent): Promise<boolean> {
       await (full ? emitOrderRefunded(order, amount) : emitOrderPartiallyRefunded(order, amount))
   }
   return found
-}
-
-async function confirmRefundRow(trx: any, row: RefundRow, refundId: string | null, now: string): Promise<void> {
-  await trx
-    .updateTable('refunds')
-    .set({ status: 'succeeded', updated_at: now, ...(refundId ? { provider_refund_id: refundId } : {}) })
-    .where('id', '=', row.id)
-    .execute()
 }
 
 /**

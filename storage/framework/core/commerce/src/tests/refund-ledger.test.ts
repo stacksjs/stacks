@@ -10,6 +10,7 @@ import { resetRefundLedgerSupport } from '../orders/refund-ledger'
 import { applyAllUnmatchedPaymentEvents } from '../orders/unmatched-events'
 import { handleCommercePaymentEvent } from '../orders/webhook'
 import { store as storePayment } from '../payments/store'
+import { recordRefund } from '../payments/update'
 import { refreshDatabase } from './setup'
 
 /**
@@ -276,6 +277,44 @@ describe('a refund the gateway never answered for', () => {
     await expect(refundOrder({ orderId: s.order, refundPayment: timeout })).rejects.toBeInstanceOf(RefundUnconfirmedError)
     expect((await state(s)).refunded).toBe(5000)
     expect(Number((await row('payments', upsell)).refund_amount)).toBe(0)
+  })
+})
+
+describe('a refund recorded by hand', () => {
+  it('is in the ledger, closes the order and gives its stock back', async () => {
+    const s = await seed()
+    expect(await recordRefund(s.payment, 2000)).toMatchObject({ status: 'partiallyRefunded' })
+    expect(await state(s)).toMatchObject({ order: 'PROCESSING', refunded: 2000, stock: 8 })
+    await recordRefund(s.payment, 3000)
+    expect(await state(s)).toMatchObject({ order: 'REFUNDED', payment: 'refunded', refunded: 5000, stock: 10 })
+    const rows = await db.selectFrom('refunds' as any).selectAll().orderBy('id', 'asc').execute()
+    expect(rows.map((refund: any) => [Number(refund.amount), refund.status])).toEqual([[2000, 'succeeded'], [3000, 'succeeded']])
+  })
+
+  it('is recorded once however often it is sent', async () => {
+    const s = await seed()
+    await recordRefund(s.payment, 2000, { idempotencyKey: 'form-1' })
+    await recordRefund(s.payment, 2000, { idempotencyKey: 'form-1' })
+    expect((await state(s)).refunded).toBe(2000)
+    await expect(recordRefund(s.payment, 100, { idempotencyKey: 'form-1' })).rejects.toThrow('belongs to another refund')
+  })
+
+  it('is not counted again when the provider reports it', async () => {
+    const s = await seed()
+    await recordRefund(s.payment, 1000)
+    await handleCommercePaymentEvent(event('refund.succeeded', 'psp_1', { refundId: 'rf_1', amount: usd(1000) }))
+    expect((await state(s)).refunded).toBe(1000)
+    // The next one of the same size is another refund.
+    await handleCommercePaymentEvent(event('refund.succeeded', 'psp_1', { refundId: 'rf_2', amount: usd(1000) }))
+    expect((await state(s)).refunded).toBe(2000)
+    await recordRefund(s.payment, 1000, { providerRefundId: 'rf_2' })
+    expect((await state(s)).refunded).toBe(2000)
+  })
+
+  it('leaves a cancelled order cancelled, with its stock given back once', async () => {
+    const s = await seed({ status: 'CANCELLED', stock: 10 })
+    await recordRefund(s.payment, 5000)
+    expect(await state(s)).toMatchObject({ order: 'CANCELLED', payment: 'refunded', refunded: 5000, stock: 10 })
   })
 })
 
