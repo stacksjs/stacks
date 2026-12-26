@@ -749,7 +749,7 @@ export async function retryUnconfirmedRefunds(options: { refundPayment: NonNulla
     return outcome
   const now = (options.now ?? new Date()).getTime()
   const staleMs = Math.max(GATEWAY_LEASE_MS, (options.olderThanMinutes ?? 10) * 60_000)
-  const candidates = (await db.selectFrom('refunds').where('status', '=', 'pending').orderBy('id', 'asc').selectAll().execute() as TimedRefundRow[]).filter(isUnconfirmed)
+  const candidates = (await db.selectFrom('refunds').where('status', '=', 'pending').orderBy('id', 'asc').selectAll().execute() as unknown as TimedRefundRow[]).filter(isUnconfirmed)
 
   for (const { id, order_id: orderId } of candidates) {
     const claimed = await db.transaction(async (trx: any): Promise<{ row: TimedRefundRow, reservation: Reservation } | 'too-old' | null> => {

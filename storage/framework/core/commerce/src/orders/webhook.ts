@@ -45,7 +45,7 @@
  */
 
 import type { PaymentDriver, PaymentEvent } from '@stacksjs/payments'
-import type { PaymentRow } from './refund-ledger'
+import type { PaymentRow, RefundRow } from './refund-ledger'
 import { db, lockRow, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
 import { handleLicensePaymentEvent } from '../licensing/service'
