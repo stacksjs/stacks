@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { renderStx } from './fixtures/stx-page'
 
 const components = resolve('storage/framework/defaults/resources/components/Dashboard/Auth')
 const views = resolve('storage/framework/defaults/views/dashboard')
@@ -10,13 +11,12 @@ function read(path: string): string {
 }
 
 describe('dashboard authentication legal navigation', () => {
-  test('registration links resolve to componentized dashboard routes', () => {
-    const register = read(resolve(components, 'Register.stx'))
-
-    expect(register).toContain("localizeAuthHref('/terms', ssrLocalePrefix)")
-    expect(register).toContain("localizeAuthHref('/privacy', ssrLocalePrefix)")
-    expect(register).toContain('href="{{ ssrDefaultTermsHref }}"')
-    expect(register).toContain('href="{{ ssrDefaultPrivacyHref }}"')
+  test('the dashboard\'s sign-up links the legal pages the dashboard serves', async () => {
+    // The page's own content, without the layout it sits in.
+    const page = read(resolve(views, 'register.stx')).match(/@section\('content'\)([\s\S]*)@endsection/)![1]!
+    const html = await renderStx(page, resolve(views, 'register.stx'))
+    expect(html).toContain('<a href="/terms"')
+    expect(html).toContain('<a href="/privacy"')
     expect(read(resolve(views, 'terms.stx'))).toContain('<TermsDashboard />')
     expect(read(resolve(views, 'privacy.stx'))).toContain('<PrivacyDashboard />')
   })

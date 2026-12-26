@@ -20,11 +20,10 @@ export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
 export const ssrEyebrow = text($props.eyebrow, '')
 export const ssrShowLogin = $props.showLogin !== false && $props.showLogin !== 'false'
 export const ssrTermsUrl = localizeAuthHref(text($props.termsUrl, ''), ssrLocalePrefix)
-export const ssrPrivacyUrl = localizeAuthHref(text($props.privacyUrl, ''), ssrLocalePrefix)
+// Without a page of its own, privacy is part of the terms.
+export const ssrPrivacyUrl = localizeAuthHref(text($props.privacyUrl, ''), ssrLocalePrefix) || ssrTermsUrl
 export const ssrTermsVersion = text($props.termsVersion, '')
 export const ssrLoginHref = localizeAuthHref('/login', ssrLocalePrefix)
-export const ssrDefaultTermsHref = localizeAuthHref('/terms', ssrLocalePrefix)
-export const ssrDefaultPrivacyHref = localizeAuthHref('/privacy', ssrLocalePrefix)
 // The fewest characters a new password may have (stacksjs/stacks#3604), from
 // the password policy through the container. 8, the framework's floor, when
 // no container says. Not named for passwords: stx warns about any value with
@@ -47,8 +46,8 @@ const msg = (key: AuthMessageKey, values?: Record<string, string | number>): str
 // The other auth page keeps where this one was asked to return to, so somebody
 // who came from a page that needed them signed in still ends up there.
 const signInHref = (): string => withAuthReturn(localizeAuthHref('/login', ssrLocalePrefix), requestedAuthReturn(useRoute().query))
-const localizedTermsHref = (): string => localizeAuthHref(termsUrl() || '/terms', ssrLocalePrefix)
-const localizedPrivacyHref = (): string => localizeAuthHref(privacyUrl() || '/privacy', ssrLocalePrefix)
+const termsHref = (): string => localizeAuthHref(termsUrl(), ssrLocalePrefix)
+const privacyHref = (): string => localizeAuthHref(privacyUrl() || termsUrl(), ssrLocalePrefix)
 
 const emit = defineEmits(['submit'])
 // A hidden input and a clock, read by the `honeypot` middleware on /register.
@@ -60,8 +59,8 @@ const eyebrow = useReactiveProp<string>('eyebrow', ssrEyebrow)
 const isLoading = useReactiveProp<boolean>('isLoading', false)
 const error = useReactiveProp<string>('error', '')
 const showLogin = useReactiveProp<boolean>('showLogin', ssrShowLogin)
-// From `auth.registration.terms`, through the site's /register page. Unset,
-// the links are the dashboard's own legal pages, /terms and /privacy.
+// From `auth.registration.terms`, through the page. Without terms the form asks
+// for no agreement: there would be nothing to read, and nothing recorded.
 const termsUrl = useReactiveProp<string>('termsUrl', ssrTermsUrl)
 const privacyUrl = useReactiveProp<string>('privacyUrl', ssrPrivacyUrl)
 const termsVersion = useReactiveProp<string>('termsVersion', ssrTermsVersion)
@@ -154,7 +153,7 @@ function validateForm(): boolean {
   if (password() !== passwordConfirmation())
     newErrors.passwordConfirmation = msg('errors.passwordsMismatch')
 
-  if (!agreeToTerms())
+  if (termsUrl() && !agreeToTerms())
     newErrors.terms = msg('errors.termsRequired')
 
   errors.set(newErrors)
@@ -285,8 +284,8 @@ function handleSubmit(): void {
       <!-- Honeypot: hidden from people, filled by bots. See app/Middleware/Honeypot.ts. -->
       <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden" @input="honeypot.set($event.target.value)">
 
-      <!-- Terms Checkbox -->
-      <div class="mb-6">
+      <!-- Terms Checkbox, when there are terms to agree to -->
+      <div :show="termsUrl()" @if(ssrTermsUrl)x-no-cloak@endif class="mb-6">
         <label class="flex gap-2 items-start cursor-pointer">
           <input
             type="checkbox"
@@ -296,9 +295,9 @@ function handleSubmit(): void {
           />
           <span class="text-neutral-600 text-sm dark:text-neutral-400">
             {{ ssrAuth.register.agreePrefix }}
-            <a :show="!termsUrl()" @if(!ssrTermsUrl)x-no-cloak@endif href="{{ ssrDefaultTermsHref }}" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ ssrAuth.register.termsOfService }}</a><a :show="termsUrl()" @if(ssrTermsUrl)x-no-cloak@endif href="{{ ssrTermsUrl || ssrDefaultTermsHref }}" :href="localizedTermsHref()" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ ssrAuth.register.termsOfService }}</a>
+            <a href="{{ ssrTermsUrl }}" :href="termsHref()" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ ssrAuth.register.termsOfService }}</a>
             {{ ssrAuth.register.agreeAnd }}
-            <a :show="!privacyUrl() && !termsUrl()" @if(!ssrPrivacyUrl && !ssrTermsUrl)x-no-cloak@endif href="{{ ssrDefaultPrivacyHref }}" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ ssrAuth.register.privacyPolicy }}</a><a :show="privacyUrl() || termsUrl()" @if(ssrPrivacyUrl || ssrTermsUrl)x-no-cloak@endif href="{{ ssrPrivacyUrl || ssrDefaultPrivacyHref }}" :href="localizedPrivacyHref()" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ ssrAuth.register.privacyPolicy }}</a>
+            <a href="{{ ssrPrivacyUrl }}" :href="privacyHref()" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ ssrAuth.register.privacyPolicy }}</a>
           </span>
         </label>
           <p :if="fieldError('terms')" role="alert" class="mt-1 text-red-600 text-sm dark:text-red-400">{{ fieldError('terms') }}</p>

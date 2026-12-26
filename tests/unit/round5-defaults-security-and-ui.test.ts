@@ -779,7 +779,7 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
       expect(register).toContain('autocomplete="name"')
       expect(register).toContain('autocomplete="email"')
       expect(register).toContain('autocomplete="new-password"')
-      expect(register).toContain("privacyUrl() || '/privacy'")
+      expect(register).toContain('privacyUrl() || termsUrl()')
 
       const registerDash = readRepoFile('storage/framework/defaults/resources/components/Dashboard/Auth/RegisterDashboard.stx')
       expect(registerDash).toContain('if (isLoading()) return')

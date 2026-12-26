@@ -66,10 +66,18 @@ describe('auth pages, first paint', () => {
     expect(tagAround(html, 'Create an account')).toContain('<h1 :text="title()"')
     expect(tagAround(html, 'Full name')).toContain(':text="liveLabel()"')
     expect(tagAround(html, 'Create account')).toContain(':text=')
-    // The app's terms page is the one shown, and the dashboard's own is hidden.
-    expect(html).toMatch(/<a :show="termsUrl\(\)" x-no-cloak href="https:\/\/acme\.test\/terms"/)
-    expect(html).toMatch(/<a :show="!termsUrl\(\)"\s+href="\/terms"[^>]*x-cloak>/)
+    // Agreement is asked for at once, and privacy is part of terms with no page for it.
+    expect(html).toMatch(/<div :show="termsUrl\(\)" x-no-cloak/)
+    expect(html.match(/<a href="https:\/\/acme\.test\/terms"/g)).toHaveLength(2)
     expect(html).toMatch(/<p :show="showLogin\(\)" x-no-cloak/)
+  }, 60_000)
+
+  it('register: asks for no agreement when the app has no terms', async () => {
+    // It linked /terms and /privacy, which only the dashboard's server has.
+    const html = await render('<RegisterDashboard terms-url="" privacy-url="" terms-version=""></RegisterDashboard>')
+    expect(html).toMatch(/<div :show="termsUrl\(\)"[^>]*\sx-cloak>/)
+    expect(html).not.toContain('href="/terms"')
+    expect(html).not.toContain('href="/privacy"')
   }, 60_000)
 
   it('change password: the form with its three fields, not the changed message', async () => {
