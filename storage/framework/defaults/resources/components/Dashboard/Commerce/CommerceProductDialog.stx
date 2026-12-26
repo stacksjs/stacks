@@ -56,7 +56,7 @@ effect(() => {
   price.set(current ? minorToInput(current.price, currency()) : '')
   imageUrl.set(current?.imageUrl || '')
   isAvailable.set(current?.isAvailable ?? true)
-  inventoryCount.set(String(current?.inventoryCount ?? 0))
+  inventoryCount.set(current ? String(current.inventoryCount ?? '') : '0')
   preparationTime.set(String(current?.preparationTime ?? 1))
   categoryId.set(current?.categoryId || '')
   manufacturerId.set(current?.manufacturerId || '')
@@ -155,7 +155,7 @@ function errorMessages(): string[] {
           <div class="sm:col-span-2"><Input v-model:value="slug" label="Slug" :maxLength="255" :required="true" :spellcheck="false" :monospace="true" :hint="'The storefront address, /products/' + (slug() || 'slug') + '.'" @input="markSlugTouched" @blur="normalizeSlug" /></div>
           <div class="sm:col-span-2"><Textarea v-model:value="descriptionText" label="Description" :rows="3" /></div>
           <Input v-model:value="price" :label="'Price (' + currency() + ')'" type="number" min="0" :step="moneyInputStep(currency())" inputmode="decimal" :required="true" :error="price() !== '' ? priceError() : ''" />
-          <Input v-model:value="inventoryCount" label="Inventory count" type="number" min="0" step="1" :required="true" />
+          <Input v-model:value="inventoryCount" label="Inventory count" type="number" min="0" step="1" hint="Leave blank to sell it without tracking stock." />
           <Input v-model:value="preparationTime" label="Preparation time (minutes)" type="number" min="1" step="1" :required="true" />
           <div class="self-end px-3 py-2 min-h-10 bg-gray-50 dark:bg-neutral-900/60 border border-gray-200 rounded-md dark:border-neutral-700">
             <Toggle v-model:checked="isAvailable" label="Available for commerce" labelPosition="left" />

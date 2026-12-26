@@ -24,13 +24,14 @@ const PRODUCTS = Array.from({ length: ROWS }, (_, index) => {
     id,
     name: id === 9 ? 'Latte_100%' : id === 10 ? 'Latte 1000' : `${id % 2 === 0 ? 'item' : 'Item'} ${pad(id)}`,
     available: id % 4 !== 0,
-    inventory: id % 5 === 0 ? 0 : id,
+    // Every eleventh product does not track its stock.
+    inventory: id % 11 === 0 ? null : id % 5 === 0 ? 0 : id,
     category: id > 510 ? 515 : (id % 7) + 1,
     manufacturer: id > 510 ? 520 : (id % 3) + 1,
   }
 })
 type Product = typeof PRODUCTS[number]
-const sellable = (product: Product) => product.available && product.inventory > 0
+const sellable = (product: Product) => product.available && (product.inventory === null || product.inventory > 0)
 const byName = (a: Product, b: Product) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id - b.id
 
 function query(overrides: Partial<PosCatalogQuery> = {}): PosCatalogQuery {
@@ -95,7 +96,7 @@ async function exercise(runner: CommerceSqlRunner, dialect: Dialect) {
   expect(settings.summary).toEqual({
     products: ROWS,
     sellable: PRODUCTS.filter(sellable).length,
-    inventory: PRODUCTS.reduce((sum, product) => sum + product.inventory, 0),
+    inventory: PRODUCTS.reduce((sum, product) => sum + (product.inventory ?? 0), 0),
   })
   expect(settings.categories.map(category => category.label)).toEqual(['bakery', 'Category 001', 'Category 002', 'Category 004', 'Category 005', 'Category 006', 'Category 007', 'Category 515'])
 
@@ -113,6 +114,9 @@ async function exercise(runner: CommerceSqlRunner, dialect: Dialect) {
   // Category and manufacturer past the 500th, read by the ids the page references.
   const last = (await page({ category: '515' })).products.find(product => product.id === '520')!
   expect(last).toMatchObject({ name: 'item 520', categoryId: '515', categoryName: 'Category 515' })
+
+  // Stock that is not tracked reads as null, not as an error or as zero.
+  expect((await readPosProducts([11], runner, dialect))[0]).toMatchObject({ inventoryCount: null })
 
   // The cart's own products, whatever page the catalogue shows; a deleted one is absent.
   const cart = await readPosProducts([520, 3, 99_999], runner, dialect)

@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import {
   countProductRelations,
+  inStock,
   normalizeCommerceProductRecord,
   normalizeCommerceCurrency,
   normalizeManufacturerOption,
   normalizeProductUnitDetail,
   normalizeProductVariantDetail,
+  productWritePayload,
   summarizeCommerceProducts,
   summarizeProductReviews,
 } from './commerce-product-records'
@@ -99,6 +101,21 @@ describe('dashboard commerce product records', () => {
       outOfStock: 1,
       totalInventory: 3,
     })
+  })
+
+  test('reads and writes stock that is not tracked', () => {
+    const record = normalizeCommerceProductRecord({
+      id: 1, name: 'Workshop seat', slug: 'workshop-seat', price: 100, is_available: 1,
+      inventory_count: null, preparation_time: null, created_at: '2026-07-29 12:00:00',
+    }, new Map(), new Map(), new Map(), new Map(), new Map())
+    expect(record).toMatchObject({ inventoryCount: null, preparationTime: null })
+    expect(inStock(record)).toBeTrue()
+    expect(inStock({ inventoryCount: 0 })).toBeFalse()
+    expect(summarizeCommerceProducts([record])).toMatchObject({ outOfStock: 0, totalInventory: 0 })
+
+    const form = { name: 'Seat', slug: 'seat', description: '', price: '1.00', imageUrl: '', isAvailable: true, inventoryCount: '', preparationTime: '1', allergens: '', nutritionalInfo: '', categoryId: '', manufacturerId: '' }
+    expect(productWritePayload(form, 'USD').inventoryCount).toBeNull()
+    expect(productWritePayload({ ...form, inventoryCount: '0' }, 'USD').inventoryCount).toBe(0)
   })
 
   test('rejects corrupt stored values and missing relations', () => {

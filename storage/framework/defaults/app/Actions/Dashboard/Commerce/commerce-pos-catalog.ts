@@ -4,7 +4,7 @@ import type { QueryReader } from '../Content/content-list'
 import { countOf, LIST_PAGE_SIZES, pageWithin, queryText } from '../Content/content-list'
 import type { CommercePosProduct } from './commerce-pos'
 import { normalizeCommercePosProduct, selectCommercePosTaxRate } from './commerce-pos'
-import { PRODUCT_FROM, productFilter, productRecordsFor } from './commerce-product-list'
+import { PRODUCT_FROM, productFilter, productRecordsFor, sellableSql } from './commerce-product-list'
 import type { ProductOption } from './commerce-product-records'
 import { normalizeProductOption } from './commerce-product-records'
 import type { CommerceSqlRunner } from './commerce-sql'
@@ -151,7 +151,7 @@ export async function readPosSettings(
   const [categories, taxRate, totals] = await Promise.all([
     run.unsafe('SELECT c.id, c.name FROM categories c WHERE EXISTS (SELECT 1 FROM products p WHERE p.category_id = c.id) ORDER BY LOWER(c.name) ASC, c.id ASC').execute(),
     readPosTaxRate(run, dialect),
-    run.unsafe(`SELECT COUNT(*) AS product_count, SUM(CASE WHEN ${isTrue('is_available', dialect)} AND inventory_count > 0 THEN 1 ELSE 0 END) AS sellable_count, SUM(inventory_count) AS inventory_total FROM products`).execute(),
+    run.unsafe(`SELECT COUNT(*) AS product_count, SUM(CASE WHEN ${sellableSql('', dialect)} THEN 1 ELSE 0 END) AS sellable_count, SUM(inventory_count) AS inventory_total FROM products`).execute(),
   ])
   const row = sqlRows(totals)[0] ?? {}
   return {

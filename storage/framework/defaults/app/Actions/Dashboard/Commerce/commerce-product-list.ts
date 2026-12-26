@@ -22,7 +22,7 @@ export type ProductSort = typeof PRODUCT_SORTS[number]
 
 /**
  * `sellable` is what the point of sale can ring up: available with stock on
- * hand; `unsellable` is everything else.
+ * hand, or with stock that is not tracked; `unsellable` is everything else.
  */
 export const PRODUCT_AVAILABILITY = ['available', 'unavailable', 'out-of-stock', 'sellable', 'unsellable'] as const
 export type ProductAvailability = typeof PRODUCT_AVAILABILITY[number]
@@ -90,6 +90,11 @@ function sortExpression(sort: ProductSort, dialect: QueryBuilderDialect): string
 export const PRODUCT_FROM = ' FROM products p LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN manufacturers m ON m.id = p.manufacturer_id'
 const FROM = PRODUCT_FROM
 
+/** The `sellable` condition, on `products` as `alias` (`'p.'`, or `''`). */
+export function sellableSql(alias: string, dialect: QueryBuilderDialect): string {
+  return `${isTrue(`${alias}is_available`, dialect)} AND (${alias}inventory_count IS NULL OR ${alias}inventory_count > 0)`
+}
+
 export function productFilter(query: Pick<ProductListQuery, 'search' | 'category' | 'availability'>, dialect: QueryBuilderDialect): { where: string, values: unknown[] } {
   const { bind, values } = binder(dialect)
   const clauses: string[] = []
@@ -102,9 +107,9 @@ export function productFilter(query: Pick<ProductListQuery, 'search' | 'category
   if (query.availability === 'out-of-stock')
     clauses.push('p.inventory_count = 0')
   if (query.availability === 'sellable')
-    clauses.push(`${isTrue('p.is_available', dialect)} AND p.inventory_count > 0`)
+    clauses.push(sellableSql('p.', dialect))
   if (query.availability === 'unsellable')
-    clauses.push(`NOT (${isTrue('p.is_available', dialect)} AND p.inventory_count > 0)`)
+    clauses.push(`NOT (${sellableSql('p.', dialect)})`)
   if (query.search) {
     const pattern = containsPattern(query.search)
     const columns = [
@@ -266,8 +271,8 @@ export function productsCsv(records: CommerceProductRecord[], currency: string, 
     minor(record.price, currency),
     currency,
     record.isAvailable ? 'Available' : 'Unavailable',
-    String(record.inventoryCount),
-    String(record.preparationTime),
+    String(record.inventoryCount ?? ''),
+    String(record.preparationTime ?? ''),
     record.categoryName,
     record.manufacturerName,
     record.allergens.join('; '),

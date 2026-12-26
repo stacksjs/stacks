@@ -6,8 +6,9 @@ export interface CommercePosProduct {
   description: string
   price: number
   isAvailable: boolean
-  inventoryCount: number
-  preparationTime: number
+  /** Units on hand, or null when the product's stock is not tracked. */
+  inventoryCount: number | null
+  preparationTime: number | null
   allergens: string[]
   categoryId: string
   categoryName: string
@@ -201,7 +202,7 @@ export function calculateCommercePosSale(
       throw new TypeError(`Product id "${product.id}" is invalid.`)
     if (!Number.isSafeInteger(product.price) || product.price < 0)
       throw new TypeError(`Product ${id} has an invalid price: expected integer minor units.`)
-    if (!Number.isSafeInteger(product.inventoryCount) || product.inventoryCount < 0)
+    if (product.inventoryCount !== null && (!Number.isSafeInteger(product.inventoryCount) || product.inventoryCount < 0))
       throw new TypeError(`Product ${id} has an invalid inventory count.`)
     return [id, product] as const
   }))
@@ -211,7 +212,7 @@ export function calculateCommercePosSale(
       throw new CommercePosAvailabilityError(`Product ${line.productId} is no longer available.`)
     if (!product.isAvailable)
       throw new CommercePosAvailabilityError(`${product.name} is not available for sale.`)
-    if (line.quantity > product.inventoryCount)
+    if (product.inventoryCount !== null && line.quantity > product.inventoryCount)
       throw new CommercePosAvailabilityError(`${product.name} has only ${product.inventoryCount} available.`)
     const lineTotal = money(product.price * line.quantity)
     return {

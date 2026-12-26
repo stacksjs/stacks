@@ -11,8 +11,10 @@ export interface CommerceProductRecord {
   price: number
   imageUrl: string
   isAvailable: boolean
-  inventoryCount: number
-  preparationTime: number
+  /** Units on hand, or null when the product's stock is not tracked. */
+  inventoryCount: number | null
+  /** Minutes, or null when none is recorded. */
+  preparationTime: number | null
   allergens: string[]
   nutritionalInfo: Record<string, string>
   nutritionalInfoRaw: string
@@ -75,6 +77,7 @@ export interface ProductFormFields {
   price: string
   imageUrl: string
   isAvailable: boolean
+  /** Blank leaves the stock untracked. */
   inventoryCount: string
   preparationTime: string
   allergens: string
@@ -92,7 +95,7 @@ export interface ProductWritePayload {
   price: number
   imageUrl: string
   isAvailable: boolean
-  inventoryCount: number
+  inventoryCount: number | null
   preparationTime: number
   allergens: string
   nutritionalInfo: string
@@ -125,7 +128,7 @@ export function productWritePayload(form: ProductFormFields, currency: string): 
     price: parseMoneyInput(form.price, currency, { min: MIN_PRODUCT_PRICE }),
     imageUrl: form.imageUrl.trim(),
     isAvailable: form.isAvailable,
-    inventoryCount: Number(form.inventoryCount),
+    inventoryCount: String(form.inventoryCount).trim() === '' ? null : Number(form.inventoryCount),
     preparationTime: Number(form.preparationTime),
     allergens: JSON.stringify(allergens),
     nutritionalInfo: form.nutritionalInfo.trim() || '{}',
@@ -185,6 +188,10 @@ function number(input: unknown, source: string, field: string, options: { min?: 
   if (options.max !== undefined && result > options.max)
     throw recordError(source, field, `at most ${options.max}`)
   return result
+}
+
+function optionalNumber(input: unknown, source: string, field: string, options: { min?: number, max?: number } = {}): number | null {
+  return input === null || input === undefined ? null : number(input, source, field, options)
 }
 
 function boolean(input: unknown, source: string, field: string): boolean {
@@ -295,8 +302,8 @@ export function normalizeCommerceProductRecord(
     price: number(value(product, 'price'), source, 'price', { min: 0 }),
     imageUrl: optionalText(value(product, 'image_url', 'imageUrl'), source, 'image_url'),
     isAvailable: boolean(value(product, 'is_available', 'isAvailable'), source, 'is_available'),
-    inventoryCount: number(value(product, 'inventory_count', 'inventoryCount'), source, 'inventory_count', { min: 0 }),
-    preparationTime: number(value(product, 'preparation_time', 'preparationTime'), source, 'preparation_time', { min: 1 }),
+    inventoryCount: optionalNumber(value(product, 'inventory_count', 'inventoryCount'), source, 'inventory_count', { min: 0 }),
+    preparationTime: optionalNumber(value(product, 'preparation_time', 'preparationTime'), source, 'preparation_time', { min: 1 }),
     allergens: stringArray(value(product, 'allergens'), source, 'allergens'),
     nutritionalInfo: stringRecord(nutritionalInfoRaw, source, 'nutritional_info'),
     nutritionalInfoRaw,
@@ -347,13 +354,18 @@ export function normalizeProductUnitDetail(record: any): ProductUnitDetail {
   }
 }
 
+/** Whether there is any to sell: a product whose stock is not tracked always has some. */
+export function inStock(product: { inventoryCount: number | null }): boolean {
+  return product.inventoryCount === null || product.inventoryCount > 0
+}
+
 export function summarizeCommerceProducts(records: CommerceProductRecord[]): CommerceProductSummary {
   return {
     total: records.length,
     available: records.filter(record => record.isAvailable).length,
     unavailable: records.filter(record => !record.isAvailable).length,
     outOfStock: records.filter(record => record.inventoryCount === 0).length,
-    totalInventory: records.reduce((sum, record) => sum + record.inventoryCount, 0),
+    totalInventory: records.reduce((sum, record) => sum + (record.inventoryCount ?? 0), 0),
   }
 }
 

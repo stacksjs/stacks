@@ -84,7 +84,8 @@ export interface UpdateHoldStatusGuard {
 }
 
 export interface InventoryHoldStore {
-  getPhysicalStock: (productId: number) => Promise<number | null>
+  /** Units on hand, `'untracked'` for a product sold without counting stock, null for no such product. */
+  getPhysicalStock: (productId: number) => Promise<number | 'untracked' | null>
   /** Return true only after deduction. False or rejection must leave stock unchanged.
    * Stores that cannot guarantee this must implement atomic confirmHold instead. */
   decrementPhysicalStock?: (productId: number, quantity: number) => Promise<boolean>
@@ -148,6 +149,16 @@ function toNowMs(now?: number | Date): number {
 function physicalUnits(quantity: number): number {
   const units = Math.floor(quantity)
   return Number.isSafeInteger(units) && units > 0 ? units : 0
+}
+
+/** A product's units: NULL in the database means its stock is not tracked. */
+function storedUnits(row: { inventory_count?: number | string | null }): number | 'untracked' {
+  return row.inventory_count == null ? 'untracked' : physicalUnits(Number(row.inventory_count))
+}
+
+/** Units left to reserve, without a limit when stock is not tracked. */
+function unitsAvailable(physical: number | 'untracked', reserved: number): number {
+  return physical === 'untracked' ? Number.POSITIVE_INFINITY : Math.max(0, physicalUnits(physical) - reserved)
 }
 
 function isMissingTableError(err: unknown): boolean {
@@ -283,7 +294,7 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
       if (!row)
         return null
 
-      return physicalUnits(Number(row.inventory_count))
+      return storedUnits(row)
     },
     async decrementPhysicalStock(productId: number, quantity: number) {
       const affected = await adjustInventoryOnConnection(db, productId, -quantity, formatDate(new Date()))
@@ -369,7 +380,7 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
         if (!productRow)
           return { ok: false, reason: 'product-not-found', available: 0 } as ReserveInventoryResult
 
-        const physical = physicalUnits(Number(productRow.inventory_count))
+        const physical = storedUnits(productRow)
 
         const activeRows = await trx
           .selectFrom('inventory_holds')
@@ -380,7 +391,7 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
           .execute() as Array<{ quantity?: number | string | null }>
 
         const reserved = activeRows.reduce((sum, r) => sum + Math.max(0, Number(r.quantity ?? 0)), 0)
-        const available = Math.max(0, physical - reserved)
+        const available = unitsAvailable(physical, reserved)
         if (available < quantity)
           return { ok: false, reason: 'insufficient-stock', available } as ReserveInventoryResult
 
@@ -558,7 +569,7 @@ async function withProductLock<T>(productId: number, fn: () => Promise<T>): Prom
 /**
  * Compute currently available stock for a product: physical `inventory_count`
  * minus all active, unexpired holds. Returns `null` when the product does not
- * exist.
+ * exist, and `Infinity` when its stock is not tracked.
  */
 export async function availableStock(
   productId: number,
@@ -573,7 +584,7 @@ export async function availableStock(
 
   const activeHolds = await store.listActiveHoldsForProduct(productId, nowMs)
   const reserved = activeHolds.reduce((sum, hold) => sum + Math.max(0, hold.quantity), 0)
-  return Math.max(0, physicalUnits(physical) - reserved)
+  return unitsAvailable(physical, reserved)
 }
 
 /**

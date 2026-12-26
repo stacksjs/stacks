@@ -103,6 +103,14 @@ describe('dashboard commerce POS helpers', () => {
   })
 })
 
+it('sells any quantity of a product whose stock is not tracked', () => {
+  const product = {
+    id: '4', name: 'Coffee', description: '', price: 300, isAvailable: true,
+    inventoryCount: null, preparationTime: null, allergens: [], categoryId: '', categoryName: 'Unassigned category',
+  }
+  expect(calculateCommercePosSale([product], [{ productId: 4, quantity: 900, specialInstructions: '' }], 0).totalAmount).toBe(270_000)
+})
+
 it('rounds exact POS half-cent taxes up and refuses totals beyond integer precision', () => {
   const product = {
     id: '4', name: 'Widget', description: '', price: 2500, isAvailable: true,

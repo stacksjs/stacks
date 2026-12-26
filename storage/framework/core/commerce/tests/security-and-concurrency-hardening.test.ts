@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 import { db } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
 import {
+  availableStock,
   confirmInventoryHold,
   createDatabaseInventoryHoldStore,
   createMemoryInventoryHoldStore,
@@ -30,6 +31,28 @@ async function resetTables() {
 describe('commerce security, accuracy & concurrency hardening', () => {
   beforeEach(async () => {
     await resetTables()
+  })
+
+  test('a product whose stock is not tracked can always be reserved, sold and restocked', async () => {
+    await db.insertInto('products').values({ name: 'Seat', slug: 'seat', price: 1000, preparation_time: 1 }).execute()
+    const { id } = await db.selectFrom('products').selectAll().orderBy('id', 'desc').executeTakeFirst() as { id: number }
+    const store = createDatabaseInventoryHoldStore()
+
+    expect(await availableStock(id, { store })).toBe(Number.POSITIVE_INFINITY)
+    const held = await reserveInventory({ cartId: 'c', productId: id, quantity: 500 }, { store })
+    if (!held.ok)
+      throw new Error(held.reason)
+    expect((await confirmInventoryHold(held.hold.id, { store, decrementStock: true })).ok).toBe(true)
+
+    const placed = await orders.placeOrder({
+      order: { status: 'PROCESSING', order_type: 'pickup', total_amount: 1000 } as never,
+      items: [{ productId: id, quantity: 1, price: 1000 }],
+      inventory: [{ id, delta: -1 }],
+    })
+    expect(placed.ok).toBe(true)
+    const product = await db.selectFrom('products').where('id', '=', id).selectAll().executeTakeFirst() as { inventory_count: number | null }
+    expect(product.inventory_count).toBeNull()
+    expect(await availableStock(999_999, { store })).toBeNull()
   })
 
   test('100x sales tax fix: fetchTaxRate uses multiplierOf (rate / 100), filters active status, and validates/rounds discount & shipping', async () => {

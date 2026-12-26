@@ -6,6 +6,7 @@ import { dashboardApi } from '../../../../functions/dashboard-api'
 import { useServerList } from '../../../../functions/dashboard-list'
 import { pushToast } from '../../../../functions/toasts'
 import { formatCurrency } from '@stacksjs/commerce/money'
+import { inStock } from '../../../../app/Actions/Dashboard/Commerce/commerce-product-records'
 
 interface PosPaymentMethod {
   id: string
@@ -31,7 +32,7 @@ interface PosCartLine {
   name: string
   unitPrice: number
   quantity: number
-  inventoryCount: number
+  inventoryCount: number | null
   specialInstructions: string
 }
 
@@ -161,14 +162,14 @@ async function refreshCart(): Promise<void> {
   const currentProducts = new Map((data.records ?? []).map(product => [product.id, product]))
   cartLines.set(cartLines().flatMap((line) => {
     const product = currentProducts.get(line.productId)
-    if (!product || !product.isAvailable || product.inventoryCount <= 0)
+    if (!product || !product.isAvailable || !inStock(product))
       return []
     return [{
       ...line,
       name: product.name,
       unitPrice: product.price,
       inventoryCount: product.inventoryCount,
-      quantity: Math.min(line.quantity, product.inventoryCount),
+      quantity: Math.min(line.quantity, product.inventoryCount ?? line.quantity),
     }]
   }))
 }
@@ -198,12 +199,12 @@ async function loadPos(): Promise<void> {
 }
 
 function addProduct(product: CommercePosProduct): void {
-  if (!product.isAvailable || product.inventoryCount <= 0)
+  if (!product.isAvailable || !inStock(product))
     return
   const lines = [...cartLines()]
   const existing = lines.find(line => line.productId === product.id)
   if (existing) {
-    if (existing.quantity >= product.inventoryCount) {
+    if (product.inventoryCount !== null && existing.quantity >= product.inventoryCount) {
       pushToast('warning', 'Inventory limit reached', { detail: product.name })
       return
     }
@@ -232,7 +233,7 @@ function changeQuantity(productId: string, delta: number): void {
     removeLine(productId)
     return
   }
-  line.quantity = Math.min(next, line.inventoryCount)
+  line.quantity = Math.min(next, line.inventoryCount ?? next)
   cartLines.set(lines)
 }
 

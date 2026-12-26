@@ -28,16 +28,13 @@ export interface CustomerChoice extends ProductChoice {
 export function normalizeProductChoice(record: any): ProductChoice {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'Product')
   const source = `Product ${id}`
-  const inventory = commerceNumber(
-    commerceValue(record, 'inventory_count', 'inventoryCount'),
-    source,
-    'inventory_count',
-    { min: 0, integer: true },
-  )
+  // NULL is a product whose stock is not tracked.
+  const stored = commerceValue(record, 'inventory_count', 'inventoryCount')
+  const inventory = stored == null ? null : commerceNumber(stored, source, 'inventory_count', { min: 0, integer: true })
   return {
     id,
     label: commerceRequiredString(commerceValue(record, 'name'), source, 'name'),
-    detail: `${inventory} in inventory`,
+    detail: inventory === null ? 'Stock not tracked' : `${inventory} in inventory`,
   }
 }
 

@@ -18,7 +18,7 @@ export function inventoryAdjustmentStatement(
       SET inventory_count = inventory_count + ${p(1)},
           updated_at = ${p(2)}
       WHERE id = ${p(3)}
-        AND inventory_count + ${p(4)} >= 0`,
+        AND (inventory_count IS NULL OR inventory_count + ${p(4)} >= 0)`,
     parameters: [delta, updatedAt, productId, delta],
   }
 }
@@ -29,7 +29,8 @@ export function inventoryAdjustmentStatement(
  * Passing a transaction-scoped connection keeps this write on the reserved
  * transaction connection. The conditional UPDATE is the concurrency guard:
  * an insufficient decrement matches zero rows instead of producing negative
- * stock.
+ * stock. A product whose stock is not tracked (NULL) always passes, and stays
+ * untracked.
  */
 export async function adjustInventoryOnConnection(
   connection: UnsafeConnection,
