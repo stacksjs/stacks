@@ -4,7 +4,7 @@ import type { Faker } from '@stacksjs/faker'
 import type { ApiMiddleware, DashboardModelOptions, GeoPoint, ModelReadAuditOptions, ScopedSearchKeyOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
 import type { Validator } from '@stacksjs/validation'
 import { addScrubFields, log } from '@stacksjs/logging/runtime'
-import { db, getDatabaseDialect, hasBeforeQueryHooks, hasReadReplicas, isPretending, markContextWrote, recordPretendedQuery, runBeforeQueryHooks, serializeSqliteWrite, shouldRouteCurrentReadToReplica, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, hasBeforeQueryHooks, hasReadReplicas, isPretending, markContextWrote, mutationCount, recordPretendedQuery, runBeforeQueryHooks, serializeSqliteWrite, shouldRouteCurrentReadToReplica, sqlDateTime } from '@stacksjs/database/runtime'
 import { snakeCase } from '@stacksjs/strings'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import * as modelEvents from '@stacksjs/events'
@@ -18,6 +18,7 @@ import {
   clearObservers,
   getObservers,
   observe,
+  ModelEventCancelledError,
   ObserverCancelledError,
   runObserverHook,
   type ModelObserver,
@@ -108,7 +109,7 @@ import {
 
 export { builtInCasters, enumCast, InvalidEnumCastError }
 export type { CastDefinition, CasterInterface, CastsAttributes, CastType, EnumCastDefinition }
-export { clearObservers, getObservers, observe, ObserverCancelledError }
+export { clearObservers, getObservers, ModelEventCancelledError, observe, ObserverCancelledError }
 export type { ModelObserver, ModelObserverConstructor, ModelObserverInput, ObserverHookName }
 export { StaleObjectError }
 export type { OptimisticLockingOptions }
@@ -538,6 +539,8 @@ type MutableModelDefinition = Omit<ModelDefinition, 'set' | 'traits'> & {
   __traitMethods?: unknown
   /** Stamped by `defineModel`: whether this model's writes wait (see `modelWritesWait`). */
   __writesWait?: boolean | (() => boolean)
+  /** Stamped by `defineModel`: how this model's rows are deleted and restored. */
+  __lifecycle?: ModelLifecycle
 }
 
 interface WrappedModelInstance {
@@ -1523,29 +1526,10 @@ const PROXY_METHOD_DISPATCH: Record<string, ProxyMethodFactory> = {
   restore: ({ rawTarget, target, recv }) => {
     if (typeof (target as any).restore !== 'function') return undefined
     return function (...args: unknown[]) {
-      const def = target._definition as BQBModelDefinition | undefined
-      return settle(function* () {
-        const allowed = yield* wait(runObserverHook(def, 'restoring', recv, eventsAreSuppressed))
-        if (!allowed) return false
-
-        const out = yield* wait(serializeSqliteWrite(() => (target as any).restore(...args)))
-        yield* wait(runObserverHook(def, 'restored', recv, eventsAreSuppressed))
-
-        const searchCfg = resolveSearchConfig(def?.traits?.useSearch, def)
-        if (searchCfg && !eventsAreSuppressed() && !searchSyncIsSuppressed()) {
-          const indexName = searchCfg.index ?? def?.table ?? snakeCase(`${def?.name ?? 'model'}s`)
-          runAfterWrite(`Search index restore for ${def?.name ?? 'Model'}`, async () => {
-            if (typeof searchCfg.shouldBeSearchable === 'function' && !(await searchCfg.shouldBeSearchable(recv))) {
-              const id = target._attributes?.[def?.primaryKey || 'id'] ?? target.id
-              if (id != null) await removeInline(indexName, normalizeSearchDocumentId(id), String(def?.name ?? 'Model'))
-              return
-            }
-            const doc = await projectDocumentFromTrait(recv, searchCfg)
-            if (doc) await indexInline(indexName, doc, String(def?.name ?? 'Model'), searchCfg)
-          })
-        }
-        return keepWrapped(out, rawTarget, recv)
-      })
+      const lifecycle = (target._definition as MutableModelDefinition | undefined)?.__lifecycle
+      const write = () => serializeSqliteWrite(() => (target as any).restore(...args))
+      if (!lifecycle) return keepWrapped(write(), rawTarget, recv)
+      return lifecycle.restore(recv, write).then(out => keepWrapped(out, rawTarget, recv))
     }
   },
   fill: ({ target, recv, casts }) => {
@@ -1939,7 +1923,7 @@ function wrapModelInstance<T extends object>(
                   throw err
                 }
               })
-              if (waitsForTransactionalAudit(def)) {
+              if (waitsForTransactionalAudit(def) || (prop === 'delete' && cascadesInTransaction(def))) {
                 return db.transaction(async () => await runWrite())
               }
               return writeResult(waitsForWrite(def?.__writesWait), () => serializeSqliteWrite(runWrite))
@@ -3054,6 +3038,8 @@ function wrapQueryBuilder(
           markContextWrote()
         }
         const invokeTerminal = () => {
+          if (propName === 'delete' && cascadesInTransaction(state.definition))
+            return db.transaction(async () => await v.apply(target, callArgs))
           if (propName === 'delete' || propName === 'forceDelete')
             return writeResult(waits, () => serializeSqliteWrite(() => v.apply(target, callArgs)))
           if (propName === 'update' && callArgs[0] && typeof callArgs[0] === 'object') {
@@ -3759,18 +3745,15 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         if (id == null) throw new Error(`[ORM] ${definition.name}.delete requires an id as the first argument`)
         const existed = (yield* wait(withoutRetrievedObserver(() => getFind('delete').call(baseModel, id))))
         if (!existed) return false
-        const hasObservers = getObservers(definition).length > 0
-        if (hasObservers) {
-          const deletingOk = yield* wait(runObserverHook(definition, 'deleting', existed, eventsAreSuppressed))
-          if (!deletingOk) return false
-        }
         markContextWrote()
-        yield* wait(getWhere('delete').call(baseModel, pk, id).delete())
-        if (hasObservers) {
-          yield* wait(runObserverHook(definition, 'deleted', existed, eventsAreSuppressed))
+        try {
+          // The builder runs the delete hooks, and with them the observers and
+          // the parent touches. Running those here as well called each twice.
+          yield* wait(getWhere('delete').call(baseModel, pk, id).delete())
         }
-        if ((definition as { touches?: readonly string[] }).touches?.length) {
-          yield* wait(touchParents(definition as Record<string, any>, existed))
+        catch (err) {
+          if (err instanceof ObserverCancelledError) return false
+          throw err
         }
         return true
       })
@@ -5956,7 +5939,8 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
 
   const userHooks = (definition as unknown as BQBModelDefinition).hooks
   const encryption = encryptionHooks(definition)
-  const hooks = mergeModelHooks(encryption.first, userHooks, classObserverHooks, observeHooks, searchHooks, touchesHooks, auditTrailHooks as BQBModelDefinition['hooks'], activityTrailHooks as BQBModelDefinition['hooks'], encryption.last)
+  const softDeleteHooks = buildSoftDeleteHooks(definition as unknown as BQBModelDefinition)
+  const hooks = mergeModelHooks(encryption.first, softDeleteHooks, userHooks, classObserverHooks, observeHooks, searchHooks, touchesHooks, auditTrailHooks as BQBModelDefinition['hooks'], activityTrailHooks as BQBModelDefinition['hooks'], encryption.last)
 
   // Build trait methods based on model config. Computed early (before
   // `defWithHooks`/`createModel`) and stamped onto `definition` itself so
@@ -5973,6 +5957,12 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
   // instance write is a promise, as the static writes already are.
   const writesWait = auditOpts?.enabled ? () => modelWritesWait(definition) : modelWritesWait(definition)
   ;(definition as unknown as Record<string, unknown>).__writesWait = writesWait
+  // On the definition, so an instance finds it however it was loaded.
+  ;(definition as unknown as Record<string, unknown>).__lifecycle = createModelLifecycle(
+    definition as unknown as BQBModelDefinition,
+    hooks,
+    () => baseModel as Record<string, any>,
+  )
 
   // A model that declares `useAuth` can hold personal access tokens, so it gets
   // the relation rather than restating it. That is the whole point of the
@@ -6075,7 +6065,7 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
   const softDeleteTraits = (definition as { traits?: { useSoftDeletes?: unknown, softDeletable?: unknown } }).traits
   const softDeleteFlag = softDeleteTraits?.useSoftDeletes || softDeleteTraits?.softDeletable
   if (softDeleteFlag) {
-    applySoftDeletes(baseModel, defWithHooks as BQBModelDefinition, softDeleteFlag)
+    applySoftDeletes(baseModel, defWithHooks as BQBModelDefinition)
   }
 
   // Audit trait must run AFTER soft-delete wiring so it wraps the final
@@ -6358,10 +6348,8 @@ function buildClassObserverHooks(definition: BQBModelDefinition): BQBModelDefini
   }
 }
 
-function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['hooks'] | undefined {
-  const observe = definition.traits?.observe
-  if (!observe) return undefined
-
+/** How a model's `<model>:<verb>` events are dispatched, by its write hooks and by `restore()`. */
+function createModelEventDispatcher(definition: BQBModelDefinition) {
   const modelName = definition.name.toLowerCase()
 
   // Model events deliver a PLAIN attribute object, not the raw
@@ -6425,6 +6413,48 @@ function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['ho
     }
   })
 
+  // Dispatches a before-event and returns false if the handler cancels
+  // the operation. Same re-throw policy as `dispatchEvent` — a broken
+  // `before*` listener used to silently allow the operation through
+  // because the catch returned `true` (default-allow). Now: the save
+  // fails on listener error unless STACKS_ORM_EVENT_ERRORS=swallow.
+  /** Said once per event: an asynchronous before-listener turns that model's writes into promises. */
+  const warnedAsyncBefore = new Set<string>()
+  const dispatchBeforeEvent = (event: string, data: any): boolean | Promise<boolean> => settle(function* () {
+    if (eventsAreSuppressed()) return true
+    try {
+      // Collect outcomes because dispatch logs and swallows failures. Explicit
+      // cancellation still wins when the swallow opt-out is enabled. The event
+      // name is composed from the model at runtime.
+      const answer = modelEvents.dispatchAndCollectInPlace(event as Parameters<typeof modelEvents.dispatchAndCollectInPlace>[0], data)
+      if (answer && typeof (answer as { then?: unknown }).then === 'function' && !warnedAsyncBefore.has(event)) {
+        // A listener that can cancel the write has to be heard before the
+        // write. An asynchronous one is still waited for, so cancelling keeps
+        // working, but the write it belongs to is then a promise.
+        warnedAsyncBefore.add(event)
+        log.warn(`[orm] '${event}' has an asynchronous listener, so this write waits for it and returns a promise. A listener that answers in place keeps the write in place.`)
+      }
+      const results = yield* wait(answer)
+      if (results.some(result => result.ok && result.value === false)) return false
+      const failure = results.find(result => !result.ok)
+      if (failure && !failure.ok) throw failure.error
+    }
+    catch (err) {
+      console.error(`[ORM] Before-event '${event}' handler error:`, err)
+      if (process.env.STACKS_ORM_EVENT_ERRORS !== 'swallow') throw err
+    }
+    return true
+  })
+
+  return { modelName, toEventPayload, dispatchEvent, dispatchBeforeEvent }
+}
+
+function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['hooks'] | undefined {
+  const observe = definition.traits?.observe
+  if (!observe) return undefined
+
+  const { modelName, toEventPayload, dispatchEvent, dispatchBeforeEvent } = createModelEventDispatcher(definition)
+
   // Model-level broadcasting (stacksjs/stacks#1874 F-10).
   //
   // Opt-in via `traits.broadcastOn` (channels) + `traits.broadcastWith`
@@ -6465,39 +6495,6 @@ function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['ho
     }
   }
 
-  // Dispatches a before-event and returns false if the handler cancels
-  // the operation. Same re-throw policy as `dispatchEvent` — a broken
-  // `before*` listener used to silently allow the operation through
-  // because the catch returned `true` (default-allow). Now: the save
-  // fails on listener error unless STACKS_ORM_EVENT_ERRORS=swallow.
-  /** Said once per event: an asynchronous before-listener turns that model's writes into promises. */
-  const warnedAsyncBefore = new Set<string>()
-  const dispatchBeforeEvent = (event: string, data: any): boolean | Promise<boolean> => settle(function* () {
-    if (eventsAreSuppressed()) return true
-    try {
-      // Collect outcomes because dispatch logs and swallows failures. Explicit
-      // cancellation still wins when the swallow opt-out is enabled. The event
-      // name is composed from the model at runtime.
-      const answer = modelEvents.dispatchAndCollectInPlace(event as Parameters<typeof modelEvents.dispatchAndCollectInPlace>[0], data)
-      if (answer && typeof (answer as { then?: unknown }).then === 'function' && !warnedAsyncBefore.has(event)) {
-        // A listener that can cancel the write has to be heard before the
-        // write. An asynchronous one is still waited for, so cancelling keeps
-        // working, but the write it belongs to is then a promise.
-        warnedAsyncBefore.add(event)
-        log.warn(`[orm] '${event}' has an asynchronous listener, so this write waits for it and returns a promise. A listener that answers in place keeps the write in place.`)
-      }
-      const results = yield* wait(answer)
-      if (results.some(result => result.ok && result.value === false)) return false
-      const failure = results.find(result => !result.ok)
-      if (failure && !failure.ok) throw failure.error
-    }
-    catch (err) {
-      console.error(`[ORM] Before-event '${event}' handler error:`, err)
-      if (process.env.STACKS_ORM_EVENT_ERRORS !== 'swallow') throw err
-    }
-    return true
-  })
-
   const events = observe === true
     ? ['create', 'update', 'delete']
     : Array.isArray(observe) ? observe : []
@@ -6514,9 +6511,9 @@ function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['ho
       // for inserts only — Eloquent semantics. Either listener can
       // cancel the operation by returning `false`.
       const savingOk = yield* wait(dispatchBeforeEvent(`${modelName}:saving`, model))
-      if (!savingOk) throw new Error(`[ORM] ${modelName}:saving event cancelled the operation`)
+      if (!savingOk) throw new ModelEventCancelledError(modelName, 'saving')
       const creatingOk = yield* wait(dispatchBeforeEvent(`${modelName}:creating`, model))
-      if (!creatingOk) throw new Error(`[ORM] ${modelName}:creating event cancelled the operation`)
+      if (!creatingOk) throw new ModelEventCancelledError(modelName, 'creating')
     })
     hooks.afterCreate = (model: any) => settle(function* () {
       // Order: `created` first (specific), then `saved` (general) — same
@@ -6534,9 +6531,9 @@ function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['ho
     hooks.beforeUpdate = (model: any) => settle(function* () {
       log.debug(`[orm] Update ${modelName}#${model?.id ?? 'unknown'}`, model)
       const savingOk = yield* wait(dispatchBeforeEvent(`${modelName}:saving`, model))
-      if (!savingOk) throw new Error(`[ORM] ${modelName}:saving event cancelled the operation`)
+      if (!savingOk) throw new ModelEventCancelledError(modelName, 'saving')
       const updatingOk = yield* wait(dispatchBeforeEvent(`${modelName}:updating`, model))
-      if (!updatingOk) throw new Error(`[ORM] ${modelName}:updating event cancelled the operation`)
+      if (!updatingOk) throw new ModelEventCancelledError(modelName, 'updating')
     })
     hooks.afterUpdate = (model: any) => settle(function* () {
       const payload = toEventPayload(model)
@@ -6549,7 +6546,7 @@ function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['ho
     hooks.beforeDelete = (model: any) => settle(function* () {
       log.debug(`[orm] Delete ${modelName}#${model?.id ?? 'unknown'}`)
       const shouldProceed = yield* wait(dispatchBeforeEvent(`${modelName}:deleting`, model))
-      if (!shouldProceed) throw new Error(`[ORM] ${modelName}:deleting event cancelled the operation`)
+      if (!shouldProceed) throw new ModelEventCancelledError(modelName, 'deleting')
     })
     hooks.afterDelete = (model: any) => settle(function* () {
       yield* wait(dispatchEvent(`${modelName}:deleted`, toEventPayload(model)))
@@ -6824,8 +6821,7 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
   }
 
   const handleDelete = async (model: any) => {
-    const attrs = model?._attributes ?? model
-    if (searchConfig.softDelete && attrs?.deleted_at != null) {
+    if (searchConfig.softDelete && wasMarkedDeleted(model)) {
       await syncDocument(model)
       return
     }
@@ -6988,6 +6984,152 @@ function buildTraitMethods(definition: BQBModelDefinition): TraitMethods {
   return methods
 }
 
+/** The trait's options, or null on a model without soft deletes. */
+function softDeleteOptionsOf(definition: BQBModelDefinition): ReturnType<typeof resolveSoftDeleteOptions> | null {
+  const traits = (definition as { traits?: { useSoftDeletes?: unknown, softDeletable?: unknown } }).traits
+  const flag = traits?.useSoftDeletes || traits?.softDeletable
+  return flag ? resolveSoftDeleteOptions(flag) : null
+}
+
+/** What `deleted_at` held when a delete of the instance began. */
+const deletedAtBefore = new WeakMap<object, unknown>()
+
+function deletedAtOf(model: any): unknown {
+  return (model?._attributes ?? model)?.deleted_at ?? null
+}
+
+/**
+ * Whether the delete that just ran marked this row rather than removing it.
+ * `deleted_at` alone cannot say: purging a row that was already in the trash
+ * leaves the column set on the instance as well.
+ */
+function wasMarkedDeleted(model: any): boolean {
+  const now = deletedAtOf(model)
+  return now != null && model?._exists !== false && now !== deletedAtBefore.get(model)
+}
+
+/**
+ * The part of a delete that belongs to the soft-delete trait, as lifecycle
+ * hooks. bun-query-builder runs these for `row.delete()` and `query.delete()`
+ * too, so a cascade no longer depends on which of them the caller used.
+ */
+function buildSoftDeleteHooks(definition: BQBModelDefinition): BQBModelDefinition['hooks'] | undefined {
+  const options = softDeleteOptionsOf(definition)
+  if (!options) return undefined
+  const pk = definition.primaryKey || 'id'
+  return {
+    beforeDelete: (model: any) => {
+      deletedAtBefore.set(model, deletedAtOf(model))
+    },
+    ...(options.cascade?.length
+      ? {
+          afterDelete: (model: any) => {
+            const id = model?._attributes?.[pk] ?? model?.[pk]
+            if (id == null || !wasMarkedDeleted(model)) return
+            return cascadeSoftDelete(definition as unknown as Parameters<typeof cascadeSoftDelete>[0], options, id, 'softDelete')
+          },
+        }
+      : {}),
+  }
+}
+
+/**
+ * A soft delete that cascades is one transaction, so a child that fails takes
+ * the parent's mark back with it (stacksjs/stacks#1876 O-3).
+ * `STACKS_ORM_CASCADE_SWALLOW=true` opts out here and in `cascadeChildren`.
+ */
+function cascadesInTransaction(definition: unknown): boolean {
+  return Boolean(definition && softDeleteOptionsOf(definition as BQBModelDefinition)?.cascade?.length)
+    && process.env.STACKS_ORM_CASCADE_SWALLOW !== 'true'
+}
+
+/**
+ * Deletes and restores with everything the model attaches to them, for a
+ * writer that issues the statement itself: the soft-delete statics, a
+ * restored instance, and the generated API routes.
+ */
+export interface ModelLifecycle {
+  /** Rows read outside the model, as instances its hooks can take. */
+  hydrate: (rows: readonly Record<string, unknown>[]) => any[]
+  /**
+   * Run `write` between the delete hooks of `rows`, and answer with how many
+   * rows it changed. `write` is given the `deleted_at` to store when marking.
+   */
+  remove: (rows: readonly any[], options: { mark: boolean, at?: string }, write: (at: string) => unknown) => Promise<number>
+  /** Run `write` between the restore hooks of `row`. `false` when a listener cancelled it. */
+  restore: <T>(row: any, write: () => T) => Promise<Awaited<T> | false>
+}
+
+function lifecycleOf(definition: unknown): ModelLifecycle {
+  return (definition as { __lifecycle: ModelLifecycle }).__lifecycle
+}
+
+function createModelLifecycle(
+  definition: BQBModelDefinition,
+  hooks: BQBModelDefinition['hooks'] | undefined,
+  model: () => Record<string, any>,
+): ModelLifecycle {
+  const pk = definition.primaryKey || 'id'
+  const softDeletes = softDeleteOptionsOf(definition)
+  const events = definition.traits?.observe ? createModelEventDispatcher(definition) : null
+  const inTransaction = <T>(needed: boolean, run: () => Promise<T>): Promise<T> =>
+    needed ? Promise.resolve(db.transaction(run) as T | Promise<T>) : run()
+
+  const syncRestoredDocument = (id: number | string): void => {
+    const searchConfig = resolveSearchConfig(definition.traits?.useSearch, definition)
+    if (!searchConfig || eventsAreSuppressed() || searchSyncIsSuppressed()) return
+    const indexName = searchConfig.index ?? definition.table ?? snakeCase(`${definition.name}s`)
+    runAfterWrite(`Search index restore for ${definition.name}#${id}`, async () => {
+      const row = await model().query().withTrashed().where(pk, id).first()
+      if (!row) return
+      const wanted = typeof searchConfig.shouldBeSearchable !== 'function' || await searchConfig.shouldBeSearchable(row)
+      const doc = wanted ? await projectDocumentFromTrait(row, searchConfig) : null
+      if (doc) await indexInline(indexName, doc, definition.name, searchConfig)
+      else await removeInline(indexName, normalizeSearchDocumentId(id), definition.name)
+    })
+  }
+
+  return {
+    hydrate: rows => hydrateRowsForModel(rows.map(row => ({ ...row })), model()),
+
+    remove: (rows, { mark, at = sqlDateTime() }, write) =>
+      inTransaction((mark && cascadesInTransaction(definition)) || waitsForTransactionalAudit(definition as unknown as MutableModelDefinition), async () => {
+        // Every beforeDelete runs before anything is written, so one that
+        // cancels stops the whole delete, as the builder's own does.
+        for (const row of rows) await hooks?.beforeDelete?.(row)
+        const written = await write(at)
+        const changed = typeof written === 'boolean' ? Number(written) : mutationCount(written)
+        if (changed === 0) return 0
+        for (const row of rows) {
+          if (mark) row._attributes.deleted_at = at
+          else row._exists = false
+          await hooks?.afterDelete?.(row)
+        }
+        return changed
+      }),
+
+    restore: async <T>(row: any, write: () => T): Promise<Awaited<T> | false> => {
+      const id = row?._attributes?.[pk] ?? row?.[pk]
+      if (!await runObserverHook(definition, 'restoring', row, eventsAreSuppressed)) return false
+      if (events && !await events.dispatchBeforeEvent(`${events.modelName}:restoring`, events.toEventPayload(row))) return false
+
+      const out = await inTransaction<Awaited<T>>(cascadesInTransaction(definition), async () => {
+        const written = await write()
+        if (softDeletes?.cascade?.length && written !== false)
+          await cascadeSoftDelete(definition as unknown as Parameters<typeof cascadeSoftDelete>[0], softDeletes, id, 'restore')
+        return written
+      })
+      if (out === false) return false
+
+      if (row?._attributes) row._attributes.deleted_at = null
+      await runObserverHook(definition, 'restored', row, eventsAreSuppressed)
+      if (events) await events.dispatchEvent(`${events.modelName}:restored`, events.toEventPayload(row))
+      syncRestoredDocument(id)
+      return out
+    },
+  }
+}
+
 /**
  * Apply the soft-deletes shim to a model's static surface. Called by
  * `defineModel()` when `traits.useSoftDeletes` is set on the definition.
@@ -7001,171 +7143,47 @@ function buildTraitMethods(definition: BQBModelDefinition): TraitMethods {
 function applySoftDeletes(
   baseModel: Record<string, unknown>,
   definition: BQBModelDefinition,
-  traitFlag: unknown,
 ): void {
   // The model is assembled here and gains the query surface `createSoftDeleteMethods`
   // asks for as it goes, so the conversion passes through `unknown`.
   const helpers = createSoftDeleteMethods(baseModel as unknown as Parameters<typeof createSoftDeleteMethods>[0], definition.primaryKey || 'id')
-  const options = resolveSoftDeleteOptions(traitFlag)
-  const parentDef = definition as unknown as { name: string, hasMany?: ReadonlyArray<string>, hasOne?: ReadonlyArray<string> }
-  const modelName = definition.name.toLowerCase()
-
-  // Lazy event-dispatch helpers, mirroring buildEventHooks but local to
-  // soft-delete restore. We only fire these when the `observe` trait is
-  // on (matching the rest of the lifecycle-event policy) — otherwise
-  // restore() stays a quiet UPDATE.
-  const observeOn = definition.traits?.observe != null && definition.traits?.observe !== false
-  const fireRestoring = async (id: number | string): Promise<boolean> => {
-    if (eventsAreSuppressed()) return true
-    if (getObservers(definition).length > 0) {
-      const pkCol = definition.primaryKey || 'id'
-      const candidate = typeof baseModel.query === 'function'
-        ? await withoutRetrievedObserver(() => (baseModel.query as () => any)().withTrashed().where(pkCol, id).first())
-        : { [pkCol]: id }
-      const allowed = await runObserverHook(definition, 'restoring', candidate ?? { [pkCol]: id }, eventsAreSuppressed)
-      if (!allowed) return false
-    }
-    if (!observeOn) return true
-    try {
-      const { dispatchAsync } = modelEvents
-      const results = (await dispatchAsync(`${modelName}:restoring` as Parameters<typeof dispatchAsync>[0], { id })) as unknown[]
-      if (Array.isArray(results) && results.some(r => r === false)) return false
-    }
-    catch (err: any) {
-      if (err?.code !== 'MODULE_NOT_FOUND')
-        console.error(`[ORM] Before-event '${modelName}:restoring' handler error:`, err)
-    }
-    return true
-  }
-  const fireRestored = async (id: number | string): Promise<void> => {
-    if (eventsAreSuppressed()) return
-    if (getObservers(definition).length > 0) {
-      const pkCol = definition.primaryKey || 'id'
-      const restored = typeof baseModel.query === 'function'
-        ? await withoutRetrievedObserver(() => (baseModel.query as () => any)().withTrashed().where(pkCol, id).first())
-        : { [pkCol]: id }
-      await runObserverHook(definition, 'restored', restored ?? { [pkCol]: id }, eventsAreSuppressed)
-    }
-    if (!observeOn) return
-    try {
-      const { dispatch } = modelEvents
-      await dispatch(`${modelName}:restored` as Parameters<typeof dispatch>[0], { id })
-    }
-    catch (err: any) {
-      if (err?.code !== 'MODULE_NOT_FOUND')
-        console.error(`[ORM] Event '${modelName}:restored' handler error:`, err)
-    }
-  }
-
-  // Wrap the raw helpers with event dispatch + cascade. Pre-fix the
-  // restore path wrote `deleted_at = null` directly with no observers
-  // ever fired — the audit's #11 specifically called this out, since a
-  // listener watching for "user came back" via `restored` was never going
-  // to receive the event.
-  //
-  // Cascade is wrapped in a transaction (stacksjs/stacks#1876 O-3) so
-  // a child-cascade failure rolls back the parent's soft-delete /
-  // restore. Without this, the parent committed first and a failing
-  // child left the schema in an inconsistent state with no signal to
-  // the caller. The transaction is opt-out via
-  // `STACKS_ORM_CASCADE_SWALLOW=true` (the cascadeChildren callsite
-  // honors the same env var — same boundary, same opt-out).
-  const transactional = process.env.STACKS_ORM_CASCADE_SWALLOW !== 'true'
-  const searchConfig = resolveSearchConfig(definition.traits?.useSearch, definition)
-  const searchIndexName = searchConfig ? (searchConfig.index ?? definition.table ?? snakeCase(`${definition.name}s`)) : null
   const pk = definition.primaryKey || 'id'
+  const lifecycle = lifecycleOf(definition)
 
-  const syncSearchForId = (id: number | string, mode: 'upsert' | 'delete') => {
-    if (!searchConfig || !searchIndexName || eventsAreSuppressed() || searchSyncIsSuppressed()) return
-    runAfterWrite(`Search index ${mode} for ${definition.name}#${id}`, async () => {
-      if (mode === 'delete') {
-        await removeInline(searchIndexName, normalizeSearchDocumentId(id), definition.name)
-        return
-      }
-      const row = await (baseModel.query as () => any)().withTrashed().where(pk, id).first()
-      if (!row) return
-      if (typeof searchConfig.shouldBeSearchable === 'function' && !(await searchConfig.shouldBeSearchable(row))) {
-        await removeInline(searchIndexName, normalizeSearchDocumentId(id), definition.name)
-        return
-      }
-      const doc = await projectDocumentFromTrait(row, searchConfig)
-      if (!doc) {
-        await removeInline(searchIndexName, normalizeSearchDocumentId(id), definition.name)
-        return
-      }
-      await indexInline(searchIndexName, doc, definition.name, searchConfig)
-    })
-  }
+  const trashedRow = (id: number | string) =>
+    withoutRetrievedObserver(() => helpers.onlyTrashed().where(pk, id).first())
 
+  // The static writes go through the same lifecycle as `row.delete()` and
+  // `query.delete()`: hooks, observers, `<model>:deleting` / `:deleted`,
+  // cascade and search. They used to run the class observers alone, so a
+  // listener on `user:deleted` heard nothing from `User.delete(id)`, and both
+  // answered `true` for an id that matched no row.
   const softDeleteFn = async (id: number | string): Promise<boolean> => {
-    const hasObservers = getObservers(definition).length > 0 && !eventsAreSuppressed()
-    let targetForObserver: any
-    if (hasObservers) {
-      targetForObserver = typeof baseModel.query === 'function'
-        ? await withoutRetrievedObserver(() => (baseModel.query as () => any)().where(pk, id).first())
-        : { [pk]: id }
-      const allowed = await runObserverHook(definition, 'deleting', targetForObserver ?? { [pk]: id }, eventsAreSuppressed)
-      if (!allowed) return false
+    const row = await withoutRetrievedObserver(() => (baseModel.query as () => any)().where(pk, id).first())
+    if (!row) return false
+    try {
+      return await lifecycle.remove([row], { mark: true }, at => helpers.softDelete(id, at)) > 0
     }
-    let ok: boolean
-    if (!options.cascade?.length || !transactional) {
-      ok = await helpers.softDelete(id)
-      if (ok && options.cascade?.length)
-        await cascadeSoftDelete(parentDef, options, id, 'softDelete')
+    catch (err) {
+      if (err instanceof ObserverCancelledError) return false
+      throw err
     }
-    else {
-      const { db } = await import('@stacksjs/database/runtime')
-      ok = await db.transaction(async () => {
-        const inner = await helpers.softDelete(id)
-        if (inner)
-          await cascadeSoftDelete(parentDef, options, id, 'softDelete')
-        return inner
-      })
-    }
-    if (ok && hasObservers) {
-      await runObserverHook(definition, 'deleted', targetForObserver ?? { [pk]: id }, eventsAreSuppressed)
-    }
-    if (ok && searchConfig) {
-      syncSearchForId(id, searchConfig.softDelete ? 'upsert' : 'delete')
-    }
-    return ok
   }
 
   const restoreFn = async (id: number | string): Promise<boolean> => {
-    const proceed = await fireRestoring(id)
-    if (!proceed) return false
-    let ok: boolean
-    if (!options.cascade?.length || !transactional) {
-      ok = await helpers.restore(id)
-      if (ok) {
-        if (options.cascade?.length)
-          await cascadeSoftDelete(parentDef, options, id, 'restore')
-        await fireRestored(id)
-      }
-    }
-    else {
-      const { db } = await import('@stacksjs/database/runtime')
-      ok = await db.transaction(async () => {
-        const inner = await helpers.restore(id)
-        if (inner)
-          await cascadeSoftDelete(parentDef, options, id, 'restore')
-        return inner
-      })
-      if (ok) await fireRestored(id)
-    }
-    if (ok && searchConfig) {
-      // afterRestore search re-indexing hook
-      syncSearchForId(id, 'upsert')
-    }
-    return ok
+    const row = await trashedRow(id)
+    if (!row) return false
+    return await lifecycle.restore(row, () => helpers.restore(id)) !== false
   }
 
   const forceDeleteFn = async (id: number | string): Promise<boolean> => {
-    const ok = await helpers.forceDelete(id)
-    if (ok && searchConfig) {
-      syncSearchForId(id, 'delete')
+    try {
+      return await helpers.forceDelete(id)
     }
-    return ok
+    catch (err) {
+      if (err instanceof ObserverCancelledError) return false
+      throw err
+    }
   }
 
   // Replace `delete` with the soft-delete variant; expose the original

@@ -63,9 +63,9 @@ export interface SoftDeleteOptions {
 }
 
 export interface SoftDeleteHelpers {
-  /** Mark a row as soft-deleted (sets `deleted_at`). */
-  softDelete: (id: number | string) => Promise<boolean>
-  /** Restore a soft-deleted row. */
+  /** Mark a row as soft-deleted (sets `deleted_at`). `false` when no live row has the id. */
+  softDelete: (id: number | string, at?: string) => Promise<boolean>
+  /** Restore a soft-deleted row. `false` when no trashed row has the id. */
   restore: (id: number | string) => Promise<boolean>
   /** Issue a real DELETE, bypassing the soft-delete trait. */
   forceDelete: (id: number | string) => Promise<boolean>
@@ -87,22 +87,17 @@ export interface SoftDeleteHelpers {
  */
 export function createSoftDeleteMethods(model: SoftDeleteCapableModel, primaryKey: string = 'id'): SoftDeleteHelpers {
   return {
-    async softDelete(id) {
-      const now = sqlDateTime()
+    async softDelete(id, at = sqlDateTime()) {
       const q: any = (model).where(primaryKey, id)
-      if (typeof q?.update === 'function') {
-        await q.update({ [DELETED_AT_COLUMN]: now })
-        return true
-      }
+      if (typeof q?.update === 'function')
+        return mutationCount(await q.update({ [DELETED_AT_COLUMN]: at })) > 0
       return false
     },
 
     async restore(id) {
-      const q: any = (model).where(primaryKey, id).withTrashed()
-      if (typeof q?.update === 'function') {
-        await q.update({ [DELETED_AT_COLUMN]: null })
-        return true
-      }
+      const q: any = (model).where(primaryKey, id).onlyTrashed()
+      if (typeof q?.update === 'function')
+        return mutationCount(await q.update({ [DELETED_AT_COLUMN]: null })) > 0
       return false
     },
 
@@ -283,12 +278,11 @@ async function cascadeChildren(
         const ids = rows
           .map(r => (r as Record<string, unknown>)?.[childPk] as number | string | undefined)
           .filter((id): id is number | string => id != null)
-        // Process in bounded concurrent batches instead of N+1 sequential awaits
-        const BATCH = 16
-        for (let i = 0; i < ids.length; i += BATCH) {
-          // eslint-disable-next-line no-await-in-loop
-          await Promise.all(ids.slice(i, i + BATCH).map(id => childSoftDelete.call(childModel, id)))
-        }
+        // One at a time: these share the transaction's one connection, and a
+        // child that cascades itself opens a savepoint on it. Two savepoints
+        // open at once are released in the wrong order.
+        for (const id of ids)
+          await childSoftDelete.call(childModel, id)
         return
       }
 
@@ -309,24 +303,18 @@ async function cascadeChildren(
         log.debug(`[orm] cascade restore: child has no restore() - nothing to do`)
         return
       }
-      // Restore every row currently pointing at the parent (whether
-      // soft-deleted or not — restoring a non-deleted row is a no-op).
-      // We use `withTrashed()` if available so soft-deleted rows are
-      // visible to the where clause; otherwise the default query has
-      // already filtered them out and we'd find nothing to restore.
-      const withTrashed = childModel.withTrashed as (() => any) | undefined
-      const baseQ = typeof withTrashed === 'function' ? withTrashed.call(childModel) : childModel
+      // Only the trashed ones: restoring a row that was never deleted would
+      // fire its restore hooks for nothing.
+      const onlyTrashed = childModel.onlyTrashed as (() => any) | undefined
+      const baseQ = typeof onlyTrashed === 'function' ? onlyTrashed.call(childModel) : childModel
       const q = (baseQ as { where?: (...a: unknown[]) => any }).where?.(foreignKey, parentId)
       const rows: unknown[] = typeof q?.get === 'function' ? await q.get() : []
       const childPk = (childModel as { primaryKey?: string }).primaryKey || 'id'
       const ids = rows
         .map(r => (r as Record<string, unknown>)?.[childPk] as number | string | undefined)
         .filter((id): id is number | string => id != null)
-      const BATCH = 16
-      for (let i = 0; i < ids.length; i += BATCH) {
-        // eslint-disable-next-line no-await-in-loop
-        await Promise.all(ids.slice(i, i + BATCH).map(id => childRestore.call(childModel, id)))
-      }
+      for (const id of ids)
+        await childRestore.call(childModel, id)
     }
   }
   catch (err) {
@@ -343,12 +331,8 @@ async function cascadeChildren(
 /**
  * Run cascade soft-delete (or restore) for every relation listed in
  * `options.cascade`. Called by `define-model.ts` immediately after the
- * parent's own soft-delete or restore succeeds.
- *
- * IMPORTANT: cascade is fire-and-forget on the audit/observer side — this
- * function awaits each child to ensure ordering (parent before children
- * for delete, vice versa for restore) but does not propagate child
- * failures up to the caller. The parent operation has already committed.
+ * parent's own soft-delete or restore succeeds, in the same transaction, so a
+ * child that fails rolls the parent back.
  *
  * @example
  * ```ts

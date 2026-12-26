@@ -394,7 +394,9 @@ export function applyActivityLog(
         // have nothing to say about what was removed.
         const before = await readRow(id)
         const result = await (originalDelete as (i: number | string) => unknown).call(this, id)
-        await log('deleted', before ?? { [primaryKey]: id })
+        // `false` is no row, or an observer that cancelled: nothing was deleted.
+        if (result !== false)
+          await log('deleted', before ?? { [primaryKey]: id })
         return result
       })
     }

@@ -93,7 +93,7 @@ describe('policy consultation in the generated handlers', () => {
     const destroy = between(`enabledRoutes.includes('destroy') && !routeClaimed('DELETE'`, 'bulk-delete')
 
     expect(indexOfExisting(destroy, `policyRefusal(modelName, 'delete'`))
-      .toBeLessThan(indexOfExisting(destroy, 'dynamicDb().deleteFrom(table)'))
+      .toBeLessThan(indexOfExisting(destroy, 'await deleteThroughModel(model'))
   })
 
   it('asks about every row of a bulk delete before deleting any of them', () => {
@@ -102,7 +102,7 @@ describe('policy consultation in the generated handlers', () => {
     const bulk = generator.slice(at(`enabledRoutes.includes('destroy') && !routeClaimed('POST'`))
 
     expect(indexOfExisting(bulk, `policyRefusal(modelName, 'delete'`))
-      .toBeLessThan(indexOfExisting(bulk, 'const now = writeTimestamp()'))
+      .toBeLessThan(indexOfExisting(bulk, 'deleteThroughModel(model'))
     expect(bulk).toContain('refusedRows.length > 0')
   })
 

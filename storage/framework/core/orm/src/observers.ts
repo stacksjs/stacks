@@ -68,6 +68,18 @@ export class ObserverCancelledError extends Error {
   }
 }
 
+/**
+ * A `<model>:creating` / `:saving` / `:updating` / `:deleting` listener that
+ * answered `false`. Unlike a class observer's `false`, which the model answers
+ * with `false`, this fails the write.
+ */
+export class ModelEventCancelledError extends Error {
+  constructor(readonly model: string, readonly event: string) {
+    super(`[ORM] ${model}:${event} event cancelled the operation`)
+    this.name = 'ModelEventCancelledError'
+  }
+}
+
 function getObserverStore(): Map<string, ModelObserver<any>[]> {
   const host = globalThis as unknown as Record<symbol, Map<string, ModelObserver<any>[]> | undefined>
   return host[OBSERVER_STORE_KEY] ??= new Map<string, ModelObserver<any>[]>()

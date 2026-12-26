@@ -34,6 +34,8 @@ import { sensitiveAttributes } from './sensitive-attributes'
 import { resolveOptimisticLockingConfig } from './optimistic-lock'
 import { effectiveOwnershipConfig } from './ownership'
 import { connectionConflictWarning, splitProjectQueryBuilderConfig } from './project-query-builder-config'
+import { ModelEventCancelledError, ObserverCancelledError } from './observers'
+import type { ModelLifecycle } from './define-model'
 import { resolveTenancyConfig, Tenancy } from './tenancy'
 import { auditsModelReads, recordModelRead } from './traits/audit'
 import { collectEncryptedAttributes, decryptRowForRead, encryptRowForWrite } from './utils/encrypted'
@@ -184,6 +186,32 @@ function encryptedKeysForModel(model: any): string[] {
  */
 function writeTimestamp(): string {
   return dialectCapabilities(queryBuilderConfig.dialect).wire === 'mysql' ? sqlDateTime() : new Date().toISOString()
+}
+
+/**
+ * Issue a delete between the model's delete hooks. The route keeps its own
+ * statement, which carries the tenant and owner filters; the model supplies
+ * everything a delete sets off.
+ */
+async function deleteThroughModel(
+  model: { __lifecycle?: ModelLifecycle },
+  conn: DynamicDb,
+  rows: Array<Record<string, unknown>>,
+  mark: boolean,
+  write: (conn: DynamicDb, now: string) => Promise<unknown>,
+): Promise<void> {
+  const now = writeTimestamp()
+  const lifecycle = model.__lifecycle
+  if (!lifecycle) {
+    await write(conn, now)
+    return
+  }
+  await lifecycle.remove(lifecycle.hydrate(rows), { mark, at: now }, () => write(conn, now))
+}
+
+/** A delete that an observer or a `<model>:deleting` listener refused. */
+function isCancelledWrite(err: unknown): boolean {
+  return err instanceof ObserverCancelledError || err instanceof ModelEventCancelledError
 }
 
 const routeShapeIndex = indexRouteShapes<RegisteredRouteLike>(route.routes)
@@ -1681,9 +1709,22 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const refusedDelete = await policyRefusal(modelName, 'delete', req, existing)
         if (refusedDelete) return refusedDelete
 
-        if (usesSoftDeletes) {
-          const now = writeTimestamp()
-          let softDelQ = dynamicDb().updateTable(table)
+        // Through the model's lifecycle, so its delete hooks, observers,
+        // `<model>:deleted` listeners, cascade, audit trail and search index
+        // see a delete made here as they see `Model.delete(id)`.
+        await deleteThroughModel(model, dynamicDb(), [existing as Record<string, unknown>], usesSoftDeletes, async (conn, now) => {
+          if (!usesSoftDeletes) {
+            let delQ = conn.deleteFrom(table).where({ id })
+            if (destroyTenancyCfg && !Tenancy.isSuspended() && activeDestroyTenant !== null)
+              delQ = delQ.where(destroyTenancyCfg.column, '=', activeDestroyTenant)
+            if (own.enforced && !own.bypass && own.value != null) {
+              delQ = Array.isArray(own.value)
+                ? delQ.where(own.field, 'in', own.value)
+                : delQ.where(own.field, '=', own.value)
+            }
+            return delQ.execute()
+          }
+          let softDelQ = conn.updateTable(table)
             .set({ deleted_at: now, updated_at: now })
             .where({ id })
             .whereNull('deleted_at')
@@ -1694,23 +1735,14 @@ for (const [modelName, model] of Object.entries(apiModels)) {
               ? softDelQ.where(own.field, 'in', own.value)
               : softDelQ.where(own.field, '=', own.value)
           }
-          await softDelQ.execute()
-        }
-        else {
-          let delQ = dynamicDb().deleteFrom(table).where({ id })
-          if (destroyTenancyCfg && !Tenancy.isSuspended() && activeDestroyTenant !== null)
-            delQ = delQ.where(destroyTenancyCfg.column, '=', activeDestroyTenant)
-          if (own.enforced && !own.bypass && own.value != null) {
-            delQ = Array.isArray(own.value)
-              ? delQ.where(own.field, 'in', own.value)
-              : delQ.where(own.field, '=', own.value)
-          }
-          await delQ.execute()
-        }
+          return softDelQ.execute()
+        })
 
         return new Response(null, { status: 204 })
       }
       catch (err) {
+        if (isCancelledWrite(err))
+          return jsonResponse({ error: `${modelName} was not deleted: a listener cancelled the delete` }, 409)
         if (err instanceof HttpError) {
           const body: Record<string, unknown> = { error: err.message }
           if (err.details !== undefined) body.details = err.details
@@ -1755,29 +1787,31 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const authedUser = await authedUserFromRequest(req)
         const own = await resolveOwnership(model, authedUser, req)
 
+        const bulkTenancyCfg = resolveTenancyConfig(model.traits as Record<string, unknown> | undefined)
+        const activeBulkTenant = bulkTenancyCfg && !Tenancy.isSuspended() ? Tenancy.current() : null
+        if (bulkTenancyCfg && !Tenancy.isSuspended() && activeBulkTenant === null && bulkTenancyCfg.required) {
+          return jsonResponse({ error: 'Tenant context required' }, 403)
+        }
+
+        const needPolicies = await hasPolicyFor(modelName)
+        if (own.enforced && !own.bypass) {
+          if (!authedUser) return jsonResponse({ error: 'Auth required' }, 401)
+          if (own.value == null) return jsonResponse({ error: 'Caller has no ownership identity' }, 403)
+        }
         // For ownership-enforced models, refuse the whole batch if any row
         // isn't owned by the caller. Partial deletes are worse than nothing.
-        // Fetch ONLY the requested IDs (never the entire table) and reuse the
-        // fetched rows when policies are also configured.
-        const needPolicies = await hasPolicyFor(modelName)
-        let fetchedRows: Array<Record<string, unknown>> | null = null
-
-        if ((own.enforced && !own.bypass) || needPolicies) {
-          if (own.enforced && !own.bypass) {
-            if (!authedUser) return jsonResponse({ error: 'Auth required' }, 401)
-            if (own.value == null) return jsonResponse({ error: 'Caller has no ownership identity' }, 403)
-          }
-          let fetchQuery = dynamicDb().selectFrom(table).whereIn('id', validIds)
-          if (usesSoftDeletes)
-            fetchQuery = fetchQuery.whereNull('deleted_at')
-          if (!needPolicies && own.enforced && !own.bypass)
-            fetchQuery = fetchQuery.select(['id', own.field])
-          fetchedRows = (await fetchQuery.execute()) as Array<Record<string, unknown>>
-        }
+        // Fetch ONLY the requested IDs (never the entire table), once: the
+        // ownership check, the policy and the model's delete hooks share them.
+        let fetchQuery = dynamicDb().selectFrom(table).whereIn('id', validIds)
+        if (usesSoftDeletes)
+          fetchQuery = fetchQuery.whereNull('deleted_at')
+        if (bulkTenancyCfg && activeBulkTenant !== null)
+          fetchQuery = fetchQuery.where(bulkTenancyCfg.column, '=', activeBulkTenant)
+        const fetchedRows = (await fetchQuery.execute()) as Array<Record<string, unknown>>
 
         if (own.enforced && !own.bypass) {
           const ownedIds = new Set(
-            (fetchedRows ?? [])
+            fetchedRows
               .filter(r => ownsRow(r[own.field], own.value))
               .map(r => String(r.id)),
           )
@@ -1788,7 +1822,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
 
         if (needPolicies) {
           const byId = new Map<string, Record<string, unknown>>()
-          for (const row of fetchedRows ?? [])
+          for (const row of fetchedRows)
             byId.set(String(row.id), row)
           const refusedRows: Array<string | number> = []
           for (const id of validIds) {
@@ -1801,30 +1835,35 @@ for (const [modelName, model] of Object.entries(apiModels)) {
             return jsonResponse({ error: `Cannot delete ${modelName} this policy refuses`, ids: refusedRows }, 403)
         }
 
-        const now = writeTimestamp()
-        const applyDelete = async (conn: any) => {
+        const applyDelete = async (conn: any, now: string) => {
           let mut = usesSoftDeletes
             ? conn.updateTable(table).set({ deleted_at: now, updated_at: now }).where('id', 'in', validIds)
             : conn.deleteFrom(table).where('id', 'in', validIds)
           if (usesSoftDeletes)
             mut = mut.whereNull('deleted_at')
+          if (bulkTenancyCfg && activeBulkTenant !== null)
+            mut = mut.where(bulkTenancyCfg.column, '=', activeBulkTenant)
           if (own.enforced && !own.bypass) {
             mut = Array.isArray(own.value)
               ? mut.where(own.field, 'in', own.value)
               : mut.where(own.field, '=', own.value)
           }
-          await mut.execute()
+          return mut.execute()
         }
 
         const dbConn = dynamicDb() as DynamicDb & { transaction?: <T>(fn: (tx: DynamicDb) => Promise<T>) => Promise<T> }
-        if (typeof dbConn.transaction === 'function')
-          await dbConn.transaction(async tx => applyDelete(tx))
-        else
-          await applyDelete(dbConn)
+        if (fetchedRows.length > 0) {
+          if (typeof dbConn.transaction === 'function')
+            await dbConn.transaction(async tx => deleteThroughModel(model, tx, fetchedRows, usesSoftDeletes, applyDelete))
+          else
+            await deleteThroughModel(model, dbConn, fetchedRows, usesSoftDeletes, applyDelete)
+        }
 
         return jsonResponse({ message: `Successfully deleted ${validIds.length} ${uri}` })
       }
       catch (err) {
+        if (isCancelledWrite(err))
+          return jsonResponse({ error: `No ${uri} were deleted: a listener cancelled the delete` }, 409)
         if (err instanceof HttpError) {
           const body: Record<string, unknown> = { error: err.message }
           if (err.details !== undefined) body.details = err.details
