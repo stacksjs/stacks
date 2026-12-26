@@ -46,7 +46,7 @@ describe('purgeCloudflareCacheAfterDeploy', () => {
     expect(res.skippedReason).toContain('CLOUDFLARE_API_TOKEN')
   })
 
-  it('resolves the apex Cloudflare zone from a subdomain and purges edge URLs', async () => {
+  it('resolves the apex Cloudflare zone from a subdomain and purges the deployed host', async () => {
     const calls: Array<{ url: string, body?: string }> = []
     const res = await purgeCloudflareCacheAfterDeploy('the-settlers-remake.stacksjs.com', {
       apiToken: 'cf-test-token',
@@ -67,12 +67,12 @@ describe('purgeCloudflareCacheAfterDeploy', () => {
       purged: true,
       zoneId: 'zone-123',
       zoneName: 'stacksjs.com',
-      mode: 'files',
+      mode: 'hosts',
     })
-    expect(calls.at(-1)?.body).toContain('https://the-settlers-remake.stacksjs.com/')
+    expect(calls.at(-1)?.body).toContain('"hosts":["the-settlers-remake.stacksjs.com"]')
   })
 
-  it('falls back to purge_everything when file-level purge is refused', async () => {
+  it('falls back to purge_everything when host purge is refused on non-Enterprise plans', async () => {
     let purgeCalls = 0
     const res = await purgeCloudflareCacheAfterDeploy('app.stacksjs.com', {
       apiToken: 'cf-test-token',

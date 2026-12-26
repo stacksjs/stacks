@@ -86,7 +86,7 @@ export interface CloudflarePurgeResult {
   purged: boolean
   zoneId?: string
   zoneName?: string
-  mode?: 'files' | 'everything'
+  mode?: 'hosts' | 'everything'
   skippedReason?: string
   error?: string
 }
@@ -94,13 +94,14 @@ export interface CloudflarePurgeResult {
 /**
  * Purge Cloudflare edge cache for a freshly deployed domain so cached HTML
  * never points visitors at rotated `/_stx/` CSS or JS bundle hashes from the
- * previous release.
+ * previous release. Uses host purge (Enterprise) with fallback to zone
+ * `purge_everything`, because STX HTML responses carry custom `Vary` headers
+ * (`X-STX-Router`, etc.) that Cloudflare file-URL purges can miss.
  */
 export async function purgeCloudflareCacheAfterDeploy(
   domain: string,
   options: {
     apiToken?: string
-    paths?: readonly string[]
     timeoutMs?: number
     fetcher?: FetchLike
   } = {},
@@ -118,6 +119,7 @@ export async function purgeCloudflareCacheAfterDeploy(
   try {
     let zoneId = ''
     let zoneName = ''
+
     for (let i = 0; i <= parts.length - 2; i++) {
       const candidate = parts.slice(i).join('.')
       const zoneRes = await fetcher(`https://api.cloudflare.com/client/v4/zones?name=${encodeURIComponent(candidate)}`, {
@@ -125,7 +127,9 @@ export async function purgeCloudflareCacheAfterDeploy(
         signal: AbortSignal.timeout(timeoutMs),
       })
       if (!zoneRes.ok) continue
+
       const body = await zoneRes.json() as { success?: boolean, result?: Array<{ id?: string, name?: string }> }
+
       if (body.success && body.result?.[0]?.id) {
         zoneId = body.result[0].id
         zoneName = body.result[0].name ?? candidate
@@ -136,19 +140,17 @@ export async function purgeCloudflareCacheAfterDeploy(
     if (!zoneId)
       return { domain: host, purged: false, skippedReason: `no Cloudflare zone found for ${host}` }
 
-    const paths = options.paths?.length ? options.paths : ['/', '/login', '/register', '/blog']
-    const files = Array.from(new Set(paths.map(p => `https://${host}${p.startsWith('/') ? p : `/${p}`}`)))
     const purgeUrl = `https://api.cloudflare.com/client/v4/zones/${zoneId}/purge_cache`
 
-    const filesRes = await fetcher(purgeUrl, {
+    const hostsRes = await fetcher(purgeUrl, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ files }),
+      body: JSON.stringify({ hosts: [host] }),
       signal: AbortSignal.timeout(timeoutMs),
     })
-    const filesBody = await filesRes.json().catch(() => ({})) as { success?: boolean }
-    if (filesRes.ok && filesBody.success)
-      return { domain: host, purged: true, zoneId, zoneName, mode: 'files' }
+    const hostsBody = await hostsRes.json().catch(() => ({})) as { success?: boolean }
+    if (hostsRes.ok && hostsBody.success)
+      return { domain: host, purged: true, zoneId, zoneName, mode: 'hosts' }
 
     const allRes = await fetcher(purgeUrl, {
       method: 'POST',
