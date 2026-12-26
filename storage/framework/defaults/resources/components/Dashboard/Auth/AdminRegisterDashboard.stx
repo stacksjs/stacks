@@ -1,0 +1,12 @@
+<script server>
+// Sign-up for the dashboard itself: the app's terms, or, when it names none,
+// the pages the dashboard serves.
+import { config } from '@stacksjs/config'
+
+const terms = config.auth?.registration?.terms
+export const adminTermsUrl = terms?.url ?? '/terms'
+export const adminPrivacyUrl = terms ? terms.privacyUrl ?? '' : '/privacy'
+export const adminTermsVersion = terms?.version ?? ''
+</script>
+
+<RegisterDashboard terms-url="{{ adminTermsUrl }}" privacy-url="{{ adminPrivacyUrl }}" terms-version="{{ adminTermsVersion }}" />

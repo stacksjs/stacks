@@ -616,7 +616,7 @@ describe('dashboard native STX bindings', () => {
 
     const authRoutes = [
       ['login.stx', 'LoginDashboard'],
-      ['register.stx', 'RegisterDashboard'],
+      ['register.stx', 'AdminRegisterDashboard'],
       ['forgot-password.stx', 'ForgotPasswordDashboard'],
       ['password/reset/[token].stx', 'ResetPasswordDashboard'],
     ]
