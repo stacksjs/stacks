@@ -59,10 +59,10 @@ export default {
 
   // Whether this app serves the framework's default views: the auth pages
   // (/login, /register, /forgot-password, /password/reset/:token,
-  // /auth/magic/:token), a demo storefront (/cart, /checkout/*, /orders/:id),
+  // /auth/magic/:token), a demo storefront (/products, /cart, /checkout/*, /orders/:id),
   // the error pages and the mail previews. Left unset, each page is served
   // only while the route bundle it posts to is mounted (STACKS_DEFAULT_ROUTES):
-  // the auth pages with `auth`, the storefront with `dashboard`. `true` serves
+  // the auth pages with `auth`, the storefront with `storefront`. `true` serves
   // all of them whatever is mounted; `false` serves only `resources/views`; an
   // array names the subtrees to keep, e.g. `['errors', 'emails']`. Applies to
   // `buddy dev` and `buddy serve` alike, and to the sitemap.

@@ -134,7 +134,7 @@ const AUTH_PAGES = ['login.stx', 'register.stx', 'forgot-password.stx', 'reset-p
 // `/api/feedback/{token}` from that file.
 const DASHBOARD_PAGES = ['dashboard', 'feedback']
 // The demo storefront, whose routes are `defaults/routes/storefront.ts`.
-const STOREFRONT_PAGES = ['cart.stx', 'checkout', 'orders']
+const STOREFRONT_PAGES = ['cart.stx', 'checkout', 'orders', 'products']
 
 function unset(mounted: ReadonlySet<string> | undefined) {
   return resolveViewPatterns(USER, DEFAULTS, undefined, exists, [], mounted)

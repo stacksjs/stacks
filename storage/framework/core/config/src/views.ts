@@ -35,7 +35,8 @@ export type DefaultViewsSetting = boolean | string[]
  * views server, meaningless without the bundle, and `feedback/{token}` posts to
  * `/api/feedback/{token}` in `defaults/routes/dashboard.ts`.
  *
- * `storefront` - `/cart` posts to `/api/cart/update`, the three checkout steps
+ * `storefront` - `/products` and `/products/{slug}` add to a cart that
+ * `/api/cart` keeps, `/cart` posts to `/api/cart/update`, the three checkout steps
  * to `/api/checkout/{contact,shipping,place}`, and `/orders/{id}` is where
  * `place` lands, all in `defaults/routes/storefront.ts`. The bundle follows the
  * `commerce` feature, so an app without commerce does not serve these pages.
@@ -46,7 +47,7 @@ export type DefaultViewsSetting = boolean | string[]
 export const DEFAULT_VIEW_ROUTE_BUNDLES: Readonly<Record<string, readonly string[]>> = {
   auth: ['login.stx', 'register.stx', 'forgot-password.stx', 'reset-password.stx', 'confirm-password.stx', 'password', 'auth', 'two-factor'],
   dashboard: ['dashboard', 'feedback'],
-  storefront: ['cart.stx', 'checkout', 'orders'],
+  storefront: ['cart.stx', 'checkout', 'orders', 'products'],
 }
 
 /**
