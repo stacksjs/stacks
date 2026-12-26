@@ -319,7 +319,7 @@ export async function send(
       body: notification.body ?? '',
       data: notification.data,
       badge: notification.badge,
-      sound: notification.sound === null ? null : 'default',
+      sound: notification.sound,
       priority: notification.priority,
     })
     await notifyDeadTokens('expo', tokenList, result, options.onDeadToken)
@@ -332,7 +332,8 @@ export async function send(
       notification: {
         title: notification.title ?? '',
         body: notification.body ?? '',
-        ...(notification.sound ? { sound: notification.sound } : {}),
+        // Unset is the default sound, as on the other drivers; null is silent.
+        ...(notification.sound !== null ? { sound: notification.sound ?? 'default' } : {}),
         ...(notification.badge !== undefined ? { badge: String(notification.badge) } : {}),
         ...(notification.collapseId ? { tag: notification.collapseId } : {}),
       },

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { configure, getReceipts, resetConfiguration, send } from '../src/drivers/expo'
+import { send as sendPush } from '../src/index'
 
 /**
  * stacksjs/stacks#3098. Expo takes at most 100 messages and 1000 receipt IDs
@@ -86,6 +87,17 @@ describe('sending to many Expo devices', () => {
     await send({ to: token(1), body: 'Silent', sound: null })
     await send({ to: token(1), body: 'Default' })
     expect(sounds).toEqual([null, 'default'])
+  })
+
+  it('sends a custom sound given to push.send()', async () => {
+    const sounds: unknown[] = []
+    globalThis.fetch = (async (_input: any, init: any) => {
+      sounds.push(JSON.parse(String(init?.body))[0].sound)
+      return Response.json({ data: [{ status: 'ok', id: 'ticket' }] })
+    }) as typeof fetch
+    await sendPush(token(1), { body: 'Order up', sound: 'bells.wav' }, { driver: 'expo' })
+    await sendPush(token(1), { body: 'Unset' }, { driver: 'expo' })
+    expect(sounds).toEqual(['bells.wav', 'default'])
   })
 
   it('sends 250 tokens in requests of at most 100 and reaches all of them', async () => {

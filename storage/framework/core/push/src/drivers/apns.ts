@@ -5,6 +5,11 @@ import http2, { constants } from 'node:http2'
 import process from 'node:process'
 import { appServices, present } from '../app-config'
 
+/** A collapse key as APNs takes it: at most 64 bytes, past which it refuses the push. A longer one goes as its digest. */
+export function apnsCollapseId(key: string): string {
+  return Buffer.byteLength(key) <= 64 ? key : createHash('sha256').update(key).digest('hex')
+}
+
 export interface APNSConfig {
   teamId?: string
   keyId?: string
@@ -674,7 +679,7 @@ export async function send(to: string | string[], message: APNSMessage, credenti
       'apns-topic': topic,
       'apns-push-type': pushType,
       'apns-priority': priority,
-      ...(message.collapseId ? { 'apns-collapse-id': message.collapseId } : {}),
+      ...(message.collapseId ? { 'apns-collapse-id': apnsCollapseId(message.collapseId) } : {}),
     }
     if (message.expiration !== undefined) {
       const exp = message.expiration instanceof Date

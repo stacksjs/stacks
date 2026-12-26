@@ -2,6 +2,7 @@ import type { PushResult } from '@stacksjs/types'
 import { createHash } from 'node:crypto'
 import { log } from '@stacksjs/cli'
 import { appServices, present } from '../app-config'
+import { apnsCollapseId } from './apns'
 
 const FCM_V1_URL = 'https://fcm.googleapis.com/v1/projects'
 
@@ -377,6 +378,12 @@ export async function send(message: FCMMessage, credentialsOverride?: FCMConfig)
           ...(Number.isFinite(parsedBadge) && parsedBadge >= 0 ? { notification_count: parsedBadge } : {}),
         }
       : undefined
+    // FCM turns title and body into an iOS alert and nothing else: sound and
+    // badge are read from `aps`, so set on android alone they reached no iPhone.
+    const aps = {
+      ...(message.notification?.sound ? { sound: message.notification.sound } : {}),
+      ...(Number.isFinite(parsedBadge) && parsedBadge >= 0 ? { badge: parsedBadge } : {}),
+    }
     // 0 is a real TTL ("now or never"), and was dropped as falsy, leaving FCM's
     // four-week default. iOS reads expiry only from apns-expiration, so a TTL
     // set on android alone never reached iPhones.
@@ -394,8 +401,10 @@ export async function send(message: FCMMessage, credentialsOverride?: FCMConfig)
         apns: {
           headers: {
             'apns-priority': priority === 'high' ? '10' : '5',
+            ...(message.collapseKey ? { 'apns-collapse-id': apnsCollapseId(message.collapseKey) } : {}),
             ...(ttl !== undefined ? { 'apns-expiration': String(ttl === 0 ? 0 : Math.floor(Date.now() / 1000) + ttl) } : {}),
           },
+          ...(Object.keys(aps).length > 0 ? { payload: { aps } } : {}),
         },
       },
     }

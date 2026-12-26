@@ -77,7 +77,13 @@ export interface ExpoPushMessage {
   title?: string
   body: string
   data?: Record<string, unknown>
-  sound?: 'default' | null
+  /**
+   * `'default'` unless set; `null` is silent. A custom sound is its file name
+   * with the extension (`bells.wav`), bundled with the app by the
+   * `expo-notifications` config plugin.
+   */
+  // eslint-disable-next-line ts/ban-types -- `(string & {})` preserves `'default'` autocomplete
+  sound?: 'default' | (string & {}) | null
   badge?: number
   channelId?: string
   priority?: 'default' | 'normal' | 'high'

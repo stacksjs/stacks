@@ -60,6 +60,22 @@ describe('push.send() through FCM', () => {
     ])
   })
 
+  it('gives iOS the sound, badge and collapse key that Android gets', async () => {
+    await send('device-a', { title: 'Hi', body: 'There', sound: 'bells.wav', badge: 0, collapseId: 'order-42' }, { driver: 'fcm' })
+    await send('device-a', { body: 'Unset' }, { driver: 'fcm' })
+    await send('device-a', { body: 'Silent', sound: null }, { driver: 'fcm' })
+    await send('device-a', { body: 'Long', collapseId: 'x'.repeat(65) }, { driver: 'fcm' })
+
+    expect(sent[0]?.message.apns.payload).toEqual({ aps: { sound: 'bells.wav', badge: 0 } })
+    expect(sent[0]?.message.apns.headers['apns-collapse-id']).toBe('order-42')
+    expect(sent[0]?.message.android.collapseKey).toBe('order-42')
+    expect(sent[1]?.message.apns.payload).toEqual({ aps: { sound: 'default' } })
+    expect(sent[1]?.message.apns.headers['apns-collapse-id']).toBeUndefined()
+    expect(sent[2]?.message.apns.payload).toBeUndefined()
+    // APNs refuses a collapse id over 64 bytes, and with it the push.
+    expect(sent[3]?.message.apns.headers['apns-collapse-id']).toMatch(/^[0-9a-f]{64}$/)
+  })
+
   it('sends a TTL of 0, and sends every TTL to iOS as apns-expiration', async () => {
     await sendFcm({ to: 'device-a', notification: { body: 'Now or never' }, ttl: 0 })
     await sendFcm({ to: 'device-a', notification: { body: 'An hour' }, ttl: 3600 })
