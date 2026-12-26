@@ -58,7 +58,11 @@ const registrar: string = String(whoisResult?.parsedData?.Registrar ?? 'domain r
 // update, and the domain then never resolved.
 if (registrar.includes('Amazon') && nameserversSet) {
   if (options.deploy) {
-    await runCommand('buddy deploy')
+    const deployed = await runCommand('buddy deploy')
+    if (deployed.isErr) {
+      await log.error(`The domain ${domain} is set up, but deploying it failed: ${deployed.error.message}`)
+      process.exit(1)
+    }
   }
   else {
     log.info('')

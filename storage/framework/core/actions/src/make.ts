@@ -589,7 +589,9 @@ export async function createMigration(options: MakeOptions): Promise<void> {
 }
 
 export async function makeQueueTable(): Promise<void> {
-  await runAction(Action.QueueTable)
+  const result = await runAction(Action.QueueTable)
+  if (result.isErr)
+    throw result.error
 }
 
 export async function makeCertificate(): Promise<void> {
