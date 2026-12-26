@@ -1,10 +1,12 @@
-<script>
+<script server>
 interface PrimaryFeaturesProps {
+  title?: string
+  description?: string
   features?: Array<{ title: string, description: string, image: string }>
   selectedIndex?: number
 }
 
-const { features = [
+const { title = 'Build. Ship. Grow.', description = 'Stacks gives you the tools to build your SaaS business and keep growing it.', features = [
   {
     title: 'Frontend',
     description: 'Powered by a progressive UI Engine, building application interfaces has never been easier.',
@@ -17,12 +19,12 @@ const { features = [
   },
   {
     title: 'Cloud',
-    description: 'Lorem ipsum dolor sit, amet consectetur adipisicing elit. Tempora in cum blanditiis? Qui omnis unde.',
+    description: 'Servers, domains, certificates and email are described in your project and go out with one deploy command.',
     image: '/images/screenshots/dashboard.png',
   },
   {
     title: 'DX',
-    description: 'Lorem ipsum dolor sit, amet consectetur adipisicing elit. Tempora in cum blanditiis? Qui omnis unde.',
+    description: 'Types, auto-imports, linting, testing and releases are set up from the start, all behind the Buddy CLI.',
     image: '/images/screenshots/dashboard.png',
   },
 ], selectedIndex = 0 } = defineProps<PrimaryFeaturesProps>()
@@ -30,14 +32,14 @@ const { features = [
 <script client>
 const selected = state(Number({{ selectedIndex }}))
 </script>
-<section id="features" aria-label="Features for running your books" class="overflow-hidden relative pb-28 pt-20 sm:py-32 bg-blue-600">
+<section id="features" aria-label="{{ title }}" class="overflow-hidden relative pb-28 pt-20 sm:py-32 bg-blue-600">
   <Container class="relative">
     <div class="md:mx-auto max-w-2xl xl:max-w-none md:text-center">
       <h2 class="font-display text-3xl text-white tracking-tight sm:text-4xl md:text-5xl">
-        Build. Ship. Grow.
+        {{ title }}
       </h2>
       <p class="mt-6 text-blue-100 text-lg tracking-tight">
-        Stacks helps you build, ship, and grow your SaaS business with its powerful set of tools.
+        {{ description }}
       </p>
     </div>
 

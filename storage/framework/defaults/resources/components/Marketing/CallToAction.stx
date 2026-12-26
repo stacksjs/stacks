@@ -22,7 +22,7 @@ const { backgroundImage = '/images/background-call-to-action.jpg' } = defineProp
       <p class="mt-4 text-lg text-white tracking-tight">
         It's time to put away the worries of later when you scale up because everything is built right out of the box. We believe your focus is to just build and grow your business.
       </p>
-      <a href="/register" class="inline-flex items-center justify-center mt-10 px-4 py-2 font-semibold text-slate-900 text-sm active:text-slate-600 bg-white active:bg-blue-200 hover:bg-blue-50 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus:outline-none">
+      <a href="/docs" class="inline-flex items-center justify-center mt-10 px-4 py-2 font-semibold text-slate-900 text-sm active:text-slate-600 bg-white active:bg-blue-200 hover:bg-blue-50 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus:outline-none">
         View Documentation
       </a>
     </div>

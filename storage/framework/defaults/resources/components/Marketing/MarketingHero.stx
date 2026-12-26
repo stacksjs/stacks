@@ -24,23 +24,17 @@
   </p>
   <div class="flex gap-x-6 justify-center mt-10">
     <a
-      href="/register"
+      href="/docs"
       class="inline-flex items-center justify-center px-4 py-2 font-semibold text-sm text-white active:text-blue-100 hover:text-slate-100 bg-blue-600 active:bg-blue-800 hover:bg-blue-500 rounded-full focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 focus:outline-none"
     >
       View Documentation
     </a>
 
     <a
-      href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+      href="/register"
       class="inline-flex items-center justify-center px-4 py-2 font-semibold text-slate-700 text-sm active:text-slate-600 hover:text-slate-900 active:bg-slate-100 ring-1 ring-slate-200 rounded-full focus-visible:outline-blue-600 focus-visible:ring-slate-300 focus:outline-none hover:ring-slate-300"
     >
-      <svg
-        aria-hidden="true"
-        class="flex-none h-3 w-3 fill-blue-600 group-active:fill-current"
-      >
-        <path d="m9.997 6.91-7.583 3.447A1 1 0 0 1 1 9.447V2.553a1 1 0 0 1 1.414-.91L9.997 5.09c.782.355.782 1.465 0 1.82Z" />
-      </svg>
-      <span class="ml-3">Get Started</span>
+      Get started
     </a>
   </div>
 </Container>

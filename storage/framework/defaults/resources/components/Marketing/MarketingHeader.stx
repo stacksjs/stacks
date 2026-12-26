@@ -1,31 +1,30 @@
-<script>
-// Header component
+<script server>
+interface MarketingHeaderProps {
+  /** Point these at sections and pages your site has. */
+  links?: Array<{ label: string, href: string }>
+}
+
+const { links = [
+  { label: 'Features', href: '/#features' },
+  { label: 'Questions', href: '/#faq' },
+  { label: 'Blog', href: '/blog' },
+] } = defineProps<MarketingHeaderProps>()
 </script>
 
 <header class="py-10">
   <Container>
     <nav class="flex relative z-50 justify-between">
       <div class="flex items-center md:gap-x-12">
-        <a href="#" aria-label="Home">
+        <a href="/" aria-label="Home">
           <Logo class="pb-1 h-10 w-auto" />
         </a>
 
         <div class="hidden md:flex md:gap-x-6">
-          <a href="#features" class="inline-block px-2 py-1 text-slate-700 text-sm hover:text-slate-900 hover:bg-slate-100 rounded-lg">
-            Features
-          </a>
-
-          <a href="#testimonials" class="inline-block px-2 py-1 text-slate-700 text-sm hover:text-slate-900 hover:bg-slate-100 rounded-lg">
-            Testimonials
-          </a>
-
-          <a href="#pricing" class="inline-block px-2 py-1 text-slate-700 text-sm hover:text-slate-900 hover:bg-slate-100 rounded-lg">
-            Dashboard
-          </a>
-
-          <a href="/blog" class="inline-block px-2 py-1 text-slate-700 text-sm hover:text-slate-900 hover:bg-slate-100 rounded-lg">
-            Blog
-          </a>
+          @foreach(links as link)
+            <a href="{{ link.href }}" class="inline-block px-2 py-1 text-slate-700 text-sm hover:text-slate-900 hover:bg-slate-100 rounded-lg">
+              {{ link.label }}
+            </a>
+          @endforeach
         </div>
       </div>
 

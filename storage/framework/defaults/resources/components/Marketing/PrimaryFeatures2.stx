@@ -1,5 +1,7 @@
 <script server>
 interface PrimaryFeatures2Props {
+  title?: string
+  description?: string
   backgroundImage?: string
   screenshotPayroll?: string
   features?: Array<{ title: string, description: string, image: string }>
@@ -10,25 +12,25 @@ interface PrimaryFeatures2Props {
 // `features` defaults reference `screenshotPayroll`, bound earlier in the same
 // pattern. Only a `script server` can read that: in a plain script the whole
 // list rendered as nothing.
-const { backgroundImage = '/images/screenshots/background-features.jpg', screenshotPayroll = '/images/screenshots/payroll.webp', features = [
+const { title = 'Everything in one place', description = 'Choose a feature to see it.', backgroundImage = '/images/screenshots/background-features.jpg', screenshotPayroll = '/images/screenshots/payroll.webp', features = [
   {
     title: 'Payroll',
-    description: "Keep track of everyone's salaries and whether or not they've been paid. Direct deposit not supported.",
+    description: 'See what everyone is paid and which payments have gone out.',
     image: screenshotPayroll,
   },
   {
     title: 'Claim expenses',
-    description: "All of your receipts organized into one place, as long as you don't mind typing in the data by hand.",
+    description: 'Keep every receipt together, with who claimed it and what it was for.',
     image: '/images/screenshots/expenses.webp',
   },
   {
     title: 'VAT handling',
-    description: "We only sell our software to companies who don't deal with VAT at all, so technically we do all the VAT stuff they need.",
+    description: 'Review the VAT due for each period before you file it.',
     image: '/images/screenshots/vat-returns.webp',
   },
   {
     title: 'Reporting',
-    description: 'Easily export your data into an Excel spreadsheet where you can do whatever the hell you want with it.',
+    description: 'Export your figures to a spreadsheet for the questions a chart does not answer.',
     image: '/images/screenshots/reporting.webp',
   },
 ], selectedIndex = 0, tabOrientation = 'vertical' } = defineProps<PrimaryFeatures2Props>()
@@ -38,7 +40,7 @@ const selected = state(Number({{ selectedIndex }}))
 </script>
 <section
   id="features"
-  aria-label="Features for running your books"
+  aria-label="{{ title }}"
   class="overflow-hidden relative pb-28 pt-20 sm:py-32 bg-blue-600"
 >
   @if(backgroundImage)
@@ -53,11 +55,10 @@ const selected = state(Number({{ selectedIndex }}))
   <Container class="relative">
     <div class="md:mx-auto max-w-2xl xl:max-w-none md:text-center">
       <h2 class="font-display text-3xl text-white tracking-tight sm:text-4xl md:text-5xl">
-        Everything you need to run your books.
+        {{ title }}
       </h2>
       <p class="mt-6 text-blue-100 text-lg tracking-tight">
-        Well everything you need if you aren't that picky about minor
-        details like tax compliance.
+        {{ description }}
       </p>
     </div>
 
