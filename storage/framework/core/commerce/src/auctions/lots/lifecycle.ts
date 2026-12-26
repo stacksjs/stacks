@@ -40,8 +40,11 @@ export async function openAuction(auctionId: number, now: Date = new Date()): Pr
  * Returns the outcome, or null when the lot was already resolved - which makes
  * the function safe to call from a per-minute job that may overlap with an
  * organizer clicking "close now" on the same lot.
+ *
+ * `onlyIfDue` leaves the lot open when its time is not up after all: a bid that
+ * landed since `item` was read may have extended it.
  */
-export async function closeItem(item: AuctionItemRow, now: Date = new Date()): Promise<ItemOutcome | null> {
+export async function closeItem(item: AuctionItemRow, now: Date = new Date(), options: { onlyIfDue?: boolean } = {}): Promise<ItemOutcome | null> {
   if (item.status === 'sold' || item.status === 'passed')
     return null
 
@@ -57,6 +60,16 @@ export async function closeItem(item: AuctionItemRow, now: Date = new Date()): P
 
     if (!liveItem || liveItem.status === 'sold' || liveItem.status === 'passed')
       return null
+
+    if (options.onlyIfDue) {
+      const auction = (await trx
+        .selectFrom('auctions')
+        .selectAll()
+        .where('id', '=', liveItem.auction_id)
+        .executeTakeFirst()) as AuctionRow | undefined
+      if (!auction || liveItem.status !== 'open' || effectiveCloseAt(liveItem, auction.closes_at) > now)
+        return null
+    }
 
     const bids = (await trx
       .selectFrom('bids')
@@ -127,7 +140,7 @@ export async function closeDueItems(auctionId: number, now: Date = new Date()): 
     if (effectiveCloseAt(item, auction.closes_at) > now)
       continue
 
-    const outcome = await closeItem(item, now)
+    const outcome = await closeItem(item, now, { onlyIfDue: true })
     if (outcome)
       outcomes.push(outcome)
   }

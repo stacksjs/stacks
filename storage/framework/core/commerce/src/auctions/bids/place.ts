@@ -4,7 +4,7 @@ import { db, lockRow, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { effectiveCloseAt, extendedCloseAt, parseAuctionTimestamp } from '../engine/anti-snipe'
 import { nextMinimumBid } from '../engine/increments'
 import { resolveBid } from '../engine/proxy'
-import { broadcastBid } from '../realtime'
+import { broadcastBid, broadcastItemClosed } from '../realtime'
 import { rulesFor } from '../rules'
 
 function isoOf(value: Date): string {
@@ -144,7 +144,7 @@ export async function placeBid(request: BidRequest): Promise<PlacedBid> {
           bidder_email: request.bidderEmail.toLowerCase(),
           amount: resolution.challengerAmount ?? request.amount,
           max_amount: request.maxAmount ?? null,
-          status: takesLead ? 'leading' : 'outbid',
+          status: resolution.buyNow ? 'won' : takesLead ? 'leading' : 'outbid',
           placed_at: isoOf(now),
         })
         .execute()
@@ -169,6 +169,13 @@ export async function placeBid(request: BidRequest): Promise<PlacedBid> {
       }
 
       if (resolution.buyNow) {
+        // The lot is decided here, so closeItem() will not come by to say so.
+        await trx
+          .updateTable('bids')
+          .set({ status: 'lost' })
+          .where('auction_item_id', '=', item.id)
+          .where('status', 'in', ['leading', 'outbid'])
+          .execute()
         await trx
           .updateTable('auction_items')
           .set({ status: 'sold', closes_at: isoOf(now) })
@@ -214,6 +221,13 @@ export async function placeBid(request: BidRequest): Promise<PlacedBid> {
   // Fire-and-forget: a websocket that is down must never fail a bid that the
   // database has already accepted.
   await broadcastBid(outcome.result).catch(() => undefined)
+  if (outcome.result.buyNow && outcome.result.item) {
+    await broadcastItemClosed(outcome.result.item.auction_id, outcome.result.item.id, {
+      status: 'sold',
+      amount: outcome.result.leader.amount,
+      winnerName: outcome.result.leader.bidderName,
+    }).catch(() => undefined)
+  }
 
   return outcome.result
 }
