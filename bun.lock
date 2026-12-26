@@ -1436,6 +1436,7 @@
         "@stacksjs/path": "workspace:*",
         "@stacksjs/payments": "workspace:*",
         "@stacksjs/router": "workspace:*",
+        "@stacksjs/security": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/stx": "^0.2.1088",
         "@stacksjs/utils": "workspace:*",

@@ -15,11 +15,11 @@
  * if (await isDownForMaintenance()) { ... }
  */
 
-import { shouldSecureAuthCookie } from '@stacksjs/auth/cookie'
-import { config } from '@stacksjs/config'
+import { config } from '@stacksjs/config/runtime'
 import { log } from '@stacksjs/logging/runtime'
 import * as p from '@stacksjs/path'
 import { clientAddress } from '@stacksjs/router/security-settings'
+import { shouldSecureCookie } from '@stacksjs/security/secure-cookie'
 import { existsSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { isDeveloperEnvironment } from './deployed-environment'
@@ -692,7 +692,7 @@ export function bypassCookieValue(secret: string, mode: SiteMode = 'maintenance'
   const safeSecret = secret.replace(/[;\r\n\u0000-\u001F\u007F]/g, '')
   // The rule of the sign-in cookie: the secret opens the site to whoever reads
   // it, and `APP_URL=example.com` is a normal way to write an https site.
-  const secure = shouldSecureAuthCookie({ url: process.env.APP_URL || config.app?.url, env: process.env.APP_ENV || config.app?.env }) ? '; Secure' : ''
+  const secure = shouldSecureCookie({ url: process.env.APP_URL || config.app?.url, env: process.env.APP_ENV || config.app?.env }) ? '; Secure' : ''
   return `${bypassCookieName(mode)}=${safeSecret}; Path=/; HttpOnly; SameSite=Lax${secure}`
 }
 

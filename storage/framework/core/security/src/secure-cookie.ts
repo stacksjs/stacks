@@ -1,4 +1,4 @@
-import { config } from '@stacksjs/config'
+import { config } from '@stacksjs/config/core-runtime'
 
 function isLoopbackHost(hostname: string): boolean {
   const host = hostname.toLowerCase()
