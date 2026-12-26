@@ -827,7 +827,7 @@ Remove code of your own that repeats a delete hook after `Model.delete(id)`, or 
 
 ### Remediate
 
-To sign out everywhere, send the user to `/auth/logout-all`, or call `Auth.logoutOtherDevices(currentPassword)` before `Auth.logout()`.
+To sign out everywhere, `POST` to `/auth/logout-all`, or call `Auth.logoutOtherDevices(currentPassword)` before `Auth.logout()`.
 
 ## Verifying the upgrade
 
