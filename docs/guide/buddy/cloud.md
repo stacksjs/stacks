@@ -94,22 +94,15 @@ Remove all cloud infrastructure:
 ```bash
 buddy cloud:remove
 # or
-buddy cloud:destroy
 buddy cloud:rm
 buddy undeploy
 ```
 
+`buddy cloud:destroy <server>` is a different command: it deletes one server and leaves the rest.
+
 ### Remove Jump Box
 
 Remove `infrastructure.jumpBox` from `config/cloud.ts` (or set `enabled: false`) and run `buddy deploy`. CloudFormation deletes the instance, its security group and its role. `buddy cloud:remove --jump-box` reports whether the stack still has one.
-
-### Force Removal
-
-Force deletion of stuck stacks:
-
-```bash
-buddy cloud:remove --force
-```
 
 ### Skip Confirmation
 
@@ -302,11 +295,15 @@ buddy cloud --ssh --verbose
 
 ### Stack Stuck in DELETE_FAILED
 
-```bash
-# Use force deletion
-buddy cloud:remove --force
+CloudFormation could not delete one of the resources. The stack's events name it:
 
-# Then cleanup remaining resources
+```bash
+buddy cloud:remove --verbose
+```
+
+Remove what blocks it, such as the objects in a bucket, and run `buddy cloud:remove` again. Then clean up what the stack leaves behind:
+
+```bash
 buddy cloud:cleanup
 ```
 

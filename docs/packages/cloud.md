@@ -196,7 +196,7 @@ buddy cloud:attach                # attach this project to a server another proj
 buddy cloud:move                  # move a site to another server, cutting DNS over when it serves
 buddy cloud:rename                # rename a server, keeping provider, pin, hostname and inventory in step
 buddy cloud:sites                 # every server and what each one hosts, across projects
-buddy cloud:destroy               # destroy a drained server, once nothing on it is anyone's rollback
+buddy cloud:destroy <server>      # destroy a drained server, once nothing on it is anyone's rollback
 buddy cloud:remove                # remove the cloud entirely
 buddy cloud:cleanup               # delete resources retained by a removal
 buddy cloud:optimize-cost         # remove resources that can be re-applied later

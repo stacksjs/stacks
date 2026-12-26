@@ -135,7 +135,7 @@ STACKS_DEFAULT_ROUTES=all
 STACKS_DEFAULT_ROUTES=none
 ```
 
-Available bundles are `auth`, `dashboard`, `delivery`, `email`, `forms`, `payments` and `storefront`. `payments` mounts `POST /webhooks/payments`, which verifies a delivery with the configured payment driver and applies its payments and refunds to orders. `storefront` mounts the cart, checkout and buyer-review endpoints, and the default `/cart`, `/checkout` and `/orders` pages follow it. Like `delivery`, both mount with the `commerce` feature when no bundles are named.
+Available bundles are `auth`, `dashboard`, `delivery`, `email`, `forms`, `payments` and `storefront`. `payments` mounts `POST /webhooks/payments`, which verifies a delivery with the configured payment driver and applies its payments and refunds to orders. `storefront` mounts the cart, checkout and buyer-review endpoints, and the default `/products`, `/products/{slug}`, `/cart`, `/checkout` and `/orders` pages follow it. Like `delivery`, both mount with the `commerce` feature when no bundles are named.
 Unset means all of them, so an app that says nothing keeps the behaviour it
 already had. Each is still gated on its own feature, so naming a bundle in an
 app that has the feature switched off mounts nothing.
@@ -160,7 +160,7 @@ route.post('/login', 'Actions/Auth/LoginAction').rateLimit(5, 'minute')
 The framework's default **pages** follow the bundles. Unless `config/ui.ts`
 sets `defaultViews`, the auth pages (`/login`, `/register`, `/forgot-password`,
 `/password/reset/{token}`, `/auth/magic/{token}`) are served only while `auth`
-is mounted, and the demo storefront (`/cart`, `/checkout/*`, `/orders/{id}`)
+is mounted, and the demo storefront (`/products`, `/cart`, `/checkout/*`, `/orders/{id}`)
 only while `dashboard` is, because that is where its routes live. The error
 pages and `/coming-soon` are always served. An app that mounts nothing no
 longer answers 200 on a login form that posts into a 404.

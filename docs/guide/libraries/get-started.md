@@ -373,14 +373,16 @@ buddy prepublish
 ### Publish to npm
 
 ```bash
-# Login to npm
-npm login
+# See what each package in config/library.ts resolves to
+buddy libs
+
+# Build them, and check what would be published
+buddy build:libs
+buddy libs:publish --dry-run
 
 # Publish
-buddy publish
-
-# Or with npm directly
-npm publish
+npm login
+buddy libs:publish
 ```
 
 ## Next Steps

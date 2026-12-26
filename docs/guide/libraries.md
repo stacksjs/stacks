@@ -325,58 +325,40 @@ buddy prepublish
 
 ### Publishing to npm
 
+The packages are the ones declared in `config/library.ts`:
+
 ```bash
-# Publish to npm
-buddy publish
+# See what each one resolves to
+buddy libs
 
-# Publish with specific tag
-buddy publish --tag beta
+# Build them, and check what would be published
+buddy build:libs
+buddy libs:publish --dry-run
 
-# Dry run
-buddy publish --dry-run
+# Publish, optionally under another tag than latest
+buddy libs:publish
+buddy libs:publish --tag beta
 ```
+
+`buddy publish` is something else: it copies a framework default into your app so you can change it.
 
 ### Automated Releases
 
-```yaml
-# .github/workflows/release.yml
-name: Release
-
-on:
-  push:
-    tags: ['v*']
-
-jobs:
-  release:
-    runs-on: ubuntu-latest
-    steps:
-
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v1
-      - run: bun install
-      - run: bun run build
-      - run: npm publish
-
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+```bash
+buddy release --dry-run --bump patch
+buddy release --bump patch
 ```
+
+`buddy release` versions, commits, tags and pushes, and the release workflow publishes the packages your CI built and tested. [Publishing libraries](/guide/libraries/publish) covers the setup.
 
 ## Versioning
 
 ### Semantic Versioning
 
 ```bash
-# Bump patch version (1.0.0 -> 1.0.1)
-buddy version patch
-
-# Bump minor version (1.0.0 -> 1.1.0)
-buddy version minor
-
-# Bump major version (1.0.0 -> 2.0.0)
-buddy version major
-
-# Pre-release versions
-buddy version prerelease --preid beta  # 1.0.0 -> 1.0.1-beta.0
+buddy release --bump patch    # 1.0.0 -> 1.0.1
+buddy release --bump minor    # 1.0.0 -> 1.1.0
+buddy release --bump major    # 1.0.0 -> 2.0.0
 ```
 
 ### Changelog Generation

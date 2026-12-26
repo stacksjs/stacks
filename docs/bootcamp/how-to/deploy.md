@@ -119,20 +119,14 @@ buddy deploy --verbose
 ### Deployment Options
 
 ```bash
-# Skip build step (deploy existing build)
-buddy deploy --skip-build
-
-# Deploy specific version/tag
-buddy deploy --tag=v1.2.3
-
 # Dry run (show what would be deployed)
 buddy deploy --dry-run
 
-# Force deployment (bypass checks)
-buddy deploy --force
+# Deploy without the confirmation prompts
+buddy deploy --yes
 
-# Deploy with custom config
-buddy deploy --config=./custom-cloud.ts
+# Go back to the release before the live one
+buddy deploy:rollback
 ```
 
 ### First-Time Setup

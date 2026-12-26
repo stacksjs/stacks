@@ -426,7 +426,7 @@ bun test tests/Console/MakeModelCommandTest.ts
 buddy test tests/Console --verbose
 
 # Watch mode
-buddy test tests/Console --watch
+bun test --watch tests/Console
 ```
 
 ## Best Practices

@@ -81,33 +81,44 @@ By default, three disks are configured:
 
 ### Switching Disks
 
+`Storage` itself works on the default disk. `Storage.disk(name)` answers with that disk's adapter, whose methods have longer names:
+
 ```typescript
 import { Storage } from '@stacksjs/storage'
 
-// Use local disk (default)
+// The default disk
 await Storage.put('file.txt', 'content')
 
-// Use public disk
-await Storage.disk('public').put('images/logo.png', imageBuffer)
+// The public disk
+await Storage.disk('public').write('images/logo.png', imageBuffer)
 
-// Use S3 disk
-await Storage.disk('s3').put('backups/db.sql', sqlDump)
+// The S3 disk
+await Storage.disk('s3').write('backups/db.sql', sqlDump)
 ```
+
+| `Storage` | `Storage.disk(name)` |
+|-----------|----------------------|
+| `put(path, contents)` | `write(path, contents)` |
+| `get(path)` | `readToString(path)` |
+| `exists(path)` | `fileExists(path)` |
+| `delete(path)` | `deleteFile(path)` |
+| `copy(from, to)`, `move(from, to)` | `copyFile(from, to)`, `moveFile(from, to)` |
+| `url(path)` | `publicUrl(path)` |
+| `size(path)` | `fileSize(path)` |
 
 ### Configuring Custom Disks
 
 ```typescript
 import { Storage } from '@stacksjs/storage'
 
-// Add a custom disk at runtime
+// Add a disk at runtime
 Storage.configure('backups', {
   driver: 'local',
   root: '/mnt/backups',
   visibility: 'private',
 })
 
-// Use custom disk
-await Storage.disk('backups').put('daily.tar.gz', archiveData)
+await Storage.disk('backups').write('daily.tar.gz', archiveData)
 ```
 
 ## File Operations
@@ -115,7 +126,7 @@ await Storage.disk('backups').put('daily.tar.gz', archiveData)
 ### Writing Files
 
 ```typescript
-import { Storage } from '@stacksjs/storage'
+import { Storage, Visibility } from '@stacksjs/storage'
 
 // Write string content
 await Storage.put('documents/readme.txt', 'Hello World')
@@ -125,10 +136,9 @@ const imageBuffer = await fetch('https://example.com/image.png')
   .then(r => r.arrayBuffer())
 await Storage.put('images/photo.png', new Uint8Array(imageBuffer))
 
-// Write with visibility
-await Storage.disk('s3').put('reports/q1.pdf', pdfData, {
-  visibility: 'public'
-})
+// Write, then make it public
+await Storage.disk('s3').write('reports/q1.pdf', pdfData)
+await Storage.disk('s3').changeVisibility('reports/q1.pdf', Visibility.PUBLIC)
 ```
 
 ### Reading Files
@@ -144,7 +154,7 @@ const disk = Storage.disk('local')
 const buffer = await disk.readToBuffer('images/photo.png')
 
 // Stream large files
-const stream = Storage.disk('s3').readStream('videos/large.mp4')
+const stream = await Storage.disk('s3').getStream!('videos/large.mp4')
 ```
 
 ### Checking File Existence
@@ -220,8 +230,8 @@ const url = await Storage.url('images/logo.png')
 
 // For S3, get temporary signed URL
 const disk = Storage.disk('s3')
-const signedUrl = await disk.temporaryUrl('private/document.pdf', 3600)
-// URL expires in 1 hour
+const signedUrl = await disk.temporaryUrl('private/document.pdf', { expiresIn: 3600 })
+// Expires in 1 hour
 ```
 
 ## Directory Operations
@@ -269,73 +279,71 @@ await Storage.deleteDirectory('temp')
 
 ### Handling Uploaded Files
 
+`Storage.put` takes an uploaded file and names it safely, so the visitor's own file name never becomes a path:
+
 ```typescript
-import { route } from '@stacksjs/router'
+import { response, route } from '@stacksjs/router'
+import { Storage } from '@stacksjs/storage'
 
-route.post('/upload', async (req) => {
-  // Get uploaded file
-  const file = req.file('document')
+route.post('/upload', async (request) => {
+  const file = request.file('document')
+  if (!file)
+    return response.json({ error: 'Choose a file to upload' }, 422)
 
-  if (file) {
-    // Store with auto-generated name
-    const path = await file.store('uploads')
-    // Returns: 'uploads/abc123.pdf'
+  const { path, url, size } = await Storage.put(file, { disk: 'public', dir: 'documents' })
+  // path: 'documents/<uuid>.pdf'
 
-    // Store with custom name
-    const customPath = await file.storeAs('uploads', 'report-2024.pdf')
-    // Returns: 'uploads/report-2024.pdf'
-
-    // Store on specific disk
-    await file.store('uploads', { disk: 's3' })
-  }
-
-  return Response.json({ success: true })
+  return response.json({ path, url, size })
 })
 ```
 
-### UploadedFile Methods
+| Option | Description |
+|--------|-------------|
+| `disk` | Which disk; the default one without it |
+| `dir` | The folder on that disk |
+| `filename` | How it is named: `'uuid'` (the default), `'hash'`, `'original'`, or your own name |
+| `overwrite` | `false` refuses to replace a file |
+| `transform` | Change the bytes before they are written |
+
+### Checking an Upload
+
+The name, type and extension come from the visitor. Check the size, and the type from the bytes themselves:
 
 ```typescript
-import { UploadedFile } from '@stacksjs/storage'
+import { response, route } from '@stacksjs/router'
+import { detectMimeFromMagicBytes, Storage } from '@stacksjs/storage'
 
-route.post('/upload', async (req) => {
-  const file = req.file('avatar')
+route.post('/avatar', async (request) => {
+  const file = request.file('avatar')
+  if (!file)
+    return response.json({ error: 'Choose a picture' }, 422)
 
-  if (file) {
-    // Get file information
-    const originalName = file.getClientOriginalName()
-    const extension = file.getClientOriginalExtension()
-    const mimeType = file.getMimeType()
-    const size = file.getSize()
+  if (file.size > 5 * 1024 * 1024) // 5 MB
+    return response.json({ error: 'The picture is larger than 5 MB' }, 422)
 
-    // Validate file
-    if (!['image/jpeg', 'image/png'].includes(mimeType)) {
-      return Response.json({ error: 'Invalid file type' }, { status: 400 })
-    }
+  const type = detectMimeFromMagicBytes(new Uint8Array(file.buffer))
+  if (type !== 'image/jpeg' && type !== 'image/png')
+    return response.json({ error: 'The picture must be a JPEG or PNG' }, 422)
 
-    if (size > 5 _ 1024 _ 1024) { // 5MB
-      return Response.json({ error: 'File too large' }, { status: 400 })
-    }
-
-    // Store file
-    await file.store('avatars')
-  }
+  const { url } = await Storage.put(file, { disk: 'public', dir: 'avatars' })
+  return response.json({ url })
 })
 ```
 
 ### Multiple File Uploads
 
 ```typescript
-route.post('/upload-multiple', async (req) => {
-  const files = req.getFiles('documents')
+import { response, route } from '@stacksjs/router'
+import { Storage } from '@stacksjs/storage'
 
-  const paths = []
-  for (const file of files) {
-    const path = await file.store('documents')
+route.post('/upload-multiple', async (request) => {
+  const paths: string[] = []
+  for (const file of request.getFiles('documents')) {
+    const { path } = await Storage.put(file, { dir: 'documents' })
     paths.push(path)
   }
 
-  return Response.json({ uploaded: paths })
+  return response.json({ uploaded: paths })
 })
 ```
 
@@ -349,13 +357,13 @@ import { Storage } from '@stacksjs/storage'
 const s3 = Storage.disk('s3')
 
 // Upload to S3
-await s3.put('uploads/file.txt', 'content')
+await s3.write('uploads/file.txt', 'content')
 
 // Download from S3
-const content = await s3.get('uploads/file.txt')
+const content = await s3.readToString('uploads/file.txt')
 
 // Delete from S3
-await s3.delete('uploads/file.txt')
+await s3.deleteFile('uploads/file.txt')
 ```
 
 ### S3 with Custom Endpoint
@@ -391,8 +399,12 @@ export default {
     exports: { driver: 'local', root: 'storage/exports' },
   },
 }
+```
 
-await Storage.disk('backups').put('today.sql.gz', dump)
+```typescript
+import { Storage } from '@stacksjs/storage'
+
+await Storage.disk('backups').write('today.sql.gz', dump)
 ```
 
 A named disk works wherever a disk name does, such as the `disk://backups`
@@ -433,9 +445,9 @@ Azure is the one provider here with no S3-compatible API, so it has its own
 driver rather than an endpoint on the `s3` one:
 
 ```typescript
-import { azureDisk, Storage } from '@stacksjs/storage'
-
 // config/filesystems.ts
+import { azureDisk } from '@stacksjs/storage'
+
 export default {
   disks: {
     azure: azureDisk('uploads', process.env.AZURE_STORAGE_ACCOUNT!, {
@@ -444,9 +456,13 @@ export default {
     }),
   },
 }
+```
 
-await Storage.disk('azure').put('reports/q1.pdf', bytes)
-const url = await Storage.disk('azure').signedUrl('reports/q1.pdf', { expiresIn: 3600 })
+```typescript
+import { Storage } from '@stacksjs/storage'
+
+await Storage.disk('azure').write('reports/q1.pdf', bytes)
+const url = await Storage.disk('azure').signedUrl!('reports/q1.pdf', { expiresIn: 3600 })
 ```
 
 **Setup.** Create a storage account and a container in the Azure portal, then
@@ -559,22 +575,16 @@ Outside the dashboard, `generateStoragePreview(adapter, store, disk, path)` in
 ### S3 Visibility
 
 ```typescript
-import { Storage } from '@stacksjs/storage'
+import { Storage, Visibility } from '@stacksjs/storage'
 
 const s3 = Storage.disk('s3')
 
-// Upload as public
-await s3.put('public/image.jpg', imageData, { visibility: 'public' })
+// A new file is private
+await s3.write('images/photo.jpg', imageData)
+await s3.visibility('images/photo.jpg') // 'private'
 
-// Upload as private (default)
-await s3.put('private/document.pdf', pdfData)
-
-// Get visibility
-const visibility = await s3.getVisibility('public/image.jpg')
-// Returns: 'public' or 'private'
-
-// Change visibility
-await s3.setVisibility('file.txt', 'public')
+// Make it public
+await s3.changeVisibility('images/photo.jpg', Visibility.PUBLIC)
 ```
 
 ### Part of a file
@@ -582,6 +592,8 @@ await s3.setVisibility('file.txt', 'public')
 `getRange` streams bytes `start` to `end` (inclusive; omit `end` for the rest) on every disk. The local disks seek to the range, and S3, Azure and Google Cloud Storage are asked for only those bytes. SFTP reads the whole file and returns the part.
 
 ```ts
+import { Storage } from '@stacksjs/storage'
+
 const disk = Storage.disk('local')
 await disk.getRange!('exports/big.csv', 0, 1023)   // the first KiB, as a stream
 await disk.getRange!('exports/big.csv', 1024)      // the rest
@@ -592,12 +604,14 @@ await disk.getRange!('exports/big.csv', 1024)      // the rest
 The S3 disk moves files larger than memory at flat memory use:
 
 ```ts
+import { Storage } from '@stacksjs/storage'
+
 const s3 = Storage.disk('s3')
 
 // Upload, computing the SHA-256 on the way and checking every part against
 // the MD5 the store answers as its ETag. With `expectedChecksum` a mismatch
 // aborts the upload and leaves no object; the digest is recorded on the object.
-const { checksum } = await s3.putStream('artifacts/index.bin', Bun.file('index.bin').stream(), { expectedChecksum: buildDigest })
+const { checksum } = await s3.putStream!('artifacts/index.bin', Bun.file('index.bin').stream(), { expectedChecksum: buildDigest })
 
 // Download to disk, resuming a partial `.part` file and verifying the digest:
 // a mismatch removes the partial file and throws ChecksumMismatchError.
@@ -656,49 +670,59 @@ adapter.list(path, { deep: true })
 
 ### File System Helpers
 
+For files on this machine, outside any disk:
+
 ```typescript
 import {
   copyFile,
+  copyFolder,
+  createFolder,
   deleteFile,
   deleteFolder,
-  ensureDir,
-  fileExists,
-  folderExists,
-  getFileHash,
-  getFileSize,
+  doesExist,
+  fileInfo,
   glob,
-  readFile,
+  hashPath,
+  isFolder,
+  readJsonFile,
+  readTextFile,
+  unzip,
   writeFile,
-  zipFolder,
-  unzipFile
+  zip,
 } from '@stacksjs/storage'
 
 // Check existence
-const exists = await fileExists('/path/to/file.txt')
-const dirExists = await folderExists('/path/to/dir')
+doesExist('/path/to/anything')
+isFolder('/path/to/dir')
 
-// Read/Write
-const content = await readFile('/path/to/file.txt')
+// Read and write. Writing creates the folders above the file.
+const { data } = await readTextFile('/path/to/file.txt')
+const settings = (await readJsonFile('/path/to/settings.json')).data
 await writeFile('/path/to/file.txt', 'content')
 
-// Copy/Delete
-await copyFile('/source.txt', '/dest.txt')
-await deleteFile('/file.txt')
+// Copy and create
+copyFile('/source.txt', '/dest.txt')
+copyFolder('/source', '/dest')
+await createFolder('/path/to/directory') // and any folder above it
+
+// Deleting answers with a result instead of throwing
+const deleted = await deleteFile('/file.txt')
+if (deleted.isErr)
+  console.error(deleted.error)
 await deleteFolder('/directory')
 
-// Ensure directory exists
-await ensureDir('/path/to/directory')
+// File info: its size, type and more, read from the bytes
+const info = await fileInfo('/path/to/file.txt')
 
-// File info
-const size = await getFileSize('/path/to/file.txt')
-const hash = await getFileHash('/path/to/file.txt', 'sha256')
+// SHA-256 of a file, or of a folder and everything in it
+const hash = hashPath('/path/to/file.txt')
 
 // Glob patterns
 const files = await glob('**/*.ts', { cwd: '/src' })
 
 // Compression
-await zipFolder('/source/dir', '/archive.zip')
-await unzipFile('/archive.zip', '/destination')
+await zip('/source/dir', '/archive.zip')
+await unzip('/archive.zip')
 ```
 
 ## Storage Manager
@@ -730,34 +754,25 @@ Storage.reset()
 
 ### Handling Large Files
 
+A stream never holds the whole file in memory:
+
 ```typescript
 import { Storage } from '@stacksjs/storage'
 
-// For large files, use streaming
-const disk = Storage.disk('s3')
+// Read as a web ReadableStream
+const stream = await Storage.getStream('large-file.zip')
 
-// Read stream
-const readStream = disk.readStream('large-file.zip')
-
-// Write in chunks
-const largeData = await fetchLargeData()
-await disk.writeStream('output.dat', largeData)
+// Write one
+await Storage.putStream('output.dat', Bun.file('/tmp/output.dat').stream(), { disk: 's3' })
 ```
 
 ### Handling Missing Files
 
+Reading a file that is not there throws, with an error that depends on the disk. Ask first when it may be missing:
+
 ```typescript
 import { Storage } from '@stacksjs/storage'
 
-try {
-  const content = await Storage.get('nonexistent.txt')
-} catch (error) {
-  if (error.code === 'ENOENT') {
-    console.log('File not found')
-  }
-}
-
-// Or use exists check
 if (await Storage.exists('file.txt')) {
   const content = await Storage.get('file.txt')
 }
@@ -765,17 +780,16 @@ if (await Storage.exists('file.txt')) {
 
 ### Handling Concurrent Access
 
+Take a lock around a read that is followed by a write, or two requests can undo each other's change:
+
 ```typescript
+import { cache } from '@stacksjs/cache'
 import { Storage } from '@stacksjs/storage'
-import { CacheLock } from '@stacksjs/cache'
 
 async function updateFile(path: string, updater: (content: string) => string) {
-  const lock = new CacheLock(cache, { lockTimeout: 5000 })
-
-  await lock.withLock(`file:${path}`, async () => {
-    const content = await Storage.get(path)
-    const updated = updater(content)
-    await Storage.put(path, updated)
+  // Held for 10 seconds at most, waited for up to 5
+  await cache.lock(`file:${path}`, 10).block(5, async () => {
+    await Storage.put(path, updater(await Storage.get(path)))
   })
 }
 ```

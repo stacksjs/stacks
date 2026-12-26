@@ -463,10 +463,10 @@ bun test tests/Unit/CartTest.ts
 bun test --grep "calculates total"
 
 # Run with coverage
-buddy test:unit --coverage
+buddy test --unit --coverage
 
 # Watch mode
-buddy test:unit --watch
+bun test --watch tests/unit
 ```
 
 ## Best Practices

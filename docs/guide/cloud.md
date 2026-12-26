@@ -400,7 +400,23 @@ buddy deploy --yes
 
 ### Rollback
 
-A `buddy cloud:rollback` command is not implemented yet; redeploy the previous release to roll back.
+Each deploy keeps the releases before it on the server. Switch back to one:
+
+```bash
+# Show what would change, without changing it
+buddy deploy:rollback --dry-run
+
+# Back to the release before the live one, on the only site, or on a named one
+buddy deploy:rollback
+buddy deploy:rollback app
+
+# A particular release, another environment, or every site at once
+buddy deploy:rollback app --to <release>
+buddy deploy:rollback app --env staging
+buddy deploy:rollback --all
+```
+
+A rollback changes which release serves traffic. It does not undo database migrations.
 
 ### Deployment History
 

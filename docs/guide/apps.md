@@ -284,8 +284,8 @@ buddy deploy
 # Desktop - Create the production build
 buddy build:desktop
 
-# CLI - Publish to npm
-buddy publish
+# CLI - Build it, then publish the package with your registry's client
+buddy build:cli
 ```
 
 ## Best Practices

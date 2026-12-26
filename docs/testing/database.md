@@ -506,8 +506,8 @@ development one.
 # Run all tests (uses test database)
 NODE_ENV=test buddy test
 
-# Run with fresh database
-buddy test --fresh-db
+# Give each parallel worker its own database
+buddy test --parallel
 
 # Run specific test file
 bun test tests/Feature/UserTest.ts

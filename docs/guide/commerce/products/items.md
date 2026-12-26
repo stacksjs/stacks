@@ -211,6 +211,10 @@ A successful response includes the product item data with all its attributes:
 }
 ```
 
+## The Shop Pages
+
+With the `storefront` routes mounted, the framework serves a page for the catalogue at `/products` and one per product at `/products/{slug}`, with search, categories, stock and an add to cart button. To change one, put your own at `resources/views/products/index.stx` or `resources/views/products/[slug].stx`.
+
 ## Error Handling
 
 The Product Items module includes built-in error handling for common scenarios:

@@ -14,73 +14,53 @@ bun add @stacksjs/queue
 
 ## Basic Usage
 
+A job is a file in `app/Jobs/`. Queue it by its file name:
+
 ```typescript
-import { Job, dispatch, Queue, Worker } from '@stacksjs/queue'
+import { job } from '@stacksjs/queue'
 
-// Dispatch a job
-await dispatch('send-email', { to: 'user@example.com', subject: 'Welcome' })
-
-// Or use file-based jobs
-await job('SendWelcomeEmail').dispatch({ userId: 1 })
+await job('SendWelcomeEmail', { userId: 1 }).dispatch()
 ```
+
+A worker (`buddy queue:work`) then runs it. In an app, `job` is imported for you.
 
 ## Defining Jobs
 
 ### File-Based Jobs
 
-Create jobs in `app/Jobs/`:
-
 ```typescript
 // app/Jobs/SendWelcomeEmail.ts
+import { mail } from '@stacksjs/email'
 import { Job } from '@stacksjs/queue'
 
-export default class SendWelcomeEmail extends Job {
-  // Job configuration
-  queue = 'emails'
-  tries = 3
-  backoff = 60 // seconds
-  timeout = 120 // seconds
+export default new Job({
+  name: 'SendWelcomeEmail',
+  description: 'Welcome a new user',
+  queue: 'emails',
+  tries: 3,
+  backoff: 60, // seconds between tries, or an array: [60, 300, 900]
+  timeout: 120, // seconds
 
-  async handle(data: { userId: number }) {
-    const user = await User.find(data.userId)
-    await sendEmail({
-      to: user.email,
-      template: 'welcome',
-      data: { name: user.name }
-    })
-  }
+  async handle(payload: { userId: number }) {
+    const user = User.find(payload.userId)
+    if (!user)
+      return
 
-  async failed(error: Error, data: any) {
-    // Handle failure after all retries exhausted
-    await logFailure('SendWelcomeEmail', error, data)
-  }
-}
+    await mail.send({ to: user.email, subject: 'Welcome', text: `Hello ${user.name}` })
+  },
+})
 ```
 
-### Inline Jobs
+`name` is optional and defaults to the file name. Instead of `handle`, a job can name an action to run: `action: 'SendWelcomeEmail'`. There is no `failed` method on a job: see [Reacting to a failure](#reacting-to-a-failure).
+
+### Dispatching the Job Itself
+
+A job you have imported can be dispatched directly, and TypeScript then checks the payload:
 
 ```typescript
-import { dispatch, JobBase } from '@stacksjs/queue'
+import SendWelcomeEmail from '../Jobs/SendWelcomeEmail'
 
-// Simple inline job
-await dispatch('process-order', {
-  orderId: 123,
-  handler: async (data) => {
-    await processOrder(data.orderId)
-  }
-})
-
-// Using JobBase
-class ProcessPayment extends JobBase {
-  queue = 'payments'
-  tries = 5
-
-  async handle(data: { paymentId: number }) {
-    await processPayment(data.paymentId)
-  }
-}
-
-await dispatch(new ProcessPayment(), { paymentId: 456 })
+await SendWelcomeEmail.dispatch({ userId: 1 })
 ```
 
 ## Dispatching Jobs
@@ -88,78 +68,79 @@ await dispatch(new ProcessPayment(), { paymentId: 456 })
 ### Basic Dispatch
 
 ```typescript
-import { dispatch, dispatchSync } from '@stacksjs/queue'
+import { job } from '@stacksjs/queue'
 
-// Async dispatch (queued)
-await dispatch('job-name', { key: 'value' })
+// Queued, for a worker to run
+await job('ProcessOrder', { orderId: 1 }).dispatch()
 
-// Sync dispatch (immediate)
-await dispatchSync('job-name', { key: 'value' })
+// Run here and now, without the queue
+await job('ProcessOrder', { orderId: 1 }).dispatchNow()
+
+// Options of this one dispatch win over the job file's
+await job('ProcessOrder', { orderId: 1 })
+  .onQueue('orders')
+  .tries(5)
+  .timeout(300)
+  .backoff([60, 300, 900])
+  .dispatch()
 ```
 
 ### Conditional Dispatch
 
 ```typescript
-import { dispatchIf, dispatchUnless } from '@stacksjs/queue'
-
-// Dispatch only if condition is true
-await dispatchIf(user.isActive, 'send-notification', { userId: user.id })
-
-// Dispatch unless condition is true
-await dispatchUnless(user.optedOut, 'send-marketing', { userId: user.id })
+await job('SendNotification', { userId }).dispatchIf(isActive)
+await job('SendMarketing', { userId }).dispatchUnless(optedOut)
 ```
 
 ### Delayed Dispatch
 
 ```typescript
-import { dispatchAfter } from '@stacksjs/queue'
-
-// Dispatch after 60 seconds
-await dispatchAfter(60, 'reminder-email', { userId: 1 })
-
-// Dispatch at specific time
-await dispatchAfter(new Date('2024-12-25'), 'christmas-promo', {})
+// Runs no earlier than 60 seconds from now
+await job('SendReminder', { userId }).delay(60).dispatch()
 ```
 
 ### Job Chains
 
+Each step starts once the one before it has succeeded. A step that fails for good stops the chain:
+
 ```typescript
-import { dispatchChain, chain } from '@stacksjs/queue'
+import { jobChain } from '@stacksjs/queue'
 
-// Execute jobs in sequence
-await dispatchChain([
-  { job: 'validate-order', data: { orderId: 1 } },
-  { job: 'process-payment', data: { orderId: 1 } },
-  { job: 'send-confirmation', data: { orderId: 1 } }
+await jobChain([
+  { job: 'ValidateOrder', payload: { orderId: 1 } },
+  { job: 'ProcessPayment', payload: { orderId: 1 }, options: { tries: 5 } },
+  { job: 'SendConfirmation', payload: { orderId: 1 } },
 ])
-
-// Using chain helper
-await chain()
-  .add('step-1', { data: 'a' })
-  .add('step-2', { data: 'b' })
-  .add('step-3', { data: 'c' })
+  .onQueue('orders')
+  .catchJob('RefundOrder', { orderId: 1 })
   .dispatch()
 ```
+
+The remaining steps travel with the job, so a chain survives a worker restart. `catchJob` does too; `catch(error => ...)` takes a function, which only the process that dispatched the chain can call.
 
 ### Batch Processing
 
+A batch takes imported jobs and runs them in parallel:
+
 ```typescript
 import { jobBatch } from '@stacksjs/queue'
+import ProcessUser from '../Jobs/ProcessUser'
 
-// Process jobs in batch
-const result = await jobBatch([
-  { job: 'process-user', data: { userId: 1 } },
-  { job: 'process-user', data: { userId: 2 } },
-  { job: 'process-user', data: { userId: 3 } }
+const batch = await jobBatch([
+  { job: ProcessUser, payload: { userId: 1 } },
+  { job: ProcessUser, payload: { userId: 2 } },
 ])
-  .allowFailures() // Continue even if some fail
-  .onSuccess(() => console.log('All succeeded'))
-  .onFailure(() => console.log('Some failed'))
+  .name('Process users')
+  .allowFailures() // carry on when one fails
+  .thenHandler({ kind: 'job', name: 'NotifyComplete' })
   .dispatch()
 
-console.log(result.successful) // Number of successful jobs
-console.log(result.failed)     // Number of failed jobs
+await batch.progress() // percentage done
+await batch.failedJobs() // how many failed
+await batch.cancel()
 ```
+
+`thenHandler`, `catchHandler` and `finallyHandler` are stored with the batch and run whichever worker finishes it. `then`, `catch`, `finally` and `progress` take functions, which run only in the process that dispatched the batch.
 
 ### Unique Jobs
 
@@ -245,54 +226,26 @@ buddy queue:work --memory=512
 
 A worker that reaches a limit, or sees `buddy queue:restart`, finishes the jobs it has and exits with code 0, so run it under something that starts it again: a process manager, or the queue supervisor, which sets these limits itself. The memory limit is checked after the first job, and an idle worker already needs around 250 MB.
 
-### Programmatic Workers
+### Starting a Worker from Code
+
+`buddy queue:work` is a thin wrapper around `startProcessor`:
 
 ```typescript
-import { Worker, QueueWorker, WorkerManager } from '@stacksjs/queue'
+import { getActiveJobCount, isWorkerRunning, startProcessor, stopProcessor } from '@stacksjs/queue'
 
-// Start a worker
-const worker = new QueueWorker({
-  queues: ['default', 'emails'],
+// Resolves once the worker has stopped, so do not await it before going on
+void startProcessor('high,default', {
   concurrency: 5,
-  maxJobs: 1000
+  maxJobs: 1000,
+  maxTimeSeconds: 3600,
+  maxMemoryMb: 512,
 })
 
-await worker.start()
+isWorkerRunning()
+getActiveJobCount()
 
-// Worker manager for multiple workers
-const manager = new WorkerManager()
-manager.addWorker('default', { concurrency: 3 })
-manager.addWorker('emails', { concurrency: 2 })
-await manager.start()
-
-// Graceful shutdown
-process.on('SIGTERM', async () => {
-  await manager.stop()
-})
-```
-
-### Worker Functions
-
-```typescript
-import {
-  startProcessor,
-  stopProcessor,
-  isWorkerRunning,
-  getActiveJobCount
-} from '@stacksjs/queue'
-
-// Start processing
-await startProcessor({
-  queues: ['default'],
-  concurrency: 5
-})
-
-// Check status
-const running = isWorkerRunning()
-const activeJobs = getActiveJobCount()
-
-// Stop processing
-await stopProcessor()
+// Take no more jobs, and give the running ones up to 30 seconds
+await stopProcessor({ graceMs: 30_000 })
 ```
 
 Operator controls accept `--queue name` and `--queue=name` with identical
@@ -304,194 +257,167 @@ filter to failed-job records. Omitting `--force` refuses either deletion.
 
 ### Managing Failed Jobs
 
+A job that has used up its tries is kept in `failed_jobs`.
+
+```bash
+buddy queue:failed                    # list them
+buddy queue:failed --since 1h
+buddy queue:retry 42                  # one job
+buddy queue:retry --all
+buddy queue:forget 42                 # delete one
+buddy queue:prune-failed              # delete the old ones
+buddy queue:flush --force             # delete them all
+```
+
+The same from code:
+
 ```typescript
-import {
-  executeFailedJobs,
-  retryFailedJob,
-  FailedJobManager,
-} from '@stacksjs/queue'
+import { executeFailedJobs, forgetFailedJob, pruneFailedJobs, retryFailedJob } from '@stacksjs/queue'
 
-// Get failed jobs
-const manager = new FailedJobManager()
-const failedJobs = await manager.all()
+await retryFailedJob(42)
+const retried = await executeFailedJobs('emails') // or every queue, without a name
+const deleted = await forgetFailedJob(42) // false when there was no such job
+const pruned = await pruneFailedJobs(24 * 7) // failed more than a week ago
+```
 
-// Retry a specific failed job
-await retryFailedJob(failedJobId)
+### Reacting to a Failure
 
-// Retry all failed jobs
-await executeFailedJobs()
+Listen for `job:failed` in the worker's process. It fires for every failed try, with the number of tries so far:
 
-// Delete a failed job
-await manager.delete(failedJobId)
+```typescript
+import { onQueueEvent } from '@stacksjs/queue'
 
-// Clear all failed jobs
-await manager.flush()
+onQueueEvent('job:failed', ({ jobId, queueName, error, attemptsMade }) => {
+  console.error(`Job ${jobId} on ${queueName} failed (try ${attemptsMade}): ${error?.message}`)
+})
 ```
 
 ### Failed Job Notifications
 
-```typescript
-import {
-  configureFailedJobNotifications,
-  FailedJobNotifier,
-  notifyJobFailed
-} from '@stacksjs/queue'
+`configureFailedJobNotifications` says where to send word of a failure, and `notifyJobFailed` sends it. The worker does not call it by itself, so call it where you decide a failure matters:
 
-// Configure notifications
+```typescript
+import { configureFailedJobNotifications, notifyJobFailed, onQueueEvent } from '@stacksjs/queue'
+
 configureFailedJobNotifications({
-  channels: ['email', 'slack'],
-  email: {
-    to: 'admin@example.com'
-  },
-  slack: {
-    webhook: 'https://hooks.slack.com/...'
-  }
+  channels: ['email', 'slack'], // also 'discord', 'webhook' and 'log'
+  email: { to: 'admin@example.com' },
+  slack: { webhookUrl: process.env.SLACK_WEBHOOK_URL! },
 })
 
-// Get notifier instance
-const notifier = getFailedJobNotifier()
+onQueueEvent('job:failed', async ({ jobId, queueName, error, attemptsMade = 1 }) => {
+  if (attemptsMade < 3)
+    return
 
-// Manual notification
-await notifyJobFailed({
-  job: 'SendEmail',
-  error: new Error('SMTP connection failed'),
-  data: { to: 'user@test.com' },
-  attempts: 3
+  await notifyJobFailed({
+    id: jobId ?? '',
+    name: `Job ${jobId}`, // the event names the job's queue and id, not its class
+    queue: queueName ?? 'default',
+    payload: {},
+    exception: error?.stack ?? '',
+    failedAt: new Date(),
+    attempts: attemptsMade,
+    maxAttempts: 3,
+  })
 })
 ```
 
 ## Middleware
 
-### Built-in Middleware
+Middleware wraps `handle`. Declare it on the job, or add it to one dispatch with `.middleware(...)`:
 
 ```typescript
-import {
-  middleware,
-  RateLimitMiddleware,
-  UniqueJobMiddleware,
-  ThrottleMiddleware,
-  WithoutOverlappingMiddleware,
-  SkipIfMiddleware,
-  FailureMiddleware,
-} from '@stacksjs/queue'
+import { FailOnException, Job, RateLimited, Skip, ThrottlesExceptions, WithoutOverlapping } from '@stacksjs/queue'
 
-// Rate limiting
-export default class SendNotification extends Job {
-  middleware = [
-    new RateLimitMiddleware({
-      key: 'notifications',
-      maxAttempts: 100,
-      decayMinutes: 1
-    })
-  ]
-}
+export default new Job({
+  name: 'SyncAccount',
+  middleware: [
+    // Skip the run while a condition holds
+    Skip.when(() => process.env.SYNC_PAUSED === 'true'),
 
-// Unique jobs (prevent duplicates)
-export default class ProcessOrder extends Job {
-  middleware = [
-    new UniqueJobMiddleware({
-      key: (data) => `order:${data.orderId}`,
-      ttl: 3600
-    })
-  ]
-}
+    // One run per account at a time; a second goes back to the queue for 30 seconds
+    WithoutOverlapping(({ payload }) => `account:${(payload as { accountId: number }).accountId}`, { releaseAfter: 30 }),
 
-// Throttle
-export default class SendEmail extends Job {
-  middleware = [
-    new ThrottleMiddleware({
-      maxAttempts: 10,
-      seconds: 60
-    })
-  ]
-}
+    // At most 100 runs a minute, counted together by every worker
+    RateLimited('sync', { maxAttempts: 100, decaySeconds: 60 }),
 
-// Prevent overlapping
-export default class GenerateReport extends Job {
-  middleware = [
-    new WithoutOverlappingMiddleware({
-      key: 'report-generation',
-      releaseAfter: 300
-    })
-  ]
-}
+    // After 5 exceptions in 10 minutes, wait before trying again
+    ThrottlesExceptions(5, 600, { backoff: 120 }),
 
-// Skip if condition
-export default class SyncData extends Job {
-  middleware = [
-    new SkipIfMiddleware(async (data) => {
-      return await isMaintenanceMode()
-    })
-  ]
-}
-```
+    // An error retrying cannot fix fails the job at once
+    FailOnException(TypeError),
+  ],
 
-## Priority Queues
-
-```typescript
-import { PriorityQueue } from '@stacksjs/queue'
-
-const queue = new PriorityQueue('orders')
-
-// Add with priority (higher = more important)
-await queue.add({ orderId: 1 }, { priority: 10 }) // High priority
-await queue.add({ orderId: 2 }, { priority: 5 })  // Normal
-await queue.add({ orderId: 3 }, { priority: 1 })  // Low priority
-
-// Jobs are processed in priority order
-```
-
-## Dead Letter Queue
-
-```typescript
-import { DeadLetterQueue } from '@stacksjs/queue'
-
-const dlq = new DeadLetterQueue({
-  maxRetries: 3,
-  retentionDays: 7
+  async handle(payload: { accountId: number }) {
+    await syncAccount(payload.accountId)
+  },
 })
+```
 
-// Failed jobs automatically move to DLQ
-// Review and reprocess
-const deadJobs = await dlq.list()
-await dlq.retry(deadJobId)
-await dlq.discard(deadJobId)
+`RateLimited` and `WithoutOverlapping` put a held-back job on the queue again; pass `dontRelease: true` to drop it instead. To keep a second copy from being queued at all, use a [unique job](#unique-jobs).
+
+Your own middleware is a function:
+
+```typescript
+import type { JobMiddlewareFn } from '@stacksjs/queue'
+
+export const timed: JobMiddlewareFn = async (context, next) => {
+  const started = performance.now()
+  await next()
+  console.log(`${context.jobName} took ${Math.round(performance.now() - started)}ms`)
+}
+```
+
+## Priorities
+
+Give urgent work its own queue and name the queues in order. A worker looks at the later ones only when the earlier ones are empty:
+
+```bash
+buddy queue:work --queue=high,default,low
+```
+
+```typescript
+await job('ChargeCard', { orderId }).onQueue('high').dispatch()
+```
+
+## Dead Letters
+
+A job that keeps failing, or whose payload is found to be poisonous, is moved to `dead_letter_jobs` instead of being tried forever:
+
+```typescript
+import { listDeadLetterJobs, purgeDeadLetterJobs, retryDeadLetterJob } from '@stacksjs/queue'
+
+const letters = await listDeadLetterJobs({ queue: 'emails', limit: 50 })
+for (const letter of letters)
+  console.log(letter.id, letter.reason, letter.exception)
+
+await retryDeadLetterJob(letters[0]!.id) // back onto its queue, with its tries reset
+await purgeDeadLetterJobs(30) // older than 30 days
 ```
 
 ## Queue Events
 
 ```typescript
-import {
-  QueueEvents,
-  onQueueEvent,
-  OnQueueEvent,
-  emitQueueEvent,
-  QueueMetrics
-} from '@stacksjs/queue'
+import { onQueueEvent, QueueMetrics } from '@stacksjs/queue'
 
-// Listen to events
-onQueueEvent('job:completed', (payload) => {
-  console.log(`Job ${payload.jobId} completed`)
+const stop = onQueueEvent('job:completed', ({ jobId, duration }) => {
+  console.log(`Job ${jobId} completed in ${duration}ms`)
 })
+stop() // stop listening
 
-onQueueEvent('job:failed', (payload) => {
-  console.log(`Job ${payload.jobId} failed: ${payload.error}`)
-})
-
-// Available events
-// - job:dispatched
-// - job:started
-// - job:completed
-// - job:failed
-// - job:retrying
-// - worker:started
-// - worker:stopped
-
-// Get metrics
+// What this process has seen since the object was made
 const metrics = new QueueMetrics()
-console.log(await metrics.getJobStats())
-console.log(await metrics.getQueueDepth('default'))
+const { counts, averageDuration, throughputPerMinute, recentErrors } = metrics.getMetrics()
 ```
+
+| Event | When |
+|-------|------|
+| `job:added` | A job was queued |
+| `job:processing` | A worker started it |
+| `job:completed`, `job:failed` | How a try ended |
+| `batch:added`, `batch:completed`, `batch:failed` | A batch was dispatched, and how it ended |
+
+Events are raised in the process that does the work: a listener in the web server hears `job:added`, not `job:completed`.
 
 ### The `@OnQueueEvent` decorator
 
@@ -561,74 +487,68 @@ const handler = createHealthCheckHandler()
 
 ## Job Scheduling
 
-```typescript
-import {
-  startScheduler,
-  stopScheduler,
-  getSchedulerStatus,
-  triggerJob,
-  getRegisteredJobs
-} from '@stacksjs/queue'
+A job with a `rate` runs on a schedule:
 
-// Start the scheduler
+```typescript
+// app/Jobs/DailyReport.ts
+import { Job } from '@stacksjs/queue'
+
+export default new Job({
+  name: 'DailyReport',
+  rate: '0 8 * * *', // every day at 8:00; `Every` from @stacksjs/types names the common ones
+  async handle() {
+    await sendDailyReport()
+  },
+})
+```
+
+```bash
+buddy queue:schedule           # run the scheduler
+buddy queue:schedule --list    # show what is scheduled
+```
+
+From code:
+
+```typescript
+import { getSchedulerStatus, startScheduler, stopScheduler, triggerJob } from '@stacksjs/queue'
+
 await startScheduler()
 
-// Check status
-const status = getSchedulerStatus()
-console.log(status.running)
-console.log(status.nextRunTimes)
+const { isRunning, jobs } = getSchedulerStatus()
+for (const { name, schedule, nextRun } of jobs)
+  console.log(name, schedule, nextRun)
 
-// Get registered scheduled jobs
-const jobs = getRegisteredJobs()
-
-// Manually trigger a scheduled job
-await triggerJob('daily-report')
-
-// Stop scheduler
+await triggerJob('DailyReport') // queue it now, whatever its schedule
 await stopScheduler()
 ```
 
 ## Testing
 
+While the queue is faked, dispatched jobs are recorded and not run:
+
 ```typescript
-import {
-  fake,
-  restore,
-  QueueTester,
-  createQueueTester,
-  getFakeQueue,
-  isFaked,
-  expectJobToFail,
-  runTestJob
-} from '@stacksjs/queue'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { expectJobToFail, fake, getFakeQueue, job, restore, runTestJob } from '@stacksjs/queue'
+import SendWelcomeEmail from '../../app/Jobs/SendWelcomeEmail'
 
-// Fake the queue (jobs aren't actually processed)
-fake()
+beforeEach(() => { fake() })
+afterEach(() => restore())
 
-// Dispatch job during test
-await dispatch('send-email', { to: 'test@example.com' })
+test('registering queues the welcome email', async () => {
+  await job('SendWelcomeEmail', { userId: 1 }).dispatch()
 
-// Get dispatched jobs
-const fakeQueue = getFakeQueue()
-const jobs = fakeQueue.dispatched('send-email')
-expect(jobs).toHaveLength(1)
-
-// Assert job was dispatched
-expect(fakeQueue.hasDispatched('send-email')).toBe(true)
-
-// Assert job data
-expect(fakeQueue.dispatched('send-email')[0].data).toEqual({
-  to: 'test@example.com'
+  const queue = getFakeQueue()!
+  queue.assertDispatched('SendWelcomeEmail', dispatched => dispatched.data.userId === 1)
+  queue.assertDispatchedTimes('SendWelcomeEmail', 1)
+  queue.assertNotDispatched('SendInvoice')
+  expect(queue.dispatched('SendWelcomeEmail')).toHaveLength(1)
 })
 
-// Run job in test (actually execute)
-const result = await runTestJob('send-email', { to: 'test@example.com' })
-
-// Test job failure
-await expectJobToFail('invalid-job', { data: 'bad' })
-
-// Restore real queue
-restore()
+test('the job itself', async () => {
+  // Runs `handle` directly, in this process
+  await runTestJob({ handle: SendWelcomeEmail.handle! }, { userId: 1 })
+  await expectJobToFail({ handle: async () => { throw new Error('No connection') } }, {}, 'No connection')
+})
 ```
 
 ## Job Discovery
@@ -659,68 +579,34 @@ await executeJob('SendWelcomeEmail', { userId: 1 })
 const scheduledJobs = getScheduledJobs()
 ```
 
-## Rate Limiting & Locking
+## Locks and Leader Election on Redis
+
+These come from bun-queue, take a Redis client, and work whatever queue driver the app uses:
 
 ```typescript
-import { RateLimiter, DistributedLock } from '@stacksjs/queue'
+import { DistributedLock, LeaderElection } from '@stacksjs/queue'
+import { RedisClient } from 'bun'
 
-// Rate limiter
-const limiter = new RateLimiter({
-  key: 'api-calls',
-  maxAttempts: 100,
-  decaySeconds: 60
+const redis = new RedisClient(process.env.REDIS_URL)
+
+// Runs the function while no other process holds the lock
+const lock = new DistributedLock(redis)
+await lock.withLock('nightly-import', async () => {
+  await importCatalogue()
 })
 
-if (await limiter.attempt()) {
-  // Process request
-} else {
-  // Rate limited
-}
-
-// Distributed lock
-const lock = new DistributedLock('resource-key')
-if (await lock.acquire(30)) { // 30 second lock
-  try {
-    await doExclusiveWork()
-  } finally {
-    await lock.release()
-  }
-}
-```
-
-## Leader Election
-
-```typescript
-import { LeaderElection } from '@stacksjs/queue'
-
-// For horizontal scaling
-const election = new LeaderElection('worker-leader')
-
-// Only leader processes scheduled jobs
-if (await election.isLeader()) {
-  await processScheduledJobs()
-}
+// One process of many is the leader at any time
+const election = new LeaderElection(redis)
+await election.start()
+if (election.isCurrentLeader())
+  await compactIndexes()
 ```
 
 ## Edge Cases
 
 ### Handling Job Timeouts
 
-```typescript
-export default class LongRunningJob extends Job {
-  timeout = 300 // 5 minutes
-
-  async handle(data: any) {
-    // If job exceeds timeout, it's marked as failed
-    await veryLongProcess()
-  }
-
-  async timedOut(data: any) {
-    // Called when job times out
-    await cleanup(data)
-  }
-}
-```
+A job that runs past its `timeout` (in seconds) fails that try with a timeout error, and is tried again like any other failure. Clean up in a `finally`, or listen for `job:failed`: a job has no timeout hook of its own.
 
 ### Graceful Shutdown
 
@@ -753,58 +639,60 @@ authorizes early recovery.
 ### Job Retries with Backoff
 
 ```typescript
-export default class UnreliableJob extends Job {
-  tries = 5
-  backoff = [60, 300, 900, 3600] // Exponential backoff
+import { Job } from '@stacksjs/queue'
 
-  // Or use backoff strategy
-  backoffStrategy = 'exponential' // linear, exponential, or custom
-}
+export default new Job({
+  name: 'CallPartnerApi',
+  tries: 5,
+  backoff: [60, 300, 900, 3600], // seconds before the 2nd, 3rd, 4th and 5th try
+  handle: async () => { await callPartner() },
+})
 ```
+
+A number waits the same time before every try. With an array shorter than the number of tries, the last delay repeats.
 
 ## API Reference
 
-### Dispatch Functions
+### Dispatching
+
+| Call | Description |
+|------|-------------|
+| `job(name, payload)` | Build a dispatch of the job file called `name` |
+| `.dispatch()` | Queue it |
+| `.dispatchNow()` | Run it here, without the queue |
+| `.dispatchIf(condition)`, `.dispatchUnless(condition)` | Queue it conditionally |
+| `.delay(seconds)` | Not before then |
+| `.onQueue(name)`, `.onConnection(name)` | Where it goes |
+| `.tries(n)`, `.timeout(seconds)`, `.backoff([...])`, `.lease(seconds)` | Override the job file |
+| `.unique(options)`, `.withIdempotencyKey(key)` | Keep copies out |
+| `.afterCommit()`, `.withoutCommit()` | Wait for the open transaction, or do not |
+| `.middleware(...)`, `.encrypted()` | Wrap the run, or encrypt the stored payload |
+| `jobChain([...])` | One after another |
+| `jobBatch([...])` | In parallel, tracked together |
+
+### Workers and Failed Jobs
 
 | Function | Description |
 |----------|-------------|
-| `dispatch(job, data)` | Dispatch job to queue |
-| `dispatchSync(job, data)` | Execute job immediately |
-| `dispatchIf(condition, job, data)` | Conditional dispatch |
-| `dispatchUnless(condition, job, data)` | Inverse conditional |
-| `dispatchAfter(delay, job, data)` | Delayed dispatch |
-| `dispatchChain(jobs)` | Sequential jobs |
-| `chain()` | Chain builder |
-| `batch(jobs)` | Batch processor |
+| `startProcessor(queues, options)` | Run a worker until it is stopped |
+| `stopProcessor({ graceMs })` | Stop it, letting running jobs finish |
+| `isWorkerRunning()`, `getActiveJobCount()` | What this process is doing |
+| `retryFailedJob(id)`, `executeFailedJobs(queue?)` | Retry one, or all |
+| `forgetFailedJob(id)`, `pruneFailedJobs(hours)` | Delete one, or the old ones |
 
-### Worker Methods
+### Job Options
 
-| Method | Description |
+| Option | Description |
 |--------|-------------|
-| `startProcessor(options)` | Start processing |
-| `stopProcessor()` | Stop processing |
-| `isWorkerRunning()` | Check worker status |
-| `getActiveJobCount()` | Get active jobs |
-
-### Failed Job Methods
-
-| Method | Description |
-|--------|-------------|
-| `executeFailedJobs()` | Retry all failed |
-| `retryFailedJob(id)` | Retry specific job |
-| `FailedJobManager.all()` | List failed jobs |
-| `FailedJobManager.delete(id)` | Delete failed job |
-| `FailedJobManager.flush()` | Clear all failed |
-
-### Job Class Properties
-
-| Property | Description |
-|----------|-------------|
-| `queue` | Queue name |
-| `tries` | Max attempts |
-| `backoff` | Retry delay (seconds) |
-| `timeout` | Max execution time |
-| `middleware` | Job middleware array |
+| `name`, `description` | What it is called; the name defaults to the file's |
+| `handle` or `action` | What it does |
+| `queue` | The queue it goes on |
+| `tries`, `backoff` | How often, and how far apart, it is tried |
+| `timeout` | The longest one try may take, in seconds |
+| `rate` | A cron expression to run it on |
+| `middleware` | What wraps it |
+| `encrypted` | Encrypt the stored payload |
+| `enabled` | `false` takes a scheduled job off the schedule |
 
 ## Related Resources
 
