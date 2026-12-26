@@ -64,6 +64,6 @@
     "ts-collect": "^0.4.5"
   },
   "devDependencies": {
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }

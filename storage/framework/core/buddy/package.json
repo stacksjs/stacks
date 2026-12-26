@@ -106,8 +106,8 @@
     "@stacksjs/auth": "0.76.15",
     "@stacksjs/browser-extension": "0.76.15",
     "@stacksjs/build": "0.76.15",
-    "@stacksjs/bumpx": "^0.2.32",
-    "@stacksjs/bunpress": "^0.2.38",
+    "@stacksjs/bumpx": "^0.2.37",
+    "@stacksjs/bunpress": "^0.2.43",
     "@stacksjs/cache": "0.76.15",
     "@stacksjs/chat": "0.76.15",
     "@stacksjs/clapp": "^0.2.17",
@@ -148,7 +148,7 @@
     "@stacksjs/queue": "0.76.15",
     "@stacksjs/realtime": "0.76.15",
     "@stacksjs/router": "0.76.15",
-    "@stacksjs/rpx": "^0.11.54",
+    "@stacksjs/rpx": "^0.11.70",
     "@stacksjs/scheduler": "0.76.15",
     "@stacksjs/search-engine": "0.76.15",
     "@stacksjs/security": "0.76.15",
@@ -161,7 +161,7 @@
     "@stacksjs/stx": "^0.2.1088",
     "@stacksjs/testing": "0.76.15",
     "@stacksjs/tinker": "0.76.15",
-    "@stacksjs/tlsx": "^0.13.19",
+    "@stacksjs/tlsx": "^0.13.20",
     "@stacksjs/ts-cloud": "^0.17.11",
     "@stacksjs/tunnel": "0.76.15",
     "@stacksjs/types": "0.76.15",
@@ -172,10 +172,10 @@
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "bun-plugin-stx": "^0.2.1088",
-    "ts-pantry": "^0.11.205"
+    "ts-pantry": "^0.11.239"
   },
   "devDependencies": {
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   },
   "web-types": "./web-types.json"
 }

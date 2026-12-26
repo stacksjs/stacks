@@ -59,9 +59,9 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "pickier": "^0.4.1"
+    "pickier": "^0.4.3"
   },
   "devDependencies": {
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }
