@@ -1,5 +1,6 @@
 import { persistWorkerSnapshot, pruneWorkerSnapshots } from './worker-monitor'
 import { batchMembershipId } from './batch-payload'
+import { claimPendingJobs } from './claim'
 import { resolveQueueDriver } from './driver'
 import { forgetMessageHolds, messageHolds, recordMessageHold } from './message-holds'
 /**
@@ -719,51 +720,10 @@ async function startDatabaseJobs(queueName: string, slots: JobSlots): Promise<bo
 }
 
 /**
- * Fetch pending jobs from the database
+ * Claim pending jobs from the database
  */
 async function fetchPendingJobs(queueName: string, limit: number): Promise<any[]> {
-  const now = Math.floor(Date.now() / 1000)
-  const { db } = await import('@stacksjs/database/runtime')
-  const claimed: any[] = []
-  const maxAttempts = Math.max(limit * 3, limit + 4)
-
-  for (let attempt = 0; attempt < maxAttempts && claimed.length < limit && workerRunning; attempt++) {
-    // Atomic claim: select + reserve in one step to prevent race conditions
-    const job = await db
-      .selectFrom('jobs')
-      .where('queue', '=', queueName)
-      .whereNull('reserved_at')
-      .where('available_at', '<=', now)
-      .orderBy('id', 'asc')
-      .limit(1)
-      .selectAll()
-      .executeTakeFirst()
-
-    if (!job || !workerRunning) break
-
-    // Atomically reserve only if still unreserved (CAS pattern), serialized via runQueueWrite for SQLite safety
-    const payload = await claimPayload(String(job.payload))
-    const updated = await runQueueWrite(async (runner) => {
-      const result = await runner
-        .updateTable('jobs')
-        // `jobs` is typed from the migration corpus (stacksjs/stacks#2409), but
-        // sqlite still hands `attempts` back as whatever it stored, so the
-        // coercion stays.
-        .set({ reserved_at: now, attempts: Number(job.attempts || 0) + 1, payload })
-        .where('id', '=', (job).id)
-        .whereNull('reserved_at')
-        .where('payload', '=', job.payload)
-        .executeTakeFirst()
-      return updatedRowCount(result)
-    })
-
-    if (updated > 0) {
-      claimed.push({ ...job, payload, reserved_at: now })
-    }
-    // If updated === 0, another worker claimed it first; retry up to maxAttempts
-  }
-
-  return claimed
+  return claimPendingJobs({ queue: queueName, limit, stampPayload: claimPayload, write: runQueueWrite, isRunning: () => workerRunning })
 }
 
 /** The lease of the job running in this async context, for `heartbeat()`. */

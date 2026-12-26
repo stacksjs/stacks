@@ -26,9 +26,9 @@ function observeBuilder(builder: any, operation: string, reserved = false): any 
     if (typeof value !== 'function') return value
     return (...args: any[]) => {
       const result = Reflect.apply(value, target, args)
-      if (key === 'executeTakeFirst') return (async () => {
+      if (key === 'executeTakeFirst' || key === 'execute') return (async () => {
         const row = await result
-        if (!held && row && ((boundary === 'selection' && operation === 'select') || (boundary === 'reservation' && reserved))) {
+        if (!held && (Array.isArray(row) ? row.length > 0 : row) && ((boundary === 'selection' && operation === 'select') || (boundary === 'reservation' && reserved))) {
           held = true
           reached.resolve()
           await release.promise
