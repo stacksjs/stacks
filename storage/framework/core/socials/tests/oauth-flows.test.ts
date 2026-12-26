@@ -158,6 +158,20 @@ describe('consumeOAuthFlow', () => {
 })
 
 describe('the flow cookie', () => {
+  it('is Secure unless the app runs on this machine over plain HTTP', async () => {
+    const { config } = await import('@stacksjs/config')
+    const previous = config.app.url
+    try {
+      for (const [url, secure] of [['https://example.com', true], ['example.com', true], ['http://localhost:3000', false], ['app.localhost', false]] as const) {
+        config.app.url = url
+        expect(String((await issueOAuthFlow({ purpose: 'p', ttlMs: 60_000 })).cookie).includes('Secure')).toBe(secure)
+      }
+    }
+    finally {
+      config.app.url = previous
+    }
+  })
+
   it('is read back from a Cookie header by its per-flow name', async () => {
     const a = await issueOAuthFlow({ purpose: 'p', ttlMs: 60_000 })
     const b = await issueOAuthFlow({ purpose: 'p', ttlMs: 60_000 })

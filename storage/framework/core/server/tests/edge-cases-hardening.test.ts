@@ -64,6 +64,11 @@ describe('@stacksjs/server — security & protocol hardening', () => {
     expect(cookie).not.toContain('\r')
     expect(cookie).not.toContain('\n')
     expect(cookie).toContain('; HttpOnly; SameSite=Lax; Secure')
+    // Written without a scheme, a real host is still served over https.
+    process.env.APP_URL = 'prod.example.com'
+    expect(bypassCookieValue('tok')).toContain('; Secure')
+    process.env.APP_URL = 'http://stacks.localhost:3000'
+    expect(bypassCookieValue('tok')).not.toContain('Secure')
 
     expect(isSecretPath('/my-secret/sub', 'my-secret')).toBe(true)
     expect(isSecretPath('/my-secret-extra', 'my-secret')).toBe(false)

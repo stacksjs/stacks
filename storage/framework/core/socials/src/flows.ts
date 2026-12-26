@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { shouldSecureCookie } from '@stacksjs/security/secure-cookie'
 
 /**
  * Single-use, browser-bound OAuth flow state (login CSRF protection).
@@ -104,7 +105,7 @@ export interface OAuthFlowCookieOptions {
    * `form_post`) needs `None`, which browsers only accept with `Secure`.
    */
   sameSite?: 'Lax' | 'Strict' | 'None'
-  /** Default: true when `config.app.url` is https, or whenever `sameSite` is `None`. */
+  /** Default: true unless the app runs on a loopback host over plain HTTP, and always when `sameSite` is `None`. */
   secure?: boolean
 }
 
@@ -167,16 +168,6 @@ export function oauthFlowCookieName(state: string): string {
   return `stacks_oauth_${oauthFlowDigest(state).slice(0, 24)}`
 }
 
-async function defaultSecure(): Promise<boolean> {
-  try {
-    const { config } = await import('@stacksjs/config')
-    return String(config.app?.url ?? '').startsWith('https:')
-  }
-  catch {
-    return false
-  }
-}
-
 function serializeCookie(name: string, value: string, maxAgeSeconds: number, options: Required<OAuthFlowCookieOptions>): string {
   return [
     `${name}=${value}`,
@@ -190,7 +181,7 @@ function serializeCookie(name: string, value: string, maxAgeSeconds: number, opt
 
 async function resolveCookieOptions(options: OAuthFlowCookieOptions = {}): Promise<Required<OAuthFlowCookieOptions>> {
   const sameSite = options.sameSite ?? 'Lax'
-  const secure = sameSite === 'None' ? true : options.secure ?? await defaultSecure()
+  const secure = sameSite === 'None' ? true : options.secure ?? shouldSecureCookie()
   return { path: options.path ?? '/', sameSite, secure }
 }
 
