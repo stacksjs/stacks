@@ -190,6 +190,8 @@ export function clearDatabaseSearchColumnCache(): void {
   introspectedAllColumnsCache.clear()
 }
 
+// The information_schema queries name their column: MySQL 8 labels an unaliased
+// one in upper case, whatever case it was asked for in.
 async function introspectNonSensitiveColumns(table: string): Promise<string[]> {
   const dialect = getDatabaseDialect()
   const cacheKey = `${dialect}:${table}`
@@ -206,17 +208,17 @@ async function introspectNonSensitiveColumns(table: string): Promise<string[]> {
     }
     else if (dialect === 'postgres') {
       const rows = await runSql(
-        `SELECT DISTINCT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?`,
+        `SELECT DISTINCT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?`,
         [table],
       )
-      cols = [...new Set(rows.map(r => String(r.column_name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
+      cols = [...new Set(rows.map(r => String(r.name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
     }
     else {
       const rows = await runSql(
-        `SELECT DISTINCT column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ?`,
+        `SELECT DISTINCT column_name AS name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ?`,
         [table],
       )
-      cols = [...new Set(rows.map(r => String(r.column_name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
+      cols = [...new Set(rows.map(r => String(r.name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
     }
     if (cols.length > 0)
       introspectedAllColumnsCache.set(cacheKey, { columns: cols, fetchedAt: now })
@@ -252,17 +254,17 @@ async function introspectTextColumns(table: string): Promise<string[]> {
     }
     else if (dialect === 'postgres') {
       const rows = await runSql(
-        `SELECT DISTINCT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? AND data_type IN ('text', 'character varying', 'character')`,
+        `SELECT DISTINCT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? AND data_type IN ('text', 'character varying', 'character')`,
         [table],
       )
-      cols = [...new Set(rows.map(r => String(r.column_name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
+      cols = [...new Set(rows.map(r => String(r.name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
     }
     else {
       const rows = await runSql(
-        `SELECT DISTINCT column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND data_type IN ('varchar', 'text', 'char', 'mediumtext', 'longtext')`,
+        `SELECT DISTINCT column_name AS name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND data_type IN ('varchar', 'text', 'char', 'mediumtext', 'longtext')`,
         [table],
       )
-      cols = [...new Set(rows.map(r => String(r.column_name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
+      cols = [...new Set(rows.map(r => String(r.name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
     }
     if (cols.length > 0)
       introspectedColumnsCache.set(cacheKey, { columns: cols, fetchedAt: now })
