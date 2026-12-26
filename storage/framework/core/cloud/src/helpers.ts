@@ -58,18 +58,80 @@ export function cloudEnvironment(): string {
   return process.env.APP_ENV || process.env.NODE_ENV || 'production'
 }
 
+/** An `APP_ENV` that describes the machine a command runs on, not a deployment. */
+const MACHINE_ENVIRONMENTS = new Set(['local', 'dev', 'development', 'test', 'testing'])
+
 /**
- * The CloudFormation stack this app's AWS resources belong to: the one
- * `buddy deploy` creates and `cloud:remove` deletes, `<project.name>-cloud`.
+ * The environment whose stack a command means when it names none: `APP_ENV`,
+ * and production from a developer's machine, which has no stack of its own.
+ */
+function currentStackEnvironment(): string {
+  const environment = cloudEnvironment().trim().toLowerCase()
+  return MACHINE_ENVIRONMENTS.has(environment) ? 'production' : environment
+}
+
+function stackNameFor(projectName: string, environment: string, cloud: CloudStackConfig): string {
+  const name = declaredEnvironmentName(environment, Object.keys(cloud.environments ?? {}))
+  return name === 'production' ? `${projectName}-cloud` : `${projectName}-${name}-cloud`
+}
+
+/**
+ * The CloudFormation stack an environment's AWS resources belong to: the one
+ * `buddy deploy` creates and `cloud:remove` deletes.
+ *
+ * Production's is `<project.name>-cloud`, the name it has always had. Every
+ * other environment's carries its name, `<project.name>-staging-cloud`: they
+ * all shared production's, so deploying staging replaced production's
+ * resources and removing it deleted them.
  *
  * Both of those now ask this function, so the name has one owner. It used to
  * be `stacks-cloud-<env>`, a name nothing has created since the CDK deploy was
  * replaced, so every lookup through it - the jump box, `isFirstDeployment`,
  * `isFailedState` - asked AWS about a stack that does not exist.
  */
-export async function stacksCloudName(cloud?: CloudStackConfig): Promise<string> {
-  const { project } = cloud ?? await loadCloudStackConfig()
-  return `${project?.name || 'stacks'}-cloud`
+export async function stacksCloudName(cloud?: CloudStackConfig, environment: string = currentStackEnvironment()): Promise<string> {
+  const resolved = cloud ?? await loadCloudStackConfig()
+  return stackNameFor(resolved.project?.name || 'stacks', environment, resolved)
+}
+
+/** Whether CloudFormation says there is no such stack, rather than that it could not look. */
+export function isMissingStackError(error: unknown): boolean {
+  // A DescribeStacks or GetTemplate for a missing stack is answered with a
+  // ValidationError: "Stack with id <name> does not exist".
+  return /does not exist/i.test(error instanceof Error ? error.message : String(error))
+}
+
+/**
+ * The name an environment's stack is deployed under.
+ *
+ * `stacksCloudName()`, except for an environment other than production that
+ * was deployed before stacks were named after theirs. That stack is still
+ * `<project.name>-cloud`, tagged with the environment it was deployed for;
+ * looking only for the new name would leave it running, unfound, and build a
+ * second one beside it.
+ */
+export async function deployedStackName(cloudFormation: StackDescriber, cloud?: CloudStackConfig, environment: string = currentStackEnvironment()): Promise<string> {
+  const resolved = cloud ?? await loadCloudStackConfig()
+  const name = await stacksCloudName(resolved, environment)
+  const shared = await stacksCloudName(resolved, 'production')
+  if (name === shared || await describeStack(cloudFormation, name))
+    return name
+
+  const declared = Object.keys(resolved.environments ?? {})
+  const owner = (await describeStack(cloudFormation, shared))?.Tags?.find(tag => tag.Key === 'Environment')?.Value
+  return owner && declaredEnvironmentName(owner, declared) === declaredEnvironmentName(environment, declared) ? shared : name
+}
+
+async function describeStack(cloudFormation: StackDescriber, stackName: string) {
+  try {
+    const stack = (await cloudFormation.describeStacks({ stackName })).Stacks?.[0]
+    return stack?.StackStatus === 'DELETE_COMPLETE' ? undefined : stack
+  }
+  catch (error) {
+    if (isMissingStackError(error))
+      return undefined
+    throw error
+  }
 }
 
 /**
@@ -402,7 +464,7 @@ export async function purchaseDomain(
  */
 export interface StackDescriber {
   describeStacks: (options: { stackName: string }) => Promise<{
-    Stacks?: Array<{ StackStatus?: string, Outputs?: Array<{ OutputKey?: string, OutputValue?: string }> }>
+    Stacks?: Array<{ StackStatus?: string, Outputs?: Array<{ OutputKey?: string, OutputValue?: string }>, Tags?: Array<{ Key: string, Value: string }> }>
   }>
 }
 
@@ -456,15 +518,14 @@ export function declaresJumpBox(cloud: CloudStackConfig): boolean {
  */
 export async function getJumpBoxState(options: JumpBoxOptions = {}): Promise<Result<JumpBoxState, Error>> {
   const cloud = options.config ?? await loadCloudStackConfig()
-  const stack = await stacksCloudName(cloud)
   const region = await stacksCloudRegion(cloud)
   const cloudFormation = (options.cloudFormation ?? (r => new CloudFormationClient(r)))(region)
-  const state: JumpBoxState = { stack, region, declared: declaresJumpBox(cloud), deployed: false }
 
   try {
-    const { Stacks } = await cloudFormation.describeStacks({ stackName: stack })
-    const deployed = Stacks?.[0]
-    if (!deployed || deployed.StackStatus === 'DELETE_COMPLETE')
+    const stack = await deployedStackName(cloudFormation, cloud)
+    const state: JumpBoxState = { stack, region, declared: declaresJumpBox(cloud), deployed: false }
+    const deployed = await describeStack(cloudFormation, stack)
+    if (!deployed)
       return ok(state)
 
     state.deployed = true
@@ -472,12 +533,7 @@ export async function getJumpBoxState(options: JumpBoxOptions = {}): Promise<Res
     return ok(state)
   }
   catch (error: unknown) {
-    const e = error instanceof Error ? error : new Error(String(error))
-    // CloudFormation answers a DescribeStacks for a missing stack with a
-    // ValidationError: "Stack with id <name> does not exist".
-    if (/does not exist/i.test(e.message))
-      return ok(state)
-    return err(e)
+    return err(error instanceof Error ? error : new Error(String(error)))
   }
 }
 
@@ -571,7 +627,7 @@ export async function deleteJumpBox(options: JumpBoxOptions = {}): Promise<Resul
 async function resolveStackScope(cloud?: CloudStackConfig): Promise<{ projectName: string, stackName: string }> {
   const resolved = cloud ?? await loadCloudStackConfig()
   const projectName = (resolved.project?.name || config.app.name || 'stacks').trim().toLowerCase()
-  const stackName = `${projectName}-cloud`
+  const stackName = stackNameFor(projectName, currentStackEnvironment(), resolved)
   return { projectName, stackName }
 }
 
@@ -1222,10 +1278,10 @@ async function listAllStacks(
   return summaries
 }
 
-export async function isFirstDeployment(options: RegionalOptions<Pick<CloudFormationClient, 'listStacks'>> = {}): Promise<boolean> {
+export async function isFirstDeployment(options: RegionalOptions<Pick<CloudFormationClient, 'listStacks'> & StackDescriber> = {}): Promise<boolean> {
   const cloud = options.config ?? await loadCloudStackConfig()
-  const stackName = await stacksCloudName(cloud)
   const cloudFormation = (options.client ?? (r => new CloudFormationClient(r)))(await stacksCloudRegion(cloud))
+  const stackName = await deployedStackName(cloudFormation, cloud)
   const summaries = await listAllStacks(cloudFormation, ['CREATE_COMPLETE', 'UPDATE_COMPLETE'])
   const isStacksCloudPresent = summaries.some(s => s.StackName === stackName)
 
@@ -1239,16 +1295,16 @@ export async function isFirstDeployment(options: RegionalOptions<Pick<CloudForma
  * negation - "not among the failed stacks" - so a failed stack read as
  * healthy and a healthy one as failed.
  */
-export async function isFailedState(options: RegionalOptions<Pick<CloudFormationClient, 'listStacks'>> = {}): Promise<boolean> {
+export async function isFailedState(options: RegionalOptions<Pick<CloudFormationClient, 'listStacks'> & StackDescriber> = {}): Promise<boolean> {
   const cloud = options.config ?? await loadCloudStackConfig()
-  const stackName = await stacksCloudName(cloud)
   const cloudFormation = (options.client ?? (r => new CloudFormationClient(r)))(await stacksCloudRegion(cloud))
+  const stackName = await deployedStackName(cloudFormation, cloud)
   const summaries = await listAllStacks(cloudFormation, ['CREATE_FAILED', 'UPDATE_FAILED', 'ROLLBACK_COMPLETE', 'UPDATE_ROLLBACK_COMPLETE'])
   return summaries.some(s => s.StackName === stackName)
 }
 
 /** The CloudFormation call `buddy cloud --diff` makes. */
-export interface TemplateReader {
+export interface TemplateReader extends StackDescriber {
   getTemplate: (stackName: string) => Promise<{ TemplateBody?: string }>
 }
 
@@ -1276,18 +1332,23 @@ export interface StackTemplateDiff {
  */
 export async function diffStackTemplate(localTemplate: string, options: RegionalOptions<TemplateReader> = {}): Promise<Result<StackTemplateDiff, Error>> {
   const cloud = options.config ?? await loadCloudStackConfig()
-  const stack = await stacksCloudName(cloud)
   const region = await stacksCloudRegion(cloud)
   const cloudFormation = (options.client ?? (r => new CloudFormationClient(r)))(region)
 
+  let stack: string
   let deployedTemplate: string | undefined
+  try {
+    stack = await deployedStackName(cloudFormation, cloud)
+  }
+  catch (error: unknown) {
+    return err(error instanceof Error ? error : new Error(String(error)))
+  }
   try {
     deployedTemplate = (await cloudFormation.getTemplate(stack)).TemplateBody
   }
   catch (error: unknown) {
-    const e = error instanceof Error ? error : new Error(String(error))
-    if (!/does not exist/i.test(e.message))
-      return err(e)
+    if (!isMissingStackError(error))
+      return err(error instanceof Error ? error : new Error(String(error)))
   }
 
   const deployed = typeof deployedTemplate === 'string'
@@ -1351,8 +1412,8 @@ export async function getOrCreateTimestamp(options: RegionalOptions<Pick<SSMClie
 export async function getCloudFrontDistributionId(options: RegionalOptions<Pick<CloudFormationClient, 'describeStacks'>> = {}): Promise<string> {
   try {
     const region = await stacksCloudRegion(options.config)
-    const { stackName } = await resolveStackScope(options.config)
     const cfn = (options.client ?? (r => new CloudFormationClient(r)))(region)
+    const stackName = await deployedStackName(cfn, options.config)
     const result = await cfn.describeStacks({ stackName })
     const outputs = result.Stacks?.[0]?.Outputs ?? []
     const match = outputs.find(o =>

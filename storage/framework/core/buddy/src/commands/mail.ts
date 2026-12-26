@@ -1481,9 +1481,9 @@ export function mailCommands(buddy: CLI): void {
         if (!apiUrl) {
           const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
           // The stack `buddy deploy` creates, not `<APP_NAME>-cloud` in us-east-1.
-          const { stacksCloudName, stacksCloudRegion } = await import('@stacksjs/cloud')
+          const { deployedStackName, stacksCloudRegion } = await import('@stacksjs/cloud')
           const cfn = new AWSCloudFormationClient(await stacksCloudRegion())
-          const stackName = await stacksCloudName()
+          const stackName = await deployedStackName(cfn)
 
           try {
             const result = await cfn.describeStacks({ stackName })
@@ -1556,9 +1556,9 @@ export function mailCommands(buddy: CLI): void {
       try {
         const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
         // The stack `buddy deploy` creates, not `<APP_NAME>-cloud` in us-east-1.
-        const { stacksCloudName, stacksCloudRegion } = await import('@stacksjs/cloud')
+        const { deployedStackName, stacksCloudRegion } = await import('@stacksjs/cloud')
         const cfn = new AWSCloudFormationClient(await stacksCloudRegion())
-        const stackName = await stacksCloudName()
+        const stackName = await deployedStackName(cfn)
 
         const result = await cfn.describeStacks({ stackName })
         const outputs = result.Stacks?.[0]?.Outputs || []

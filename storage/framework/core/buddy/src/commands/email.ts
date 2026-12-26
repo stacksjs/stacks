@@ -347,9 +347,9 @@ export function email(buddy: CLI): void {
       try {
         const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
         // The stack `buddy deploy` creates, not `<APP_NAME>-cloud` in us-east-1.
-        const { stacksCloudName, stacksCloudRegion } = await import('@stacksjs/cloud')
+        const { deployedStackName, stacksCloudRegion } = await import('@stacksjs/cloud')
         const cf = new AWSCloudFormationClient(await stacksCloudRegion())
-        const stackName = await stacksCloudName()
+        const stackName = await withTimeout(deployedStackName(cf))
 
         const result = await withTimeout(cf.listStackResources(stackName))
         const emailResources = result.StackResourceSummaries?.filter(

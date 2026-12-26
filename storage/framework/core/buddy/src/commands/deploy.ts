@@ -7335,14 +7335,15 @@ async function checkIfAwsIsBootstrapped(options?: DeployOptions) {
     // The stack deployStack() creates, where it creates it. This named it
     // `<APP_NAME>-cloud` in us-east-1, another stack unless APP_NAME happened
     // to equal config/cloud.ts's project.name.
-    const { stacksCloudName, stacksCloudRegion } = await import('@stacksjs/cloud')
-    const stackName = await stacksCloudName()
+    const { cloudEnvironment, deployedStackName, stacksCloudRegion } = await import('@stacksjs/cloud')
+    const environment = cloudEnvironment()
 
     // Use ts-cloud's CloudFormation client
     const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
 
     // Don't pass AWS_PROFILE when we have static credentials to avoid conflicts
-    const cfnClient = new AWSCloudFormationClient(await stacksCloudRegion())
+    const cfnClient = new AWSCloudFormationClient(await stacksCloudRegion(undefined, environment))
+    const stackName = await deployedStackName(cfnClient, undefined, environment)
 
     // Check if stack exists and if it needs updating
     let stackExists = false
@@ -7356,9 +7357,7 @@ async function checkIfAwsIsBootstrapped(options?: DeployOptions) {
         log.success('Cloud stack exists')
 
         // Check if email infrastructure is already deployed and matches config
-        const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
-        const awsCfnClient = new AWSCloudFormationClient(process.env.AWS_REGION || 'us-east-1')
-        const resources = await awsCfnClient.listStackResources(stackName)
+        const resources = await cfnClient.listStackResources(stackName)
         const hasEmailBucket = resources.StackResourceSummaries?.some(
           (r: any) => r.LogicalResourceId === 'EmailBucket'
         )
