@@ -104,6 +104,26 @@ describe('storefront checkout with an automatic discount and a post-purchase off
     expect(tooFew.status).toBe(422)
   })
 
+  it('charges a saved card only for the signed-in owner of the account', async () => {
+    const { storefrontUpsellCharger } = await import(`${defaults}/Storefront/UpsellCharge`)
+    const owner = await insert('users', { name: 'Chris', email: 'chris@example.com', password: 'x' })
+    const customer = await insert('customers', { name: 'Chris', email: 'chris@example.com', avatar: 'a.png', user_id: owner })
+    const s = await seedCart(8)
+    // A stranger types the owner's email at checkout, so the order is filed under them.
+    const placed = await PlaceOrderAction.handle(request({}, cartCookies()))
+    const order = await db.selectFrom('orders' as any).where('id', '=', placed.order_id).selectAll().executeTakeFirst() as any
+    expect(Number(order.customer_id)).toBe(customer)
+    await insert('payments', { order_id: placed.order_id, amount: 10000, method: 'creditCard', status: 'succeeded', transaction_id: 'pi_1', payment_provider: 'stripe' })
+
+    expect(await storefrontUpsellCharger(order)).toBe('collect-later')
+    expect(await storefrontUpsellCharger(order, { id: owner + 1 })).toBe('collect-later')
+    expect(await storefrontUpsellCharger(order, { id: owner })).toBeFunction()
+
+    const accepted = await AcceptOrderOfferAction.handle(request({ order_id: placed.order_id, key: placed.key, offer_id: s.offer, product_id: s.crew, quantity: '5' }))
+    expect(accepted).toMatchObject({ ok: true, status: 'accepted' })
+    expect(await db.selectFrom('payments' as any).selectAll().execute()).toHaveLength(1)
+  })
+
   it('turns the offer down', async () => {
     const s = await seedCart(8)
     const placed = await PlaceOrderAction.handle(request({}, cartCookies()))

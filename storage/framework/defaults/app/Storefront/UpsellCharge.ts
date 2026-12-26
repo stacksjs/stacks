@@ -11,13 +11,18 @@ import { db } from '@stacksjs/database/runtime'
  * - The order has a payment a provider took (a `payments` row with a
  *   `transaction_id` and `payment_provider`): the addition is charged
  *   off-session to the customer's default saved payment method through that
- *   provider's driver, with no second checkout.
- * - A guest paid for it: no account holds a payment method to charge, so the
- *   addition is collected with the rest of the order.
+ *   provider's driver, with no second checkout. Only the account's owner,
+ *   signed in, can have it charged: checkout files a guest's order under the
+ *   customer whose email was typed in, and an order's key is a link anyone can
+ *   be sent, so neither says whose card it may take from.
+ * - Anyone else, or a guest, accepts it: the addition is collected with the
+ *   rest of the order.
  * - It has none, as with the default storefront's mock checkout: the addition
  *   is collected the same way the order will be, and no payment is recorded.
+ *
+ * `shopper` is the signed-in user making the request, when there is one.
  */
-export async function storefrontUpsellCharger(order: Record<string, any>): Promise<upsells.UpsellCharger> {
+export async function storefrontUpsellCharger(order: Record<string, any>, shopper?: { id?: unknown } | null): Promise<upsells.UpsellCharger> {
   const payment = await (db as any)
     .selectFrom('payments')
     .where('order_id', '=', order.id)
@@ -36,6 +41,8 @@ export async function storefrontUpsellCharger(order: Record<string, any>): Promi
   const customer = order.customer_id
     ? await (db as any).selectFrom('customers').where('id', '=', order.customer_id).selectAll().executeTakeFirst()
     : null
+  if (shopper?.id == null || String(customer?.user_id ?? '') !== String(shopper.id))
+    return 'collect-later'
   const user = customer?.user_id
     ? await (db as any).selectFrom('users').where('id', '=', customer.user_id).selectAll().executeTakeFirst()
     : null

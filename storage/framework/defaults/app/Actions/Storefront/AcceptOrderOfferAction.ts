@@ -7,6 +7,16 @@ import { orderForKey } from '../../Storefront/OrderKey'
 import { storefrontTaxRates } from '../../Storefront/StorefrontPricing'
 import { storefrontUpsellCharger } from '../../Storefront/UpsellCharge'
 
+/** Who is signed in, or null: shoppers may well not be, and that is no error. */
+async function signedInShopper(request: { user?: () => Promise<unknown> }): Promise<{ id?: unknown } | null> {
+  try {
+    return (await request.user?.() ?? null) as { id?: unknown } | null
+  }
+  catch {
+    return null
+  }
+}
+
 /**
  * "Add to order" on the confirmation page: take a post-purchase offer.
  *
@@ -39,7 +49,7 @@ export default new Action({
       productId: Number(request.get('product_id')),
       variantId: variant == null || variant === '' ? null : Number(variant),
       quantity: Number(request.get('quantity')),
-      charge: await storefrontUpsellCharger(order),
+      charge: await storefrontUpsellCharger(order, await signedInShopper(request)),
       taxFor: amount => breakdownFor(amount, taxRates).tax,
     })
 

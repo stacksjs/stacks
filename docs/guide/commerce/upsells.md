@@ -108,7 +108,7 @@ await upsells.offerStats(offerId)
 | `POST /api/orders/offers/accept` | `Actions/Storefront/AcceptOrderOfferAction` |
 | `POST /api/orders/offers/decline` | `Actions/Storefront/DeclineOrderOfferAction` |
 
-How the addition is paid for is one file, `app/Storefront/UpsellCharge.ts`. The default charges off-session through the provider that took the order's payment, or collects the addition the same way as the order when the order recorded no provider payment. Copy it into your app at the same path to charge your own way.
+How the addition is paid for is one file, `app/Storefront/UpsellCharge.ts`. The default charges off-session through the provider that took the order's payment, when the account's owner is signed in. For everyone else, and for an order with no provider payment, the addition is collected the same way as the order. Copy it into your app at the same path to charge your own way.
 
 ## In the dashboard
 
