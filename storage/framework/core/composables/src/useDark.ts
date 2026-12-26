@@ -1,5 +1,6 @@
 import type { Ref } from '@stacksjs/stx'
 import { onUnmounted, ref, watch } from '@stacksjs/stx'
+import { useColorMode } from './useColorMode'
 
 /**
  * Reactive preferred color scheme detection.
@@ -29,35 +30,40 @@ export function usePreferredDark(): Ref<boolean> {
   return matches
 }
 
+/** Where `useDark` kept its choice before it shared `useColorMode`'s. */
+const FORMER_STORAGE_KEY = 'color-scheme'
+
+function formerChoice(): 'dark' | 'light' | undefined {
+  try {
+    const stored = globalThis.localStorage?.getItem(FORMER_STORAGE_KEY)
+    return stored === 'dark' || stored === 'light' ? stored : undefined
+  }
+  catch {
+    // Storage unavailable or blocked
+    return undefined
+  }
+}
+
 /**
- * Reactive dark mode with localStorage persistence.
- * Adds/removes the 'dark' class on document.documentElement.
+ * Whether the page is dark, as a boolean to read and set.
+ *
+ * This is `useColorMode` seen through one question, so the two always agree:
+ * it follows the system until the visitor chooses, and a choice is stored where
+ * `useColorMode` finds it.
  */
 export function useDark(): Ref<boolean> {
-  const prefersDark = usePreferredDark()
+  const { mode, store } = useColorMode({ initialValue: formerChoice() ?? 'auto' })
+  const isDark = ref(mode.value === 'dark')
 
-  let initial = prefersDark.value
-  if (typeof localStorage !== 'undefined') {
-    const stored = localStorage.getItem('color-scheme')
-    if (stored === 'dark') initial = true
-    else if (stored === 'light') initial = false
-  }
+  watch(mode, (current) => {
+    isDark.value = current === 'dark'
+  }, { flush: 'sync' })
 
-  const isDark = ref(initial)
-
-  watch(isDark, (val) => {
-    if (typeof document !== 'undefined') {
-      document.documentElement.classList.toggle('dark', val)
-    }
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('color-scheme', val ? 'dark' : 'light')
-    }
-  })
-
-  // Apply initial state
-  if (typeof document !== 'undefined') {
-    document.documentElement.classList.toggle('dark', isDark.value)
-  }
+  watch(isDark, (dark) => {
+    // Following the system is not a choice, so it is not stored as one.
+    if (dark !== (mode.value === 'dark'))
+      store.value = dark ? 'dark' : 'light'
+  }, { flush: 'sync' })
 
   return isDark
 }

@@ -305,6 +305,48 @@ describe('useDark', () => {
     const isDark = useDark()
     expect(isDark.value).toBe(false)
   })
+
+  it('follows the system until a choice is made, and stores only the choice', () => {
+    const { matchMediaFn, mql } = createMatchMediaMock(false)
+    setupWindowMock({ matchMedia: matchMediaFn })
+    const doc = setupDocumentMock()
+    const ls = setupLocalStorageMock()
+
+    const isDark = useDark()
+    mql._trigger(true)
+    expect([isDark.value, doc.documentElement.classList.contains('dark')]).toEqual([true, true])
+    expect(ls._store.size).toBe(0)
+
+    isDark.value = false
+    expect(doc.documentElement.classList.contains('dark')).toBe(false)
+    mql._trigger(false)
+    mql._trigger(true)
+    expect(isDark.value).toBe(false)
+  })
+
+  it('agrees with useColorMode about what was chosen', () => {
+    const { matchMediaFn } = createMatchMediaMock(false)
+    setupWindowMock({ matchMedia: matchMediaFn })
+    setupDocumentMock()
+    setupLocalStorageMock()
+
+    useDark().value = true
+    expect(useColorMode().mode.value).toBe('dark')
+    useColorMode().store.value = 'light'
+    expect(useDark().value).toBe(false)
+  })
+
+  it('works where the browser blocks storage', () => {
+    const { matchMediaFn } = createMatchMediaMock(false)
+    setupWindowMock({ matchMedia: matchMediaFn })
+    const doc = setupDocumentMock()
+    const blocked = () => { throw new DOMException('The operation is insecure.', 'SecurityError') }
+    ;(globalThis as any).localStorage = { getItem: blocked, setItem: blocked, removeItem: blocked }
+
+    const isDark = useDark()
+    isDark.value = true
+    expect(doc.documentElement.classList.contains('dark')).toBe(true)
+  })
 })
 
 // ==========================================================================
