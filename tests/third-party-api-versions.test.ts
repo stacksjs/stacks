@@ -57,6 +57,7 @@ const URL_PINS: UrlPin[] = [
   { host: 'addons.mozilla.org', versions: ['api/v5'], kind: 'api', why: 'current; the AMO API retires older majors' },
   { host: 'androidpublisher.googleapis.com', versions: ['androidpublisher/v3', 'upload/androidpublisher/v3'], kind: 'api', why: 'Google Play Developer API v3, the current one (buddy release:android)' },
   { host: 'api.anthropic.com', versions: ['v1'], kind: 'api', why: 'current' },
+  { host: 'api.cloudflare.com', versions: ['client/v4'], kind: 'api', why: 'current; the zone lookup and cache purge after a deploy' },
   { host: 'api.hetzner.cloud', versions: ['v1'], kind: 'api', why: 'current' },
   { host: 'api.lemonsqueezy.com', versions: ['v1'], kind: 'api', why: 'current' },
   { host: 'api.nexmo.com', versions: ['v1', 'v2'], kind: 'api', why: 'two products, not a disagreement: /v1/messages is the Messages API and /v2/verify is Verify v2' },

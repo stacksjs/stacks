@@ -77,6 +77,7 @@ export const PROBE_TARGETS: ProbeTarget[] = [
   { name: 'Meta Graph', url: 'https://graph.facebook.com/v24.0/me', method: 'GET', observed: 400 },
   { name: 'LinkedIn', url: 'https://api.linkedin.com/rest/me', method: 'GET', observed: 401 },
   { name: 'GitHub', url: 'https://api.github.com/user', method: 'GET', observed: 401 },
+  { name: 'Cloudflare v4', url: 'https://api.cloudflare.com/client/v4/zones', method: 'GET', observed: 403 },
   { name: 'Cloudflare Turnstile v0', url: 'https://challenges.cloudflare.com/turnstile/v0/siteverify', method: 'POST', observed: 400 },
 ]
 
