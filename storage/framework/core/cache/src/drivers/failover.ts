@@ -4,6 +4,11 @@
  * Wraps an ordered list of cache stores (e.g. Redis -> SQLite -> Memory).
  * Every operation tries stores in order; if a store throws (e.g. Redis is
  * unreachable), it logs a warning and seamlessly falls over to the next store.
+ *
+ * A store that was down missed what was deleted or replaced meanwhile. Those
+ * keys are remembered and removed from it before it is used again, so an
+ * invalidation made during an outage still holds afterwards. Each process
+ * remembers its own writes; it cannot know about another's.
  */
 
 import type { CacheDriver } from '@stacksjs/types'
@@ -80,8 +85,34 @@ function adaptStore(input: FailoverStoreInput): CacheBackend {
   })
 }
 
+/** How often a store that stays down is reported. */
+const FAILOVER_WARNING_INTERVAL_MS = 60_000
+/** Most keys remembered per store. The oldest go first; they still expire with their TTL. */
+const MAX_TRACKED_KEYS = 100_000
+const RECONCILE_CHUNK = 500
+
+/** What a write replaces or removes: some keys, or everything. */
+type Changed = readonly string[] | 'all'
+
+/** What one store has missed, and what it was given while standing in. */
+interface StoreState {
+  missed: Set<string>
+  missedAll: boolean
+  /** Keys written here while an earlier store was down. Wrong once that store changes them. */
+  standIn: Set<string>
+  reconciling?: Promise<void>
+  warnedAt: number
+}
+
+function track(keys: Set<string>, key: string): void {
+  if (keys.size >= MAX_TRACKED_KEYS && !keys.has(key))
+    keys.delete(keys.values().next().value!)
+  keys.add(key)
+}
+
 export class FailoverCacheStore extends EventEmitter implements CacheBackend {
   private readonly stores: CacheBackend[]
+  private readonly states: StoreState[]
   private readonly silent: boolean
   private readonly onFailover?: FailoverCacheOptions['onFailover']
 
@@ -90,18 +121,84 @@ export class FailoverCacheStore extends EventEmitter implements CacheBackend {
     if (!stores || stores.length === 0)
       throw new Error('[cache] Failover cache requires at least one store')
     this.stores = stores.map(adaptStore)
+    this.states = this.stores.map(() => ({ missed: new Set(), missedAll: false, standIn: new Set(), warnedAt: Number.NEGATIVE_INFINITY }))
     this.silent = options.silent ?? false
     this.onFailover = options.onFailover
   }
 
-  private async runWithFailover<T>(operation: string, execute: (store: CacheBackend) => Promise<T>): Promise<T> {
+  /** Remove from a store what changed while it was not the one answering. */
+  private async reconcile(index: number): Promise<void> {
+    const state = this.states[index]!
+    const store = this.stores[index]!
+    while (state.reconciling || state.missedAll || state.missed.size > 0) {
+      state.reconciling ??= (async () => {
+        const { missed, missedAll } = state
+        state.missed = new Set()
+        state.missedAll = false
+        try {
+          if (missedAll) {
+            await store.flush()
+          }
+          else {
+            const keys = [...missed]
+            for (let i = 0; i < keys.length; i += RECONCILE_CHUNK)
+              await store.del(keys.slice(i, i + RECONCILE_CHUNK))
+          }
+        }
+        catch (error) {
+          state.missedAll ||= missedAll
+          for (const key of missed) track(state.missed, key)
+          throw error
+        }
+      })().finally(() => { state.reconciling = undefined })
+      await state.reconciling
+    }
+  }
+
+  /** Note which other stores now hold an outdated copy of what store `index` changed. */
+  private recordChange(index: number, changed: Changed): void {
+    for (const [other, state] of this.states.entries()) {
+      if (other === index) continue
+      const failed = other < index
+      if (changed === 'all') {
+        if (!failed && state.standIn.size === 0) continue
+        state.missedAll = true
+        state.standIn.clear()
+        continue
+      }
+      for (const key of changed) {
+        if (failed) track(state.missed, key)
+        else if (state.standIn.delete(key)) track(state.missed, key)
+      }
+    }
+  }
+
+  private recordStandIn(index: number, written: readonly string[]): void {
+    if (index === 0) return
+    for (const key of written) track(this.states[index]!.standIn, key)
+  }
+
+  /**
+   * `changed` is what the operation replaces or removes, and `written` the keys
+   * it may leave a value under. A counter or an `add` is only `written`: a
+   * store that was down keeps its own, which is closer than none.
+   */
+  private async runWithFailover<T>(
+    operation: string,
+    execute: (store: CacheBackend) => Promise<T>,
+    effect: { changed?: Changed, written?: readonly string[] } = {},
+  ): Promise<T> {
     let lastError: unknown
     for (let i = 0; i < this.stores.length; i++) {
       const store = this.stores[i]
       if (!store)
         continue
       try {
-        return await execute(store)
+        await this.reconcile(i)
+        const result = await execute(store)
+        if (effect.changed) this.recordChange(i, effect.changed)
+        if (effect.written) this.recordStandIn(i, effect.written)
+        return result
       }
       catch (error) {
         // Validation / type errors (e.g. non-integer increment, invalid TTL) are caller errors,
@@ -111,7 +208,12 @@ export class FailoverCacheStore extends EventEmitter implements CacheBackend {
         lastError = error
         const nextIndex = i + 1
         if (nextIndex < this.stores.length) {
-          if (!this.silent) {
+          const state = this.states[i]!
+          const now = performance.now()
+          // Every operation falls over while a store is down. One line a minute
+          // says so; a line per operation buries the rest of the log.
+          if (!this.silent && now - state.warnedAt >= FAILOVER_WARNING_INTERVAL_MS) {
+            state.warnedAt = now
             const msg = error instanceof Error ? error.message : String(error)
             console.warn(`[cache] Failover store #${i} failed during ${operation} (${msg}); falling over to store #${nextIndex}.`)
           }
@@ -132,15 +234,16 @@ export class FailoverCacheStore extends EventEmitter implements CacheBackend {
   }
 
   set<T>(key: string, value: T, ttl?: number): Promise<boolean> {
-    return this.runWithFailover('set', store => store.set(key, value, ttl))
+    return this.runWithFailover('set', store => store.set(key, value, ttl), { changed: [key], written: [key] })
   }
 
   mset<T>(entries: Array<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
-    return this.runWithFailover('mset', store => store.mset(entries))
+    const keys = entries.map(entry => entry.key)
+    return this.runWithFailover('mset', store => store.mset(entries), { changed: keys, written: keys })
   }
 
   del(keys: string | string[]): Promise<number> {
-    return this.runWithFailover('del', store => store.del(keys))
+    return this.runWithFailover('del', store => store.del(keys), { changed: typeof keys === 'string' ? [keys] : keys })
   }
 
   has(key: string): Promise<boolean> {
@@ -148,7 +251,7 @@ export class FailoverCacheStore extends EventEmitter implements CacheBackend {
   }
 
   flush(): Promise<void> {
-    return this.runWithFailover('flush', store => store.flush())
+    return this.runWithFailover('flush', store => store.flush(), { changed: 'all' })
   }
 
   keys(pattern?: string): Promise<string[]> {
@@ -164,19 +267,19 @@ export class FailoverCacheStore extends EventEmitter implements CacheBackend {
   }
 
   take<T>(key: string): Promise<T | undefined> {
-    return this.runWithFailover('take', store => store.take<T>(key))
+    return this.runWithFailover('take', store => store.take<T>(key), { changed: [key] })
   }
 
   add<T>(key: string, value: T, ttl?: number): Promise<boolean> {
-    return this.runWithFailover('add', store => store.add<T>(key, value, ttl))
+    return this.runWithFailover('add', store => store.add<T>(key, value, ttl), { written: [key] })
   }
 
   increment(key: string, amount?: number): Promise<number> {
-    return this.runWithFailover('increment', store => store.increment(key, amount))
+    return this.runWithFailover('increment', store => store.increment(key, amount), { written: [key] })
   }
 
   decrement(key: string, amount?: number): Promise<number> {
-    return this.runWithFailover('decrement', store => store.decrement(key, amount))
+    return this.runWithFailover('decrement', store => store.decrement(key, amount), { written: [key] })
   }
 
   compareAndDelete(key: string, expectedOwner: string): Promise<boolean> {
