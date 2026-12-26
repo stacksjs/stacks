@@ -7,9 +7,11 @@ import { afterAll, describe, expect, it, mock } from 'bun:test'
 
 const realSession = { ...await import('../src/session-auth') }
 const realAuthentication = { ...await import('../src/authentication') }
+const realPasswordChange = { ...await import('../src/password-change') }
 afterAll(() => {
   mock.module('../src/session-auth', () => realSession)
   mock.module('../src/authentication', () => realAuthentication)
+  mock.module('../src/password-change', () => realPasswordChange)
 })
 
 const ada = { id: 7, email: 'ada@example.com' }
@@ -25,6 +27,9 @@ mock.module('../src/authentication', () => ({
     getUserFromToken: async (token: string) => { looked.push(`token:${token}`); return token === 'good-token' ? ada : undefined },
   },
 }))
+
+// Nobody here is held at a new password; the lookup reads `users`, which this file has none of.
+mock.module('../src/password-change', () => ({ ...realPasswordChange, passwordChangePending: async () => false }))
 
 const { optionalRequestUser } = await import('../src/middleware')
 const visit = (headers: Record<string, string>) => ({ headers: new Headers(headers) })

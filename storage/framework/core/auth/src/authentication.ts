@@ -9,7 +9,7 @@ import type {
   TokenCreateOptions,
 } from '@stacksjs/types'
 import { config } from '@stacksjs/config'
-import { db, getDatabaseDialect, isInTransaction, parseSqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, isInTransaction, parseSqlDateTime } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import type { EnhancedRequest } from '@stacksjs/bun-router'
 import { formatDate, User } from '@stacksjs/orm'
@@ -17,7 +17,7 @@ import { getCurrentRequest, request } from '@stacksjs/router'
 import { requestToken } from './request-token'
 import { signInTokenOptions } from './request-fingerprint'
 import { sessionDestroyAll, sessionLogout, sessionUser } from './session-auth'
-import { idleTooLong } from './session-policy'
+import { idleTimeoutMs, idleTooLong } from './session-policy'
 import { revokeTokenPair, revokeTokenPairs } from './token-revocation'
 import { Buffer } from 'node:buffer'
 import { createHash, timingSafeEqual } from 'node:crypto'
@@ -184,23 +184,72 @@ async function touchAccessToken(id: unknown, at: string): Promise<boolean> {
 import { createToken as createRawToken, DEFAULT_TOKENABLE_TYPE, deleteExpiredTokens, deleteRevokedTokens, getTokenOwnerCredentialState, isIssuedBeforePasswordChange, parseScopes } from './tokens'
 
 
+const BEARER_COLUMNS = ['id', 'user_id', 'oauth_client_id', 'name', 'scopes', 'tokenable_type', 'tokenable_id', 'revoked', 'expires_at', 'created_at', 'updated_at'] as const
+
+/** A bearer token's row, as every check of it reads it. */
+interface BearerRow extends AccessTokenActivity {
+  id: number
+  user_id: unknown
+  oauth_client_id: unknown
+  name: unknown
+  scopes: string | null
+  tokenable_type: unknown
+  tokenable_id: unknown
+  revoked: unknown
+  expires_at: unknown
+}
+
 /**
+ * The row of a bearer token that may sign its user in, before its owner and
+ * its age are looked at.
+ *
  * Ordinary user authentication never accepts resource-bound OAuth delegation.
  * Protected resources must use authorizeOAuthDelegatedToken with their exact
  * audience, resource, workspace and scopes instead of promoting the bearer to
- * a browser session. Legacy user tokens still respect client revocation.
+ * a browser session. Legacy user tokens still respect client revocation. That
+ * was a second query on every authenticated request.
  */
-async function ordinaryAuthorizationIntact(tokenId: number): Promise<boolean> {
-  const sql = sqlHelpers(getDatabaseDialect())
-  const rows = await db.primary.unsafe(`
-    SELECT t.id FROM oauth_access_tokens t
-    LEFT JOIN oauth_clients c ON c.id = t.oauth_client_id
-    WHERE t.id = ${sql.param(1)}
-    AND t.oauth_grant_id IS NULL
-    AND (c.id IS NULL OR c.revoked = ${sql.boolFalse})
-    LIMIT 1
-  `, [tokenId]) as unknown as unknown[]
-  return rows.length > 0
+async function readBearerRow(token: string): Promise<BearerRow | undefined> {
+  const row = await db.primary.selectFrom('oauth_access_tokens')
+    .leftJoin('oauth_clients', 'oauth_clients.id', '=', 'oauth_access_tokens.oauth_client_id')
+    .where('oauth_access_tokens.token', '=', hashToken(token))
+    .select([
+      ...BEARER_COLUMNS.map(column => `oauth_access_tokens.${column} as ${column}`),
+      'oauth_access_tokens.oauth_grant_id as oauth_grant_id',
+      'oauth_clients.revoked as client_revoked',
+    ] as never)
+    .executeTakeFirst() as unknown as (BearerRow & { oauth_grant_id: unknown, client_revoked: unknown }) | undefined
+
+  // This facade resolves User records. A polymorphic token's numeric owner
+  // ID alone must never select an unrelated user from a different table.
+  if (!row || row.tokenable_type !== DEFAULT_TOKENABLE_TYPE || row.revoked)
+    return undefined
+
+  if (row.oauth_grant_id != null || row.client_revoked)
+    return undefined
+
+  // An expired access credential can still own a live refresh grant.
+  // Reject its use without deleting the row needed for the next exchange.
+  if (row.expires_at != null && (parseSqlDateTime(row.expires_at) ?? new Date(0)) <= new Date())
+    return undefined
+
+  return row
+}
+
+/**
+ * Record that a token was used, at most once a minute so busy API traffic does
+ * not write on every request, and at least four times within the idle timeout
+ * so that a token in use never looks idle. Returns the last use now stored.
+ */
+async function recordTokenUse(row: BearerRow): Promise<unknown> {
+  const idle = idleTimeoutMs()
+  const every = idle > 0 ? Math.min(60_000, Math.max(1_000, Math.floor(idle / 4))) : 60_000
+  const last = parseSqlDateTime(row.updated_at ?? row.created_at)
+  const now = new Date()
+  if (last && now.getTime() - last.getTime() < every)
+    return row.updated_at
+  const at = formatDate(now)
+  return await touchAccessToken(row.id, at) ? at : row.updated_at
 }
 
 export class Auth {
@@ -1106,25 +1155,8 @@ export class Auth {
    * straight to a hashed-token lookup mirrors `tokens.ts:findToken`.
    */
   public static async validateToken(token: string): Promise<boolean> {
-    const hashedPlainToken = hashToken(token)
-    const accessToken = await db.primary.selectFrom('oauth_access_tokens')
-      .where('token', '=', hashedPlainToken)
-      .select(['id', 'tokenable_type', 'tokenable_id', 'revoked', 'expires_at', 'created_at', 'updated_at'])
-      .executeTakeFirst()
-
-    if (!accessToken || accessToken.tokenable_type !== DEFAULT_TOKENABLE_TYPE)
-      return false
-
-    // An expired access credential can still own a live refresh grant.
-    // Reject its use without deleting the row needed for the next exchange.
-    if (accessToken.expires_at != null && (parseSqlDateTime(accessToken.expires_at) ?? new Date(0)) <= new Date())
-      return false
-
-    // Check if token is revoked
-    if (accessToken.revoked)
-      return false
-
-    if (!(await ordinaryAuthorizationIntact(Number(accessToken.id))))
+    const accessToken = await readBearerRow(token)
+    if (!accessToken)
       return false
 
     // Resolve the owner only after the credential's own cheap rejection
@@ -1159,13 +1191,7 @@ export class Auth {
     // available to userland: callers (e.g., an `/auth/refresh`
     // endpoint) take the new bearer and return it to the client in
     // the response. See stacksjs/stacks#1860 A-3.
-    // Throttle last-seen `updated_at` writes (at most once per 60s, or 1/4 of
-    // idle timeout if shorter) so high-QPS API traffic avoids write amplification
-    // and SQLite lock contention on every authenticated request.
-    const lastTouched = parseSqlDateTime(accessToken.updated_at ?? accessToken.created_at)
-    const touchThresholdMs = 60_000
-    if (!lastTouched || (Date.now() - lastTouched.getTime()) >= touchThresholdMs)
-      await touchAccessToken(accessToken.id, formatDate(new Date()))
+    await recordTokenUse(accessToken)
 
     log.debug(`[auth] Token validated for token#${accessToken.id}`)
     return true
@@ -1205,25 +1231,8 @@ export class Auth {
   }
 
   private static async resolveUserFromToken(token: string): Promise<UserModel | undefined> {
-    const hashedPlainToken = hashToken(token)
-    const accessToken = await db.primary.selectFrom('oauth_access_tokens')
-      .where('token', '=', hashedPlainToken)
-      .select(['id', 'user_id', 'oauth_client_id', 'name', 'scopes', 'tokenable_type', 'tokenable_id', 'revoked', 'expires_at', 'created_at', 'updated_at'])
-      .executeTakeFirst()
-
-    // This facade resolves User records. A polymorphic token's numeric owner
-    // ID alone must never select an unrelated user from a different table.
-    if (!accessToken || accessToken.tokenable_type !== DEFAULT_TOKENABLE_TYPE)
-      return undefined
-
-    // The refresh endpoint still needs this row after access expires.
-    if (accessToken.expires_at != null && (parseSqlDateTime(accessToken.expires_at) ?? new Date(0)) <= new Date())
-      return undefined
-
-    if (accessToken.revoked)
-      return undefined
-
-    if (!(await ordinaryAuthorizationIntact(Number(accessToken.id))))
+    const accessToken = await readBearerRow(token)
+    if (!accessToken)
       return undefined
 
     /*
@@ -1250,7 +1259,7 @@ export class Auth {
       return undefined
     }
 
-    if (!accessToken?.tokenable_id)
+    if (!accessToken.tokenable_id)
       return undefined
 
     // Reject tokens issued before the user last changed their password
@@ -1272,18 +1281,7 @@ export class Auth {
     if (!user)
       return undefined
 
-    const lastTouched = parseSqlDateTime(accessToken.updated_at ?? accessToken.created_at)
-    const nowDate = new Date()
-    const idleTimeoutMs = typeof config.auth?.idleTimeout === 'number' && config.auth.idleTimeout > 0
-      ? config.auth.idleTimeout
-      : null
-    const touchIntervalMs = idleTimeoutMs ? Math.min(60_000, Math.max(1_000, Math.floor(idleTimeoutMs / 4))) : 60_000
-    let updatedAt = accessToken.updated_at
-    if (!lastTouched || (nowDate.getTime() - lastTouched.getTime()) >= touchIntervalMs) {
-      const touchedAt = formatDate(nowDate)
-      if (await touchAccessToken(accessToken.id, touchedAt))
-        updatedAt = touchedAt
-    }
+    const updatedAt = await recordTokenUse(accessToken)
 
     const currentRequest = getCurrentRequest()
     const stateForToken = authStateOrNull()
@@ -1353,30 +1351,15 @@ export class Auth {
     if (!bearerToken)
       return undefined
 
-    // Raw-hex lookup matches the createTokenForUser bearer shape — no
-    // parseToken / decryptTokenId envelope. See `validateToken`'s
-    // doc for context (stacksjs/stacks#1867 follow-up).
-    const accessToken = await db.primary.selectFrom('oauth_access_tokens')
-      .where('token', '=', hashToken(bearerToken))
-      .select(['id', 'user_id', 'oauth_client_id', 'name', 'scopes', 'revoked', 'expires_at', 'created_at', 'updated_at', 'tokenable_type', 'tokenable_id'])
-      .executeTakeFirst()
-    if (!accessToken || accessToken.tokenable_type !== DEFAULT_TOKENABLE_TYPE || accessToken.revoked)
-      return undefined
-
-    if (accessToken.expires_at != null && (parseSqlDateTime(accessToken.expires_at) ?? new Date(0)) <= new Date())
-      return undefined
-
-    if (accessTokenExceededIdleTimeout(accessToken))
-      return undefined
-
-    if (!await ordinaryAuthorizationIntact(Number(accessToken.id)))
+    const accessToken = await readBearerRow(bearerToken)
+    if (!accessToken || accessTokenExceededIdleTimeout(accessToken))
       return undefined
 
     const owner = await getTokenOwnerCredentialState(accessToken.tokenable_id)
     if (!owner.exists || owner.disabled || isIssuedBeforePasswordChange(accessToken.created_at, owner.passwordChangedAt))
       return undefined
 
-    const token = this.tokenFromRow(accessToken)
+    const token = this.tokenFromRow({ ...accessToken })
     if (state)
       state.currentToken = token
 

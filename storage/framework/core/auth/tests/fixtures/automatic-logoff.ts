@@ -267,6 +267,30 @@ try {
     assert.deepEqual(await storedRefresh(second.refreshToken), { sessionStartedAt: after(0), expiresAt: after(13 * HOUR + 30 * DAY) })
   })
 
+  await check('a token in use never looks idle, however short the timeout', async () => {
+    auth.idleTimeout = MINUTE
+    const pair = await createToken(1, 'short idle', ['*'])
+    for (let seconds = 20; seconds <= 200; seconds += 20) {
+      at(seconds * 1000)
+      assert.equal(await Auth.validateToken(pair.plainTextToken), true, `used every 20 seconds, refused after ${seconds}`)
+    }
+    at(262_000)
+    assert.equal(await Auth.getUserFromToken(pair.plainTextToken), undefined)
+  })
+
+  await check('a bearer token and its client are read in one query', async () => {
+    const pair = await createToken(1, 'query count', ['*'])
+    const { registerPersistentQueryHooks } = await import('@stacksjs/query-builder')
+    const reads: string[] = []
+    const unregister = registerPersistentQueryHooks({ onQueryStart(event) { reads.push(event.sql) } })
+    try {
+      assert.equal((await Auth.getUserFromToken(pair.plainTextToken))?.id, 1)
+    }
+    finally { unregister() }
+    const tokenReads = reads.filter(sql => /oauth_/.test(sql))
+    assert.equal(tokenReads.length, 1, reads.join('\n'))
+  })
+
   await check('no profile: an idle timeout the app set now applies to refresh too', async () => {
     auth.idleTimeout = 10 * MINUTE
     const pair = await createToken(1, 'explicit idle', ['*'])
