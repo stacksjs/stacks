@@ -233,7 +233,9 @@ without copying the token into JavaScript storage. Cookie-authenticated writes
 still require the normal CSRF token. SameSite is an additional browser defense,
 not a replacement for CSRF validation.
 
-`POST /logout` revokes the server credential before clearing the cookie. JSON
+`POST /logout` revokes every credential the request carried, its remember-me
+token included, before clearing the cookies. Other devices stay signed in;
+`POST /auth/logout-all` and `Auth.logoutOtherDevices()` sign those out. JSON
 clients keep receiving JSON. An HTML form receives the configured local
 `logoutRedirect`; external and protocol-relative destinations are rejected.
 Configure `config.auth.cookie` to set the cookie name, path, domain, SameSite,

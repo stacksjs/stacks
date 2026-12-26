@@ -824,3 +824,33 @@ export async function revokeRememberTokens(
 ): Promise<void> {
   await store.deleteAllForUser(userId)
 }
+
+/**
+ * Revoke the remember-me token of the device signing out: the one its request
+ * presented, and the one this request already exchanged it for, if it did.
+ * Other devices keep theirs; `revokeRememberTokens` signs every one of them
+ * out.
+ *
+ * A token another request exchanged a moment ago has a successor on its way
+ * to this same browser, which only that other request knows. Leaving it would
+ * sign the browser back in, so then every token of the user goes.
+ */
+export async function revokePresentedRememberToken(
+  request: Request | { headers: Headers } | undefined,
+  store: RememberTokenStore,
+  options: { cookieName?: string, rotated?: Array<string | undefined> } = {},
+): Promise<void> {
+  const presented = extractRememberCookie(request, options.cookieName)
+  const exchanged = (options.rotated ?? []).filter((cookie): cookie is string => Boolean(cookie))
+  for (const cookie of new Set([presented, ...exchanged])) {
+    const parsed = cookie ? parseRememberCookie(cookie, options.cookieName) : null
+    const record = parsed ? await store.findBySelector(parsed.selector) : null
+    // A selector alone proves nothing, and must not sign its owner out.
+    if (!parsed || !record || !timingSafeHexEqual(hashRememberValidator(parsed.validator), record.validatorHash))
+      continue
+    if (record.lastUsedAt && exchanged.length === 0)
+      await store.deleteAllForUser(record.userId)
+    else
+      await store.deleteBySelector(parsed.selector)
+  }
+}

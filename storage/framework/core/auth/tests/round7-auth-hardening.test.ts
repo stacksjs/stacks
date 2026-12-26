@@ -27,6 +27,7 @@ import { createBqbRbacStore } from '../src/rbac-store-bqb'
 import {
   createRememberToken,
   DatabaseRememberTokenStore,
+  revokePresentedRememberToken,
   MemoryRememberTokenStore,
   verifyRememberCookie,
   type RememberTokenRecord,
@@ -393,6 +394,44 @@ describe('@stacksjs/auth Round 7 P0 security hardening', () => {
       })
 
       expect(store.listForUser(1)).toHaveLength(0)
+    })
+
+    test('signing out leaves the remember tokens of other devices, whichever guard signs out', async () => {
+      const store = new MemoryRememberTokenStore()
+      Auth.useRememberTokenStore(store)
+      const guard = createGuard<FakeUser>('web-r7-devices', {
+        provider: { retrieveById: id => ({ id: Number(id), email: 'a@example.com', password: 'pw' }) },
+        rememberStore: store,
+      })
+
+      for (const logout of [() => guard.logout(), () => Auth.logout()]) {
+        const phone = await createRememberToken(1, { store })
+        const laptop = await createRememberToken(1, { store })
+        await runWithRequest(enhanceRequest(makeRequest({ cookie: laptop.cookie })), logout)
+        expect(store.listForUser(1).map(record => record.selector)).toEqual([phone.selector])
+        expect((await verifyRememberCookie(laptop.cookie, store)).valid).toBe(false)
+        store.clear()
+      }
+    })
+
+    test('signing out with a cookie another request just exchanged leaves nothing to sign back in with', async () => {
+      const store = new MemoryRememberTokenStore()
+      Auth.useRememberTokenStore(store)
+      const token = await createRememberToken(1, { store })
+      // A page request exchanged the cookie; the browser has not seen the new one yet.
+      const page = await verifyRememberCookie(token.cookie, store, { graceSeconds: 30 })
+      expect(page.valid && page.rotated).toBeTruthy()
+
+      await runWithRequest(enhanceRequest(makeRequest({ cookie: token.cookie })), () => Auth.logout())
+      expect(store.size).toBe(0)
+    })
+
+    test('a selector without its validator signs nobody out', async () => {
+      const store = new MemoryRememberTokenStore()
+      const token = await createRememberToken(1, { store })
+      const forged = `stacks_remember=${encodeURIComponent(`1|${token.selector}|${'0'.repeat(64)}`)}`
+      await revokePresentedRememberToken(makeRequest({ cookie: forged }), store)
+      expect(store.listForUser(1)).toHaveLength(1)
     })
 
     test('revokeAccountCredentials(), Auth.logoutOtherDevices(), and Auth.logout() all revoke remember tokens', async () => {

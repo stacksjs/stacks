@@ -17,7 +17,7 @@ import {
   extractRememberCookie,
   getDefaultRememberTokenStore,
   REMEMBER_COOKIE_NAME,
-  revokeRememberTokens,
+  revokePresentedRememberToken,
   REMEMBER_ROTATION_GRACE_SECONDS,
   verifyRememberCookie,
 } from './remember-me'
@@ -330,10 +330,12 @@ export class StatefulAuthGuard<TUser = AuthenticatedUser> implements AuthGuard<T
   public async logout(): Promise<void> {
     const state = this.getState()
     const current = state.user ?? (await this.user())
-    const uid = this.extractId(current)
     await this.options.onLogout?.(current)
-    if (uid !== undefined)
-      await revokeRememberTokens(uid, this.rememberStore())
+    // This device's token only, like `Auth.logout()` on the default guard.
+    await revokePresentedRememberToken(getCurrentRequest() ?? undefined, this.rememberStore(), {
+      cookieName: this.options.rememberCookieName,
+      rotated: [state.rotatedRememberCookie],
+    })
     state.user = undefined
     state.viaRemember = false
     state.rotatedRememberCookie = undefined

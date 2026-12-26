@@ -37,7 +37,7 @@ import { authenticatedImpersonationService, clearRequestImpersonation, resolveRe
 import type { AuthGuard, AuthGuardFactory } from './guards'
 import { StatefulAuthGuard } from './guards'
 import type { RememberTokenStore } from './remember-me'
-import { extractRememberCookie, getDefaultRememberTokenStore, REMEMBER_ROTATION_GRACE_SECONDS, revokeRememberTokens, setDefaultRememberTokenStore, verifyRememberCookie } from './remember-me'
+import { extractRememberCookie, getDefaultRememberTokenStore, REMEMBER_ROTATION_GRACE_SECONDS, revokePresentedRememberToken, revokeRememberTokens, setDefaultRememberTokenStore, verifyRememberCookie } from './remember-me'
 
 /**
  * The signed-in user on a request is the User model row this class resolves
@@ -766,8 +766,9 @@ export class Auth {
    * precedence: bearer token, auth cookie, then database session. Every
    * credential the request presented is revoked, not only the one that won:
    * a database session sent beside a token would otherwise sign the browser
-   * back in on its next request. Sessions the request did not carry are left
-   * alone.
+   * back in on its next request. Sessions and remember-me tokens the request
+   * did not carry are left alone: those are other devices, which
+   * `logoutOtherDevices` signs out.
    */
   public static async logout(): Promise<void> {
     if (!this.isDefaultApiGuard())
@@ -807,8 +808,14 @@ export class Auth {
     if (sessionId)
       await sessionLogout(sessionId)
 
+    if (currentRequest) {
+      await revokePresentedRememberToken(currentRequest, this.getRememberTokenStore(), {
+        // The auth middleware keeps the cookie it exchanged on the request.
+        rotated: [state?.rotatedRememberCookie, (currentRequest as { _rotatedRememberCookie?: string })._rotatedRememberCookie],
+      })
+    }
+
     if (userId !== undefined) {
-      await revokeRememberTokens(userId, this.getRememberTokenStore())
       // Before the request forgets who it was: support staff signing out of
       // an account they were acting in are the actor, not the account.
       announceSecurityEvent('user:logged-out', { id: userId })

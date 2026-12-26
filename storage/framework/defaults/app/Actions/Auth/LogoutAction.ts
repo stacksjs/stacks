@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { Auth, browserSessionLogoutRedirect, clearAuthCookie, clearRememberCookie, extractRememberCookie, getDefaultRememberTokenStore, parseRememberCookie } from '@stacksjs/auth'
+import { Auth, browserSessionLogoutRedirect, clearAuthCookie, clearRememberCookie, getDefaultRememberTokenStore, revokePresentedRememberToken } from '@stacksjs/auth'
 import { getCurrentRequest, response } from '@stacksjs/router'
 import { createCsrfCookie } from '@stacksjs/router/csrf'
 
@@ -18,15 +18,10 @@ export default new Action({
     const redirect = browserSessionLogoutRedirect(request)
     await Auth.logout()
 
-    // Revoke any presented remember-me token selector so Auth middleware cannot
-    // silently re-authenticate the user on the very next request.
-    const rawRemember = request ? extractRememberCookie(request as unknown as Request) : null
-    if (rawRemember) {
-      const parsed = parseRememberCookie(rawRemember)
-      if (parsed?.selector) {
-        await getDefaultRememberTokenStore().deleteBySelector(parsed.selector)
-      }
-    }
+    // Auth.logout() revoked the remember-me token its own guard reads. The
+    // cookie cleared below is the framework's, which the auth middleware signs
+    // in from whatever the default guard is, so its token goes as well.
+    await revokePresentedRememberToken(request as unknown as Request | undefined, getDefaultRememberTokenStore())
 
     // Clearing is separate from revoking, and both are needed. Revoking alone
     // leaves the browser sending a dead cookie on every request; clearing alone
