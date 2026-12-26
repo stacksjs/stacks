@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { extname } from 'node:path'
+import { basename, extname } from 'node:path'
 
 /**
  * Optional knobs for {@link serveFile}.
@@ -40,8 +40,13 @@ export interface ServeFileOptions {
 const etagCache = new Map<string, { version: string, etag: string, weak: boolean }>()
 const ETAG_CACHE_MAX = 5_000
 
-/** Looks like a fingerprinted asset path: `.<8+ hex chars>.<ext>`. */
-const FINGERPRINTED = /\.[a-f0-9]{8,}\./
+/**
+ * A fingerprinted file name: `.<8+ hex chars>.<ext>`, with a letter among them.
+ * Digits alone are a date or a build number (`report.20261226.pdf`), whose
+ * content can change under the same name. The rare digest without a letter is
+ * only cached for less long.
+ */
+const FINGERPRINTED = /\.(?=[a-f0-9]*[a-f])[a-f0-9]{8,}\./
 
 /**
  * Serve a static file with production-grade cache headers:
@@ -156,7 +161,8 @@ function buildHeaders(input: BuildHeadersInput): Headers {
 }
 
 function pickCacheControl(filePath: string, options: ServeFileOptions): string {
-  if (FINGERPRINTED.test(filePath))
+  // The name only: a release directory may be named after a digest.
+  if (FINGERPRINTED.test(basename(filePath)))
     return 'public, max-age=31536000, immutable'
   const maxAge = options.defaultMaxAge ?? 300
   return `public, max-age=${maxAge}, must-revalidate`

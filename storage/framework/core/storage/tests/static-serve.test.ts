@@ -9,7 +9,7 @@
  *     client echoing our own `Last-Modified` never got a 304.
  */
 
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -106,5 +106,27 @@ describe('serveFile conditional requests', () => {
     expect(updated.status).toBe(200)
     expect(await updated.text()).toBe('new')
     expect(updated.headers.get('etag')).not.toBe(oldEtag)
+  })
+})
+
+describe('serveFile cache lifetime', () => {
+  test.each([
+    ['app.3f9c1a7b.js', true],
+    ['app.3f9c1a7b.js.map', true],
+    ['report.20261226.pdf', false],
+    ['backup.1766707200.json', false],
+    ['app.css', false],
+  ])('%s is immutable: %p', async (name, immutable) => {
+    const path = join(root, name)
+    writeFileSync(path, 'x')
+    const cacheControl = (await serveFile(request(), path)).headers.get('cache-control')
+    expect(cacheControl).toBe(immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300, must-revalidate')
+  })
+
+  test('a directory named after a digest does not make its files immutable', async () => {
+    const release = join(root, 'release.3f9c1a7b.d')
+    mkdirSync(release)
+    writeFileSync(join(release, 'index.html'), 'x')
+    expect((await serveFile(request(), join(release, 'index.html'))).headers.get('cache-control')).toContain('must-revalidate')
   })
 })
