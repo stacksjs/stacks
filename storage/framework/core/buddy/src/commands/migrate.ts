@@ -2287,12 +2287,13 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
     .option('--step <n>', 'Number of migrations to rollback')
     .option('--batch <n>', 'Specific migration batch number to rollback')
     .option('--pretend', 'Dump the SQL queries that would be run without executing them', { default: false })
+    .option('--allow-irreversible', 'Forget migrations that cannot be undone, leaving their changes in place', { default: false })
     .option('-f, --force', 'Force the rollback to run without interactive prompts', { default: false })
     .option('--json', 'Output rollback results as JSON', { default: false })
     .example('buddy migrate:rollback')
     .example('buddy migrate:rollback --step 2')
     .example('buddy migrate:rollback --batch 3 --pretend')
-    .action(async (options: { step?: string | number, batch?: string | number, pretend?: boolean, force?: boolean, json?: boolean }) => {
+    .action(async (options: { step?: string | number, batch?: string | number, pretend?: boolean, allowIrreversible?: boolean, force?: boolean, json?: boolean }) => {
       const perf = options.json ? undefined : await intro('buddy migrate:rollback')
 
       try {
@@ -2341,6 +2342,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
           step,
           batch,
           pretend: Boolean(options.pretend),
+          allowIrreversible: Boolean(options.allowIrreversible),
         })
 
         if (options.json) {
@@ -2358,6 +2360,8 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
             for (const stmt of result.statements)
               log.info(`    SQL (${stmt.migration}): ${stmt.sql}`)
           }
+          for (const stmt of result.irreversible)
+            log.warn(`    ${result.pretended ? 'Cannot be undone' : 'Left in place'} (${stmt.migration}): ${stmt.sql}`)
         }
 
         await outro(

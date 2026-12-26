@@ -34,6 +34,20 @@ export interface RollbackOptions {
   skipLock?: boolean
   /** Allow deleting ledger rows when the migration SQL file is missing on disk. Defaults to `false`. */
   allowMissingFiles?: boolean
+  /**
+   * Roll back migrations whose changes cannot be undone, such as an
+   * `ADD COLUMN` with no `-- down` section. Their ledger rows are removed and
+   * the changes stay in the schema. Defaults to `false`.
+   */
+  allowIrreversible?: boolean
+}
+
+/** A statement a rollback has no way to undo. */
+export interface IrreversibleStatement {
+  migration: string
+  sql: string
+  /** The table it changed, when the statement names one. */
+  table?: string
 }
 
 export interface RollbackStatement {
@@ -44,6 +58,8 @@ export interface RollbackStatement {
 export interface RollbackResult {
   rolledBack: string[]
   statements: RollbackStatement[]
+  /** Changes left in place, either previewed or accepted with `allowIrreversible`. */
+  irreversible: IrreversibleStatement[]
   batch?: number
   pretended: boolean
 }
@@ -341,6 +357,83 @@ export function extractDownStatements(sqlContent: string, dialect: string = getD
     })
 }
 
+const IDENT = '(?:[`"\']?\\w+[`"\']?\\.)?[`"\']?([A-Za-z_]\\w*)[`"\']?'
+const CREATE_TABLE_RE = /^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\b/i
+/** Statements that change no schema or data, so there is nothing to undo. */
+const NEUTRAL_RE = /^(?:BEGIN|COMMIT|END|START\s+TRANSACTION|SAVEPOINT|RELEASE|PRAGMA|SET|SELECT|ANALYZE|VACUUM|REINDEX|COMMENT)\b/i
+const SQLITE_SEQUENCE_RE = /^(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM)\s+["`]?sqlite_sequence\b/i
+const CREATE_INDEX_RE = new RegExp(`^CREATE\\s+(?:UNIQUE\\s+)?INDEX\\s+(?:CONCURRENTLY\\s+)?(?:IF\\s+NOT\\s+EXISTS\\s+)?${IDENT}\\s+ON\\s+(?:ONLY\\s+)?${IDENT}`, 'i')
+const DROP_INDEX_RE = new RegExp(`^DROP\\s+INDEX\\s+(?:CONCURRENTLY\\s+)?(?:IF\\s+EXISTS\\s+)?${IDENT}`, 'i')
+const DROP_TABLE_RE = new RegExp(`^DROP\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?${IDENT}`, 'i')
+const RENAME_TABLE_RE = new RegExp(`\\bRENAME\\s+(?:TO|AS)\\s+${IDENT}\\s*$`, 'i')
+const TABLE_TARGET_RES = [
+  new RegExp(`^ALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?${IDENT}`, 'i'),
+  new RegExp(`^(?:INSERT|REPLACE)\\s+(?:OR\\s+\\w+\\s+|IGNORE\\s+)?INTO\\s+${IDENT}`, 'i'),
+  new RegExp(`^UPDATE\\s+(?:OR\\s+\\w+\\s+|ONLY\\s+)?${IDENT}`, 'i'),
+  new RegExp(`^DELETE\\s+FROM\\s+${IDENT}`, 'i'),
+  new RegExp(`^CREATE\\s+(?:TEMP(?:ORARY)?\\s+)?TRIGGER\\b[\\s\\S]*?\\bON\\s+${IDENT}`, 'i'),
+  DROP_TABLE_RE,
+]
+
+/** The tables a down script drops. */
+function extractDroppedTables(statements: readonly string[]): string[] {
+  return statements.flatMap(sql => DROP_TABLE_RE.exec(sql)?.[1] ?? [])
+}
+
+/**
+ * What undoing one migration takes, given every table the whole rollback
+ * drops. Dropping a table undoes whatever was done to it, so only changes to
+ * a table that survives matter: an index on it is dropped, and anything else
+ * is reported as irreversible rather than passed over.
+ */
+function planMigrationDown(sqlContent: string, dialect: string, droppedTables: ReadonlySet<string>): { statements: string[], irreversible: Array<Omit<IrreversibleStatement, 'migration'>> } {
+  const tableDrops = extractDownStatements(sqlContent, dialect)
+  if (DOWN_SECTION_MARKER.test(sqlContent))
+    return { statements: tableDrops, irreversible: [] }
+
+  const isMysql = dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess'
+  const quote = (name: string): string => isMysql ? `\`${name}\`` : `"${name}"`
+  const upStatements = splitSqlStatements(sqlContent, { dialect })
+  const createdIndexes = new Set(upStatements.flatMap(sql => CREATE_INDEX_RE.exec(sql)?.[1] ?? []))
+  const indexDrops: string[] = []
+  const irreversible: Array<Omit<IrreversibleStatement, 'migration'>> = []
+
+  for (const sql of upStatements) {
+    if (CREATE_TABLE_RE.test(sql) || NEUTRAL_RE.test(sql))
+      continue
+
+    const index = CREATE_INDEX_RE.exec(sql)
+    if (index) {
+      const [, name, table] = index
+      if (!droppedTables.has(table!))
+        indexDrops.unshift(isMysql ? `DROP INDEX ${quote(name!)} ON ${quote(table!)}` : `DROP INDEX IF EXISTS ${quote(name!)}`)
+      continue
+    }
+
+    // `DROP INDEX x` ahead of `CREATE INDEX x` only makes the file repeatable.
+    const droppedIndex = DROP_INDEX_RE.exec(sql)?.[1]
+    if (droppedIndex && createdIndexes.has(droppedIndex))
+      continue
+
+    // SQLite's autoincrement counters, carried over by a table rebuild.
+    if (SQLITE_SEQUENCE_RE.test(sql))
+      continue
+
+    let table: string | undefined
+    for (const pattern of TABLE_TARGET_RES) {
+      table = pattern.exec(sql)?.[1]
+      if (table)
+        break
+    }
+    const renamedTo = /^ALTER\s+TABLE\b/i.test(sql) ? RENAME_TABLE_RE.exec(sql)?.[1] : undefined
+    if (table && droppedTables.has(table) && (!renamedTo || droppedTables.has(renamedTo)))
+      continue
+    irreversible.push({ sql, ...(table ? { table } : {}) })
+  }
+
+  return { statements: [...indexDrops, ...tableDrops], irreversible }
+}
+
 interface MigrationsTableShape {
   exists: boolean
   hasId: boolean
@@ -572,7 +665,7 @@ export async function rollbackMigrations(options: RollbackOptions = {}): Promise
     await ensureMigrationBatchColumn({ dialect })
     const applied = await getAppliedMigrations(dialect)
     if (applied.length === 0) {
-      return { rolledBack: [], statements: [], pretended: pretendMode }
+      return { rolledBack: [], statements: [], irreversible: [], pretended: pretendMode }
     }
 
     let targets: AppliedMigrationRecord[]
@@ -599,6 +692,10 @@ export async function rollbackMigrations(options: RollbackOptions = {}): Promise
     const nameCol = shape.nameColumn
     assertSafeIdentifier(nameCol, { context: 'rollback migrations column' })
 
+    // Read every file and plan the whole rollback before changing anything, so
+    // a migration that cannot be undone stops it with nothing half reverted.
+    const sources = new Map<string, string>()
+    const droppedTables = new Set<string>()
     for (const record of targets) {
       const filePath = migrationsDir ? findMigrationFilePath(migrationsDir, record.migration) : null
       if (!filePath || !existsSync(filePath)) {
@@ -609,13 +706,35 @@ export async function rollbackMigrations(options: RollbackOptions = {}): Promise
           )
         }
       }
-      let downStatements: string[] = []
-      if (filePath && existsSync(filePath)) {
-        const sqlSource = isTypeScriptMigrationFile(filePath)
-          ? (await compileTypeScriptMigrationSql(filePath, normalizeSchemaDialect(dialect))).join(';\n')
-          : readFileSync(filePath, 'utf8')
-        downStatements = extractDownStatements(sqlSource, dialect)
-      }
+      if (!filePath || !existsSync(filePath))
+        continue
+      const sqlSource = isTypeScriptMigrationFile(filePath)
+        ? (await compileTypeScriptMigrationSql(filePath, normalizeSchemaDialect(dialect))).join(';\n')
+        : readFileSync(filePath, 'utf8')
+      sources.set(record.migration, sqlSource)
+      for (const table of extractDroppedTables(extractDownStatements(sqlSource, dialect)))
+        droppedTables.add(table)
+    }
+
+    const plans = new Map<string, string[]>()
+    const irreversible: IrreversibleStatement[] = []
+    for (const [migration, sqlSource] of sources) {
+      const plan = planMigrationDown(sqlSource, dialect, droppedTables)
+      plans.set(migration, plan.statements)
+      irreversible.push(...plan.irreversible.map(statement => ({ migration, ...statement })))
+    }
+    if (irreversible.length > 0 && !pretendMode && !options.allowIrreversible) {
+      const files = [...new Set(irreversible.map(statement => statement.migration))]
+      const example = irreversible[0]!.sql.replace(/\s+/g, ' ')
+      throw new Error(
+        `[rollback] ${files.length === 1 ? 'This migration changes' : 'These migrations change'} the schema or data in a way that cannot be undone automatically: ${files.join(', ')} `
+        + `(for example \`${example.length > 120 ? `${example.slice(0, 120)}...` : example}\`). Nothing was rolled back. `
+        + 'Add a `-- down` section that reverses it, or pass allowIrreversible: true (--allow-irreversible) to remove the ledger rows and leave the changes in place.',
+      )
+    }
+
+    for (const record of targets) {
+      const downStatements = plans.get(record.migration) ?? []
 
       for (const stmt of downStatements) {
         statements.push({ migration: record.migration, sql: stmt })
@@ -653,6 +772,7 @@ export async function rollbackMigrations(options: RollbackOptions = {}): Promise
     return {
       rolledBack,
       statements,
+      irreversible,
       batch: targetBatch,
       pretended: pretendMode,
     }
@@ -672,9 +792,11 @@ export async function refreshMigrations(options: RefreshOptions = {}): Promise<R
   const applied = await getAppliedMigrations()
   const stepCount = options.step !== undefined ? Math.max(0, Math.floor(options.step)) : applied.length
 
+  // The same files run again below, so nothing is left recorded as undone when
+  // it was not; a change that cannot be repeated fails there, by name.
   const rollbackResult = stepCount > 0
-    ? await rollbackMigrations({ step: stepCount, migrationsDir: options.migrationsDir })
-    : { rolledBack: [], statements: [], pretended: false }
+    ? await rollbackMigrations({ step: stepCount, migrationsDir: options.migrationsDir, allowIrreversible: true })
+    : { rolledBack: [], statements: [], irreversible: [], pretended: false }
 
   const migrated: string[] = []
 
