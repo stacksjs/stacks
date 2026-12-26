@@ -80,3 +80,99 @@ export async function probePublicHttpsReachability(
     }
   }
 }
+
+export interface CloudflarePurgeResult {
+  domain: string
+  purged: boolean
+  zoneId?: string
+  zoneName?: string
+  mode?: 'files' | 'everything'
+  skippedReason?: string
+  error?: string
+}
+
+/**
+ * Purge Cloudflare edge cache for a freshly deployed domain so cached HTML
+ * never points visitors at rotated `/_stx/` CSS or JS bundle hashes from the
+ * previous release.
+ */
+export async function purgeCloudflareCacheAfterDeploy(
+  domain: string,
+  options: {
+    apiToken?: string
+    paths?: readonly string[]
+    timeoutMs?: number
+    fetcher?: FetchLike
+  } = {},
+): Promise<CloudflarePurgeResult> {
+  const host = domain.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '')
+  const token = options.apiToken?.trim()
+  if (!token)
+    return { domain: host, purged: false, skippedReason: 'CLOUDFLARE_API_TOKEN not set' }
+
+  const fetcher = options.fetcher ?? fetch
+  const timeoutMs = options.timeoutMs ?? 8000
+  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+  const parts = host.split('.').filter(Boolean)
+
+  try {
+    let zoneId = ''
+    let zoneName = ''
+    for (let i = 0; i <= parts.length - 2; i++) {
+      const candidate = parts.slice(i).join('.')
+      const zoneRes = await fetcher(`https://api.cloudflare.com/client/v4/zones?name=${encodeURIComponent(candidate)}`, {
+        headers,
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+      if (!zoneRes.ok) continue
+      const body = await zoneRes.json() as { success?: boolean, result?: Array<{ id?: string, name?: string }> }
+      if (body.success && body.result?.[0]?.id) {
+        zoneId = body.result[0].id
+        zoneName = body.result[0].name ?? candidate
+        break
+      }
+    }
+
+    if (!zoneId)
+      return { domain: host, purged: false, skippedReason: `no Cloudflare zone found for ${host}` }
+
+    const paths = options.paths?.length ? options.paths : ['/', '/login', '/register', '/blog']
+    const files = Array.from(new Set(paths.map(p => `https://${host}${p.startsWith('/') ? p : `/${p}`}`)))
+    const purgeUrl = `https://api.cloudflare.com/client/v4/zones/${zoneId}/purge_cache`
+
+    const filesRes = await fetcher(purgeUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ files }),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    const filesBody = await filesRes.json().catch(() => ({})) as { success?: boolean }
+    if (filesRes.ok && filesBody.success)
+      return { domain: host, purged: true, zoneId, zoneName, mode: 'files' }
+
+    const allRes = await fetcher(purgeUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ purge_everything: true }),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    const allBody = await allRes.json().catch(() => ({})) as { success?: boolean, errors?: Array<{ message?: string }> }
+    if (allRes.ok && allBody.success)
+      return { domain: host, purged: true, zoneId, zoneName, mode: 'everything' }
+
+    return {
+      domain: host,
+      purged: false,
+      zoneId,
+      zoneName,
+      error: allBody.errors?.map(e => e.message).filter(Boolean).join('; ') || `HTTP ${allRes.status}`,
+    }
+  }
+  catch (err) {
+    return {
+      domain: host,
+      purged: false,
+      error: err instanceof Error ? err.message : String(err),
+    }
+  }
+}

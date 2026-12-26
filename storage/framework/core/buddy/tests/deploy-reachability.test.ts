@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { probePublicHttpsReachability } from '../src/deploy-reachability'
+import { probePublicHttpsReachability, purgeCloudflareCacheAfterDeploy } from '../src/deploy-reachability'
 
 describe('probePublicHttpsReachability', () => {
   it('reports reachable when HTTPS responds', async () => {
@@ -36,5 +36,63 @@ describe('probePublicHttpsReachability', () => {
     })
     expect(res.reachable).toBe(false)
     expect(res.diagnosis).toContain('delegated to Cloudflare')
+  })
+})
+
+describe('purgeCloudflareCacheAfterDeploy', () => {
+  it('skips cleanly when CLOUDFLARE_API_TOKEN is absent', async () => {
+    const res = await purgeCloudflareCacheAfterDeploy('the-settlers-remake.stacksjs.com', { apiToken: '' })
+    expect(res.purged).toBe(false)
+    expect(res.skippedReason).toContain('CLOUDFLARE_API_TOKEN')
+  })
+
+  it('resolves the apex Cloudflare zone from a subdomain and purges edge URLs', async () => {
+    const calls: Array<{ url: string, body?: string }> = []
+    const res = await purgeCloudflareCacheAfterDeploy('the-settlers-remake.stacksjs.com', {
+      apiToken: 'cf-test-token',
+      fetcher: async (input, init) => {
+        const url = String(input)
+        calls.push({ url, body: typeof init?.body === 'string' ? init.body : undefined })
+        if (url.includes('zones?name=the-settlers-remake.stacksjs.com'))
+          return new Response(JSON.stringify({ success: true, result: [] }), { status: 200 })
+        if (url.includes('zones?name=stacksjs.com'))
+          return new Response(JSON.stringify({ success: true, result: [{ id: 'zone-123', name: 'stacksjs.com' }] }), { status: 200 })
+        if (url.endsWith('/zones/zone-123/purge_cache'))
+          return new Response(JSON.stringify({ success: true }), { status: 200 })
+        return new Response('unexpected', { status: 500 })
+      },
+    })
+    expect(res).toEqual({
+      domain: 'the-settlers-remake.stacksjs.com',
+      purged: true,
+      zoneId: 'zone-123',
+      zoneName: 'stacksjs.com',
+      mode: 'files',
+    })
+    expect(calls.at(-1)?.body).toContain('https://the-settlers-remake.stacksjs.com/')
+  })
+
+  it('falls back to purge_everything when file-level purge is refused', async () => {
+    let purgeCalls = 0
+    const res = await purgeCloudflareCacheAfterDeploy('app.stacksjs.com', {
+      apiToken: 'cf-test-token',
+      fetcher: async (input) => {
+        const url = String(input)
+        if (url.includes('zones?name=stacksjs.com'))
+          return new Response(JSON.stringify({ success: true, result: [{ id: 'zone-999', name: 'stacksjs.com' }] }), { status: 200 })
+        if (url.includes('zones?name='))
+          return new Response(JSON.stringify({ success: true, result: [] }), { status: 200 })
+        if (url.endsWith('/zones/zone-999/purge_cache')) {
+          purgeCalls++
+          return purgeCalls === 1
+            ? new Response(JSON.stringify({ success: false }), { status: 400 })
+            : new Response(JSON.stringify({ success: true }), { status: 200 })
+        }
+        return new Response('unexpected', { status: 500 })
+      },
+    })
+    expect(res.purged).toBe(true)
+    expect(res.mode).toBe('everything')
+    expect(purgeCalls).toBe(2)
   })
 })

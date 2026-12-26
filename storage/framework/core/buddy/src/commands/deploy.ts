@@ -3783,7 +3783,17 @@ export async function runSshDeploy(args: {
     await uploadBrowserSourceMapsAfterDeploy(resolvedDeployEnv, log)
 
   if (ok && dnsAllowed && publishedDns[0]) {
-    const { probePublicHttpsReachability } = await import('../deploy-reachability')
+    const { probePublicHttpsReachability, purgeCloudflareCacheAfterDeploy } = await import('../deploy-reachability')
+    const cfToken = process.env.CLOUDFLARE_API_TOKEN?.trim()
+    if (cfToken) {
+      for (const domain of publishedDns) {
+        const purged = await purgeCloudflareCacheAfterDeploy(domain, { apiToken: cfToken })
+        if (purged.purged)
+          log.success(`Purged Cloudflare edge cache for ${purged.domain} (${purged.mode})`)
+        else if (purged.error)
+          log.warn(`Cloudflare cache purge for ${purged.domain}: ${purged.error}`)
+      }
+    }
     const cloudflareCdnEnabled = tsCloudConfig?.infrastructure?.compute?.proxy?.cdn?.provider === 'cloudflare'
       || tsCloudConfig?.infrastructure?.dns?.provider === 'cloudflare'
     const probe = await probePublicHttpsReachability(publishedDns[0], { cloudflareCdnEnabled })
