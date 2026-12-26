@@ -1,5 +1,6 @@
 import { db, sqlDateTime } from '@stacksjs/database/runtime'
 import { type InboundSmsKind, inboundSmsReply, matchSmsKeyword } from './keywords'
+import { smsDefaultCountryCode } from './sms'
 
 /**
  * US SMS compliance: STOP must stop, START must restart, HELP must answer.
@@ -43,7 +44,8 @@ export function normalizePhone(raw: string, defaultCountryCode?: string): string
   if (defaultCountryCode) {
     const cc = defaultCountryCode.replace(/^\+/, '').replace(/\D/g, '')
     if (cc) {
-      const local = digits.startsWith('0') && digits.length > 6 ? digits.slice(1) : digits
+      // Italian numbers keep their leading 0 after +39.
+      const local = cc !== '39' && digits.startsWith('0') && digits.length > 6 ? digits.slice(1) : digits
       return `+${cc}${local}`
     }
   }
@@ -59,6 +61,31 @@ export function normalizePhone(raw: string, defaultCountryCode?: string): string
     return `+${digits}`
 
   return digits
+}
+
+/**
+ * The number an opt-out is stored and looked up under. Carriers report the
+ * sender in E.164, while an app often holds the national form, so a national
+ * number is read with `sms.defaultCountryCode`, the same way `formatE164`
+ * reads it. Without it `07911 123456` never matched the STOP recorded for
+ * `+447911123456`.
+ */
+async function optOutKey(phone: string): Promise<string> {
+  const international = /^\s*(?:(?:whatsapp|tel|sms):\s*)?(?:\+|00)/i.test(phone)
+  const code = international ? '1' : await smsDefaultCountryCode()
+  const digits = phone.replace(/\D/g, '')
+  // Already carries the code (`447911123456`), or a US number, which
+  // `normalizePhone` reads with and without its leading 1.
+  if (code === '1' || (digits.startsWith(code) && digits.length >= code.length + 9))
+    return normalizePhone(phone)
+  return normalizePhone(phone, code)
+}
+
+/** Whether the error says `sms_opt_outs` has not been migrated, on any database. */
+export function isMissingOptOutTable(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  return /no such table:\s*(?:\w+\.)?sms_opt_outs\b/i.test(message) // SQLite
+    || /(?:relation|table)\s+["'`]?(?:[\w.-]+\.)?sms_opt_outs["'`]?\s+(?:does not|doesn't) exist/i.test(message) // Postgres, MySQL
 }
 
 /**
@@ -81,7 +108,7 @@ export function classifyInboundSms(body: string): InboundSmsKind {
  * answered 500 and the provider retried a STOP that had already been recorded.
  */
 export async function optOutPhone(phone: string, reason = 'stop-keyword'): Promise<void> {
-  const normalized = normalizePhone(phone)
+  const normalized = await optOutKey(phone)
   if (!normalized)
     return
 
@@ -97,7 +124,7 @@ export async function optOutPhone(phone: string, reason = 'stop-keyword'): Promi
 }
 
 export async function optInPhone(phone: string): Promise<void> {
-  const normalized = normalizePhone(phone)
+  const normalized = await optOutKey(phone)
   if (!normalized)
     return
 
@@ -109,7 +136,7 @@ export async function optInPhone(phone: string): Promise<void> {
 
 /** Check before EVERY non-emergency send. */
 export async function isPhoneOptedOut(phone: string): Promise<boolean> {
-  const normalized = normalizePhone(phone)
+  const normalized = await optOutKey(phone)
   if (!normalized)
     return false
 

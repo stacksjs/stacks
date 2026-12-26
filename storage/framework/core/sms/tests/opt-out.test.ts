@@ -237,3 +237,40 @@ describe('German keywords', () => {
     expect(await advanced.text()).not.toContain('<Message>')
   })
 })
+
+describe('opt-outs of numbers held in national format', () => {
+  test('match the E.164 number the carrier reported, using sms.defaultCountryCode', async () => {
+    const { configure, send } = await import('../src/sms')
+    configure({ defaultCountryCode: '44' })
+    try {
+      await optOutPhone('+447911123456')
+      expect(await isPhoneOptedOut('07911 123456')).toBe(true)
+      expect(await isPhoneOptedOut('447911123456')).toBe(true)
+      expect(await isPhoneOptedOut('07911 123457')).toBe(false)
+
+      const blocked = await send({ to: '07911 123456', body: 'Hello' }, { quietHours: false })
+      expect(blocked).toMatchObject({ success: false, blockedReason: 'opted-out' })
+    }
+    finally {
+      configure({ defaultCountryCode: '1' })
+    }
+  })
+
+  test('a failed lookup stops the send, and only a missing table means nobody opted out', async () => {
+    const { isMissingOptOutTable } = await import('../src/opt-out')
+    expect(isMissingOptOutTable(new Error('no such table: sms_opt_outs'))).toBe(true)
+    expect(isMissingOptOutTable(new Error('relation "public.sms_opt_outs" does not exist'))).toBe(true)
+    expect(isMissingOptOutTable(new Error("Table 'app.sms_opt_outs' doesn't exist"))).toBe(true)
+    expect(isMissingOptOutTable(new Error('permission denied for table sms_opt_outs'))).toBe(false)
+    expect(isMissingOptOutTable(new Error('column sms_opt_outs.phone does not exist'))).toBe(false)
+
+    const { send } = await import('../src/sms')
+    await db.unsafe('ALTER TABLE sms_opt_outs RENAME COLUMN phone TO number').execute()
+    try {
+      await expect(send({ to: '+13105550199', body: 'Hello' }, { quietHours: false })).rejects.toThrow(/phone/)
+    }
+    finally {
+      await db.unsafe('ALTER TABLE sms_opt_outs RENAME COLUMN number TO phone').execute()
+    }
+  })
+})

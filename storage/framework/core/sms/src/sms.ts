@@ -19,7 +19,7 @@ import type {
 import { isWithinSmsQuietHours } from './compliance'
 import { TwilioDriver } from './drivers/twilio'
 import { VonageDriver } from './drivers/vonage'
-import { isPhoneOptedOut } from './opt-out'
+import { isMissingOptOutTable, isPhoneOptedOut } from './opt-out'
 
 export interface SmsQuietHoursConfig {
   enabled?: boolean
@@ -80,6 +80,12 @@ async function ensureConfig(): Promise<void> {
     })
   }
   await _configPromise
+}
+
+/** `sms.defaultCountryCode` as bare digits, `1` when it is not set. */
+export async function smsDefaultCountryCode(): Promise<string> {
+  await ensureConfig()
+  return String(smsConfig.defaultCountryCode ?? '').replace(/\D/g, '') || '1'
 }
 
 /**
@@ -173,8 +179,11 @@ async function checkPhoneOptedOut(
     return await isPhoneOptedOut(phone)
   }
   catch (error) {
+    // No table and no database mean nothing records opt-outs here. Any other
+    // failure leaves the question open, and a text to someone who replied STOP
+    // is the wrong way to be wrong: the send fails instead.
     const message = error instanceof Error ? error.message : String(error)
-    if (/no such table|doesn't exist|does not exist|sms_opt_outs|unable to open database|not configured/i.test(message))
+    if (isMissingOptOutTable(error) || /unable to open database|database (?:is )?not configured/i.test(message))
       return false
     throw error
   }
