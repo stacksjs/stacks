@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/Table', '../UI/Modal', '../UI/Drawer', '../UI/ConfirmDialog', '../UI/Input', '../UI/Select', '../UI/Badge', '../UI/CopyButton', '../UI/ErrorBanner')
+@import('../UI/Button', '../UI/Table', '../UI/Modal', '../UI/Drawer', '../UI/ConfirmDialog', '../UI/Input', '../UI/Select', '../UI/Badge', '../UI/CopyButton', '../UI/ErrorBanner', '../UI/ListRemainder')
 <script client>
 import { dashboardApi } from '../../../../functions/dashboard-api'
 import { pushToast } from '../../../../functions/toasts'
@@ -63,6 +63,9 @@ const ROW_ACTIONS = [
 ]
 
 const endpoints = state<WebhookEndpointRecord[]>([])
+// How many there are, of which the server sends at most 100 at a time.
+const endpointTotal = state(0)
+const ENDPOINTS_PER_PAGE = 100
 const availableEvents = state<string[]>([])
 const loading = state(true)
 const loadError = state('')
@@ -89,8 +92,13 @@ const deliveriesEndpoint = state<WebhookEndpointRecord | null>(null)
 const deliveries = state<WebhookDeliveryRecord[]>([])
 const loadingDeliveries = state(false)
 const deliveriesError = state('')
+const DELIVERIES_STEP = 100
+/** The most the delivery log answers with. */
+const MAX_DELIVERIES = 500
+const deliveriesLimit = state(DELIVERIES_STEP)
 const redeliveringId = state('')
 let endpointsSeq = 0
+let endpointPages = 1
 let deliveriesSeq = 0
 
 const tableRows = derived(() => endpoints().map((endpoint) => {
@@ -132,20 +140,39 @@ async function loadCatalogue(): Promise<void> {
   }
 }
 
-async function loadEndpoints(): Promise<void> {
+/** Read the pages shown so far again, or the next one after them. */
+async function loadEndpoints(more = false): Promise<void> {
   const req = ++endpointsSeq
   loading.set(true)
   loadError.set('')
   try {
-    const params = new URLSearchParams({ per_page: '100' })
+    const params = new URLSearchParams({ per_page: String(ENDPOINTS_PER_PAGE) })
     if (statusFilter() !== 'all')
       params.set('status', statusFilter())
-    const data = await dashboardApi<{ endpoints?: WebhookEndpointRecord[] }>(
-      `/api/dashboard/webhooks/endpoints?${params.toString()}`,
-    )
-    if (req !== endpointsSeq)
-      return
-    endpoints.set(Array.isArray(data?.endpoints) ? data.endpoints : [])
+
+    // By id, because an endpoint added meanwhile moves the last of one page
+    // onto the next.
+    const found = new Map(more ? endpoints().map(endpoint => [endpoint.id, endpoint]) : [])
+    const last = more ? endpointPages + 1 : endpointPages
+    let page = more ? last : 1
+    let total = 0
+    for (; page <= last; page++) {
+      params.set('page', String(page))
+      const data = await dashboardApi<{ endpoints?: WebhookEndpointRecord[], pagination?: { total?: number } }>(
+        `/api/dashboard/webhooks/endpoints?${params.toString()}`,
+      )
+      if (req !== endpointsSeq)
+        return
+      const rows = Array.isArray(data?.endpoints) ? data.endpoints : []
+      for (const endpoint of rows)
+        found.set(endpoint.id, endpoint)
+      total = data?.pagination?.total ?? found.size
+      if (rows.length < ENDPOINTS_PER_PAGE)
+        break
+    }
+    endpointPages = Math.min(page, last)
+    endpoints.set([...found.values()])
+    endpointTotal.set(total)
   }
   catch (err) {
     if (req !== endpointsSeq)
@@ -156,6 +183,11 @@ async function loadEndpoints(): Promise<void> {
     if (req === endpointsSeq)
       loading.set(false)
   }
+}
+
+function filterEndpoints(): void {
+  endpointPages = 1
+  void loadEndpoints()
 }
 
 function openCreate(): void {
@@ -365,14 +397,16 @@ async function confirmDelete(): Promise<void> {
 
 async function loadDeliveries(endpoint: WebhookEndpointRecord): Promise<void> {
   const req = ++deliveriesSeq
-  if (deliveriesEndpoint()?.id !== endpoint.id)
+  if (deliveriesEndpoint()?.id !== endpoint.id) {
     deliveries.set([])
+    deliveriesLimit.set(DELIVERIES_STEP)
+  }
   deliveriesEndpoint.set(endpoint)
   loadingDeliveries.set(true)
   deliveriesError.set('')
   try {
     const data = await dashboardApi<{ deliveries?: WebhookDeliveryRecord[] }>(
-      `/api/dashboard/webhooks/endpoints/${encodeURIComponent(endpoint.id)}/deliveries?limit=100`,
+      `/api/dashboard/webhooks/endpoints/${encodeURIComponent(endpoint.id)}/deliveries?limit=${deliveriesLimit()}`,
     )
     if (req !== deliveriesSeq)
       return
@@ -437,6 +471,11 @@ function reloadActiveDeliveries(): void {
     void loadDeliveries(endpoint)
 }
 
+function loadMoreDeliveries(): void {
+  deliveriesLimit.set(Math.min(MAX_DELIVERIES, deliveriesLimit() + DELIVERIES_STEP))
+  reloadActiveDeliveries()
+}
+
 function sendTestToActiveEndpoint(): void {
   const endpoint = deliveriesEndpoint()
   if (endpoint)
@@ -467,10 +506,10 @@ onMount(() => {
 
   <div class="flex flex-wrap gap-3 items-center justify-between">
     <p class="text-neutral-500 text-sm dark:text-neutral-400">
-      {{ endpoints().length }} configured endpoint{{ endpoints().length === 1 ? '' : 's' }}
+      {{ endpointTotal() }} configured endpoint{{ endpointTotal() === 1 ? '' : 's' }}
     </p>
     <div class="w-44">
-      <Select v-model:value="statusFilter" ariaLabel="Filter endpoints by status" placeholder="" :options="STATUS_FILTER_OPTIONS" @change="loadEndpoints()" />
+      <Select v-model:value="statusFilter" ariaLabel="Filter endpoints by status" placeholder="" :options="STATUS_FILTER_OPTIONS" @change="filterEndpoints()" />
     </div>
   </div>
 
@@ -492,6 +531,15 @@ onMount(() => {
     empty-title="No webhook endpoints"
     empty-description="Add an HTTPS endpoint to start receiving signed outbound webhook events."
     @row-action="handleRowAction"
+  />
+
+  <ListRemainder
+    :shown="endpoints().length"
+    :total="endpointTotal()"
+    label="endpoints"
+    note="Search and sorting cover the ones shown."
+    :loading="loading()"
+    @more="loadEndpoints(true)"
   />
 
   <Modal
@@ -569,7 +617,7 @@ onMount(() => {
   >
     <div class="flex flex-col gap-4 p-5">
       <div class="flex flex-wrap gap-2 items-center justify-between">
-        <span class="text-neutral-500 text-xs dark:text-neutral-400">Showing up to 100 most recent attempts</span>
+        <span class="text-neutral-500 text-xs dark:text-neutral-400">Showing the {{ deliveriesLimit() }} most recent attempts at most</span>
         <div class="flex gap-2">
           <Button :if="deliveriesEndpoint()" variant="secondary" size="sm" :loading="loadingDeliveries()" @click="reloadActiveDeliveries()">Refresh</Button>
           <Button :if="deliveriesEndpoint()" size="sm" :loading="busyId() === deliveriesEndpoint()?.id" :disabled="busyId() !== ''" @click="sendTestToActiveEndpoint()">Send test event</Button>
@@ -615,6 +663,16 @@ onMount(() => {
           <pre class="overflow-x-auto mt-2 p-3 max-h-48 font-mono text-neutral-100 text-xs bg-neutral-950 rounded-lg">{{ delivery.payload }}</pre>
         </details>
       </div>
+
+      <Button
+        :if="deliveries().length >= deliveriesLimit() && deliveriesLimit() < MAX_DELIVERIES"
+        variant="secondary"
+        size="sm"
+        :loading="loadingDeliveries()"
+        @click="loadMoreDeliveries()"
+      >
+        Load older attempts
+      </Button>
     </div>
   </Drawer>
 

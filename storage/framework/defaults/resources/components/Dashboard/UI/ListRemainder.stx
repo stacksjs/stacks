@@ -1,0 +1,16 @@
+@import('./Button')
+<script client>
+// Says how much of a long list is on the page and loads the next part. Without
+// it a list the server sends in parts looks complete.
+const shown = useReactiveProp<number>('shown', 0)
+const total = useReactiveProp<number>('total', 0)
+const label = useReactiveProp<string>('label', 'rows')
+const note = useReactiveProp<string>('note', '')
+const loading = useReactiveProp<boolean>('loading', false)
+const emit = defineEmits(['more'])
+</script>
+
+<div :if="shown() > 0 && total() > shown()" data-list-remainder class="flex flex-wrap gap-3 items-center justify-between text-neutral-600 text-sm dark:text-neutral-400">
+  <p role="status">Showing {{ shown() }} of {{ total() }} {{ label() }}. {{ note() }}</p>
+  <Button variant="secondary" size="sm" :loading="loading()" @click="emit('more')">Load more</Button>
+</div>

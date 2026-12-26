@@ -74,7 +74,7 @@ describe('Phase 4b: store races, cross-record corruption, debounce cleanup, and 
     expect(captured).toContain('if (version !== listVersion)')
 
     const webhooks = read('storage/framework/defaults/resources/components/Dashboard/Webhooks/WebhooksDashboard.stx')
-    expect(webhooks).toContain('if (deliveriesEndpoint()?.id !== endpoint.id)\n    deliveries.set([])')
+    expect(webhooks).toContain('if (deliveriesEndpoint()?.id !== endpoint.id) {\n    deliveries.set([])')
     expect(webhooks).toContain(':loading="busyId() === deliveriesEndpoint()?.id" :disabled="busyId() !== \'\'"')
 
     const seo = read('storage/framework/defaults/resources/components/Dashboard/Content/SeoDashboard.stx')

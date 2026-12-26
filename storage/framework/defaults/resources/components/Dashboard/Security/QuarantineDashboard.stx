@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/Table', '../UI/Select', '../UI/ConfirmDialog', '../UI/Modal', '../UI/CopyButton', '../UI/ErrorBanner')
+@import('../UI/Button', '../UI/Table', '../UI/Select', '../UI/ConfirmDialog', '../UI/Modal', '../UI/CopyButton', '../UI/ErrorBanner', '../UI/ListRemainder')
 
 <script client>
 import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
@@ -59,6 +59,9 @@ const ROW_ACTIONS = [
 ]
 
 const items = state<QuarantinedItem[]>([])
+// How many match, of which the server sends one part at a time.
+const itemTotal = state(0)
+const ITEMS_PER_PAGE = 200
 const loading = state(true)
 const errorMessage = state('')
 const noticeMessage = state('')
@@ -77,6 +80,7 @@ const deleteDialogError = state('')
 const actionBusy = state(false)
 const hasActiveFilters = derived(() => Boolean(searchQuery().trim()) || surfaceFilter() !== 'all' || verdictFilter() !== 'all')
 let loadSeq = 0
+let itemPages = 1
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0)
@@ -96,23 +100,41 @@ const tableRows = derived(() => items().map(item => ({
   sha256Short: item.sha256 ? `${item.sha256.slice(0, 16)}...` : '-',
 })))
 
-async function loadQuarantine(): Promise<void> {
+/** Read the parts shown so far again, or the next one after them. */
+async function loadQuarantine(more = false): Promise<void> {
   const req = ++loadSeq
   loading.set(true)
   errorMessage.set('')
   try {
-    const params = new URLSearchParams()
+    const params = new URLSearchParams({ limit: String(ITEMS_PER_PAGE) })
     if (surfaceFilter() !== 'all') params.set('surface', surfaceFilter())
     if (verdictFilter() !== 'all') params.set('verdict', verdictFilter())
     if (searchQuery().trim()) params.set('search', searchQuery().trim())
-    const qs = params.toString()
-    const data = await dashboardApi<{ items?: QuarantinedItem[], retentionDays?: number }>(
-      `/api/dashboard/security/quarantine${qs ? `?${qs}` : ''}`,
-    )
-    if (req !== loadSeq)
-      return
-    items.set(Array.isArray(data?.items) ? data.items : [])
-    if (typeof data?.retentionDays === 'number') retentionDays.set(data.retentionDays)
+
+    // By id, because a file quarantined meanwhile moves the last of one part
+    // into the next.
+    const found = new Map(more ? items().map(item => [item.id, item]) : [])
+    const last = more ? itemPages + 1 : itemPages
+    let page = more ? last : 1
+    let total = 0
+    for (; page <= last; page++) {
+      params.set('offset', String((page - 1) * ITEMS_PER_PAGE))
+      const data = await dashboardApi<{ items?: QuarantinedItem[], total?: number, retentionDays?: number }>(
+        `/api/dashboard/security/quarantine?${params.toString()}`,
+      )
+      if (req !== loadSeq)
+        return
+      const rows = Array.isArray(data?.items) ? data.items : []
+      for (const item of rows)
+        found.set(item.id, item)
+      total = data?.total ?? found.size
+      if (typeof data?.retentionDays === 'number') retentionDays.set(data.retentionDays)
+      if (rows.length < ITEMS_PER_PAGE)
+        break
+    }
+    itemPages = Math.min(page, last)
+    items.set([...found.values()])
+    itemTotal.set(total)
   }
   catch (err) {
     if (req !== loadSeq)
@@ -196,6 +218,7 @@ async function deleteItem(item: QuarantinedItem): Promise<void> {
 }
 
 function applyFilters(): void {
+  itemPages = 1
   void loadQuarantine()
 }
 
@@ -203,7 +226,7 @@ function clearFilters(): void {
   searchQuery.set('')
   surfaceFilter.set('all')
   verdictFilter.set('all')
-  void loadQuarantine()
+  applyFilters()
 }
 
 function openRestoreDialog(item: QuarantinedItem | null): void {
@@ -318,6 +341,15 @@ onMount(() => {
     empty-title="No quarantined files"
     empty-description="No quarantined files match the current filter."
     @row-action="handleRowAction"
+  />
+
+  <ListRemainder
+    :shown="items().length"
+    :total="itemTotal()"
+    label="files"
+    note="Sorting covers the ones shown."
+    :loading="loading()"
+    @more="loadQuarantine(true)"
   />
 
   <Modal
