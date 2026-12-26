@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { db } from '@stacksjs/database'
+import { runWithRequest } from '@stacksjs/router'
 import { refreshDatabase } from './setup'
 
 /**
@@ -15,6 +16,7 @@ const PlaceOrderAction = (await import(`${defaults}/Actions/Storefront/PlaceOrde
 const AcceptOrderOfferAction = (await import(`${defaults}/Actions/Storefront/AcceptOrderOfferAction`)).default
 const DeclineOrderOfferAction = (await import(`${defaults}/Actions/Storefront/DeclineOrderOfferAction`)).default
 const ApplyDiscountCodeAction = (await import(`${defaults}/Actions/Storefront/ApplyDiscountCodeAction`)).default
+const SubmitReviewAction = (await import(`${defaults}/Actions/Storefront/SubmitReviewAction`)).default
 const { orderForKey } = await import(`${defaults}/Storefront/OrderKey`)
 const { cartCookie } = await import(`${defaults}/Storefront/CartCookie`)
 
@@ -86,6 +88,20 @@ describe('storefront checkout with an automatic discount and a post-purchase off
       await db.unsafe('ALTER TABLE discounts RENAME COLUMN code_gone TO code').execute()
     }
     expect(await PlaceOrderAction.handle(request({}, cartCookies()))).toMatchObject({ ok: true, discount: 10000 })
+  })
+
+  it('takes a review from the guest whose cart placed the order, and from nobody else', async () => {
+    const s = await seedCart(8)
+    const placed = await PlaceOrderAction.handle(request({}, cartCookies()))
+    await insert('carts', { session_token: 'cart-token-2', status: 'converted', currency: 'USD', expires_at: '2099-01-01 00:00:00', total: 0, email: 'chris@example.com' })
+    const review = { order_id: placed.order_id, product_slug: 'toe-socks', rating: 5, title: 'Warm', content: 'Every toe is warm.', email: 'chris@example.com' }
+    const withCart = (token: string) => request(review, { stacks_cart: cartCookie.sign(token) })
+    await runWithRequest(new Request('http://localhost/api/reviews', { method: 'POST' }), async () => {
+      expect((await SubmitReviewAction.handle(withCart('cart-token-2'))).status).toBe(403)
+      await SubmitReviewAction.handle(withCart('cart-token-1'))
+    })
+    const reviews = await db.selectFrom('reviews' as any).selectAll().execute() as any[]
+    expect(reviews.map(r => [Number(r.product_id), Number(r.order_id), Number(r.rating)])).toEqual([[s.socks, placed.order_id, 5]])
   })
 
   it('refuses rather than oversells', async () => {

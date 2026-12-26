@@ -1,4 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
+import { orders } from '@stacksjs/commerce'
 import { db } from '@stacksjs/database/runtime'
 import { rateLimit, response } from '@stacksjs/router'
 import { readCartCookie } from '../../Storefront/CartCookie'
@@ -117,10 +118,10 @@ export default new Action({
             .where('session_token', '=', cookieToken)
             .selectAll()
             .executeTakeFirst()
-          const cartMatchesOrder = cart
-            && cart.status === 'converted'
-            && order.idempotency_key === `storefront-cart-${cart.id}`
-          if (cartMatchesOrder && cart.email && String(cart.email).toLowerCase() === email)
+          // Checkout places the order under the cart's key, which is kept in
+          // `order_idempotency` and not on the order.
+          const placed = cart?.status === 'converted' ? await orders.findOrderByIdempotencyKey(`storefront-cart-${cart.id}`) : null
+          if (placed && Number(placed.id) === Number(order.id) && cart.email && String(cart.email).toLowerCase() === email)
             ownsOrder = true
         }
       }
