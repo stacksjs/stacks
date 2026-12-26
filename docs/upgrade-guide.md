@@ -805,6 +805,30 @@ aws cloudformation describe-stacks --stack-name <project.name>-cloud --query 'St
 
 If the tag names an environment other than production, that environment owns the shared stack, and a production deploy would still update it. Remove or migrate that environment's stack before you deploy production.
 
+## Deletes run the model's hooks everywhere
+
+### What changed
+
+`Model.delete(id)`, `Model.softDelete(id)`, `Model.restore(id)` and the generated delete routes now run the same hooks, events and cascades as deleting an instance. Before, some of them skipped all three.
+
+- `Model.delete(id)` and `Model.softDelete(id)` return `false` for a row that is missing or already deleted, and `Model.restore(id)` returns `false` for one that is not deleted.
+- A generated delete answers `409` when a listener cancels it.
+- A generated bulk delete stays inside the active tenant, answers `403` when the model needs a tenant and there is none, and counts only the rows it deleted.
+
+### Remediate
+
+Remove code of your own that repeats a delete hook after `Model.delete(id)`, or it runs twice.
+
+## Signing out leaves other devices signed in
+
+### What changed
+
+`Auth.logout()` ended "remember me" on every device. It now ends it only on the device that signs out.
+
+### Remediate
+
+To sign out everywhere, send the user to `/auth/logout-all`, or call `Auth.logoutOtherDevices(currentPassword)` before `Auth.logout()`.
+
 ## Verifying the upgrade
 
 Run through this checklist after upgrading:
