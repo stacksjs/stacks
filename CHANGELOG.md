@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.17...v0.76.18)
+
+## 🐛 Bug Fixes
+
+- **config**: align config/search-engine.ts zigSearch defaults ([2764b4a](https://github.com/stacksjs/stacks/commit/2764b4a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.16...v0.76.17)
 
 ## ✨ Features
