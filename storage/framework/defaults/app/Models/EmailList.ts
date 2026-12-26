@@ -25,7 +25,9 @@ const definition = {
     useApi: {
       uri: 'email-lists',
       routes: ['index', 'store', 'show', 'update', 'destroy'],
-      middleware: ['auth'],
+      // List settings, not a person's rows: `auth` alone let any signed-in
+      // person change them.
+      middleware: { read: ['auth'], write: ['auth', 'role:admin'] },
     },
     useSearch: {
       displayable: ['id', 'name', 'slug', 'description', 'status', 'subscriberCount', 'activeCount'],

@@ -36,7 +36,9 @@ const definition = {
     useSeeder: { count: 0 },
     useApi: {
       uri: 'post-purchase-offers',
-      middleware: ['auth'],
+      // Store settings, not a customer's rows: `auth` alone let any signed-in
+      // customer change them.
+      middleware: { read: ['auth'], write: ['auth', 'role:admin'] },
     },
   },
 

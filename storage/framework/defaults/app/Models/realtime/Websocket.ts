@@ -22,7 +22,8 @@ const definition = {
     useApi: {
       uri: 'websockets',
       routes: ['index', 'store', 'show'],
-      middleware: ['auth'],
+      // An operations log, about everyone: no caller has rows of their own in it.
+      middleware: ['auth', 'role:admin'],
     },
     observe: true,
   },

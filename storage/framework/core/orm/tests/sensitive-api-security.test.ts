@@ -26,6 +26,9 @@ import Payment from '../../../defaults/app/Models/commerce/Payment'
 import PrintDevice from '../../../defaults/app/Models/commerce/PrintDevice'
 import Receipt from '../../../defaults/app/Models/commerce/Receipt'
 import Transaction from '../../../defaults/app/Models/commerce/Transaction'
+import Websocket from '../../../defaults/app/Models/realtime/Websocket'
+import { hasRoleOrAuthorizationMiddleware, resolveAbilityMiddleware } from '../src/auto-crud'
+import { effectiveOwnershipConfig } from '../src/ownership'
 
 const PUBLIC_MODEL_APIS = [
   'Author',
@@ -75,7 +78,6 @@ describe('sensitive model API security', () => {
     ['comment', Comment],
     ['customer', Customer],
     ['delivery route', DeliveryRoute],
-    ['digital delivery', DigitalDelivery],
     ['courier', Courier],
     ['gift card', GiftCard],
     ['license key', LicenseKey],
@@ -83,8 +85,6 @@ describe('sensitive model API security', () => {
     ['notification', Notification],
     ['notification delivery', NotificationDelivery],
     ['payment', Payment],
-    ['print device', PrintDevice],
-    ['receipt', Receipt],
     ['transaction', Transaction],
   ])('protects every generated %s API route', (_name, model) => {
     expect(model.traits.useApi).toMatchObject({
@@ -95,35 +95,54 @@ describe('sensitive model API security', () => {
   test.each([
     ['auction', Auction],
     ['auction item', AuctionItem],
+    ['digital delivery', DigitalDelivery],
   ])('protects generated %s reads and writes', (_name, model) => {
     expect(model.traits.useApi).toMatchObject({
-      middleware: { read: ['auth'], write: ['auth'] },
+      middleware: { read: ['auth'], write: ['auth', 'role:admin'] },
     })
   })
 
   /*
-   * Infrastructure tables: readable by any authenticated caller, writable only
-   * by an admin.
+   * Infrastructure tables: for admins only.
    *
    * These declare `ownership: false` - nothing owns an idempotency key - so row
    * scoping cannot gate them and `auth` alone was the whole guard. That let any
    * signed-in caller DELETE them, and each deletion does real damage: dropping
    * an EmailSuppression re-enables mail to someone who bounced or opted out,
-   * dropping an EmailIdempotency lets a retry send twice, and the other two are
-   * audit trails (stacksjs/stacks#2412).
-   *
-   * Reads are deliberately left at `auth`, so this tightens the destructive
-   * side without changing who can look.
+   * dropping an EmailIdempotency lets a retry send twice, and the rest are
+   * audit trails (stacksjs/stacks#2412). Reading them is no better: they hold
+   * every recipient's address and every visitor's IP.
    */
   test.each([
     ['email suppression', EmailSuppression],
     ['email webhook event', EmailWebhookEvent],
     ['email idempotency', EmailIdempotency],
     ['request log', RequestModel],
-  ])('requires an admin to write %s rows', (_name, model) => {
+    ['print device', PrintDevice],
+    ['receipt', Receipt],
+    ['websocket log', Websocket],
+  ])('requires an admin to read or write %s rows', (_name, model) => {
     expect(model.traits.useApi).toMatchObject({
-      middleware: { read: ['auth'], write: ['auth', 'role:admin'] },
+      middleware: ['auth', 'role:admin'],
     })
+  })
+
+  // Without an owner, the middleware is the only thing between a signed-in
+  // customer and everyone's rows, such as the price of a product.
+  test('no built-in model lets any signed-in user write rows that nobody owns', async () => {
+    const ungated: string[] = []
+    for (const file of modelFiles(resolve(import.meta.dir, '../../../defaults/app/Models')).filter(file => file.endsWith('.ts'))) {
+      const model = (await import(file)).default
+      const useApi = model?.traits?.useApi
+      if (!useApi || effectiveOwnershipConfig(model))
+        continue
+      const { abilities } = resolveAbilityMiddleware(useApi, model.dashboard)
+      const routes: string[] = useApi.routes ?? ['store', 'update', 'destroy']
+      const open = (['store', 'update', 'destroy'] as const).filter(ability => routes.includes(ability) && !hasRoleOrAuthorizationMiddleware(abilities[ability]))
+      if (open.length > 0)
+        ungated.push(`${model.name}: ${open.join(', ')}`)
+    }
+    expect(ungated).toEqual([])
   })
 
   test('keeps coupon writes administrative and coupon reads authenticated', () => {

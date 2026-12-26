@@ -27,10 +27,10 @@ const definition = {
     useApi: {
       uri: 'email-webhook-events',
       routes: ['index', 'show', 'destroy'],
-      // Reads stay as they were; writes need an admin.
+      // Admins only. The rows name other people (addresses, IPs), and
       // provider webhook events are the audit trail for what the provider told us,
       // so `auth` alone let any signed-in caller do it (stacksjs/stacks#2412).
-      middleware: { read: ['auth'], write: ['auth', 'role:admin'] },
+      middleware: ['auth', 'role:admin'],
     },
   },
 

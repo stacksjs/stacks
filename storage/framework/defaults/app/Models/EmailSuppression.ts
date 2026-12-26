@@ -28,10 +28,10 @@ const definition = {
     useApi: {
       uri: 'email-suppressions',
       routes: ['index', 'show', 'destroy'],
-      // Reads stay as they were; writes need an admin.
+      // Admins only. The rows name other people (addresses, IPs), and
       // a suppression entry is a compliance record - deleting one re-enables mail to someone who bounced or opted out,
       // so `auth` alone let any signed-in caller do it (stacksjs/stacks#2412).
-      middleware: { read: ['auth'], write: ['auth', 'role:admin'] },
+      middleware: ['auth', 'role:admin'],
     },
   },
 

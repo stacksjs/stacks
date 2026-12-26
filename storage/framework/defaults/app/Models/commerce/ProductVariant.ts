@@ -38,11 +38,11 @@ const definition = {
     },
 
     useApi: {
-      // Public catalog: anyone may browse, only authenticated callers may
-      // write. Declared explicitly because the trait now defaults BOTH sides to
-      // `auth` — an undeclared read route is how a customer list leaks
-      // (stacksjs/stacks#2224). Behaviour here is unchanged.
-      middleware: { read: [], write: ['auth'] },
+      // Public catalog: anyone may browse, and only an admin may write. The
+      // rows belong to the store, so `auth` alone let any signed-in customer
+      // change them. Reads are declared because the trait defaults both sides
+      // to `auth` (stacksjs/stacks#2224).
+      middleware: { read: [], write: ['auth', 'role:admin'] },
       uri: 'product-variants',
     },
 

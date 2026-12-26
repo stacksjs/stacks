@@ -39,10 +39,10 @@ const definition = {
     useApi: {
       uri: 'requests',
       routes: ['index', 'store', 'show', 'update', 'destroy'],
-      // Reads stay as they were; writes need an admin.
+      // Admins only. The rows name other people (addresses, IPs), and
       // request logs are an audit trail, and carry whatever the request carried,
       // so `auth` alone let any signed-in caller do it (stacksjs/stacks#2412).
-      middleware: { read: ['auth'], write: ['auth', 'role:admin'] },
+      middleware: ['auth', 'role:admin'],
     },
   },
 

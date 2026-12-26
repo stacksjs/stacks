@@ -36,7 +36,9 @@ const definition = {
 
     useApi: {
       uri: 'digital-deliveries',
-      middleware: ['auth'],
+      // Store settings, not a customer's rows: `auth` alone let any signed-in
+      // customer change them.
+      middleware: { read: ['auth'], write: ['auth', 'role:admin'] },
     },
 
     observe: true,

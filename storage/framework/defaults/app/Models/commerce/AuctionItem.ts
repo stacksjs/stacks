@@ -34,7 +34,8 @@ const definition = {
 
     useApi: {
       uri: 'auction-items',
-      middleware: { read: ['auth'], write: ['auth'] },
+      // The auction house's rows: `auth` alone let any bidder change them.
+      middleware: { read: ['auth'], write: ['auth', 'role:admin'] },
     },
 
     observe: true,
