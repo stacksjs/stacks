@@ -1181,6 +1181,7 @@
         "@stacksjs/validation": "workspace:*",
         "bun-query-builder": "^0.6.16",
         "stripe": "^23.2.0",
+        "ts-slug": "^0.2.2",
       },
       "devDependencies": {
         "@stacksjs/types": "workspace:*",

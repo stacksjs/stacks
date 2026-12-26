@@ -34,43 +34,24 @@ export function createLikeableMethods(tableName: string, options?: { table?: str
       if (typeof userId !== 'number' || !Number.isFinite(userId) || userId <= 0) {
         throw new Error(`[orm/likeable] like requires a positive numeric userId (received ${String(userId)})`)
       }
+      // A second like is a no-op rather than an error to catch: the error would
+      // abort the caller's transaction on Postgres, and the read after it.
       const now = sqlDateTime()
-      try {
-        return await db
-          .insertInto(likeTable)
-          .values({
-            [foreignKey]: id,
-            user_id: userId,
-            created_at: now,
-            updated_at: now,
-          })
-          .returningAll()
-          .executeTakeFirst()
-      }
-      catch (err: unknown) {
-        // Distinguish unique-constraint violations from "real" errors.
-        // SQLite reports SQLITE_CONSTRAINT_UNIQUE; MySQL throws ER_DUP_ENTRY
-        // (errno 1062); Postgres uses code 23505. If the error doesn't
-        // match any of those, treat it as fatal and surface it instead of
-        // silently swallowing a (e.g.) connection-lost error.
-        const e = err as { code?: string, errno?: number, message?: string }
-        const looksLikeDuplicate
-          = e.code === 'SQLITE_CONSTRAINT_UNIQUE'
-          || e.code === 'SQLITE_CONSTRAINT'
-          || e.code === '23505'
-          || e.errno === 1062
-          || /unique|duplicate/i.test(e.message ?? '')
-        if (!looksLikeDuplicate) throw err
-
-        const existing = await db
-          .selectFrom(likeTable)
-          .where(foreignKey, '=', id)
-          .where('user_id', '=', userId)
-          .selectAll()
-          .executeTakeFirst()
-        if (existing) return existing
-        throw err
-      }
+      await db.insertOrIgnore(likeTable, {
+        [foreignKey]: id,
+        user_id: userId,
+        created_at: now,
+        updated_at: now,
+      })
+      const like = await db
+        .selectFrom(likeTable)
+        .where(foreignKey, '=', id)
+        .where('user_id', '=', userId)
+        .selectAll()
+        .executeTakeFirst()
+      if (!like)
+        throw new Error(`[orm/likeable] Could not record the like of ${tableName} ${id} by user ${userId}`)
+      return like
     },
 
     async unlike(id: number, userId: number): Promise<void> {

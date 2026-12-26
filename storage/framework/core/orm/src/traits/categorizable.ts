@@ -1,4 +1,5 @@
 import { db as _db, sqlDateTime } from '@stacksjs/database/runtime'
+import { slugCandidates } from './slug'
 
 // `db` is a Proxy whose methods are typed via bun-query-builder's generics —
 // resolution to the concrete invocation here can leave methods marked
@@ -35,7 +36,11 @@ export function createCategorizableMethods(tableName: string) {
       return categoryIds.length
     },
 
+    /** Put a record in a category, creating the category when it is new. */
     async addCategory(id: number, category: { name: string, description?: string }): Promise<any> {
+      if (!category || typeof category.name !== 'string' || category.name.trim().length === 0)
+        throw new Error('[orm/categorizable] addCategory requires a non-empty category.name')
+
       // Categories are scoped by owner type, so look up (and later create)
       // within this `categorizable_type`.
       const findCategory = () => db
@@ -48,12 +53,13 @@ export function createCategorizableMethods(tableName: string) {
       let categoryRecord = await findCategory()
 
       if (!categoryRecord) {
-        await db
-          .insertInto('categorizables')
-          .values({
+        for (const slug of slugCandidates(category.name, category.name)) {
+          // A category another request creates in between makes this insert a
+          // no-op. An error would abort the caller's transaction on Postgres.
+          await db.insertOrIgnore('categorizables', {
             name: category.name,
-            description: category.description,
-            slug: category.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+            ...(category.description === undefined ? {} : { description: category.description }),
+            slug,
             // categorizables.categorizable_type is NOT NULL: it scopes the
             // category to the owning model type, the same way the CMS module's
             // categorizables.store() sets it.
@@ -62,24 +68,24 @@ export function createCategorizableMethods(tableName: string) {
             created_at: sqlDateTime(),
             updated_at: sqlDateTime(),
           })
-          .execute()
 
-        // Re-select rather than trust the write's return value: on SQLite an
-        // insert can surface only { changes, lastInsertRowid }, so reading the
-        // row back is the driver-agnostic way to get its id for the link below.
-        categoryRecord = await findCategory()
+          // Read back what is there: this row, or the one that got in first.
+          // With neither, a different category has the slug.
+          categoryRecord = await findCategory()
+          if (categoryRecord) break
+        }
+        if (!categoryRecord)
+          throw new Error(`[orm/categorizable] Could not create the category "${category.name}" for ${tableName}`)
       }
 
-      await db
-        .insertInto('categorizable_models')
-        .values({
-          categorizable_id: id,
-          categorizable_type: tableName,
-          category_id: categoryRecord?.id,
-          created_at: sqlDateTime(),
-          updated_at: sqlDateTime(),
-        })
-        .execute()
+      // Linking a record to a category it is already in changes nothing.
+      await db.insertOrIgnore('categorizable_models', {
+        categorizable_id: id,
+        categorizable_type: tableName,
+        category_id: categoryRecord.id,
+        created_at: sqlDateTime(),
+        updated_at: sqlDateTime(),
+      })
 
       return categoryRecord
     },

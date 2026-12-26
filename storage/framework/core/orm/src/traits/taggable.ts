@@ -1,4 +1,5 @@
 import { db as _db, sql, sqlDateTime } from '@stacksjs/database/runtime'
+import { slugCandidates } from './slug'
 
 
 /**
@@ -37,34 +38,42 @@ export function createTaggableMethods(tableName: string) {
       return Number((result)?.count) || 0
     },
 
+    /** Add a tag to a record. Adding one it already has returns that tag. */
     async addTag(id: number, tag: { name: string, description?: string }): Promise<any> {
       assertId(id, 'addTag')
       if (!tag || typeof tag.name !== 'string' || tag.name.trim().length === 0) {
         throw new Error('[orm/taggable] addTag requires a non-empty tag.name')
       }
 
-      await db
-        .insertInto('taggables')
-        .values({
-          ...tag,
-          taggable_id: id,
-          taggable_type: tableName,
-          slug: tag.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-          is_active: true,
-          created_at: sqlDateTime(),
-          updated_at: sqlDateTime(),
-        })
-        .execute()
-
-      // Re-select rather than trust the write's return value (SQLite may return
-      // only { changes, lastInsertRowid }).
-      return await db
+      const findTag = () => db
         .selectFrom('taggables')
         .where('taggable_id', '=', id)
         .where('taggable_type', '=', tableName)
         .where('name', '=', tag.name)
         .selectAll()
         .executeTakeFirst()
+
+      const existing = await findTag()
+      if (existing) return existing
+
+      for (const slug of slugCandidates(tag.name, `${id}:${tag.name}`)) {
+        // A tag another request adds in between makes this insert a no-op. An
+        // error would abort the caller's transaction on Postgres.
+        await db.insertOrIgnore('taggables', {
+          ...tag,
+          taggable_id: id,
+          taggable_type: tableName,
+          slug,
+          is_active: true,
+          created_at: sqlDateTime(),
+          updated_at: sqlDateTime(),
+        })
+        // Read back what is there: this row, or the one that got in first. With
+        // neither, a different tag has the slug.
+        const added = await findTag()
+        if (added) return added
+      }
+      throw new Error(`[orm/taggable] Could not add the tag "${tag.name}" to ${tableName} ${id}`)
     },
 
     async activeTags(id: number): Promise<any[]> {
