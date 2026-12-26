@@ -35,9 +35,11 @@ import type { JobName, JobPayload } from './job'
 import { isAbsolute, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { RedisClient } from 'bun'
+import { enqueueAfterCommit, enqueueAfterTransaction, isInTransaction } from '@stacksjs/database/runtime'
 import { log } from '@stacksjs/logging'
 import type { Job } from './action'
 import { resolveQueueDriver } from './driver'
+import { isMissingTableError } from './missing-table'
 import { updatedRowCount } from './utils'
 
 function getQueueDriver(): string {
@@ -302,7 +304,7 @@ export class PendingBatch {
     // restart (stacksjs/stacks#1883). Inline callbacks stay in the
     // in-memory registry for process-local convenience — both
     // mechanisms fire on completion.
-    await storeBatchRecord({
+    const store = await storeBatchRecord({
       id: batchId,
       name: this.options.name || '',
       total_jobs: totalJobs,
@@ -323,6 +325,7 @@ export class PendingBatch {
 
     // Register batch callbacks in memory
     registerBatchCallbacks(batchId, this.options)
+    forgetBatchOnRollback(batchId, store)
 
     // Emit batch:added event
     try {
@@ -510,9 +513,7 @@ export class DispatchedBatch {
     if (!existing || existing.cancelled_at)
       return
 
-    const driver = await getBatchStoreDriver()
-
-    const cancelledNow = driver === 'redis'
+    const cancelledNow = await locateBatch(this.id) === 'redis'
       ? await cancelBatchInRedis(this.id)
       : await cancelBatchInDatabase(this.id)
 
@@ -728,44 +729,113 @@ async function resolveBatchRedisKeys(): Promise<{ prefix: string, index: string 
   return { prefix: REDIS_BATCH_PREFIX, index: REDIS_BATCH_INDEX }
 }
 
-async function storeBatchRecord(record: BatchRecord): Promise<void> {
-  const driver = await getBatchStoreDriver()
+type BatchStore = 'redis' | 'database'
 
-  if (driver === 'redis') {
-    await storeBatchInRedis(record)
+/**
+ * Drop what a rolled back transaction cannot take back itself. The members are
+ * dispatched after the commit, so on a rollback they never are, and a record
+ * in Redis would stay pending for good.
+ */
+function forgetBatchOnRollback(batchId: string, store: BatchStore): void {
+  let committed = false
+  if (!isInTransaction() || !enqueueAfterCommit(() => { committed = true }))
+    return
+  // Runs after the callback above on a commit, and alone on a rollback.
+  enqueueAfterTransaction(async () => {
+    if (committed) return
+    removeBatchCallbacks(batchId)
+    if (store === 'redis')
+      await deleteBatchFromRedis(batchId)
+  })
+}
+
+/** A database read or write that answers `empty` when `job_batches` was never migrated. */
+async function ifBatchTableExists<T>(run: () => Promise<T>, empty: T): Promise<T> {
+  try {
+    return await run()
   }
-  else {
+  catch (error) {
+    if (isMissingTableError(error))
+      return empty
+    throw error
+  }
+}
+
+/**
+ * The store that holds this batch, or null when neither does.
+ *
+ * A batch dispatched while Redis was unreachable is kept in the database, so
+ * the configured store does not say where a given record is. Following the
+ * configuration alone made such a batch unreadable once Redis was back, and
+ * counting its jobs down created a hash with nothing else in it, which looked
+ * finished: its `then` and `finally` never ran.
+ *
+ * Throws when Redis cannot be asked and the database does not have the record.
+ * Writing to the database instead would change no row and report success.
+ */
+async function locateBatch(id: string): Promise<BatchStore | null> {
+  if (await getBatchStoreDriver() !== 'redis')
+    return 'database'
+  let unreachable: { error: unknown } | undefined
+  try {
+    const { prefix } = await resolveBatchRedisKeys()
+    if (await withBatchRedis(client => client.hget(`${prefix}${id}`, 'id')))
+      return 'redis'
+  }
+  catch (error) {
+    unreachable = { error }
+  }
+  if (await ifBatchTableExists(() => getBatchFromDatabase(id), null))
+    return 'database'
+  if (unreachable)
+    throw unreachable.error
+  return null
+}
+
+async function storeBatchRecord(record: BatchRecord): Promise<BatchStore> {
+  if (await getBatchStoreDriver() !== 'redis') {
     await storeBatchInDatabase(record)
+    return 'database'
+  }
+  try {
+    await storeBatchInRedis(record)
+    return 'redis'
+  }
+  catch (error) {
+    try {
+      await storeBatchInDatabase(record)
+    }
+    catch (fallbackError) {
+      // The database is a stand-in here. The Redis error is the one to act on.
+      log.error(`[Batch] The database could not stand in for Redis for batch ${record.id}:`, fallbackError)
+      throw error
+    }
+    log.warn(`[Batch] Redis is unreachable, so batch ${record.id} is kept in the database: ${(error as Error)?.message}`)
+    return 'database'
   }
 }
 
 async function getBatchRecord(id: string): Promise<BatchRecord | null> {
-  const driver = await getBatchStoreDriver()
-
-  if (driver === 'redis') {
-    return getBatchFromRedis(id)
-  }
-  return getBatchFromDatabase(id)
+  const store = await locateBatch(id)
+  if (!store) return null
+  return store === 'redis' ? getBatchFromRedis(id) : getBatchFromDatabase(id)
 }
 
 async function getAllBatchRecords(): Promise<BatchRecord[]> {
-  const driver = await getBatchStoreDriver()
-
-  if (driver === 'redis') {
-    return getAllBatchesFromRedis()
-  }
-  return getAllBatchesFromDatabase()
+  if (await getBatchStoreDriver() !== 'redis')
+    return getAllBatchesFromDatabase()
+  const stored = await getAllBatchesFromRedis()
+  const stoodIn = await ifBatchTableExists(getAllBatchesFromDatabase, [])
+  const known = new Set(stored.map(record => record.id))
+  return [...stored, ...stoodIn.filter(record => !known.has(record.id))]
 }
 
 async function updateBatchRecord(id: string, updates: Partial<BatchRecord>): Promise<void> {
-  const driver = await getBatchStoreDriver()
-
-  if (driver === 'redis') {
+  const store = await locateBatch(id)
+  if (store === 'redis')
     await updateBatchInRedis(id, updates)
-  }
-  else {
+  else if (store === 'database')
     await updateBatchInDatabase(id, updates)
-  }
 }
 
 /**
@@ -783,8 +853,7 @@ async function updateBatchRecord(id: string, updates: Partial<BatchRecord>): Pro
  *
  * Both drivers can do this without a read. Postgres/MySQL/SQLite take
  * `column + n` in the SET clause, and Redis has `HINCRBY` on the hash the
- * batch is stored as. The Redis path falls back to the database on a
- * connection error, matching `updateBatchInRedis`.
+ * batch is stored as.
  *
  * Returns whether the increment was applied. On the database path the
  * cancelled/finished guard is part of the same statement, so a batch cancelled
@@ -797,22 +866,20 @@ async function incrementBatchCounters(id: string, delta: number): Promise<boolea
   if (delta === 0)
     return true
 
-  if (await getBatchStoreDriver() === 'redis') {
-    try {
-      const { prefix } = await resolveBatchRedisKeys()
-      await withBatchRedis(async (client) => {
-        const key = `${prefix}${id}`
-        await client.hincrby(key, 'total_jobs', delta)
-        await client.hincrby(key, 'pending_jobs', delta)
-      })
-      // Redis has no conditional-increment equivalent here: the two HINCRBYs
-      // are individually atomic but are not a pair, and the cancel flag lives
-      // in the same hash. `add`'s precondition read is the guard on this path.
-      return true
-    }
-    catch {
-      // Fall through to the database, as updateBatchInRedis does.
-    }
+  const store = await locateBatch(id)
+  if (!store)
+    return false
+  if (store === 'redis') {
+    const { prefix } = await resolveBatchRedisKeys()
+    await withBatchRedis(async (client) => {
+      const key = `${prefix}${id}`
+      await client.hincrby(key, 'total_jobs', delta)
+      await client.hincrby(key, 'pending_jobs', delta)
+    })
+    // Redis has no conditional-increment equivalent here: the two HINCRBYs
+    // are individually atomic but are not a pair, and the cancel flag lives
+    // in the same hash. `add`'s precondition read is the guard on this path.
+    return true
   }
 
   const { db, sql } = await import('@stacksjs/database/runtime')
@@ -855,23 +922,18 @@ export function batchCounterIncrements<TExpression>(
 }
 
 async function deleteBatchRecord(id: string): Promise<void> {
-  const driver = await getBatchStoreDriver()
-
-  if (driver === 'redis') {
+  const store = await locateBatch(id)
+  if (store === 'redis')
     await deleteBatchFromRedis(id)
-  }
-  else {
+  else if (store === 'database')
     await deleteBatchFromDatabase(id)
-  }
 }
 
 async function pruneBatchRecords(olderThanHours: number): Promise<number> {
-  const driver = await getBatchStoreDriver()
-
-  if (driver === 'redis') {
-    return pruneBatchesFromRedis(olderThanHours)
-  }
-  return pruneBatchesFromDatabase(olderThanHours)
+  if (await getBatchStoreDriver() !== 'redis')
+    return pruneBatchesFromDatabase(olderThanHours)
+  return await pruneBatchesFromRedis(olderThanHours)
+    + await ifBatchTableExists(() => pruneBatchesFromDatabase(olderThanHours), 0)
 }
 
 // =============================================================================
@@ -1139,17 +1201,13 @@ async function withBatchRedis<T>(fn: (client: RedisClient) => Promise<T>): Promi
 }
 
 async function storeBatchInRedis(record: BatchRecord): Promise<void> {
-  try {
-    const { prefix, index } = await resolveBatchRedisKeys()
-    await withBatchRedis(async (client) => {
-      await client.hset(`${prefix}${record.id}`, batchRecordToHash(record))
-      await client.sadd(index, record.id)
-    })
-  }
-  catch {
-    // Fallback to database if Redis unavailable
-    await storeBatchInDatabase(record)
-  }
+  const { prefix, index } = await resolveBatchRedisKeys()
+  await withBatchRedis(async (client) => {
+    // The index first: an id in it with no hash is skipped, while a hash left
+    // behind by a failure here would be a second copy of the record.
+    await client.sadd(index, record.id)
+    await client.hset(`${prefix}${record.id}`, batchRecordToHash(record))
+  })
 }
 
 /**
@@ -1182,52 +1240,32 @@ export function batchRecordFromHash(data: Record<string, string> | null): BatchR
 }
 
 async function getBatchFromRedis(id: string): Promise<BatchRecord | null> {
-  try {
-    const { prefix } = await resolveBatchRedisKeys()
-    const data = await withBatchRedis(client => client.hgetall(`${prefix}${id}`))
-    return batchRecordFromHash(data)
-  }
-  catch {
-    return getBatchFromDatabase(id)
-  }
+  const { prefix } = await resolveBatchRedisKeys()
+  return batchRecordFromHash(await withBatchRedis(client => client.hgetall(`${prefix}${id}`)))
 }
 
 async function getAllBatchesFromRedis(): Promise<BatchRecord[]> {
-  try {
-    const { prefix, index } = await resolveBatchRedisKeys()
-    return await withBatchRedis(async (client) => {
-      const ids = await client.smembers(index)
-      const batches: BatchRecord[] = []
+  const { prefix, index } = await resolveBatchRedisKeys()
+  return await withBatchRedis(async (client) => {
+    const ids = await client.smembers(index)
+    const batches: BatchRecord[] = []
 
-      for (const id of ids) {
-        const record = batchRecordFromHash(await client.hgetall(`${prefix}${id}`))
-        if (record)
-          batches.push(record)
-      }
+    for (const id of ids) {
+      const record = batchRecordFromHash(await client.hgetall(`${prefix}${id}`))
+      if (record)
+        batches.push(record)
+    }
 
-      return batches
-    })
-  }
-  catch {
-    return getAllBatchesFromDatabase()
-  }
+    return batches
+  })
 }
 
 async function updateBatchInRedis(id: string, updates: Partial<BatchRecord>): Promise<void> {
-  try {
-    const { prefix } = await resolveBatchRedisKeys()
-    const key = `${prefix}${id}`
-    const hashUpdates: Record<string, string> = {}
-
-    for (const [k, v] of Object.entries(updates)) {
-      hashUpdates[k] = v === null ? '' : String(v)
-    }
-
-    await withBatchRedis(client => client.hset(key, hashUpdates))
-  }
-  catch {
-    await updateBatchInDatabase(id, updates)
-  }
+  const { prefix } = await resolveBatchRedisKeys()
+  const hashUpdates: Record<string, string> = {}
+  for (const [k, v] of Object.entries(updates))
+    hashUpdates[k] = v === null ? '' : String(v)
+  await withBatchRedis(client => client.hset(`${prefix}${id}`, hashUpdates))
 }
 
 async function decrementBatchInRedis(id: string, failed: boolean, allowFailures: boolean): Promise<boolean> {
@@ -1256,63 +1294,47 @@ async function decrementBatchInRedis(id: string, failed: boolean, allowFailures:
 }
 
 async function deleteBatchFromRedis(id: string): Promise<void> {
-  try {
-    const { prefix, index } = await resolveBatchRedisKeys()
-    await withBatchRedis(async (client) => {
-      await client.del(`${prefix}${id}`)
-      await client.srem(index, id)
-    })
-  }
-  catch {
-    await deleteBatchFromDatabase(id)
-  }
+  const { prefix, index } = await resolveBatchRedisKeys()
+  await withBatchRedis(async (client) => {
+    await client.del(`${prefix}${id}`)
+    await client.srem(index, id)
+  })
 }
 
 async function cancelBatchInRedis(id: string): Promise<boolean> {
   const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
-  try {
-    const { prefix } = await resolveBatchRedisKeys()
-    return await withBatchRedis(async (client) => {
-      const key = `${prefix}${id}`
-      const claimed = await client.hsetnx(key, 'cancel_claimed', '1')
-      if (!claimed)
-        return false
-      await client.hset(key, {
-        cancelled_at: now,
-        finished_at: now,
-      })
-      return true
+  const { prefix } = await resolveBatchRedisKeys()
+  return await withBatchRedis(async (client) => {
+    const key = `${prefix}${id}`
+    const claimed = await client.hsetnx(key, 'cancel_claimed', '1')
+    if (!claimed)
+      return false
+    await client.hset(key, {
+      cancelled_at: now,
+      finished_at: now,
     })
-  }
-  catch {
-    return await cancelBatchInDatabase(id)
-  }
+    return true
+  })
 }
 
 async function pruneBatchesFromRedis(olderThanHours: number): Promise<number> {
-  try {
-    const batches = await getAllBatchesFromRedis()
-    const cutoff = Date.now() - olderThanHours * 60 * 60 * 1000
-    let pruned = 0
+  const cutoff = Date.now() - olderThanHours * 60 * 60 * 1000
+  let pruned = 0
 
-    for (const batch of batches) {
-      if (batch.finished_at) {
-        const iso = batch.finished_at.includes('T')
-          ? (batch.finished_at.endsWith('Z') ? batch.finished_at : `${batch.finished_at}Z`)
-          : `${batch.finished_at.replace(' ', 'T')}Z`
-        const finishedTime = new Date(iso).getTime()
-        if (Number.isFinite(finishedTime) && finishedTime < cutoff) {
-          await deleteBatchFromRedis(batch.id)
-          pruned++
-        }
+  for (const batch of await getAllBatchesFromRedis()) {
+    if (batch.finished_at) {
+      const iso = batch.finished_at.includes('T')
+        ? (batch.finished_at.endsWith('Z') ? batch.finished_at : `${batch.finished_at}Z`)
+        : `${batch.finished_at.replace(' ', 'T')}Z`
+      const finishedTime = new Date(iso).getTime()
+      if (Number.isFinite(finishedTime) && finishedTime < cutoff) {
+        await deleteBatchFromRedis(batch.id)
+        pruned++
       }
     }
+  }
 
-    return pruned
-  }
-  catch {
-    return pruneBatchesFromDatabase(olderThanHours)
-  }
+  return pruned
 }
 
 // =============================================================================
@@ -1431,13 +1453,13 @@ async function firePersistentHandler(
  * driver doesn't expose atomic SQL.
  */
 export async function recordBatchJobCompletion(batchId: string): Promise<void> {
-  const driver = await getBatchStoreDriver()
+  const store = await locateBatch(batchId)
   let completed = false
 
-  if (driver === 'redis') {
+  if (store === 'redis') {
     completed = await decrementBatchInRedis(batchId, false, false)
   }
-  else {
+  else if (store === 'database') {
   const { db, sql } = await import('@stacksjs/database/runtime')
 
   // Step 1: atomic decrement. ANSI CASE clamps at 0 across SQLite, Postgres,
@@ -1566,7 +1588,7 @@ export async function recordBatchJobFailure(batchId: string, jobId: string, erro
   const callbacks = getBatchCallbacks(batchId)
 
   let completed = false
-  if (await getBatchStoreDriver() === 'redis') {
+  if (await locateBatch(batchId) === 'redis') {
     completed = await decrementBatchInRedis(batchId, true, !!opts.allowFailures)
     const fresh = await getBatchRecord(batchId)
     if (fresh) {
@@ -1735,6 +1757,12 @@ export async function recordBatchJobFailure(batchId: string, jobId: string, erro
 export async function isBatchCancelled(batchId: string): Promise<boolean> {
   // A record that is gone (pruned, or its store unreachable) says nothing about
   // the jobs. Reading it as "cancelled" made workers drop them unrun.
-  const record = await getBatchRecord(batchId)
-  return record?.cancelled_at != null
+  try {
+    const record = await getBatchRecord(batchId)
+    return record?.cancelled_at != null
+  }
+  catch (error) {
+    log.warn(`[Batch] Could not check whether batch ${batchId} was cancelled, so its job runs: ${(error as Error)?.message}`)
+    return false
+  }
 }

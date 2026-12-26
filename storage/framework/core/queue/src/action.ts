@@ -1,8 +1,10 @@
 import { enqueueAfterCommit, isInTransaction } from '@stacksjs/database/runtime'
+import { log } from '@stacksjs/logging'
 import type { JobOptions } from '@stacksjs/types'
 import type { JobEnvelope } from './envelope'
 import type { JobMiddleware } from './middleware'
 import { runNamedAction } from './action-runner'
+import { batchMembershipId } from './batch-payload'
 import { resolveQueueDriver, waitForSyncDelay } from './driver'
 import {
   assertEnvelopeSerializable,
@@ -124,7 +126,22 @@ export class Job<T = unknown> {
 
     if (buffered && (buffered.afterCommit === true || (await resolveAfterCommitDefault()) !== false)) {
       const enqueued = enqueueAfterCommit(async () => {
-        await runWithContextSnapshot(snapshot, () => buffered.dispatchImmediate(data, opts))
+        await runWithContextSnapshot(snapshot, async () => {
+          try {
+            await buffered.dispatchImmediate(data, opts)
+          }
+          catch (error) {
+            // The caller is gone, so nobody else can tell the batch that this
+            // member never reached the queue. Uncounted, it would wait forever.
+            const batchId = batchMembershipId(data)
+            if (batchId) {
+              const { recordBatchJobFailure } = await import('./batch')
+              await recordBatchJobFailure(batchId, `${batchId}:${(data as { _batchIndex?: number })._batchIndex}`, error as Error)
+                .catch(cause => log.warn(`[Batch] Could not record an unqueued job in batch ${batchId}:`, cause))
+            }
+            throw error
+          }
+        })
       })
       if (enqueued) return
     }
