@@ -72,6 +72,8 @@ export interface SearchEngineOptions {
 
   zigSearch?: {
     mode?: 'server' | 'embedded'
+    /** Full base URL (e.g. `https://pool.searchhq.org`). Overrides `protocol`, `host` and `port` when set. */
+    url?: string
     host?: string
     port?: number
     protocol?: 'http' | 'https'
@@ -173,6 +175,8 @@ export interface SearchSchemaField {
  */
 export interface SearchCollectionSchema {
   fields: SearchSchemaField[]
+  /** Stemming language (e.g. `'en'`, `'de'`, `'fr'`), honoured by drivers that support per-collection stemming. */
+  stem?: string
   /** A numeric, non-optional field ordering hits when relevance ties. */
   defaultSortingField?: string
   /** Characters that split tokens, beyond whitespace. */

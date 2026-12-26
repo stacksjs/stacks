@@ -30,6 +30,8 @@ import { validateSearchSchema } from '../schema'
 
 export interface ZigSearchConfig {
   mode?: 'server' | 'embedded'
+  /** Full base URL (e.g. `https://pool.searchhq.org`). Takes precedence over `protocol`/`host`/`port`. */
+  url?: string
   host?: string
   port?: number
   protocol?: 'http' | 'https'
@@ -83,10 +85,13 @@ function isEmbedded(): boolean {
 
 function baseUrl(): string {
   const c = cfg()
+  if (c.url && c.url.trim())
+    return c.url.trim().replace(/\/+$/, '')
   const protocol = c.protocol || 'http'
   const host = c.host || '127.0.0.1'
-  const port = c.port ?? 8108
-  return `${protocol}://${host}:${port}`
+  const defaultPort = protocol === 'https' ? 443 : 80
+  const port = c.port ?? (protocol === 'https' ? 443 : 8108)
+  return port === defaultPort ? `${protocol}://${host}` : `${protocol}://${host}:${port}`
 }
 
 function headers(extra?: Record<string, string>): Record<string, string> {
@@ -98,10 +103,15 @@ function headers(extra?: Record<string, string>): Record<string, string> {
   return out
 }
 
-async function request<T = any>(method: string, path: string, body?: unknown, init?: { signal?: AbortSignal, rawBody?: string }): Promise<T> {
+async function request<T = any>(
+  method: string,
+  path: string,
+  body?: unknown,
+  init?: { signal?: AbortSignal, rawBody?: string, contentType?: string },
+): Promise<T> {
   const res = await fetch(`${baseUrl()}${path}`, {
     method,
-    headers: headers(),
+    headers: headers(init?.contentType ? { 'Content-Type': init.contentType } : undefined),
     body: init?.rawBody !== undefined ? init.rawBody : (body === undefined ? undefined : JSON.stringify(body)),
     signal: init?.signal,
   })
@@ -217,10 +227,12 @@ function schemaToNative(name: string, options?: CreateIndexOptions): Record<stri
     else fields.push(options?.primaryKey ?? 'id')
   }
 
+  const stem = options?.schema?.stem
   return {
     id: options?.primaryKey ?? 'id',
     fields,
     columns,
+    ...(stem && stem !== 'none' ? { text: { stem } } : {}),
     ...(vectors.length > 0 ? { vectors } : {}),
   }
 }
@@ -268,6 +280,12 @@ function buildSearchPayload(params: SearchEngineSearchParams): Record<string, un
   }
   if (rawParams.vector) payload.vector = rawParams.vector
   if (rawParams.hybrid) payload.hybrid = rawParams.hybrid
+  const typos = rawParams.typos ?? rawParams.num_typos
+  if (typeof typos === 'number' && Number.isFinite(typos))
+    payload.typos = typos
+  const timeoutMs = rawParams.timeout_ms ?? rawParams.timeoutMs
+  if (typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0)
+    payload.timeout_ms = Math.round(timeoutMs)
   return payload
 }
 
@@ -309,6 +327,7 @@ async function search<T extends Record<string, any> = Record<string, unknown>>(i
   const query = String(payload.q ?? '')
   const limit = Number(payload.limit ?? 20)
   const offset = Number(payload.offset ?? 0)
+  const signal = (params as { signal?: AbortSignal }).signal
 
   if (isEmbedded()) {
     const engine = await embeddedEngine()
@@ -316,7 +335,7 @@ async function search<T extends Record<string, any> = Record<string, unknown>>(i
     return normalizeSearchResponse(res, query, limit, offset, Math.round(performance.now() - started))
   }
 
-  const res = await request<any>('POST', `/v1/collections/${encodeURIComponent(index)}/search`, payload)
+  const res = await request<any>('POST', `/v1/collections/${encodeURIComponent(index)}/search`, payload, { signal })
   return normalizeSearchResponse<T>(res, query, limit, offset, Math.round(performance.now() - started))
 }
 
@@ -331,7 +350,7 @@ async function multiSearch(
 
   const settled = await Promise.all(searches.map(async ({ index, ...params }) => {
     try {
-      const result = await search(index, { ...common, ...params })
+      const result = await search(index, { ...common, ...params, ...(options.signal ? { signal: options.signal } : {}) })
       return { ...result, index }
     }
     catch (error) {
@@ -470,8 +489,11 @@ async function addDocuments(indexName: string, docs: any[]): Promise<any> {
     return { taskUid: 0, indexUid: indexName, status: 'succeeded' }
   }
 
-  const ndjson = docs.map(d => JSON.stringify(d)).join('\n')
-  await request('POST', `/v1/collections/${encodeURIComponent(indexName)}/documents`, undefined, { rawBody: ndjson })
+  const ndjson = `${docs.map(d => JSON.stringify(d)).join('\n')}\n`
+  await request('POST', `/v1/collections/${encodeURIComponent(indexName)}/documents`, undefined, {
+    rawBody: ndjson,
+    contentType: 'application/x-ndjson',
+  })
   return { taskUid: 0, indexUid: indexName, status: 'succeeded' }
 }
 
@@ -540,19 +562,40 @@ async function deleteDocument(indexName: string, id: number | string): Promise<a
 }
 
 async function deleteDocuments(indexName: string, filters: string | string[]): Promise<any> {
-  const found = await search(indexName, { q: '', filter: filters, limit: 1000 })
-  for (const hit of found.hits) {
-    if (hit.id !== undefined) await deleteDocument(indexName, hit.id as string | number)
+  let deleted = 0
+  for (let round = 0; round < 1000; round++) {
+    const found = await search(indexName, { q: '', filter: filters, limit: 1000 })
+    const ids = found.hits.map(hit => hit.id).filter((id): id is string | number => id !== undefined)
+    if (ids.length === 0) break
+    for (const id of ids) {
+      await deleteDocument(indexName, id)
+      deleted++
+    }
+    if (found.hits.length < 1000) break
   }
-  return { taskUid: 0, indexUid: indexName, status: 'succeeded' }
+  return { taskUid: 0, indexUid: indexName, status: 'succeeded', deleted }
 }
 
 async function deleteAllDocuments(indexName: string): Promise<any> {
-  const found = await search(indexName, { q: '', limit: 1000 })
-  for (const hit of found.hits) {
-    if (hit.id !== undefined) await deleteDocument(indexName, hit.id as string | number)
+  let deleted = 0
+  for (let round = 0; round < 1000; round++) {
+    let found: SearchEngineSearchResponse
+    try {
+      found = await search(indexName, { q: '', limit: 1000 })
+    }
+    catch (err) {
+      if ((err as { status?: number })?.status === 404) break
+      throw err
+    }
+    const ids = found.hits.map(hit => hit.id).filter((id): id is string | number => id !== undefined)
+    if (ids.length === 0) break
+    for (const id of ids) {
+      await deleteDocument(indexName, id)
+      deleted++
+    }
+    if (found.hits.length < 1000) break
   }
-  return { taskUid: 0, indexUid: indexName, status: 'succeeded' }
+  return { taskUid: 0, indexUid: indexName, status: 'succeeded', deleted }
 }
 
 async function getDocument<T extends Record<string, any> = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {

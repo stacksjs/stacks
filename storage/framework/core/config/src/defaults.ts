@@ -831,11 +831,12 @@ export const defaults: StacksOptions = {
     },
     zigSearch: {
       mode: (plainEnv('ZIG_SEARCH_MODE') || 'server') as 'server' | 'embedded',
+      url: plainEnv('ZIG_SEARCH_URL') || plainEnv('SEARCHHQ_POOL_URL') || (plainEnv('SEARCHHQ_KEY') && !plainEnv('ZIG_SEARCH_HOST') ? 'https://pool.searchhq.org' : ''),
       host: plainEnv('ZIG_SEARCH_HOST') || '127.0.0.1',
       port: Number(plainEnv('ZIG_SEARCH_PORT') || 8108),
       protocol: (plainEnv('ZIG_SEARCH_PROTOCOL') || 'http') as 'http' | 'https',
-      apiKey: plainEnv('ZIG_SEARCH_API_KEY') || '',
-      namespace: plainEnv('ZIG_SEARCH_NAMESPACE') || 'default',
+      apiKey: plainEnv('ZIG_SEARCH_API_KEY') || plainEnv('SEARCHHQ_KEY') || '',
+      namespace: plainEnv('ZIG_SEARCH_NAMESPACE') || '',
       dataDir: plainEnv('ZIG_SEARCH_DATA_DIR') || '',
     },
     opensearch: {

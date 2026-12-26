@@ -687,6 +687,16 @@ const envSchema = defineEnv({
     default: 'server',
   },
 
+  ZIG_SEARCH_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  SEARCHHQ_POOL_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
   ZIG_SEARCH_HOST: {
     validation: schema.string(),
     default: '127.0.0.1',

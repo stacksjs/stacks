@@ -95,6 +95,7 @@ export interface FrameworkEnv {
   MAPSHQ_PROJECT_ID: string | undefined
   // SearchHQ, written by `buddy hq:connect searchhq`.
   SEARCHHQ_URL: string | undefined
+  SEARCHHQ_POOL_URL: string | undefined
   SEARCHHQ_KEY: string | undefined
   SEARCHHQ_READ_KEY: string | undefined
   SEARCHHQ_PROJECT_ID: string | undefined
@@ -278,6 +279,7 @@ export interface FrameworkEnv {
   TYPESENSE_PROTOCOL: 'http' | 'https' | undefined
   TYPESENSE_API_KEY: string | undefined
   ZIG_SEARCH_MODE: 'server' | 'embedded' | undefined
+  ZIG_SEARCH_URL: string | undefined
   ZIG_SEARCH_HOST: string | undefined
   ZIG_SEARCH_PORT: number | undefined
   ZIG_SEARCH_PROTOCOL: 'http' | 'https' | undefined

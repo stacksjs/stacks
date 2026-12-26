@@ -98,6 +98,62 @@ describe('zig-search driver (server mode)', () => {
     const imported = await zigSearch.importDocuments('items', [{ id: '1', name: 'A' }, { id: '2', name: 'B' }])
     expect(imported).toEqual({ imported: 2, failed: 0, failureSample: [] })
   })
+
+  test('supports SearchHQ pool url without port, omits empty namespace, sends NDJSON content-type, stem, typos, and timeout_ms', async () => {
+    ;(searchEngine as any).zigSearch = {
+      mode: 'server',
+      url: 'https://pool.searchhq.org/',
+      apiKey: 'shq_test_key',
+      namespace: '',
+    }
+    zigSearch.resetClient?.()
+
+    fetchStub = stubFetch((req) => {
+      const path = new URL(req.url).pathname
+      if (path.endsWith('/documents')) return Response.json({ put: 1, failed: 0, refused: 0 })
+      if (path.endsWith('/search')) return Response.json({ found: 1, hits: [{ document: { id: '1', name: 'Half Dome' } }] })
+      return Response.json({})
+    })
+
+    await zigSearch.createIndex('trails', {
+      schema: {
+        stem: 'en',
+        fields: [
+          { name: 'name', type: 'string' },
+          { name: 'country', type: 'string', facet: true },
+        ],
+      },
+    })
+    await zigSearch.addDocuments('trails', [{ id: '1', name: 'Half Dome', country: 'US' }])
+    await zigSearch.search('trails', { q: 'half dom', typos: 2, timeout_ms: 400 })
+
+    const [createReq, addReq, searchReq] = fetchStub.requests
+    expect(createReq!.url).toBe('https://pool.searchhq.org/v1/collections/trails')
+    expect(createReq!.headers.authorization).toBe('Bearer shq_test_key')
+    expect(createReq!.headers['x-namespace']).toBeUndefined()
+    expect(createReq!.json).toMatchObject({ id: 'id', fields: ['name', 'country'], text: { stem: 'en' } })
+
+    expect(addReq!.url).toBe('https://pool.searchhq.org/v1/collections/trails/documents')
+    expect(addReq!.headers['content-type']).toBe('application/x-ndjson')
+    expect(addReq!.body).toBe('{"id":"1","name":"Half Dome","country":"US"}\n')
+
+    expect(searchReq!.url).toBe('https://pool.searchhq.org/v1/collections/trails/search')
+    expect(searchReq!.json).toMatchObject({ q: 'half dom', typos: 2, timeout_ms: 400 })
+  })
+
+  test('omits default https port when protocol is https and port is unset', async () => {
+    ;(searchEngine as any).zigSearch = {
+      mode: 'server',
+      protocol: 'https',
+      host: 'pool.searchhq.org',
+      apiKey: 'shq_test_key',
+    }
+    zigSearch.resetClient?.()
+    fetchStub = stubFetch(() => Response.json({ ok: true }))
+
+    expect(await zigSearch.health()).toEqual({ ok: true })
+    expect(fetchStub.requests[0]!.url).toBe('https://pool.searchhq.org/health')
+  })
 })
 
 const localBinding = join(homedir(), 'Code/Libraries/zig-search/ts/index.ts')
