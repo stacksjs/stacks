@@ -59,7 +59,7 @@ jobs:
           path: .zig-waf
       - name: Set up Zig
         if: steps.zig-waf-cache.outputs.cache-hit != 'true'
-        uses: mlugg/setup-zig@v2
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.17.0-dev.1441+d5181a9c9
       - name: Set up Pantry
@@ -79,7 +79,7 @@ jobs:
         # A cached shared library must run on a different runner's CPU.
         run: zig build -Doptimize=ReleaseFast -Dcpu=baseline
       - name: Set up the declared Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - name: Use cached node_modules
@@ -111,7 +111,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
       - name: Set up the declared Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - name: Use cached node_modules
@@ -168,7 +168,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
       - name: Set up the declared Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - name: Use cached node_modules
@@ -194,7 +194,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
       - name: Set up the declared Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - name: Verify native platform
@@ -222,7 +222,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
       - name: Set up the declared Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - name: Verify native platform

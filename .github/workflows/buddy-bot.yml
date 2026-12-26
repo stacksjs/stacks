@@ -275,7 +275,7 @@ jobs:
 
       - name: Setup PHP and Composer (if needed)
         if: ${{ hashFiles('composer.json') != '' }}
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.4'
           tools: composer
@@ -404,7 +404,6 @@ jobs:
 
       - name: Display dashboard configuration
         env:
-          INPUT_PIN: ${{ github.event.inputs.pin }}
           INPUT_TITLE: ${{ github.event.inputs.title }}
           INPUT_ISSUE_NUMBER: ${{ github.event.inputs.issue_number }}
           INPUT_VERBOSE: ${{ github.event.inputs.verbose }}
@@ -412,7 +411,6 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           echo "📊 **Buddy Bot Dashboard Management**"
-          printf 'Pin Dashboard: %s\n' "${INPUT_PIN:-true}"
           printf 'Custom Title: %s\n' "${INPUT_TITLE:-default}"
           printf 'Issue Number: %s\n' "${INPUT_ISSUE_NUMBER:-auto-detect}"
           printf 'Verbose: %s\n' "${INPUT_VERBOSE:-true}"
@@ -450,18 +448,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUDDY_BOT_TOKEN: ${{ secrets.BUDDY_BOT_TOKEN }}
-          PIN: ${{ github.event.inputs.pin }}
           TITLE: ${{ github.event.inputs.title }}
           ISSUE_NUMBER: ${{ github.event.inputs.issue_number }}
           VERBOSE: ${{ github.event.inputs.verbose }}
           DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
-          PIN="${PIN:-true}"
           VERBOSE="${VERBOSE:-true}"
           DRY_RUN="${DRY_RUN:-false}"
 
           echo "📊 Updating dependency dashboard..."
-          printf 'Pin: %s\n' "$PIN"
           printf 'Title: %s\n' "${TITLE:-default}"
           printf 'Issue Number: %s\n' "${ISSUE_NUMBER:-auto-detect}"
           printf 'Verbose: %s\n' "$VERBOSE"
@@ -534,7 +529,6 @@ jobs:
       - name: Create dashboard summary
         if: always()
         env:
-          INPUT_PIN: ${{ github.event.inputs.pin }}
           INPUT_TITLE: ${{ github.event.inputs.title }}
           INPUT_ISSUE_NUMBER: ${{ github.event.inputs.issue_number }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
@@ -543,7 +537,6 @@ jobs:
           {
             echo "## 📊 Dependency Dashboard Summary"
             echo ""
-            printf -- '- **Pin Dashboard**: %s\n' "${INPUT_PIN:-true}"
             printf -- '- **Custom Title**: %s\n' "${INPUT_TITLE:-default}"
             printf -- '- **Issue Number**: %s\n' "${INPUT_ISSUE_NUMBER:-auto-detect}"
             echo "- **Triggered by**: ${{ github.event_name }}"
