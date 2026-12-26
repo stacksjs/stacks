@@ -88,3 +88,30 @@ test('remember hits add tags and a new tagged write replaces them', async () => 
     await cache.close()
   }
 })
+
+test('a tagged hit writes nothing until the index no longer covers the value', async () => {
+  const cache = createMemoryCache()
+  const backend = cache.cacheManager
+  const set = backend.set.bind(backend)
+  const written: string[] = []
+  backend.set = ((key: string, value: unknown, ttl?: number) => {
+    written.push(key)
+    return set(key, value, ttl)
+  }) as typeof backend.set
+  const items = cache.tags(['items', 'shop'])
+
+  await items.remember('item', 60, () => 'value')
+  written.length = 0
+  expect(await items.remember('item', 60, () => 'unused')).toBe('value')
+  expect(written).toEqual([])
+
+  // Another tag, or a longer life for the value, does change the index.
+  await cache.tags(['sale']).remember('item', 60, () => 'unused')
+  expect(written).toHaveLength(4)
+  await cache.ttl('item', 3600)
+  written.length = 0
+  await items.remember('item', 60, () => 'unused')
+  expect(written).toHaveLength(4)
+  expect(await cache.tags(['sale']).flush()).toBe(1)
+  expect(await cache.get('item')).toBeUndefined()
+})

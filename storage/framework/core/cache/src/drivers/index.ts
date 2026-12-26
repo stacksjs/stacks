@@ -730,15 +730,24 @@ export class TaggedCache {
    * Called through `serialize()`, which orders it against flushes in this
    * process. Written with the key's own TTL, so the entry goes when the key
    * does; `undefined` takes the driver's default, as the key did.
+   *
+   * `hitExpiresAt` is set for a cache hit: the key's own expiry (0 for never).
+   * A hit keeps tags another scope gave the key, and writes nothing when the
+   * index already covers it, so reading a cached value stays a read.
    */
-  private async indexKey(key: string, ttl?: number, retain = false): Promise<void> {
+  private async indexKey(key: string, ttl?: number, hitExpiresAt?: number): Promise<void> {
     const store = this.cache.cacheManager
     if (store instanceof LruCacheStore)
       return store.addTags(key, this.tags)
     const reverse = this.membershipKey(key)
     const previous = this.readScopes(await this.cache.get(reverse))
     const scopes = new Set(this.tags.map(tag => this.tagScope(tag)))
-    if (retain) {
+    if (hitExpiresAt !== undefined) {
+      if ([...scopes].every(scope => previous.includes(scope))) {
+        const indexExpiresAt = await this.cache.getTtl(reverse)
+        if (indexExpiresAt === 0 || (indexExpiresAt !== undefined && hitExpiresAt !== 0 && indexExpiresAt >= hitExpiresAt))
+          return
+      }
       for (const scope of previous)
         scopes.add(scope)
     }
@@ -770,7 +779,7 @@ export class TaggedCache {
     // almost a second. Keep the index slightly longer rather than losing
     // invalidation while the value is still live.
     const ttl = expiresAt === 0 ? 0 : Math.max(1, Math.ceil((expiresAt - Date.now()) / 1000) + 1)
-    await this.indexKey(key, ttl, true)
+    await this.indexKey(key, ttl, expiresAt)
   }
 
   async put<T>(key: string, value: T, ttl?: number): Promise<boolean> {
