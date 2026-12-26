@@ -22,15 +22,15 @@ export interface CalendarTimeZone {
 
 const WINDOWS_ZONES_BY_NAME = new Map(Object.entries(WINDOWS_TIME_ZONES).map(([name, zone]) => [name.toLowerCase(), zone]))
 
-const isKnownZone = (zone: string | undefined): zone is string => zone !== undefined && zone !== '' && isTimeZone(zone)
-
 /**
  * The IANA zone a TZID stands for: an IANA name, a Windows name (Outlook), or
  * an IANA name behind a vendor prefix (`/mozilla.org/20050126_1/Europe/Berlin`).
  */
 export function ianaZoneOf(tzid: string, defined?: CalendarTimeZone): string | undefined {
   const name = tzid.trim().replace(/^"(.*)"$/, '$1')
-  if (isKnownZone(name))
+  // Not `isTimeZone(name)` in the condition: its type guard would leave `name` as never below.
+  const known: boolean = isTimeZone(name)
+  if (known)
     return name
   const windows = WINDOWS_ZONES_BY_NAME.get(name.toLowerCase())
   if (windows)
@@ -38,10 +38,11 @@ export function ianaZoneOf(tzid: string, defined?: CalendarTimeZone): string | u
   const segments = name.split('/').filter(Boolean)
   for (const length of [3, 2]) {
     const candidate = segments.slice(-length).join('/')
-    if (segments.length > length && isKnownZone(candidate))
+    if (segments.length > length && isTimeZone(candidate))
       return candidate
   }
-  return isKnownZone(defined?.location) ? defined.location : undefined
+  const location = defined?.location
+  return isTimeZone(location) ? location : undefined
 }
 
 /** `-0500`, `+0530` or `-045530` in milliseconds. */
