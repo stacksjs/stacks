@@ -13,6 +13,19 @@ import { sanitizePresignedFilename } from './path-sanitize'
 
 const DEFAULT_MAX_UPLOADS = 10_000
 
+/** How much of a PATCH is held in memory before it goes to the store. */
+const APPEND_BYTES = 8 * 1024 * 1024
+/**
+ * The least that is left for the append after it. S3 refuses a part under
+ * 5 MiB unless it is the last, so a PATCH must not end in a crumb.
+ */
+const MIN_TAIL_BYTES = 5 * 1024 * 1024
+/** S3 takes at most 10,000 parts, so a very large upload goes in larger ones. */
+const MAX_APPENDS = 9_000
+
+/** How often the local store looks for expired uploads while it takes new ones. */
+const LOCAL_PRUNE_INTERVAL_MS = 10 * 60_000
+
 async function runExclusive<T>(locks: Map<string, Promise<unknown>>, key: string, fn: () => Promise<T>): Promise<T> {
   const prev = locks.get(key) ?? Promise.resolve()
   let release!: () => void
@@ -33,7 +46,19 @@ async function runExclusive<T>(locks: Map<string, Promise<unknown>>, key: string
   }
 }
 
-async function readBoundedBody(request: Request, maxBytes: number): Promise<Uint8Array | null> {
+/**
+ * Read a body of at most `maxBytes` and answer what is left of it at the end,
+ * or null when it is longer. With `flush`, bytes are handed over along the way
+ * once `flushBytes` of them are held; without, the whole body is held. What
+ * completes the body is always left for the caller, so a body that turns out
+ * too long is never handed over in full.
+ */
+async function readBoundedBody(
+  request: Request,
+  maxBytes: number,
+  flushBytes = Number.POSITIVE_INFINITY,
+  flush?: (bytes: Uint8Array) => Promise<void>,
+): Promise<Uint8Array | null> {
   const contentLength = request.headers.get('Content-Length')
   if (contentLength !== null && /^\d+$/.test(contentLength.trim())) {
     const declared = Number(contentLength.trim())
@@ -46,7 +71,8 @@ async function readBoundedBody(request: Request, maxBytes: number): Promise<Uint
     return new Uint8Array(0)
   }
   const reader = request.body.getReader()
-  const chunks: Uint8Array[] = []
+  let chunks: Uint8Array[] = []
+  let held = 0
   let total = 0
   try {
     while (true) {
@@ -59,12 +85,23 @@ async function readBoundedBody(request: Request, maxBytes: number): Promise<Uint
         return null
       }
       chunks.push(new Uint8Array(value))
+      held += value.byteLength
+      while (flush && held >= flushBytes + MIN_TAIL_BYTES) {
+        const bytes = concatChunks(chunks, held)
+        await flush(bytes.subarray(0, flushBytes))
+        chunks = [bytes.subarray(flushBytes)]
+        held -= flushBytes
+      }
     }
+  }
+  catch (error) {
+    await reader.cancel().catch(() => {})
+    throw error
   }
   finally {
     reader.releaseLock()
   }
-  return concatChunks(chunks, total)
+  return concatChunks(chunks, held)
 }
 
 export const TUS_VERSION = '1.0.0'
@@ -91,6 +128,8 @@ export interface TusUpload {
    * bytes and is still `false` failed on the way, and is tried again.
    */
   settled?: boolean
+  /** The finished file was copied to a storage disk, so the store's own copy is spare. */
+  copied?: boolean
 }
 
 export interface TusCreateInput {
@@ -120,8 +159,10 @@ export interface TusUploadStore {
    * Record that the upload was stored and announced ({@link TusUpload.settled}).
    * A store that starts uploads at `settled: false` must implement this. One
    * without it is still retried after a failure, until the process restarts.
+   * `copied` says that a storage disk has the file, so a store that would
+   * otherwise keep the only copy may drop its own once the upload expires.
    */
-  settle?: (id: string) => Promise<void>
+  settle?: (id: string, outcome?: { copied: boolean }) => Promise<void>
   terminate: (id: string) => Promise<boolean>
   read?: (id: string) => Promise<Uint8Array | null>
   readStream?: (id: string) => Promise<ReadableStream<Uint8Array> | null>
@@ -354,6 +395,7 @@ export interface LocalTusUploadStoreOptions {
 export class LocalTusUploadStore implements TusUploadStore {
   private readonly directory: string
   private readonly locks = new Map<string, Promise<unknown>>()
+  private lastPrunedAt = 0
 
   constructor(options: LocalTusUploadStoreOptions) {
     this.directory = options.directory
@@ -376,6 +418,10 @@ export class LocalTusUploadStore implements TusUploadStore {
   async create(input: TusCreateInput): Promise<TusUpload> {
     assertSafeUploadId(input.id)
     await mkdir(this.directory, { recursive: true })
+    if (input.createdAt - this.lastPrunedAt >= LOCAL_PRUNE_INTERVAL_MS) {
+      this.lastPrunedAt = input.createdAt
+      await this.pruneExpired(input.createdAt)
+    }
     const upload: TusUpload = {
       id: input.id,
       offset: 0,
@@ -415,7 +461,9 @@ export class LocalTusUploadStore implements TusUploadStore {
       if (chunk.byteLength > 0) {
         const handle = await open(this.dataPath(id), 'r+')
         try {
-          await handle.write(chunk, 0, chunk.byteLength, offset)
+          // One write may take only part of the bytes.
+          for (let written = 0; written < chunk.byteLength;)
+            written += (await handle.write(chunk, written, chunk.byteLength - written, offset + written)).bytesWritten
         }
         finally {
           await handle.close()
@@ -442,11 +490,11 @@ export class LocalTusUploadStore implements TusUploadStore {
     })
   }
 
-  async settle(id: string): Promise<void> {
+  async settle(id: string, outcome?: { copied: boolean }): Promise<void> {
     assertSafeUploadId(id)
     await runExclusive(this.locks, id, async () => {
       const upload = await this.get(id)
-      if (upload) await this.writeMeta({ ...upload, settled: true })
+      if (upload) await this.writeMeta({ ...upload, settled: true, ...(outcome?.copied ? { copied: true } : {}) })
     })
   }
 
@@ -474,6 +522,11 @@ export class LocalTusUploadStore implements TusUploadStore {
     return file.stream() as ReadableStream<Uint8Array>
   }
 
+  /**
+   * Remove expired uploads: those never finished, and those a storage disk has
+   * a copy of. A finished upload whose only file is the one in this directory
+   * is that file's home, and stays until it is terminated.
+   */
   async pruneExpired(now: number = Date.now()): Promise<number> {
     const names = await readdir(this.directory).catch(() => [] as string[])
     let removed = 0
@@ -481,7 +534,7 @@ export class LocalTusUploadStore implements TusUploadStore {
       if (!name.endsWith('.json')) continue
       const id = name.slice(0, -5)
       const upload = await this.get(id)
-      if (upload && upload.expiresAt <= now) {
+      if (upload && upload.expiresAt <= now && (!upload.completed || upload.copied)) {
         await this.terminate(id)
         removed++
       }
@@ -839,8 +892,9 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
     return upload.id
   }
 
-  const persistCompletedToStorage = async (upload: TusUpload): Promise<TusUpload> => {
-    if (!options.storage) return upload
+  /** The upload as stored on the disk, or null when there is no disk that takes it. */
+  const copyToStorage = async (upload: TusUpload): Promise<TusUpload | null> => {
+    if (!options.storage) return null
     const key = options.storageKey
       ? options.storageKey(upload)
       : defaultSafeStorageKey(upload)
@@ -867,12 +921,12 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
       }
     }
 
-    return upload
+    return null
   }
 
   // Uploads whose completion failed here, with the copy that did reach storage,
   // so that a retry does not store it a second time.
-  const unsettled = new Map<string, TusUpload | null>()
+  const unsettled = new Map<string, { upload: TusUpload, copied: boolean } | null>()
 
   const needsSettling = (upload: TusUpload): boolean =>
     upload.offset === upload.length && (upload.settled === false || unsettled.has(upload.id))
@@ -883,15 +937,23 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
     unsettled.set(id, stored)
     if (!stored) {
       const finalized = typeof store.finalize === 'function' ? await store.finalize(id) : known
-      stored = await persistCompletedToStorage(finalized)
+      const copy = await copyToStorage(finalized)
+      stored = { upload: copy ?? finalized, copied: copy !== null }
       unsettled.set(id, stored)
     }
     if (options.onUploadComplete) {
-      await options.onUploadComplete(stored, { request, store })
+      await options.onUploadComplete(stored.upload, { request, store })
     }
-    await store.settle?.(id)
+    await store.settle?.(id, { copied: stored.copied })
     unsettled.delete(id)
-    return stored
+    return stored.upload
+  }
+
+  /** A finished upload may be the only copy of its file: asking about it must not delete it. */
+  const dropExpired = async (upload: TusUpload): Promise<void> => {
+    unsettled.delete(upload.id)
+    if (!upload.completed || upload.copied)
+      await store.terminate(upload.id).catch(() => {})
   }
 
   return async function handleTusRequest(request: Request): Promise<Response> {
@@ -998,8 +1060,7 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
           return new Response(null, { status: 404, headers: baseTusHeaders() })
         }
         if (now() > upload.expiresAt) {
-          await store.terminate(id).catch(() => {})
-          unsettled.delete(id)
+          await dropExpired(upload)
           return new Response(null, { status: 410, headers: baseTusHeaders() })
         }
         // A client that lost the answer to its last PATCH asks for the offset,
@@ -1049,7 +1110,7 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
             return new Response('Upload not found', { status: 404, headers: baseTusHeaders() })
           }
           if (now() > existing.expiresAt) {
-            await store.terminate(id).catch(() => {})
+            await dropExpired(existing)
             return new Response('Upload expired', { status: 410, headers: baseTusHeaders() })
           }
           if (existing.offset !== requestOffset) {
@@ -1060,21 +1121,29 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
           }
 
           const remaining = existing.length - existing.offset
-          const chunk = await readBoundedBody(request, remaining)
+          const checksumHeader = request.headers.get('Upload-Checksum')
+          let offset = existing.offset
+          // Clients send a whole file in one PATCH unless told otherwise, so it
+          // goes to the store in pieces. A cut connection then keeps what
+          // arrived. A body with a checksum is stored whole or not at all.
+          const chunk = checksumHeader
+            ? await readBoundedBody(request, remaining)
+            : await readBoundedBody(request, remaining, Math.max(APPEND_BYTES, Math.ceil(existing.length / MAX_APPENDS)), async (bytes) => {
+                offset = (await store.append(id, offset, bytes)).offset
+              })
           if (chunk === null) {
             return new Response('Upload chunk exceeds declared Upload-Length', {
               status: 409,
-              headers: baseTusHeaders({ 'Upload-Offset': String(existing.offset) }),
+              headers: baseTusHeaders({ 'Upload-Offset': String(offset) }),
             })
           }
 
-          const checksumHeader = request.headers.get('Upload-Checksum')
           if (checksumHeader) {
             verifySha256Checksum(checksumHeader, chunk)
           }
 
           const wasCompleted = existing.completed
-          let updated = await store.append(id, requestOffset, chunk)
+          let updated = await store.append(id, offset, chunk)
 
           if (needsSettling(updated) || (!wasCompleted && updated.offset === updated.length)) {
             updated = await settleUpload(id, request, updated)

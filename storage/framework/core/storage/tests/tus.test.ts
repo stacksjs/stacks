@@ -502,3 +502,121 @@ describe('S3MultipartTusUploadStore', () => {
     })
   })
 })
+
+describe('large bodies', () => {
+  const MB = 1024 * 1024
+  /** A body of `size` bytes, each its position mod 251, that may fail or go on past the end. */
+  function body(size: number, options: { failAt?: number } = {}): ReadableStream<Uint8Array> {
+    let sent = 0
+    return new ReadableStream({
+      pull(controller) {
+        if (options.failAt !== undefined && sent >= options.failAt)
+          return controller.error(new Error('connection lost'))
+        if (sent >= size)
+          return controller.close()
+        const chunk = Uint8Array.from({ length: Math.min(MB, size - sent) }, (_, i) => (sent + i) % 251)
+        sent += chunk.byteLength
+        controller.enqueue(chunk)
+      },
+    })
+  }
+
+  /** Records the size of every append on its way to a real store. */
+  function recording() {
+    const store = new MemoryTusUploadStore()
+    const appends: number[] = []
+    const append = store.append.bind(store)
+    store.append = async (id, offset, chunk) => {
+      appends.push(chunk.byteLength)
+      return await append(id, offset, chunk)
+    }
+    return { store, appends }
+  }
+
+  async function start(handler: (request: Request) => Promise<Response>, length: number): Promise<(payload: ReadableStream<Uint8Array>, offset?: number, headers?: Record<string, string>) => Promise<Response>> {
+    const created = await handler(new Request('http://localhost/uploads', { method: 'POST', headers: { 'Tus-Resumable': TUS_VERSION, 'Upload-Length': String(length) } }))
+    const location = created.headers.get('Location')!
+    return (payload, offset = 0, headers = {}) => handler(new Request(location, {
+      method: 'PATCH',
+      headers: { 'Tus-Resumable': TUS_VERSION, 'Content-Type': TUS_PATCH_CONTENT_TYPE, 'Upload-Offset': String(offset), ...headers },
+      body: payload,
+    }))
+  }
+
+  test('a file sent in one PATCH reaches the store in pieces, none too small for S3', async () => {
+    const { store, appends } = recording()
+    const patch = await start(createTusHandler({ store, generateId: () => 'big' }), 30 * MB)
+    const response = await patch(body(30 * MB))
+    expect(response.status).toBe(204)
+    expect(response.headers.get('Upload-Offset')).toBe(String(30 * MB))
+    expect(appends).toEqual([8 * MB, 8 * MB, 8 * MB, 6 * MB])
+    const bytes = (await store.read('big'))!
+    expect(bytes.byteLength).toBe(30 * MB)
+    expect([0, 8 * MB, 16 * MB + 3, 30 * MB - 1].every(at => bytes[at] === at % 251)).toBe(true)
+  })
+
+  test('a cut connection keeps what arrived, and the upload goes on from there', async () => {
+    const { store } = recording()
+    const patch = await start(createTusHandler({ store, generateId: () => 'cut' }), 20 * MB)
+    await expect(patch(body(20 * MB, { failAt: 15 * MB }))).rejects.toThrow('connection lost')
+    expect((await store.get('cut'))!.offset).toBe(8 * MB)
+  })
+
+  test('a body longer than the upload does not complete it', async () => {
+    const { store } = recording()
+    let completed = 0
+    const patch = await start(createTusHandler({ store, generateId: () => 'long', onUploadComplete: () => { completed++ } }), 16 * MB)
+    const response = await patch(body(17 * MB))
+    expect(response.status).toBe(409)
+    expect(response.headers.get('Upload-Offset')).toBe(String((await store.get('long'))!.offset))
+    expect((await store.get('long'))!.offset).toBeLessThan(16 * MB)
+    expect(completed).toBe(0)
+  })
+
+  test('a body with a checksum is stored whole or not at all', async () => {
+    const { store, appends } = recording()
+    const patch = await start(createTusHandler({ store, generateId: () => 'sum' }), 20 * MB)
+    expect((await patch(body(20 * MB), 0, { 'Upload-Checksum': sha256Header('something else') })).status).toBe(460)
+    expect(appends).toEqual([])
+    expect((await store.get('sum'))!.offset).toBe(0)
+  })
+})
+
+describe('expired uploads in the local store', () => {
+  const DAY = 24 * 60 * 60 * 1000
+
+  test('go when a new upload starts, except a finished file that is nowhere else', async () => {
+    const directory = mkdtempSync(join(tempDir, 'prune-'))
+    const store = new LocalTusUploadStore({ directory })
+    let clock = 1_800_000_000_000
+    let next = 'unfinished'
+    const upload = async (id: string, bytes: string, storage?: { put: () => Promise<void> }) => {
+      next = id
+      const handler = createTusHandler({ store, storage, now: () => clock, generateId: () => next })
+      const created = await handler(new Request('http://localhost/uploads', { method: 'POST', headers: { 'Tus-Resumable': TUS_VERSION, 'Upload-Length': '4' } }))
+      expect(created.status).toBe(201)
+      if (bytes) {
+        await handler(new Request(created.headers.get('Location')!, {
+          method: 'PATCH',
+          headers: { 'Tus-Resumable': TUS_VERSION, 'Content-Type': TUS_PATCH_CONTENT_TYPE, 'Upload-Offset': '0' },
+          body: bytes,
+        }))
+      }
+      return handler
+    }
+
+    await upload('unfinished', 'ab')
+    await upload('copied', 'abcd', { put: async () => {} })
+    const handler = await upload('kept', 'abcd')
+    clock += DAY + 1
+    // Asking about it answers that it expired, and leaves its file alone.
+    expect((await handler(new Request('http://localhost/uploads/kept', { method: 'HEAD', headers: { 'Tus-Resumable': TUS_VERSION } }))).status).toBe(410)
+    await upload('new', '')
+
+    expect(await store.get('unfinished')).toBeNull()
+    expect(await store.read('unfinished')).toBeNull()
+    expect(await store.get('copied')).toBeNull()
+    expect(new TextDecoder().decode((await store.read('kept'))!)).toBe('abcd')
+    expect(await store.get('new')).not.toBeNull()
+  })
+})
