@@ -28,8 +28,8 @@ const mobileNavOpen = state(false)
 const headerCartCount = state(Number({{ cartCount }}))
 const cartLabel = derived(() => headerCartCount() > 0 ? `View cart, ${headerCartCount()} ${headerCartCount() === 1 ? 'item' : 'items'}` : 'View cart')
 
-useEventListener('stx:cart:updated', (event: CustomEvent<{ totalItems: number }>) => {
-  headerCartCount.set(event.detail.totalItems)
+useEventListener('stx:cart:updated', (event: Event) => {
+  headerCartCount.set((event as CustomEvent<{ totalItems: number }>).detail.totalItems)
 })
 
 function toggleMobileNav(): void {
