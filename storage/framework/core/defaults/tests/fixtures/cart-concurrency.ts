@@ -39,10 +39,10 @@ try {
   const primaryKey = dialect === 'postgres' ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY'
   await applyTestSchema([
     'CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, slug TEXT, price INTEGER, is_available BOOLEAN)',
-    'CREATE TABLE carts (id INTEGER PRIMARY KEY, session_token TEXT UNIQUE, status TEXT, total_items INTEGER, subtotal INTEGER, total INTEGER)',
+    'CREATE TABLE carts (id INTEGER PRIMARY KEY, session_token TEXT UNIQUE, status TEXT, total_items INTEGER, subtotal INTEGER, total INTEGER, updated_at TEXT)',
     `CREATE TABLE cart_items (id ${primaryKey}, cart_id INTEGER, product_sku TEXT, product_name TEXT, product_image TEXT, quantity INTEGER, unit_price INTEGER, total_price INTEGER)`,
     "INSERT INTO products VALUES (1, 'Socks', 'socks', 850, TRUE), (2, 'Hat', 'hat', 1200, TRUE)",
-    "INSERT INTO carts VALUES (1, 'cart-test', 'active', 0, 0, 0)",
+    "INSERT INTO carts VALUES (1, 'cart-test', 'active', 0, 0, 0, NULL)",
   ])
 
   const addSocks = () => add.handle(request({ slug: 'socks' }) as never)
