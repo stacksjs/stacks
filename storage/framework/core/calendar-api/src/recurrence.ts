@@ -442,9 +442,11 @@ function periodDays(rule: RecurrenceRule, anchor: WallDateTime, period: number):
     }
   }
   else if (rule.byMonthDay) {
-    const length = daysInMonth(targetYear, month)
-    for (let day = 1; day <= length; day++) {
-      const candidate = utcDay(targetYear, month, day)
+    // Without BYMONTH the days are taken in every month, not only dtstart's
+    // (RFC 5545, 3.3.10: BYMONTHDAY expands a YEARLY rule).
+    const total = daysInYear(targetYear)
+    for (let offset = 0; offset < total; offset++) {
+      const candidate = utcDay(targetYear, 0, 1 + offset)
       if (byMonthDayMatches(candidate))
         days.push(candidate)
     }

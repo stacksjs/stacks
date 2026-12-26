@@ -193,7 +193,7 @@ describe('@stacksjs/calendar-api RFC 5545 & ICS edge cases', () => {
     ).toEqual(['2026-01-12', '2026-12-25', '2027-01-11', '2027-12-31'])
 
     // YEARLY with BYMONTHDAY (1st and last day of start month)
-    const yearlyMonthDay = parseRRule('FREQ=YEARLY;BYMONTHDAY=1,-1')!
+    const yearlyMonthDay = parseRRule('FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=1,-1')!
     expect(yearlyMonthDay).not.toBeNull()
     expect(
       expandRecurrence(yearlyMonthDay, new Date('2028-02-01T09:00:00Z'), new Date('2028-01-01T00:00:00Z'), new Date('2029-12-31T23:59:59Z'))
