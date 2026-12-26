@@ -197,8 +197,63 @@ export function encodeBase64(data: string | Uint8Array): string {
     : Buffer.from(data).toString('base64')
 }
 
-function writeJsonLine(socket: { write: (data: string) => number }, payload: Record<string, unknown>): void {
-  socket.write(`${JSON.stringify(payload)}\n`)
+interface BridgeSocket {
+  write: (data: Uint8Array) => number
+  end: () => void
+}
+
+/** What a socket would not take yet, oldest first, and whether to close it after. */
+interface SocketBacklog {
+  bytes: Buffer[]
+  ending: boolean
+}
+
+const socketBacklogs = new WeakMap<BridgeSocket, SocketBacklog>()
+
+/**
+ * Bun's `write` takes what the kernel buffer has room for and returns how much
+ * that was. The rest is ours to send on `drain`: dropping it cut a large paste
+ * short, and ran the next command into the end of the cut line.
+ */
+function flushSocket(socket: BridgeSocket): void {
+  const backlog = socketBacklogs.get(socket)
+  if (!backlog) return
+  while (backlog.bytes.length > 0) {
+    const next = backlog.bytes[0]!
+    const written = Math.max(0, socket.write(next))
+    if (written < next.length) {
+      backlog.bytes[0] = next.subarray(written)
+      return
+    }
+    backlog.bytes.shift()
+  }
+  socketBacklogs.delete(socket)
+  if (backlog.ending) socket.end()
+}
+
+function writeJsonLine(socket: BridgeSocket, payload: Record<string, unknown>): void {
+  const backlog = socketBacklogs.get(socket)
+  const line = Buffer.from(`${JSON.stringify(payload)}\n`)
+  if (backlog) {
+    // `drain` sends these, in the order they were written.
+    backlog.bytes.push(line)
+    return
+  }
+  socketBacklogs.set(socket, { bytes: [line], ending: false })
+  flushSocket(socket)
+}
+
+/** Close a socket once everything written to it has gone out. */
+function endSocket(socket: BridgeSocket): void {
+  const backlog = socketBacklogs.get(socket)
+  if (backlog) backlog.ending = true
+  else socket.end()
+}
+
+/** UTF-8 read in chunks that can end inside a character. */
+function createChunkDecoder(): (chunk: Uint8Array) => string {
+  const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+  return chunk => decoder.decode(chunk, { stream: true })
 }
 
 /**
@@ -213,7 +268,7 @@ export class DenTerminalBridge {
   private readonly timeoutMs: number
 
   // Persistent multiplexed control connection (reused across keystrokes & API calls)
-  private ctrlSock: { write: (d: string) => number, end: () => void } | null = null
+  private ctrlSock: BridgeSocket | null = null
   private ctrlKey = ''
   private ctrlBuffer = ''
   private ctrlAuthed = false
@@ -268,13 +323,14 @@ export class DenTerminalBridge {
     }
   }
 
-  private connectSocket(socket: SocketHandler<undefined>): Promise<unknown> {
+  private connectSocket(handlers: SocketHandler<undefined>): Promise<unknown> {
+    const socket: SocketHandler<undefined> = { ...handlers, drain: flushSocket }
     return this.host
       ? Bun.connect({ hostname: this.host, port: this.port, socket })
       : Bun.connect({ unix: this.socketPath, socket })
   }
 
-  private async ensureControlSocket(): Promise<{ write: (d: string) => number, end: () => void }> {
+  private async ensureControlSocket(): Promise<BridgeSocket> {
     const key = this.connectionKey()
     if (this.ctrlSock && this.ctrlAuthed && this.ctrlKey === key) {
       return this.ctrlSock
@@ -288,6 +344,7 @@ export class DenTerminalBridge {
     }
 
     const token = this.token
+    const decode = createChunkDecoder()
 
     this.ctrlConnecting = new Promise<void>((resolve, reject) => {
       let settled = false
@@ -326,7 +383,7 @@ export class DenTerminalBridge {
           }
         },
         data: (_s, chunk) => {
-            this.ctrlBuffer += Buffer.from(chunk).toString('utf8')
+            this.ctrlBuffer += decode(chunk)
             let nl = this.ctrlBuffer.indexOf('\n')
 
             while (nl !== -1) {
@@ -720,9 +777,10 @@ export class DenTerminalBridge {
     onClose?: () => void
     onError?: (err: Error) => void
   }): Promise<{ close: () => void }> {
+    const decode = createChunkDecoder()
     let buffer = ''
     let authed = !this.token
-    let sock: { write: (d: string) => number, end: () => void } | null = null
+    let sock: BridgeSocket | null = null
 
     await new Promise<void>((resolve, reject) => {
       let opened = false
@@ -736,7 +794,7 @@ export class DenTerminalBridge {
           resolve()
         },
         data: (s, chunk) => {
-            buffer += Buffer.from(chunk).toString('utf8')
+            buffer += decode(chunk)
             let nl = buffer.indexOf('\n')
 
             while (nl !== -1) {
@@ -803,9 +861,12 @@ export class DenTerminalBridge {
    * Receives the immediate `libghostty-vt` snapshot followed by live frames/output/meta.
    */
   async attach(id: string, opts: AttachOptions): Promise<TerminalAttachment> {
+    const decode = createChunkDecoder()
+    // Live output is cut wherever the PTY read ended. Frames and snapshots are whole.
+    const decodeOutput = createChunkDecoder()
     let buffer = ''
     let authed = !this.token
-    let sock: { write: (d: string) => number, end: () => void } | null = null
+    let sock: BridgeSocket | null = null
 
     const attachCmd: Record<string, unknown> = {
       op: 'attach',
@@ -830,7 +891,7 @@ export class DenTerminalBridge {
           resolve()
         },
         data: (s, chunk) => {
-            buffer += Buffer.from(chunk).toString('utf8')
+            buffer += decode(chunk)
             let nl = buffer.indexOf('\n')
 
             while (nl !== -1) {
@@ -858,7 +919,10 @@ export class DenTerminalBridge {
                   const ev = msg as unknown as TerminalEvent
 
                   if ((ev.type === 'snapshot' && typeof ev.data === 'string') || ev.type === 'frame' || ev.type === 'output') {
-                    const decoded: TerminalEvent = { ...ev, data: decodeBase64Utf8(ev.data || '') } as TerminalEvent
+                    const text = ev.type === 'output'
+                      ? decodeOutput(Buffer.from(ev.data || '', 'base64'))
+                      : decodeBase64Utf8(ev.data || '')
+                    const decoded: TerminalEvent = { ...ev, data: text } as TerminalEvent
                     opts.onEvent(decoded)
 
                     if (opts.broadcast && getServer()) {
@@ -952,7 +1016,7 @@ export class DenTerminalBridge {
         if (!sock) return
 
         try { writeJsonLine(sock, { op: 'detach', id }) } catch {}
-        try { sock.end() } catch {}
+        try { endSocket(sock) } catch {}
         sock = null
       },
     }
