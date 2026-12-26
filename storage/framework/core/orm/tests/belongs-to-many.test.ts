@@ -193,4 +193,28 @@ describe('belongsToMany pivot accessor (audit #8)', () => {
     ).all(coach.id, a.id) as Array<{ role: string }>
     expect(rows[0]?.role).toBe('secondary')
   })
+
+  it('eager loads in the order the constraint sorts by, past the size of one IN list', async () => {
+    const db = getDatabase()
+    const names = Array.from({ length: 900 }, (_, i) => `athlete ${String((i * 7919) % 900).padStart(3, '0')}`)
+    const ids = names.map(name => Number(db.query('INSERT INTO athletes (name) VALUES (?)').run(name).lastInsertRowid))
+    const large = await (Coach as any).create({ name: 'Large squad' })
+    const small = await (Coach as any).create({ name: 'Small squad' })
+    const link = db.query('INSERT INTO coach_athletes (coach_id, athlete_id) VALUES (?, ?)')
+    for (const id of ids) link.run(large.id, id)
+    // Linked in the opposite order to the one asked for.
+    const few = ids.slice(0, 3)
+    for (const id of few) link.run(small.id, id)
+
+    const nameOf = (athletes: any[]): string[] => athletes.map(athlete => athlete.name)
+    const load = async (constraint?: (query: any) => any): Promise<string[][]> => {
+      const coaches = await (Coach as any).whereIn('id', [large.id, small.id]).with(constraint ? { athletes: constraint } : 'athletes').orderBy('id').get()
+      return coaches.map((coach: any) => nameOf(coach.athletes))
+    }
+    const byName = [...names].sort()
+    expect(await load(query => query.orderBy('name', 'desc'))).toEqual([[...byName].reverse(), names.slice(0, 3).sort().reverse()])
+    expect(await load(query => query.orderBy('name', 'asc'))).toEqual([byName, names.slice(0, 3).sort()])
+    // Without a constraint the rows stay in the order they were linked.
+    expect(await load()).toEqual([names, names.slice(0, 3)])
+  })
 })

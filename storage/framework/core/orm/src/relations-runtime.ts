@@ -405,6 +405,87 @@ async function runChunkedWhereInQuery(
   return allRows
 }
 
+interface LinkTable {
+  table: string
+  parentColumn: string
+  relatedColumn: string
+  /** More conditions on the link table, starting with ` AND `. */
+  where?: string
+  params?: unknown[]
+}
+
+/**
+ * Load the rows related to `parentIds` through a table between them, grouped by
+ * parent in the order the constraint sorts them.
+ *
+ * Parents are loaded a chunk at a time, and everything one chunk is related to
+ * comes back from one query: a sort only holds within a query, so splitting a
+ * parent's related ids over several would order each part and not the whole.
+ * More ids than fit in an `IN` list are matched by a subquery on the table.
+ */
+async function loadThroughLinks(
+  targetModel: any,
+  targetPk: string,
+  matchColumn: string,
+  link: LinkTable,
+  parentIds: unknown[],
+  constraint?: WithConstraint,
+): Promise<{ byParent: Map<string, any[]>, rows: any[] }> {
+  const dialect = getDatabaseDialect()
+  const q = (ident: string) => quoteSqlIdent(ident, dialect)
+  const parentColumn = q(link.parentColumn)
+  const relatedColumn = q(link.relatedColumn)
+  const from = `FROM ${q(link.table)} WHERE ${parentColumn} IN`
+  const byParent = new Map<string, any[]>()
+  // A row related to parents in two chunks is one instance, not two.
+  const loaded = new Map<string, any>()
+
+  for (const idChunk of chunkIds(parentIds)) {
+    const condition = `(${idChunk.map(() => '?').join(', ')})${link.where ?? ''}`
+    const params = [...idChunk, ...(link.params ?? [])]
+    const links = (await executeOrmSql(`SELECT ${parentColumn}, ${relatedColumn} ${from} ${condition}`, params))
+      .filter(row => row[link.relatedColumn] != null)
+    const relatedIds = [...new Set(links.map(row => row[link.relatedColumn]))]
+    if (relatedIds.length === 0) continue
+
+    const found = await runModelQuery(targetModel, (query) => {
+      const matched = relatedIds.length <= MAX_IN_CHUNK_SIZE
+        ? query.whereIn(matchColumn, relatedIds)
+        : query.whereRaw(`${q(matchColumn)} IN (SELECT ${relatedColumn} ${from} ${condition})`, params)
+      return constraint ? (constraint(matched) ?? matched) : matched
+    })
+    const rowsByKey = new Map<string, any[]>()
+    const position = new Map<any, number>()
+    for (const row of found) {
+      const pk = String(getRawAttr(row, targetPk))
+      const shared = loaded.get(pk) ?? row
+      loaded.set(pk, shared)
+      position.set(shared, position.size)
+      const key = String(getRawAttr(row, matchColumn))
+      const bucket = rowsByKey.get(key)
+      if (bucket) bucket.push(shared)
+      else rowsByKey.set(key, [shared])
+    }
+
+    const chunkByParent = new Map<string, any[]>()
+    for (const row of links) {
+      const related = rowsByKey.get(String(row[link.relatedColumn]))
+      if (!related) continue
+      const key = String(row[link.parentColumn])
+      const list = chunkByParent.get(key)
+      if (list) list.push(...related)
+      else chunkByParent.set(key, [...related])
+    }
+    for (const [key, list] of chunkByParent) {
+      // Left alone, the rows keep the order they were linked in.
+      if (constraint)
+        list.sort((a, b) => position.get(a)! - position.get(b)!)
+      byParent.set(key, list)
+    }
+  }
+  return { byParent, rows: [...loaded.values()] }
+}
+
 function comparePrimaryKeys(a: unknown, b: unknown): number {
   const aStr = String(a ?? '')
   const bStr = String(b ?? '')
@@ -1527,48 +1608,19 @@ async function loadSingleNode(
         assertSafeIdentifier(rel.pivotFkRelated!, { context: 'morph pivot related FK' })
         assertSafeIdentifier(rel.morphTypeColumn!, { context: 'morph type column' })
 
-        const dialect = getDatabaseDialect()
-        const q = (ident: string) => quoteSqlIdent(ident, dialect)
         const typeValues = rel.morphTypeValues ?? []
-        const typePlaceholders = typeValues.map(() => '?').join(', ')
-        const typeClause = typeValues.length > 0 ? ` AND ${q(rel.morphTypeColumn!)} IN (${typePlaceholders})` : ''
-        const pivotRows: Record<string, unknown>[] = []
-        for (const idChunk of chunkIds(parentIds)) {
-          const parentPlaceholders = idChunk.map(() => '?').join(', ')
-          pivotRows.push(...await executeOrmSql(
-            `SELECT * FROM ${q(rel.pivotTable!)} WHERE ${q(rel.pivotFkParent!)} IN (${parentPlaceholders})${typeClause}`,
-            [...idChunk, ...typeValues],
-          ))
+        const { byParent, rows } = await loadThroughLinks(targetModel, targetPk, targetPk, {
+          table: rel.pivotTable!,
+          parentColumn: rel.pivotFkParent!,
+          relatedColumn: rel.pivotFkRelated!,
+          where: typeValues.length > 0 ? ` AND ${quoteSqlIdent(rel.morphTypeColumn!, getDatabaseDialect())} IN (${typeValues.map(() => '?').join(', ')})` : '',
+          params: typeValues,
+        }, parentIds, node.constraint)
+        for (const inst of toLoad) {
+          const pId = getRawAttr(inst, rel.localKey)
+          setInstanceRelation(inst, node.name, pId != null ? (byParent.get(String(pId)) ?? []) : [])
         }
-
-        const relatedIds = [...new Set(pivotRows.map(r => r[rel.pivotFkRelated!]).filter(v => v != null))]
-        if (relatedIds.length === 0) {
-          for (const inst of toLoad) setInstanceRelation(inst, node.name, [])
-        }
-        else {
-          const relatedRows = await runChunkedWhereInQuery(targetModel, targetPk, relatedIds, node.constraint)
-          const byId = new Map<string, any>()
-          for (const r of relatedRows) byId.set(String(getRawAttr(r, targetPk)), r)
-
-          const byParent = new Map<string, any[]>()
-          for (const pRow of pivotRows) {
-            const pKey = String(pRow[rel.pivotFkParent!])
-            const rObj = byId.get(String(pRow[rel.pivotFkRelated!]))
-            if (!rObj) continue
-            let arr = byParent.get(pKey)
-            if (!arr) {
-              arr = []
-              byParent.set(pKey, arr)
-            }
-            arr.push(rObj)
-          }
-
-          for (const inst of toLoad) {
-            const pId = getRawAttr(inst, rel.localKey)
-            setInstanceRelation(inst, node.name, pId != null ? (byParent.get(String(pId)) ?? []) : [])
-          }
-          collectForRecursion(targetDef, relatedRows)
-        }
+        collectForRecursion(targetDef, rows)
       }
     }
     else if (rel.type === 'belongsToMany') {
@@ -1585,42 +1637,16 @@ async function loadSingleNode(
         assertSafeIdentifier(rel.pivotTable!, { context: 'belongsToMany pivot table' })
         assertSafeIdentifier(rel.pivotFkParent!, { context: 'belongsToMany pivot parent FK' })
         assertSafeIdentifier(rel.pivotFkRelated!, { context: 'belongsToMany pivot related FK' })
-        const dialect = getDatabaseDialect()
-        const q = (ident: string) => quoteSqlIdent(ident, dialect)
-        const pivotRows: Record<string, unknown>[] = []
-        for (const idChunk of chunkIds(parentIds)) {
-          const placeholders = idChunk.map(() => '?').join(', ')
-          pivotRows.push(...await executeOrmSql(
-            `SELECT * FROM ${q(rel.pivotTable!)} WHERE ${q(rel.pivotFkParent!)} IN (${placeholders})`,
-            idChunk,
-          ))
+        const { byParent, rows } = await loadThroughLinks(targetModel, targetPk, targetPk, {
+          table: rel.pivotTable!,
+          parentColumn: rel.pivotFkParent!,
+          relatedColumn: rel.pivotFkRelated!,
+        }, parentIds, node.constraint)
+        for (const inst of toLoad) {
+          const pId = getRawAttr(inst, rel.localKey)
+          setInstanceRelation(inst, node.name, pId != null ? (byParent.get(String(pId)) ?? []) : [])
         }
-        const relatedIds = [...new Set(pivotRows.map(r => r[rel.pivotFkRelated!]).filter(v => v != null))]
-        if (relatedIds.length === 0) {
-          for (const inst of toLoad) setInstanceRelation(inst, node.name, [])
-        }
-        else {
-          const relatedRows = await runChunkedWhereInQuery(targetModel, targetPk, relatedIds, node.constraint)
-          const byId = new Map<string, any>()
-          for (const r of relatedRows) byId.set(String(getRawAttr(r, targetPk)), r)
-          const byParent = new Map<string, any[]>()
-          for (const pRow of pivotRows) {
-            const pKey = String(pRow[rel.pivotFkParent!])
-            const rObj = byId.get(String(pRow[rel.pivotFkRelated!]))
-            if (!rObj) continue
-            let arr = byParent.get(pKey)
-            if (!arr) {
-              arr = []
-              byParent.set(pKey, arr)
-            }
-            arr.push(rObj)
-          }
-          for (const inst of toLoad) {
-            const pId = getRawAttr(inst, rel.localKey)
-            setInstanceRelation(inst, node.name, pId != null ? (byParent.get(String(pId)) ?? []) : [])
-          }
-          collectForRecursion(targetDef, relatedRows)
-        }
+        collectForRecursion(targetDef, rows)
       }
     }
     else if (rel.type === 'hasManyThrough' || rel.type === 'hasOneThrough') {
@@ -1641,41 +1667,19 @@ async function loadSingleNode(
         const qThroughTbl = q(rel.throughTable)
         const throughScope = throughTableScopeClauses(rel.throughTable, qThroughTbl, dialect)
         const extraThroughSql = throughScope.clauses.length > 0 ? ` AND ${throughScope.clauses.join(' AND ')}` : ''
-        const throughRows: Record<string, unknown>[] = []
-        for (const idChunk of chunkIds(parentIds)) {
-          const placeholders = idChunk.map(() => '?').join(', ')
-          throughRows.push(...await executeOrmSql(
-            `SELECT ${q(rel.throughForeignKey!)}, ${q(rel.throughLocalKey!)} FROM ${qThroughTbl} WHERE ${q(rel.throughForeignKey!)} IN (${placeholders})${extraThroughSql}`,
-            [...idChunk, ...throughScope.params],
-          ))
+        const { byParent, rows } = await loadThroughLinks(targetModel, targetDef.primaryKey || 'id', rel.targetForeignKey!, {
+          table: rel.throughTable,
+          parentColumn: rel.throughForeignKey!,
+          relatedColumn: rel.throughLocalKey!,
+          where: extraThroughSql,
+          params: throughScope.params,
+        }, parentIds, node.constraint)
+        for (const inst of toLoad) {
+          const pId = getRawAttr(inst, rel.localKey)
+          const list = pId != null ? (byParent.get(String(pId)) ?? []) : []
+          setInstanceRelation(inst, node.name, rel.type === 'hasOneThrough' ? (list[0] ?? null) : list)
         }
-        const throughKeys = [...new Set(throughRows.map(r => r[rel.throughLocalKey!]).filter(v => v != null))]
-        if (throughKeys.length === 0) {
-          for (const inst of toLoad) setInstanceRelation(inst, node.name, rel.type === 'hasOneThrough' ? null : [])
-        }
-        else {
-          const relatedRows = await runChunkedWhereInQuery(targetModel, rel.targetForeignKey!, throughKeys, node.constraint)
-          const throughToParent = new Map<string, unknown>()
-          for (const tr of throughRows) throughToParent.set(String(tr[rel.throughLocalKey!]), tr[rel.throughForeignKey!])
-          const byParent = new Map<string, any[]>()
-          for (const r of relatedRows) {
-            const pId = throughToParent.get(String(getRawAttr(r, rel.targetForeignKey!)))
-            if (pId == null) continue
-            const pKey = String(pId)
-            let arr = byParent.get(pKey)
-            if (!arr) {
-              arr = []
-              byParent.set(pKey, arr)
-            }
-            arr.push(r)
-          }
-          for (const inst of toLoad) {
-            const pId = getRawAttr(inst, rel.localKey)
-            const list = pId != null ? (byParent.get(String(pId)) ?? []) : []
-            setInstanceRelation(inst, node.name, rel.type === 'hasOneThrough' ? (list[0] ?? null) : list)
-          }
-          collectForRecursion(targetDef, relatedRows)
-        }
+        collectForRecursion(targetDef, rows)
       }
     }
     else if (rel.type === 'belongsTo') {
