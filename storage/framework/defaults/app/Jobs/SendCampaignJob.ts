@@ -25,7 +25,20 @@ import { bundleRouteUrl } from '@stacksjs/router'
  * Failures from a single recipient don't poison the chunk — we record
  * the error on the `CampaignSend` row and keep going. Whole-job
  * failures (e.g. "campaign not found") throw so the queue retries.
+ *
+ * A campaign none of whose mail went out ends as `failed`, which can be sent
+ * again. A dry run renders every message and stops there: it sends nothing,
+ * records nothing, and leaves the campaign a draft, ready for the real send.
  */
+
+/** Sends that went out, whatever the provider reported about them since. */
+const HANDED_OVER = ['sent', 'delivered', 'undelivered', 'bounced', 'complained']
+/** Sends a (re)run must leave alone: the above, one in flight, one refused for good. */
+const NOT_SENDABLE = [...HANDED_OVER, 'sending', 'suppressed']
+
+/** Dry runs used to record their sends as sent, under this message id. */
+const DRY_RUN_MESSAGE_ID = 'dry-run'
+
 interface SendCampaignPayload {
   campaignId: number
   chunkSize?: number
@@ -69,9 +82,11 @@ export default new Job({
     if (list.status !== 'active')
       throw new Error(`[SendCampaign] EmailList ${campaign.email_list_id} is not active`)
 
+    const dryRun = payload.dryRun ?? false
+
     // Atomic conditional claim when transitioning from a non-sending state so
     // two concurrent workers cannot both start the same scheduled/draft campaign.
-    if (campaign.status !== 'sending') {
+    if (!dryRun && campaign.status !== 'sending') {
       const updated = await (db as any)
         .updateTable('campaigns')
         .set({ status: 'sending' })
@@ -93,7 +108,6 @@ export default new Job({
     const unsubscribeMailbox = (config as any)?.email?.unsubscribeMailbox
 
     const chunkSize = Math.max(1, payload.chunkSize ?? 50)
-    const dryRun = payload.dryRun ?? false
 
     // Resolve eligible recipients via `campaigns.recipients()` so audience
     // segments, exclusion lists/tags, global suppressions, and A/B test
@@ -135,7 +149,7 @@ export default new Job({
 
         // Skip if already sent or actively in-flight for this (campaign, subscriber).
         const existing = existingBySubscriber.get(String(recipient.subscriberId))
-        if (existing && (existing.status === 'sent' || existing.status === 'sending'))
+        if (existing && NOT_SENDABLE.includes(existing.status) && existing.provider_message_id !== DRY_RUN_MESSAGE_ID)
           continue
 
         const variant = recipient.variant
@@ -183,6 +197,11 @@ export default new Job({
           }
         }
 
+        if (dryRun) {
+          sent++
+          continue
+        }
+
         const sendMetadata = variant
           ? JSON.stringify({ variantId: variant.id, variantName: variant.name })
           : undefined
@@ -197,12 +216,6 @@ export default new Job({
             status: 'queued',
             ...(sendMetadata ? { metadata: sendMetadata } : {}),
           }))
-
-        if (dryRun) {
-          await sendRow.update({ status: 'sent', sent_at: new Date().toISOString(), provider_message_id: 'dry-run' })
-          sent++
-          continue
-        }
 
         try {
           const result = await mail.send({
@@ -229,6 +242,7 @@ export default new Job({
             status: 'sent',
             sent_at: new Date().toISOString(),
             provider_message_id: result?.messageId ?? null,
+            error: null,
           })
           sent++
         }
@@ -246,13 +260,21 @@ export default new Job({
       return { sent, failed, stopped: true }
     }
 
+    if (dryRun) {
+      // Queueing it moved the campaign to `sending` or `scheduled`.
+      if (['sending', 'scheduled'].includes(completedCampaign.status))
+        await completedCampaign.update({ status: 'draft' })
+      log.debug(`[SendCampaign] dry run of campaign=${campaign.id} rendered=${sent}`)
+      return { sent, failed, dryRun: true }
+    }
+
     let totalSentCount = sent
     try {
       const countRow = await (db as any)
         .selectFrom('campaign_sends')
         .select((eb: any) => eb.fn.countAll().as('total'))
         .where('campaign_id', '=', campaign.id)
-        .where('status', '=', 'sent')
+        .where('status', 'in', HANDED_OVER)
         .executeTakeFirst()
       const dbCount = Number(countRow?.total ?? 0)
       if (Number.isFinite(dbCount))
@@ -260,6 +282,12 @@ export default new Job({
     }
     catch {
       totalSentCount = sent
+    }
+
+    if (failed > 0 && totalSentCount === 0) {
+      await completedCampaign.update({ status: 'failed', sent_count: 0 })
+      await log.error(`[SendCampaign] No mail of campaign ${campaign.id} went out: all ${failed} sends failed`)
+      return { sent, failed }
     }
 
     await completedCampaign.update({

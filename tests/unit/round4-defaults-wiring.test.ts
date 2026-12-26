@@ -441,6 +441,44 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
         mailSendSpy.mockRestore()
       }
     })
+
+    it('fails a campaign none of whose mail went out, and a dry run neither sends nor completes it', async () => {
+      route.get('/api/email/unsubscribe', () => new Response('ok')).name('email.unsubscribe')
+      await db.unsafe(`INSERT OR REPLACE INTO email_lists (id, uuid, name, slug, status) VALUES (6, 'list-6', 'All', 'all', 'active')`).execute()
+      await db.unsafe(`INSERT OR REPLACE INTO subscribers (id, uuid, email, status) VALUES (111, 'sub-111', 'a@example.test', 'subscribed'), (112, 'sub-112', 'b@example.test', 'subscribed')`).execute()
+      await db.unsafe(`INSERT OR REPLACE INTO email_list_subscribers (id, uuid, email_list_id, subscriber_id, status) VALUES (211, 'piv-111', 6, 111, 'subscribed'), (212, 'piv-112', 6, 112, 'subscribed')`).execute()
+      await db.unsafe(`DELETE FROM campaign_sends WHERE campaign_id = 43`).execute()
+      await db.unsafe(
+        `INSERT OR REPLACE INTO campaigns (id, uuid, name, status, subject, template, email_list_id)
+         VALUES (43, 'camp-43', 'Blast', 'sending', 'Hello', '<p>Hi</p>', 6)`,
+      ).execute()
+      const campaign = async () => await db.selectFrom('campaigns').selectAll().where('id', '=', 43).executeTakeFirst() as any
+      const sends = async () => await db.selectFrom('campaign_sends').selectAll().where('campaign_id', '=', 43).execute() as any[]
+
+      let providerUp = false
+      const mailSendSpy = spyOn(Mail.prototype, 'send').mockImplementation(async () => providerUp
+        ? { success: true, provider: 'log', messageId: 'msg' } as any
+        : { success: false, provider: 'log', message: 'provider down' } as any)
+      try {
+        expect(await SendCampaignJob.handle!({ campaignId: 43, dryRun: true })).toEqual({ sent: 2, failed: 0, dryRun: true })
+        expect(mailSendSpy).not.toHaveBeenCalled()
+        expect(await sends()).toEqual([])
+        expect((await campaign()).status).toBe('draft')
+
+        expect(await SendCampaignJob.handle!({ campaignId: 43 })).toEqual({ sent: 0, failed: 2 })
+        expect((await campaign()).status).toBe('failed')
+        expect((await campaign()).sent_at).toBeNull()
+
+        // `failed` can be queued again, and the same recipients are retried.
+        providerUp = true
+        expect(await SendCampaignJob.handle!({ campaignId: 43 })).toEqual({ sent: 2, failed: 0 })
+        expect((await campaign()).status).toBe('sent')
+        expect((await sends()).map(row => [row.status, row.error])).toEqual([['sent', null], ['sent', null]])
+      }
+      finally {
+        mailSendSpy.mockRestore()
+      }
+    })
   })
 
   describe('PublishScheduledPagesJob', () => {
