@@ -28,6 +28,8 @@ beforeAll(() => {
         forwardedHost: req.headers.get('x-forwarded-host'),
         forwardedProto: req.headers.get('x-forwarded-proto'),
         forwardedFor: req.headers.get('x-forwarded-for'),
+        forwardedPort: req.headers.get('x-forwarded-port'),
+        forwardedPrefix: req.headers.get('x-forwarded-prefix'),
         cloudflareVisitor: req.headers.get('cf-connecting-ip'),
         acceptEncoding: req.headers.get('accept-encoding'),
       })
@@ -294,5 +296,54 @@ describe('proxyToBackend', () => {
     const { proxyToBackend } = await import('../src/proxy')
     // Port 1 is never bound; connection is refused immediately.
     expect(proxyToBackend(new Request('http://frontend.test/api/users'), 'http://127.0.0.1:1')).rejects.toThrow()
+  })
+})
+
+test('an untrusted peer cannot name the port or prefix the backend builds links from', async () => {
+  const { proxyToBackend } = await import('../src/proxy')
+  const req = new Request('http://frontend.test/api/ping', { headers: { 'x-forwarded-port': '8443', 'x-forwarded-prefix': '/evil', 'x-forwarded-host': 'evil.test' } })
+  const echo = await (await proxyToBackend(req, base)).json() as any
+  expect(echo).toMatchObject({ forwardedPort: null, forwardedPrefix: null, forwardedHost: 'frontend.test' })
+})
+
+describe('the proxy timeout', () => {
+  function upload(chunks: number, everyMs: number, then: 'end' | 'stall' = 'end'): Request {
+    let sent = 0
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (sent === chunks) {
+          if (then === 'end')
+            return controller.close()
+          return new Promise(() => {})
+        }
+        await Bun.sleep(everyMs)
+        sent++
+        controller.enqueue(new TextEncoder().encode('chunk '))
+      },
+    })
+    return new Request('http://frontend.test/api/upload', { method: 'POST', headers: { accept: 'application/json' }, body, duplex: 'half' } as RequestInit)
+  }
+
+  test('does not count the time an upload takes', async () => {
+    const { proxyToBackend } = await import('../src/proxy')
+    const response = await proxyToBackend(upload(6, 60), base, undefined, undefined, { timeoutMs: 200 })
+    expect(response.status).toBe(200)
+    expect((await response.json() as any).body).toBe('chunk '.repeat(6))
+  })
+
+  test('answers 408 when the client stops sending, and 504 when the backend stays silent', async () => {
+    const { proxyToBackend } = await import('../src/proxy')
+    expect((await proxyToBackend(upload(1, 1, 'stall'), base, undefined, undefined, { timeoutMs: 100 })).status).toBe(408)
+
+    const hung = Bun.serve({ port: 0, fetch: async (req) => {
+      await req.text()
+      return new Promise<Response>(() => {})
+    } })
+    try {
+      expect((await proxyToBackend(upload(2, 1), `http://127.0.0.1:${hung.port}`, undefined, undefined, { timeoutMs: 100 })).status).toBe(504)
+    }
+    finally {
+      await hung.stop(true)
+    }
   })
 })

@@ -394,6 +394,9 @@ const PROTECTED_END_TO_END_HEADERS = new Set([
   'x-client-ip',
 ])
 
+/** Who the client says it is, in the spellings other proxies use. */
+const CLIENT_ADDRESS_HEADERS = new Set(['forwarded', 'x-real-ip', 'true-client-ip', 'x-client-ip'])
+
 function stripHopByHopHeaders(headers: Headers): void {
   const connection = headers.get('connection')
   if (connection) {
@@ -432,15 +435,17 @@ function escapeProxyHtml(value: string): string {
     .replaceAll("'", '&#039;')
 }
 
+const PROXY_ERROR_TITLES = { 408: 'Request Timeout', 502: 'Bad Gateway', 504: 'Gateway Timeout' } as const
+
 /**
- * Build a negotiated gateway error response (`502 Bad Gateway` or
- * `504 Gateway Timeout`) for reverse-proxy failures, answering:
+ * Build a negotiated gateway error response (`502 Bad Gateway`, `504 Gateway
+ * Timeout`, or `408 Request Timeout` when the client stopped sending) for reverse-proxy failures, answering:
  * - RFC 9457 `application/problem+json` when explicitly accepted,
  * - standard JSON `{ error, message, status, timestamp }` for API callers, or
  * - a minimal, self-contained HTML error page for top-level browser requests.
  */
-export function proxyErrorResponse(req: Request, status: 502 | 504, message: string): Response {
-  const title = status === 504 ? 'Gateway Timeout' : 'Bad Gateway'
+export function proxyErrorResponse(req: Request, status: 408 | 502 | 504, message: string): Response {
+  const title = PROXY_ERROR_TITLES[status]
   const baseHeaders: Record<string, string> = {
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
@@ -499,6 +504,23 @@ export function proxyErrorResponse(req: Request, status: 502 | 504, message: str
   })
 }
 
+/** `body` as it is, telling `waitFor` whose turn it is with every chunk. */
+function watchUpload(body: ReadableStream<Uint8Array>, waitFor: (party: 'client' | 'backend') => void): ReadableStream<Uint8Array> {
+  const reader = body.getReader()
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      waitFor('client')
+      const { done, value } = await reader.read()
+      waitFor('backend')
+      if (done)
+        controller.close()
+      else
+        controller.enqueue(value)
+    },
+    cancel: reason => reader.cancel(reason),
+  })
+}
+
 export async function proxyToBackend(
   req: Request,
   backendBase: string,
@@ -519,30 +541,23 @@ export async function proxyToBackend(
   fwd.delete('host')
   fwd.delete('content-length')
   // Name the hop this process saw. Trust client-supplied forwarding headers
-  // when the immediate peer is a trusted proxy.
+  // when the immediate peer is a trusted proxy: to the backend this process is
+  // one, so whatever is left here is believed there.
   const peer = peerAddress(peerOf)
   const trustedPeer = isTrustedProxyPeer(peer)
-  if (peer) {
-    const forwardedFor = trustedPeer ? fwd.get('x-forwarded-for') : null
-    fwd.set('x-forwarded-for', forwardedFor ? `${forwardedFor}, ${peer}` : peer)
-    if (!trustedPeer) {
-      fwd.delete('x-real-ip')
-      fwd.delete('forwarded')
-      // From Cloudflare itself this names the visitor, and `clientAddress()`
-      // reads it behind a Cloudflare hop without that being configured.
-      if (!addressInRanges(peer, CLOUDFLARE_IP_RANGES))
-        fwd.delete('cf-connecting-ip')
-      fwd.delete('true-client-ip')
-      fwd.delete('x-client-ip')
+  if (!trustedPeer) {
+    for (const name of [...fwd.keys()]) {
+      if (name.startsWith('x-forwarded-') || CLIENT_ADDRESS_HEADERS.has(name))
+        fwd.delete(name)
     }
+    // From Cloudflare itself this names the visitor, and `clientAddress()`
+    // reads it behind a Cloudflare hop without that being configured.
+    if (!peer || !addressInRanges(peer, CLOUDFLARE_IP_RANGES))
+      fwd.delete('cf-connecting-ip')
   }
-  else {
-    fwd.delete('x-forwarded-for')
-    fwd.delete('x-real-ip')
-    fwd.delete('forwarded')
-    fwd.delete('cf-connecting-ip')
-    fwd.delete('true-client-ip')
-    fwd.delete('x-client-ip')
+  if (peer) {
+    const forwardedFor = fwd.get('x-forwarded-for')
+    fwd.set('x-forwarded-for', forwardedFor ? `${forwardedFor}, ${peer}` : peer)
   }
   if (!trustedPeer || !fwd.has('x-forwarded-host'))
     fwd.set('x-forwarded-host', incoming.host)
@@ -554,22 +569,32 @@ export async function proxyToBackend(
   if (!fwd.has('accept-encoding'))
     fwd.set('accept-encoding', 'identity')
 
-  const body = req.method === 'GET' || req.method === 'HEAD'
-    ? undefined
-    : req.body
-
   const timeoutMs = resolveProxyTimeoutMs(options?.timeoutMs)
   const timeoutController = new AbortController()
-  let timedOut = false
-  const timeoutHandle = setTimeout(() => {
-    timedOut = true
-    timeoutController.abort(new ProxyTimeoutError(timeoutMs))
-  }, timeoutMs)
+  let timedOut: 'client' | 'backend' | undefined
+  let answered = false
+  let timeoutHandle: ReturnType<typeof setTimeout> | undefined
+  // Counts silence, not the whole exchange: a large upload over a slow line
+  // used to be cut off after `timeoutMs` while its bytes were still arriving.
+  const waitFor = (party: 'client' | 'backend'): void => {
+    clearTimeout(timeoutHandle)
+    if (answered)
+      return
+    timeoutHandle = setTimeout(() => {
+      timedOut = party
+      timeoutController.abort(new ProxyTimeoutError(timeoutMs))
+    }, timeoutMs)
+  }
+
+  const body = req.method === 'GET' || req.method === 'HEAD' || !req.body
+    ? undefined
+    : watchUpload(req.body, waitFor)
 
   // Rewrites may replace req; cancellation belongs to the incoming socket.
   // Combine peer cancellation with the proxy response-header timeout so a hung
   // backend answers 504 instead of pinning a socket indefinitely.
   const { signal, cleanup } = combineAbortSignals([peerOf.signal, timeoutController.signal])
+  waitFor('backend')
 
   let upstream: Response
   try {
@@ -583,6 +608,8 @@ export async function proxyToBackend(
     } as BunFetchRequestInit)
   }
   catch (error) {
+    if (timedOut === 'client' && !peerOf.signal.aborted)
+      return proxyErrorResponse(peerOf, 408, `No more of the request arrived for ${timeoutMs}ms`)
     if (timedOut && !peerOf.signal.aborted) {
       return proxyErrorResponse(peerOf, 504, `Upstream backend timed out after ${timeoutMs}ms`)
     }
@@ -592,6 +619,7 @@ export async function proxyToBackend(
     // Once response headers have arrived (or fetch has failed), release the
     // header-wait timer so long-lived streaming responses (SSE) continue until
     // the client disconnects.
+    answered = true
     clearTimeout(timeoutHandle)
     cleanup()
   }
