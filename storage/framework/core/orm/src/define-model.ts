@@ -2276,6 +2276,17 @@ function extractSqlWhereClause(sql: string): string | null {
   return slice || null
 }
 
+/**
+ * The WHERE clause of a built query, grouped so it can be combined with more
+ * conditions. Paging appends `AND id > ?`, and `AND` binds tighter than `OR`:
+ * without the parentheses `a OR b` became `a OR (b AND id > ?)`, so every page
+ * returned the `a` rows again and the walk ended early.
+ */
+function extractGroupedWhereClause(sql: string): string | null {
+  const where = extractSqlWhereClause(sql)
+  return where === null ? null : `(${where})`
+}
+
 function extractSqlOrderClause(sql: string): Array<{ col: string, dir: 'asc' | 'desc' }> {
   const orderHit = findTopLevelSqlKeyword(sql, /ORDER\s+BY(?=\s)/iy)
   if (!orderHit) return []
@@ -2311,7 +2322,9 @@ function appendKeysetConditionToSql(baseSql: string, pkCol: string, dialect: str
   const head = tailHit ? baseSql.slice(0, tailHit.index).trimEnd() : baseSql.trimEnd()
   const tail = tailHit ? ` ${baseSql.slice(tailHit.index).trimStart()}` : ''
   if (whereHit) {
-    return `${head} AND ${qPk} > ?${tail}`
+    // Group the caller's conditions for the same reason as extractGroupedWhereClause.
+    const conditionStart = whereHit.index + whereHit.length
+    return `${head.slice(0, conditionStart)} (${head.slice(conditionStart).trim()}) AND ${qPk} > ?${tail}`
   }
   return `${head} WHERE ${qPk} > ?${tail}`
 }
@@ -2739,7 +2752,7 @@ function wrapQueryBuilder(
           const pk = column ?? state.definition.primaryKey ?? 'id'
           assertSafeIdentifier(pk, { context: 'chunkById column' })
           const built = target.toSql() as { sql: string, params: unknown[] }
-          const existingWhere = extractSqlWhereClause(built.sql)
+          const existingWhere = extractGroupedWhereClause(built.sql)
           const existingParams = built.params ?? []
           const complex = hasComplexQueryClauses(built.sql)
           const baseSql = complex ? stripTopLevelOrderLimitOffset(built.sql) : ''
@@ -2842,7 +2855,7 @@ function wrapQueryBuilder(
               if (!state.model || !state.definition) return
               applyActiveGlobalScopes(state, recv)
               const built = target.toSql() as { sql: string, params: unknown[] }
-              const existingWhere = extractSqlWhereClause(built.sql)
+              const existingWhere = extractGroupedWhereClause(built.sql)
               const existingParams = built.params ?? []
               const existingOrders = extractSqlOrderClause(built.sql)
               const pk = state.definition.primaryKey || 'id'
@@ -2905,7 +2918,7 @@ function wrapQueryBuilder(
               const pk = column ?? state.definition.primaryKey ?? 'id'
               assertSafeIdentifier(pk, { context: 'lazyById column' })
               const built = target.toSql() as { sql: string, params: unknown[] }
-              const existingWhere = extractSqlWhereClause(built.sql)
+              const existingWhere = extractGroupedWhereClause(built.sql)
               const existingParams = built.params ?? []
               const complex = hasComplexQueryClauses(built.sql)
               const baseSql = complex ? stripTopLevelOrderLimitOffset(built.sql) : ''

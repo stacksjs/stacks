@@ -247,4 +247,34 @@ describe('Wave 2 ORM Core Hardening (#69, #70, #72, #73, #74, #75, #76, #77, #78
     })
     expect(seenNames).toEqual(['A', 'B', 'C'])
   })
+
+  it('keyset paging keeps OR conditions together, so every row is visited once', async () => {
+    const W2Member = defineModel({
+      name: 'W2Member',
+      table: 'w2_users',
+      attributes: { name: { fillable: true }, role: { fillable: true }, balance: { fillable: true } },
+    } as any) as any
+    // The admins come first: the ungrouped clause returned them on every page.
+    for (let i = 1; i <= 9; i++)
+      sqlite.run('INSERT INTO w2_users (id, name, role, balance) VALUES (?, ?, ?, ?)', [i, `U${i}`, i <= 3 ? 'admin' : 'member', i === 9 ? 0 : 5])
+    const matching = () => W2Member.where('role', 'admin').orWhere('balance', 5)
+    const expected = [1, 2, 3, 4, 5, 6, 7, 8]
+
+    const chunked: number[] = []
+    expect(await matching().chunkById(2, (rows: any[]) => { chunked.push(...rows.map(row => row.id)) })).toBe(true)
+    expect(chunked).toEqual(expected)
+
+    const each: number[] = []
+    await matching().eachById(3, (row: any) => { each.push(row.id) })
+    expect(each).toEqual(expected)
+
+    const lazy: number[] = []
+    for await (const row of matching().lazyById(2)) lazy.push(row.id)
+    expect(lazy).toEqual(expected)
+
+    // An explicit projection takes the raw-SQL paging path.
+    const projected: number[] = []
+    await matching().select('id').chunkById(2, (rows: any[]) => { projected.push(...rows.map(row => row.id)) })
+    expect(projected).toEqual(expected)
+  })
 })
