@@ -194,8 +194,9 @@ export function windowsSigner(file: string, run: RunUpdateCommand = runCommand):
 /**
  * Whether a staged MSI may be run: fails closed by default (`allowUnsigned`
  * defaults to `false`). Both the running executable and the incoming installer
- * must be validly Authenticode-signed by the same publisher unless the caller
- * explicitly passes `allowUnsigned: true`.
+ * must be validly Authenticode-signed by the same publisher. A running app that
+ * is not signed has no publisher to compare with, so it is only updated when the
+ * caller passes `allowUnsigned: true`; a signed one is always compared.
  */
 export function assertWindowsInstallerTrusted(executable: string, installer: string, options: { run?: RunUpdateCommand, allowUnsigned?: boolean } = {}): void {
   const running = windowsSigner(executable, options.run)
@@ -214,7 +215,7 @@ export interface InstallDesktopUpdateOptions {
   manifest: Pick<DesktopUpdateManifest, 'version' | 'url'>
   appName?: string
   installation?: DesktopInstallation
-  /** Replace an app that has no signer to compare with. Default `false` on macOS, `true` on Windows. */
+  /** Replace an app that has no signer to compare with. Default `false`, on macOS and Windows alike. */
   allowUnsigned?: boolean
   run?: RunUpdateCommand
   extract?: ExtractBundle

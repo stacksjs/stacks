@@ -231,12 +231,16 @@ export function createWebviewGate(options: WebviewGateOptions): WebviewGate {
         return { allow: 'instance' }
       }
 
+      const authorized = hasMatchingSessionCookie(request.headers.get('cookie'), cookieName, session)
       const offered = request.headers.get('x-stacks-launch-token') ?? url.searchParams.get('session')
-      if (offered !== null) {
-        const expires = pending.get(offered)
+      const expires = offered === null ? undefined : pending.get(offered)
+      if (offered !== null)
         pending.delete(offered)
-        if (request.method !== 'GET' || expires === undefined || expires < Date.now())
-          return { response: new Response(refusal, { status: 401 }) }
+      // The window that already has the cookie needs no token: `session` may be
+      // one it used before (a reload, going back), or the app's own parameter.
+      if (offered !== null && !authorized && (request.method !== 'GET' || expires === undefined || expires < Date.now()))
+        return { response: new Response(refusal, { status: 401 }) }
+      if (request.method === 'GET' && expires !== undefined && expires >= Date.now()) {
         url.searchParams.delete('session')
         // Collapse leading slashes so `//evil.example` can never produce a protocol-relative redirect
         const safePath = `/${url.pathname.replace(/^\/+/, '')}`
@@ -248,8 +252,7 @@ export function createWebviewGate(options: WebviewGateOptions): WebviewGate {
         }
       }
 
-      const cookies = request.headers.get('cookie')
-      if (hasMatchingSessionCookie(cookies, cookieName, session)) return { allow: 'window' }
+      if (authorized) return { allow: 'window' }
       if (options.publicPaths?.length && matchesPath(url.pathname, options.publicPaths)) return { allow: 'public' }
       if (request.method === 'GET' && matchesPath(url.pathname, ASSET_PREFIXES)) return { allow: 'asset' }
       return { response: new Response(refusal, { status: 401 }) }

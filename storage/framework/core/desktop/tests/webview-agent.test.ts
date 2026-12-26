@@ -103,6 +103,26 @@ describe('the one-time token', () => {
   })
 })
 
+describe('a window that has its cookie', () => {
+  test('is not turned away over a session parameter it no longer needs', async () => {
+    const agent = await started()
+    const url = agent.launchUrl('/settings')
+    const { cookie } = await openWindow(agent, '/settings')
+
+    // Reloading or going back to the URL the window opened on.
+    await fetch(url, { redirect: 'manual' })
+    expect((await fetch(url, { headers: { cookie }, redirect: 'manual' })).status).toBe(200)
+    // The app's own parameter, on a page and on a write.
+    const app = await started({ handler: request => new Response(new URL(request.url).searchParams.get('session')) })
+    const own = await openWindow(app)
+    const answer = await fetch(`${app.origin}/api/x?session=5`, { method: 'POST', headers: { cookie: own.cookie } })
+    expect(answer.status).toBe(200)
+    expect(await answer.text()).toBe('5')
+    // Another app's cookie is still nothing.
+    expect((await fetch(`${app.origin}/api/x?session=5`, { headers: { cookie } })).status).toBe(401)
+  })
+})
+
 describe('who may call the agent', () => {
   test('a request without the cookie is refused, pages included', async () => {
     const agent = await started({ handler: () => new Response('secret') })
