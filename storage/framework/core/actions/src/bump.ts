@@ -5,6 +5,7 @@ import { isValidVersion, versionBump } from '@stacksjs/bumpx'
 import { describeGitHubRelease, publishVersionRelease } from './github-release'
 import { pantryLockViolations } from './pantry-lock'
 import { resolvePantryToolchain } from './pantry-toolchain'
+import { assertNothingElseStaged, rememberFiles } from './release-files'
 import { assertReleaseAvailable, readReleaseRefs, releasePushTarget } from './release-push-target'
 import { chooseReleaseVersion, resolveReleaseVersion } from './release-version'
 import { planNativeLibraryRelease } from './library/release-plan'
@@ -75,7 +76,10 @@ async function git(args: string[], cwd = p.projectPath(), options: { throwOnErro
 
 const libraryPlan = isFrameworkRelease ? undefined : await planNativeLibraryRelease({ cwd: p.projectPath(), bump: resolvedBumpArg, preid: options?.preid })
 const pushTarget = isDryRun ? undefined : releasePushTarget(p.projectPath(), isFrameworkRelease ? 'main' : libraryPlan?.sourceCi.branch)
-if (pushTarget) assertReleaseAvailable(p.projectPath(), pushTarget, resolvedBumpArg)
+if (pushTarget) {
+  assertReleaseAvailable(p.projectPath(), pushTarget, resolvedBumpArg)
+  assertNothingElseStaged(p.projectPath(), isFrameworkRelease)
+}
 const startingRef = pushTarget ? { branch: (await git(['symbolic-ref', 'HEAD'])).trim(), commit: (await git(['rev-parse', 'HEAD'])).trim() } : undefined
 
 /**
@@ -168,12 +172,30 @@ if (pantryToolchain && !pantryToolchain.ok)
 log.debug(`Release mode: ${isFrameworkRelease ? 'framework monorepo' : 'consumer app'} (${rootPkg?.name ?? 'unknown'})`)
 log.debug(`Bumping ${bumpFiles.length} package manifest(s) in ${bumpCwd}`)
 
+// Everything below rewrites these until the release is committed. A release that
+// stops on the way puts all of them back: only the lockfiles used to be, so the
+// manifests kept the version of a release that never happened and the next
+// attempt bumped from there.
+const restoreReleaseFiles = rememberFiles(isDryRun
+  ? []
+  : [...bumpFiles.map(file => join(bumpCwd, file)), rootManifest, ...['CHANGELOG.md', 'bun.lock', 'pantry.lock'].map(file => p.projectPath(file))])
+
+async function preparing<T>(work: () => T | Promise<T>): Promise<T> {
+  try {
+    return await work()
+  }
+  catch (error) {
+    restoreReleaseFiles()
+    throw error
+  }
+}
+
 // Drive bumpx through its SDK instead of spawning `bunx bumpx`. Git is handled
 // below (custom commit message + changelog staged first), so bumpx only rewrites
 // the version in each manifest: `commit/tag/push` off, `recursive` off (the file
 // list is explicit), `changelog` off (logsmith owns that). Passing `release`
 // non-interactively implies `yes`; the release resolves the version before writes.
-await versionBump({
+await preparing(() => versionBump({
   release: resolvedBumpArg,
   preid: options?.preid,
   files: bumpFiles,
@@ -189,12 +211,15 @@ await versionBump({
   dryRun: isDryRun,
   yes: true,
   verbose: isVerbose,
-})
+}))
 
 // On a dry run bumpx doesn't write the manifest, so trust the resolved arg for
 // the next version; otherwise read it back from the freshly bumped manifest.
-const nextVersion = isDryRun ? resolvedBumpArg : await readVersion(primaryManifest)
-if (nextVersion !== resolvedBumpArg) throw new Error(`Expected the prepared release version ${resolvedBumpArg}, found ${nextVersion}`)
+const nextVersion = isDryRun ? resolvedBumpArg : await preparing(() => readVersion(primaryManifest))
+if (nextVersion !== resolvedBumpArg) {
+  restoreReleaseFiles()
+  throw new Error(`Expected the prepared release version ${resolvedBumpArg}, found ${nextVersion}`)
+}
 
 // Generate the changelog through logsmith's SDK (was a `buddy changelog` shell
 // call into changelogen). `from` is the latest tag so only this release's
@@ -243,7 +268,7 @@ async function writeChangelog(): Promise<void> {
   writeFileSync(changelogPath, content)
 }
 
-await writeChangelog()
+await preparing(writeChangelog)
 
 // Pin every core package's lockstep dependencies to the freshly bumped
 // version. bumpx only rewrites each manifest's `version`, leaving `@stacksjs/*`
@@ -266,7 +291,7 @@ await writeChangelog()
 // Independently-versioned scoped deps (tlsx, dnsx, gitit, clapp, …) and
 // `workspace:*` links are left alone.
 if (!isDryRun && isFrameworkRelease)
-  pinLockstepDeps(nextVersion)
+  await preparing(() => pinLockstepDeps(nextVersion))
 
 async function refreshPantryLock(): Promise<void> {
   const lockPath = p.projectPath('pantry.lock')
@@ -337,20 +362,7 @@ async function refreshPantryLock(): Promise<void> {
 // exactly the lockfile it exists to reject. v0.74.33 committed a v1 lockfile
 // into a repository that requires v2, and CI failed on the release commit.
 const bunLockPath = p.projectPath('bun.lock')
-const pantryLockPath = p.projectPath('pantry.lock')
 const committedBunLock = existsSync(bunLockPath) ? readFileSync(bunLockPath) : null
-const committedPantryLock = existsSync(pantryLockPath) ? readFileSync(pantryLockPath) : null
-
-// An aborted release must leave the lockfiles exactly as it found them. Only
-// bun.lock used to be restored, so a release that stopped here still left a
-// pantry.lock rewritten by the failed attempt in the working tree - with, on
-// this machine, the `bun.sh` toolchain pin silently dropped from it.
-function restoreCommittedLockfiles(): void {
-  if (committedBunLock)
-    writeFileSync(bunLockPath, committedBunLock)
-  if (committedPantryLock)
-    writeFileSync(pantryLockPath, committedPantryLock)
-}
 
 // The package-version fan-out above changes hundreds of workspace manifests.
 // Keep the root Bun lockfile synchronized in the same release commit; otherwise
@@ -380,7 +392,7 @@ if (!isDryRun && isFrameworkRelease && committedBunLock) {
     })
   }
   catch (error) {
-    restoreCommittedLockfiles()
+    restoreReleaseFiles()
     throw error
   }
 
@@ -396,7 +408,7 @@ if (!isDryRun && isFrameworkRelease && committedBunLock) {
    * Restore first, then say which it was.
    */
   if (!existsSync(lockPath)) {
-    restoreCommittedLockfiles()
+    restoreReleaseFiles()
     throw new Error(
       'Release aborted: `bun install --lockfile-only` wrote no lockfile, so the previous one has been restored. '
       + 'This usually means a dependency range this bump just raised names a version that is not published yet - '
@@ -420,7 +432,7 @@ if (!isDryRun) {
     await refreshPantryLock()
   }
   catch (error) {
-    restoreCommittedLockfiles()
+    restoreReleaseFiles()
     throw error
   }
 }
@@ -440,7 +452,7 @@ if (!isDryRun && committedBunLock) {
   const regeneratedLock = readFileSync(lockPath, 'utf8')
   const producedVersion = lockfileVersion(regeneratedLock)
   if (expectedLockfileVersion == null || producedVersion !== expectedLockfileVersion) {
-    restoreCommittedLockfiles()
+    restoreReleaseFiles()
 
     // Say which side is behind. The mismatch has two opposite causes and only
     // one of them is the operator's Bun:
@@ -619,8 +631,16 @@ if (pushTarget && startingRef) {
   if ((await git(['symbolic-ref', 'HEAD'])).trim() !== startingRef.branch || (await git(['rev-parse', 'HEAD'])).trim() !== startingRef.commit)
     throw new Error('The release checkout changed during preparation. Review the prepared files before retrying.')
   assertReleaseAvailable(p.projectPath(), pushTarget, nextVersion)
-  await stageReleaseArtifacts()
-  await git(['commit', '-m', `chore: release v${nextVersion}`])
+  try {
+    await stageReleaseArtifacts()
+    await git(['commit', '-m', `chore: release v${nextVersion}`])
+  }
+  catch (error) {
+    // Nothing was committed: unstage what the release staged, then put it back.
+    await git(['reset', '--quiet'], p.projectPath(), { throwOnError: false })
+    restoreReleaseFiles()
+    throw error
+  }
   const commit = (await git(['rev-parse', 'HEAD'])).trim()
   const tag = `v${nextVersion}`
   let tagged = false

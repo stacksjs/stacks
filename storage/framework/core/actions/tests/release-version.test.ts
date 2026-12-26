@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -133,6 +133,61 @@ test('Buddy stops before writes for existing release refs and preserves its comm
     const released = await git(['rev-parse', 'HEAD'], app)
     expect(await git(['rev-parse', 'refs/heads/main'], remote)).toBe(released)
     expect(await git(['rev-parse', 'refs/tags/v1.0.1'], remote)).toBe(released)
+  }
+  finally { rmSync(directory, { recursive: true, force: true }) }
+}, 60_000)
+
+test('a release refuses staged work it does not own, and an aborted one puts every file back', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'stacks-release-abort-'))
+  const app = join(directory, 'app')
+  const run = async (args: string[], cwd = app) => {
+    const child = Bun.spawn(args, { cwd, env: { ...process.env, APP_ENV: 'test' }, stdout: 'pipe', stderr: 'pipe' })
+    const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+    return { code, stdout: stdout.trim(), stderr }
+  }
+  const git = async (args: string[], cwd = app) => {
+    const result = await run(['git', ...args], cwd)
+    expect(result.code, result.stderr).toBe(0)
+    return result.stdout
+  }
+  try {
+    const remote = join(directory, 'remote.git')
+    await git(['init', '--bare', '-q', remote], directory)
+    await git(['init', '-q', '-b', 'main', app], directory)
+    await git(['config', 'user.name', 'Release Test'])
+    await git(['config', 'user.email', 'release@test.local'])
+    writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'abort-release-check', version: '1.0.0' }))
+    writeFileSync(join(app, 'bunfig.toml'), 'preload = []\n')
+    await git(['add', '.'])
+    await git(['commit', '-qm', 'chore: start'])
+    await git(['remote', 'add', 'origin', remote])
+    await git(['push', '-qu', 'origin', 'main'])
+    const before = await git(['rev-parse', 'HEAD'])
+    const bump = () => run([process.execPath, `--config=${join(app, 'bunfig.toml')}`, '--no-env-file', join(import.meta.dir, '../src/bump.ts'), '--bump', 'patch'])
+
+    writeFileSync(join(app, 'half finished.ts'), 'export {}\n')
+    await git(['add', 'half finished.ts'])
+    const staged = await bump()
+    expect(staged.code).not.toBe(0)
+    expect(staged.stderr).toContain('half finished.ts')
+    expect(JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).version).toBe('1.0.0')
+    expect(await git(['diff', '--cached', '--name-only'])).toBe('half finished.ts')
+    await git(['restore', '--staged', '.'])
+
+    // The commit is the last thing that can stop a release before it exists.
+    writeFileSync(join(app, '.git/hooks/pre-commit'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    const aborted = await bump()
+    expect(aborted.code).not.toBe(0)
+    expect(JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).version).toBe('1.0.0')
+    expect(existsSync(join(app, 'CHANGELOG.md'))).toBe(false)
+    expect(await git(['status', '--porcelain'])).toBe('?? "half finished.ts"')
+    expect(await git(['rev-parse', 'HEAD'])).toBe(before)
+
+    rmSync(join(app, '.git/hooks/pre-commit'))
+    const released = await bump()
+    expect(released.code, `${released.stdout}\n${released.stderr}`).toBe(0)
+    expect(await git(['tag', '--list'])).toBe('v1.0.1')
+    expect(await git(['show', '--name-only', '--format=', 'HEAD'])).not.toContain('half finished')
   }
   finally { rmSync(directory, { recursive: true, force: true }) }
 }, 60_000)

@@ -10,6 +10,7 @@ import { projectPath } from '@stacksjs/path'
 import { assertPublicationAllowed } from './publication-preflight'
 import { runActions } from './helpers/utils'
 import { resolvePantryToolchain } from './pantry-toolchain'
+import { assertNothingElseStaged } from './release-files'
 import { assertReleaseAvailable, releasePushTarget } from './release-push-target'
 import { checkRegistryPresence, formatMissingPackages, frameworkPackages } from './release-registry-presence'
 import { chooseReleaseVersion, resolveReleaseVersion } from './release-version'
@@ -73,6 +74,7 @@ if (!isDryRun) {
     ? resolveReleaseVersion(version, bump, preid)
     : await chooseReleaseVersion(version, { subject: frameworkRelease ? 'framework' : 'app', preid })
   assertReleaseAvailable(projectPath(), target, next)
+  assertNothingElseStaged(projectPath(), frameworkRelease)
   passthrough.bump = next
 }
 
