@@ -217,6 +217,35 @@ describe('TOTP setup + enable/disable', () => {
     expect(await verifyTwoFactorLoginCode(userId, code)).toBe(false)
   })
 
+  test('codes sent at the same time count against one limit, the right one included', async () => {
+    const { RateLimiter } = await import('../src/rate-limiter')
+    RateLimiter.useMemoryStore()
+    const userId = await seedUser('2fa-burst@example.com')
+    const { secret } = await generateTwoFactorSetup('2fa-burst@example.com')
+    await enableTwoFactor(userId, secret, await generateTwoFactorToken(secret))
+    await db.updateTable('users').set({ two_factor_last_used_step: null } as never).where('id', '=', userId).execute()
+
+    const right = await generateTwoFactorToken(secret)
+    const wrong = Array.from({ length: 30 }, (_, i) => String(100_000 + i)).filter(code => code !== right)
+    const answers = await Promise.all([...wrong, right].map(code => verifyTwoFactorLoginCode(userId, code).catch((error: { status?: number }) => error.status)))
+    expect(answers.filter(answer => answer === false)).toHaveLength(5)
+    expect(answers.filter(answer => answer === true)).toHaveLength(0)
+    expect(answers.at(-1)).toBe(429)
+    RateLimiter.useMemoryStore()
+  })
+
+  test('a replayed valid code does not count toward the lockout', async () => {
+    const { RateLimiter } = await import('../src/rate-limiter')
+    RateLimiter.useMemoryStore()
+    const userId = await seedUser('2fa-replays@example.com')
+    const { secret } = await generateTwoFactorSetup('2fa-replays@example.com')
+    const code = await generateTwoFactorToken(secret)
+    await enableTwoFactor(userId, secret, code)
+    for (let i = 0; i < 7; i++)
+      expect(await verifyTwoFactorLoginCode(userId, code)).toBe(false)
+    expect(await RateLimiter.isRateLimited(`2fa:${userId}`)).toBe(false)
+  })
+
   test('verifyTwoFactorLoginCode is false when 2FA was never enabled', async () => {
     const userId = await seedUser('never-enabled@example.com')
     expect(await verifyTwoFactorLoginCode(userId, '123456')).toBe(false)

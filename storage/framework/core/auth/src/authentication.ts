@@ -568,7 +568,12 @@ export class Auth {
     // hash above so the response timing matches the wrong-password branch.
     // Every refusal is a security event (stacksjs/stacks#3608), whichever
     // guard asked: the web guard checks credentials through here too.
-    if (isRateLimited) {
+    //
+    // Asked again after the hash: guesses sent together all pass the first
+    // check, and each has to count against the limit before it is answered.
+    const matches = hashCheck && user !== undefined
+    const locked = isRateLimited || (matches ? await RateLimiter.isRateLimited(email) : !await RateLimiter.recordFailedAttempt(email))
+    if (locked) {
       announceSecurityEvent('user:login-failed', { id: user?.id ?? null, email, reason: 'locked' })
       return null
     }
@@ -586,7 +591,6 @@ export class Auth {
       return { user, plaintext: authPass, hash: hashToVerify }
     }
 
-    await RateLimiter.recordFailedAttempt(email)
     announceSecurityEvent('user:login-failed', { id: user?.id ?? null, email, reason: 'invalid-credentials' })
     return null
   }

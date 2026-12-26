@@ -20,7 +20,10 @@ export interface RateLimitEntry {
   lockedUntil: number
 }
 
-function recordFailure(current: RateLimitEntry | undefined, now: number): RateLimitEntry {
+function recordFailure(current: RateLimitEntry | undefined, now: number): RateLimitEntry | null {
+  // A locked key keeps the lockout it has: the caller is refused, not counted.
+  if (current && current.lockedUntil > now)
+    return null
   const expired = current && current.lockedUntil > 0 && current.lockedUntil <= now
   const entry = current && !expired ? current : { attempts: 0, lockedUntil: 0 }
   entry.attempts++
@@ -29,6 +32,15 @@ function recordFailure(current: RateLimitEntry | undefined, now: number): RateLi
     entry.attempts = 0
   }
   return entry
+}
+
+/** One counted failure less. A locked key holds exactly the limit, so it opens again one short of it. */
+function releaseFailure(current: RateLimitEntry | undefined, now: number): RateLimitEntry | null {
+  if (!current)
+    return null
+  if (current.lockedUntil > now)
+    return { attempts: maxFailedAttempts() - 1, lockedUntil: 0 }
+  return current.lockedUntil === 0 && current.attempts > 0 ? { attempts: current.attempts - 1, lockedUntil: 0 } : null
 }
 
 /**
@@ -46,8 +58,13 @@ function recordFailure(current: RateLimitEntry | undefined, now: number): RateLi
 export interface RateLimiterStore {
   get: (key: string) => Promise<RateLimitEntry | undefined> | RateLimitEntry | undefined
   delete: (key: string) => Promise<void> | void
-  /** Must update one failure atomically when the store is shared. */
-  recordFailedAttempt: (key: string, now: number, ttlMs: number) => Promise<void> | void
+  /**
+   * Must update one failure atomically when the store is shared. Return
+   * `false`, counting nothing, when the key is already locked out.
+   */
+  recordFailedAttempt: (key: string, now: number, ttlMs: number) => Promise<boolean | void> | boolean | void
+  /** Take one counted failure back, atomically when the store is shared. Without it the attempt stays counted. */
+  releaseAttempt?: (key: string, now: number, ttlMs: number) => Promise<void> | void
   close?: () => Promise<void> | void
 }
 
@@ -121,10 +138,19 @@ class MemoryStore implements RateLimiterStore {
     this.store.delete(key)
   }
 
-  recordFailedAttempt(key: string, now: number): void {
+  recordFailedAttempt(key: string, now: number): boolean {
     // No await between reading and writing: simultaneous first attempts must
     // not all observe an absent entry and overwrite each other with count 1.
-    this.set(key, recordFailure(this.get(key), now), LOCKOUT_DURATION)
+    const entry = recordFailure(this.get(key), now)
+    if (entry)
+      this.set(key, entry, LOCKOUT_DURATION)
+    return entry !== null
+  }
+
+  releaseAttempt(key: string, now: number): void {
+    const entry = releaseFailure(this.get(key), now)
+    if (entry)
+      this.set(key, entry, LOCKOUT_DURATION)
   }
 }
 
@@ -147,7 +173,10 @@ end
 local now = tonumber(ARGV[1])
 local ttl = tonumber(ARGV[2])
 local maximum = tonumber(ARGV[3])
-if locked_until > 0 and locked_until <= now then
+if locked_until > now then
+  return 0
+end
+if locked_until > 0 then
   attempts = 0
   locked_until = 0
 end
@@ -157,7 +186,27 @@ if attempts >= maximum then
   attempts = 0
 end
 redis.call('SET', KEYS[1], cjson.encode({ attempts = attempts, lockedUntil = locked_until }), 'PX', ttl)
-return locked_until
+return 1
+`
+
+const RELEASE_ATTEMPT_SCRIPT = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then
+  return 0
+end
+local decoded_ok, decoded = pcall(cjson.decode, raw)
+if not decoded_ok or type(decoded) ~= 'table' then
+  return 0
+end
+local attempts = tonumber(decoded.attempts) or 0
+local locked_until = tonumber(decoded.lockedUntil) or 0
+if locked_until > tonumber(ARGV[1]) then
+  attempts = tonumber(ARGV[3])
+elseif locked_until > 0 or attempts < 1 then
+  return 0
+end
+redis.call('SET', KEYS[1], cjson.encode({ attempts = attempts - 1, lockedUntil = 0 }), 'PX', tonumber(ARGV[2]))
+return 1
 `
 
 function redisUrl(options: RedisRateLimiterStoreOptions, configured: Parameters<typeof cacheRedisConnection>[0]): { url: string, prefix: string } {
@@ -223,10 +272,23 @@ export class RedisRateLimiterStore implements RateLimiterStore {
     await resolved.client.del(resolved.key)
   }
 
-  async recordFailedAttempt(key: string, now: number, ttlMs: number): Promise<void> {
+  async recordFailedAttempt(key: string, now: number, ttlMs: number): Promise<boolean> {
+    const resolved = await this.key(key)
+    const counted = await resolved.client.send('EVAL', [
+      RECORD_FAILURE_SCRIPT,
+      '1',
+      resolved.key,
+      String(now),
+      String(ttlMs),
+      String(maxFailedAttempts()),
+    ])
+    return Number(counted) === 1
+  }
+
+  async releaseAttempt(key: string, now: number, ttlMs: number): Promise<void> {
     const resolved = await this.key(key)
     await resolved.client.send('EVAL', [
-      RECORD_FAILURE_SCRIPT,
+      RELEASE_ATTEMPT_SCRIPT,
       '1',
       resolved.key,
       String(now),
@@ -278,8 +340,12 @@ export class FallbackRateLimiterStore implements RateLimiterStore {
     await this.attempt(() => this.shared.delete(key), () => undefined)
   }
 
-  async recordFailedAttempt(key: string, now: number, ttlMs: number): Promise<void> {
-    await this.attempt(() => this.shared.recordFailedAttempt(key, now, ttlMs), () => this.local.recordFailedAttempt(key, now))
+  async recordFailedAttempt(key: string, now: number, ttlMs: number): Promise<boolean | void> {
+    return this.attempt(() => this.shared.recordFailedAttempt(key, now, ttlMs), () => this.local.recordFailedAttempt(key, now))
+  }
+
+  async releaseAttempt(key: string, now: number, ttlMs: number): Promise<void> {
+    await this.attempt(() => this.shared.releaseAttempt?.(key, now, ttlMs), () => this.local.releaseAttempt(key, now))
   }
 
   async close(): Promise<void> {
@@ -339,11 +405,28 @@ export class RateLimiter {
     return userAttempts.lockedUntil > now
   }
 
-  static async recordFailedAttempt(email: string): Promise<void> {
+  /**
+   * Count a failure. `false` means the key was already locked out, so the
+   * caller must answer as it answers a locked key: a burst of guesses checked
+   * at the same time all pass `isRateLimited` first, and this is where the ones
+   * past the limit are told nothing. A guess that turns out right checks
+   * `isRateLimited` again before it is believed, for the same reason.
+   */
+  static async recordFailedAttempt(email: string): Promise<boolean> {
     email = email.toLowerCase()
     const now = Date.now()
     const active = await configuredStore()
-    await active.recordFailedAttempt(email, now, LOCKOUT_DURATION)
+    return await active.recordFailedAttempt(email, now, LOCKOUT_DURATION) !== false
+  }
+
+  /**
+   * Take back an attempt that was counted before it was checked and turned out
+   * not to be a wrong guess. Checks that are quick count first: a burst of
+   * them would otherwise all be answered before the first one counts.
+   */
+  static async releaseAttempt(email: string): Promise<void> {
+    const active = await configuredStore()
+    await active.releaseAttempt?.(email.toLowerCase(), Date.now(), LOCKOUT_DURATION)
   }
 
   static async resetAttempts(email: string): Promise<void> {

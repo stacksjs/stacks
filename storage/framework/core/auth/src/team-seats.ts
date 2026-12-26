@@ -103,6 +103,10 @@ export async function confirmUserPassword(userId: number | string, password: unk
     await RateLimiter.recordFailedAttempt(rlKey)
     return false
   }
+  // Guesses sent together all pass the first check; enough wrong ones have
+  // locked it by now.
+  if (await RateLimiter.isRateLimited(rlKey))
+    return false
   await RateLimiter.resetAttempts(rlKey)
   return true
 }

@@ -82,3 +82,25 @@ test.each(['get', 'recordFailedAttempt'] as const)('propagates a custom-store %s
     : RateLimiter.recordFailedAttempt('failure@example.invalid')
   await expect(operation).rejects.toBe(failure)
 })
+
+test('a failure on a locked key is refused, and does not extend the lockout', async () => {
+  RateLimiter.useMemoryStore()
+  const key = 'burst@example.invalid'
+  const counted = await Promise.all(Array.from({ length: 9 }, () => RateLimiter.recordFailedAttempt(key)))
+  expect(counted.filter(Boolean)).toHaveLength(5)
+  expect(await RateLimiter.recordFailedAttempt(key)).toBe(false)
+  await RateLimiter.resetAttempts(key)
+  expect(await RateLimiter.recordFailedAttempt(key)).toBe(true)
+})
+
+test('a released attempt no longer counts, and reopens a key it had locked', async () => {
+  RateLimiter.useMemoryStore()
+  const key = 'released@example.invalid'
+  await RateLimiter.releaseAttempt(key)
+  for (let i = 0; i < 5; i++) await RateLimiter.recordFailedAttempt(key)
+  expect(await RateLimiter.isRateLimited(key)).toBe(true)
+  await RateLimiter.releaseAttempt(key)
+  expect(await RateLimiter.isRateLimited(key)).toBe(false)
+  await RateLimiter.recordFailedAttempt(key)
+  expect(await RateLimiter.isRateLimited(key)).toBe(true)
+})

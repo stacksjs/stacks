@@ -36,10 +36,9 @@ export default new Action({
     // control that protects existence; the uniform response below is.
     const normalizedEmail = normalizeAuthEmail(String(email))
     const rateLimitKey = `password_reset:${normalizedEmail}`
-    if (await RateLimiter.isRateLimited(rateLimitKey))
+    // One call, so requests sent together cannot all pass a separate check.
+    if (!await RateLimiter.recordFailedAttempt(rateLimitKey))
       return response.error('Too many password reset attempts. Please try again later.', 429)
-
-    await RateLimiter.recordFailedAttempt(rateLimitKey)
 
     const user = await findAuthUserByEmail(normalizedEmail)
 

@@ -111,9 +111,9 @@ export async function sendMagicLink(email: string, options: SendMagicLinkOptions
   const normalized = normalizeAuthEmail(email)
   const rateKey = `magic:${normalized}`
 
-  if (await RateLimiter.isRateLimited(rateKey))
+  // One call, so requests sent together cannot all pass a separate check.
+  if (!await RateLimiter.recordFailedAttempt(rateKey))
     return
-  await RateLimiter.recordFailedAttempt(rateKey)
 
   // Sending a sign-in credential must use current email ownership. A lagged
   // replica may retain an address the account has already removed.

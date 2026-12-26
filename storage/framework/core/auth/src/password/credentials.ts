@@ -242,6 +242,10 @@ export async function changePassword(userId: number, currentPassword: string, ne
     await RateLimiter.recordFailedAttempt(rlKey)
     return { success: false, reason: 'invalid-current-password' }
   }
+  // Guesses sent together all pass the first check; enough wrong ones have
+  // locked it by now.
+  if (await RateLimiter.isRateLimited(rlKey))
+    return { success: false, reason: 'invalid-current-password' }
   await RateLimiter.resetAttempts(rlKey)
 
   // A required change to the same password would be no change, whatever the

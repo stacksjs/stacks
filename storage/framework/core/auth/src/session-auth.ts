@@ -136,13 +136,16 @@ export async function sessionLogin(
   const hashToVerify = user?.password || DUMMY_BCRYPT_HASH
   const isValid = await verifyHash(password, hashToVerify)
 
-  if (isRateLimited) {
+  // Asked again after the hash: guesses sent together all pass the first
+  // check, and each has to count against the limit before it is answered.
+  const matches = isValid && user !== undefined
+  const locked = isRateLimited || (matches ? await RateLimiter.isRateLimited(normalizedEmail) : !await RateLimiter.recordFailedAttempt(normalizedEmail))
+  if (locked) {
     announceSecurityEvent('user:login-failed', { id: user?.id ?? null, email: normalizedEmail || null, reason: 'locked' })
     throw new HttpError(429, 'Too many login attempts. Please try again later.')
   }
 
   if (!isValid || !user) {
-    await RateLimiter.recordFailedAttempt(normalizedEmail)
     announceSecurityEvent('user:login-failed', { id: user?.id ?? null, email: normalizedEmail || null, reason: 'invalid-credentials' })
     throw new HttpError(401, 'Invalid credentials')
   }

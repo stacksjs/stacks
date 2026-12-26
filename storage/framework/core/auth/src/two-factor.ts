@@ -34,6 +34,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import { isSealed, openSealed, seal } from '@stacksjs/security'
 import { verifyTOTPWithCounter } from '@stacksjs/ts-auth'
@@ -313,17 +314,25 @@ export async function verifyTwoFactorLoginCode(userId: number, code: string): Pr
   // the correct password. Throws HttpError(429) when locked out, exactly like
   // the password step (Auth.attempt). stacksjs/stacks#1985.
   const rateKey = `${TWO_FACTOR_RATE_LIMIT_PREFIX}${userId}`
-  await RateLimiter.validateAttempt(rateKey, () => announceSecurityEvent('user:login-failed', { id: userId, email: null, reason: 'locked' }))
+  const refused = () => announceSecurityEvent('user:login-failed', { id: userId, email: null, reason: 'locked' })
+  await RateLimiter.validateAttempt(rateKey, refused)
 
   const { stored, secret, enabled } = await readTwoFactorRow(userId)
   if (!enabled || !secret || stored === null)
     return false
 
+  // Counted before it is checked, and taken back below unless it is wrong.
+  // Counting afterwards let a burst through: a right code matches sooner than
+  // a wrong one is ruled out, so it was believed before any of them counted.
+  if (!await RateLimiter.recordFailedAttempt(rateKey)) {
+    refused()
+    throw new HttpError(429, 'Too many login attempts. Please try again later.')
+  }
+
   const { valid, counter: step } = await verifyTOTPWithCounter(code, { secret })
   if (!valid || step === null) {
-    // Only a genuine wrong code counts toward the lockout; a fresh valid code
-    // clears the counter so a legitimate user is never progressively locked.
-    await RateLimiter.recordFailedAttempt(rateKey)
+    // Only a genuine wrong code stays counted toward the lockout; a fresh valid
+    // code clears the counter so a legitimate user is never progressively locked.
     announceSecurityEvent('user:login-failed', { id: userId, email: null, reason: 'invalid-two-factor-code' })
     return false
   }
@@ -336,11 +345,10 @@ export async function verifyTwoFactorLoginCode(userId: number, code: string): Pr
   // MATCHED counter, not the server clock: a code accepted from either side
   // of the clock-skew window must stay consumed as the server clock advances.
   const lastStep = await getLastUsedTwoFactorStep(userId)
-  if (lastStep !== null && step <= lastStep)
+  if ((lastStep !== null && step <= lastStep) || !await claimTwoFactorStep(userId, stored, step, lastStep, await resealIfPlaintext(stored))) {
+    await RateLimiter.releaseAttempt(rateKey)
     return false
-
-  if (!await claimTwoFactorStep(userId, stored, step, lastStep, await resealIfPlaintext(stored)))
-    return false
+  }
   await RateLimiter.resetAttempts(rateKey)
   return true
 }

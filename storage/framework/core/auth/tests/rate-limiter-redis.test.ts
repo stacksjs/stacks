@@ -24,6 +24,10 @@ test.skipIf(!redisUrl)('Redis rate-limit failures are atomic across worker store
     await second.recordFailedAttempt(key, now, ttl)
     expect(await first.get(key)).toEqual({ attempts: 0, lockedUntil: now + ttl })
     expect(await second.get(key)).toEqual({ attempts: 0, lockedUntil: now + ttl })
+    expect(await first.recordFailedAttempt(key, now + 1, ttl)).toBe(false)
+    expect(await first.get(key)).toEqual({ attempts: 0, lockedUntil: now + ttl })
+    await second.releaseAttempt(key, now + 1, ttl)
+    expect(await first.get(key)).toEqual({ attempts: 4, lockedUntil: 0 })
 
     await first.delete(key)
     expect(await second.get(key)).toBeUndefined()

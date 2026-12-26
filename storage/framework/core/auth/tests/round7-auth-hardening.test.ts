@@ -20,7 +20,7 @@ import {
   resetDefaultOidcSigningKey,
   verifyIdToken,
 } from '../src/oauth-oidc'
-import { revokeAccountCredentials } from '../src/password/credentials'
+import { changePassword, revokeAccountCredentials } from '../src/password/credentials'
 import { RateLimiter } from '../src/rate-limiter'
 import { flushRbacCache, setRbacStore } from '../src/rbac'
 import { createBqbRbacStore } from '../src/rbac-store-bqb'
@@ -32,6 +32,8 @@ import {
   type RememberTokenRecord,
   type RememberTokenStore,
 } from '../src/remember-me'
+import { sessionLogin } from '../src/session-auth'
+import { confirmUserPassword } from '../src/team-seats'
 import { createToken } from '../src/tokens'
 import { ensureFrameworkAuthTables } from './helpers/auth-schema'
 
@@ -284,6 +286,42 @@ describe('@stacksjs/auth Round 7 P0 security hardening', () => {
         const loggedIn = await webGuard.login({ email: realUserEmail, password: realUserPassword })
         expect(loggedIn?.user?.id).toBe(1)
       })
+    })
+  })
+
+  describe('Guesses sent at the same time', () => {
+    test('only as many as the limit allows are told the password was wrong', async () => {
+      const { listen, off } = await import('@stacksjs/events')
+      const reasons: string[] = []
+      const heard = (event: { email: string | null, reason: string }) => { if (event.email === realUserEmail) reasons.push(event.reason) }
+      listen('user:login-failed', heard as never)
+      try {
+        const answers = await Promise.all(Array.from({ length: 12 }, () => Auth.attempt({ email: realUserEmail, password: 'wrong-password' })))
+        expect(answers.every(answer => answer === false)).toBe(true)
+      }
+      finally {
+        off('user:login-failed', heard as never)
+      }
+      expect(reasons.filter(reason => reason === 'invalid-credentials')).toHaveLength(5)
+      expect(reasons.filter(reason => reason === 'locked')).toHaveLength(7)
+    })
+
+    test('the right password is refused when the others locked the account while it was hashed', async () => {
+      for (const signIn of [
+        () => Auth.attempt({ email: realUserEmail, password: realUserPassword }),
+        () => sessionLogin(realUserEmail, realUserPassword).then(() => true, (error: { status?: number }) => error.status),
+        () => confirmUserPassword(1, realUserPassword),
+        () => changePassword(1, realUserPassword, 'A-new-correct-horse-7!').then(result => result.success),
+      ]) {
+        let reads = 0
+        RateLimiter.useStore({
+          get: () => reads++ === 0 ? undefined : { attempts: 0, lockedUntil: Date.now() + 60_000 },
+          delete: () => { throw new Error('a refused sign-in must not clear the lockout') },
+          recordFailedAttempt: () => false,
+        })
+        expect([false, 429]).toContain(await signIn() as never)
+        expect(reads).toBe(2)
+      }
     })
   })
 
