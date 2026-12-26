@@ -8,6 +8,8 @@ import { withDeployedEnvironmentNames } from '@stacksjs/env/environment-names'
 import { path } from '@stacksjs/path'
 import { getErrorMessage } from '@stacksjs/utils'
 import type { CloudConfig } from '@stacksjs/ts-cloud'
+import { useContainerImage } from './container-image'
+import { findStack, settledStack } from './stack-state'
 import { CLOUDFORMATION_INLINE_TEMPLATE_BYTES, ensureTemplateBucket, templateBucketName } from './template-bucket'
 
 // Load cloud config lazily to avoid import issues
@@ -68,6 +70,8 @@ async function getAwsAccountId(region: string): Promise<string> {
 interface DeployStackOptions {
   environment: string
   region: string
+  /** The container image this deploy pushed, for the stack's services to run. */
+  image?: string
   waitForCompletion?: boolean
   verbose?: boolean
 }
@@ -85,8 +89,9 @@ interface DeployFrontendOptions {
 async function generateTemplate(options: {
   environment: string
   projectName: string
+  image?: string
 }): Promise<string> {
-  const { environment } = options
+  const { environment, image } = options
   const cloudConfig = await getCloudConfig()
   if (!cloudConfig) {
     throw new Error('Cloud configuration not found. Ensure config/cloud.ts exports tsCloud.')
@@ -105,695 +110,7 @@ async function generateTemplate(options: {
 
   // Use compact JSON to stay under CloudFormation 51200 byte inline limit
   const template = generator.generate().getBuilder().build()
-  return JSON.stringify(template)
-}
-
-/**
- * Generate CloudFormation template for Serverless (ECS + S3 + CloudFront) infrastructure
- * Supports: ECS Fargate for API, S3 + CloudFront for frontend, ALB, auto-scaling
- */
-async function generateServerlessTemplate(options: {
-  environment: string
-  projectName: string
-  domain?: string
-  imageUri?: string
-}): Promise<string> {
-  const { environment, projectName, domain, imageUri } = options
-  const stackSlug = `${projectName}-${environment}`
-
-  // Load cloud config
-  const cloudConfig = await getCloudConfig()
-  const siteDomain = domain || cloudConfig?.infrastructure?.dns?.domain || 'stacksjs.com'
-  const sslConfig = cloudConfig?.infrastructure?.ssl || { enabled: true, provider: 'acm' }
-  const computeConfig = cloudConfig?.infrastructure?.compute
-  const serverlessConfig = computeConfig?.serverless || {
-    cpu: 512,
-    memory: 1024,
-    desiredCount: 2,
-  }
-
-  // Container configuration
-  const cpu = serverlessConfig.cpu || 512
-  const memory = serverlessConfig.memory || 1024
-  const port = 3000
-  const desiredCount = serverlessConfig.desiredCount || 2
-  const healthCheckPath = '/health'
-  const rawAutoScaling = computeConfig?.autoScaling
-  const autoScalingConfig = {
-    min: rawAutoScaling?.min ?? 1,
-    max: rawAutoScaling?.max ?? 10,
-    targetCpuUtilization: rawAutoScaling?.scaleUpThreshold ?? 70,
-    targetMemoryUtilization: 80,
-  }
-
-  // DNS configuration
-  const dnsConfig = cloudConfig?.infrastructure?.dns || {}
-  const hostedZoneId = dnsConfig.hostedZoneId || ''
-  const sslDomains = sslConfig.domains || [siteDomain, `www.${siteDomain}`]
-
-  log.debug(`  Mode: Serverless (ECS Fargate + S3 + CloudFront)`)
-  log.debug(`  Container: ${cpu} CPU, ${memory}MB memory`)
-  log.debug(`  Desired count: ${desiredCount}`)
-  log.debug(`  Auto Scaling: ${autoScalingConfig.min}-${autoScalingConfig.max} tasks`)
-
-  // Build resources object
-  const resources: Record<string, any> = {
-    // VPC
-    VPC: {
-      Type: 'AWS::EC2::VPC',
-      Properties: {
-        CidrBlock: '10.0.0.0/16',
-        EnableDnsHostnames: true,
-        EnableDnsSupport: true,
-        Tags: [{ Key: 'Name', Value: `${stackSlug}-vpc` }, { Key: 'Environment', Value: environment }],
-      },
-    },
-    InternetGateway: {
-      Type: 'AWS::EC2::InternetGateway',
-      Properties: { Tags: [{ Key: 'Name', Value: `${stackSlug}-igw` }, { Key: 'Environment', Value: environment }] },
-    },
-    AttachGateway: {
-      Type: 'AWS::EC2::VPCGatewayAttachment',
-      Properties: { VpcId: { Ref: 'VPC' }, InternetGatewayId: { Ref: 'InternetGateway' } },
-    },
-    PublicSubnet1: {
-      Type: 'AWS::EC2::Subnet',
-      Properties: {
-        VpcId: { Ref: 'VPC' },
-        CidrBlock: '10.0.1.0/24',
-        AvailabilityZone: { 'Fn::Select': [0, { 'Fn::GetAZs': '' }] },
-        MapPublicIpOnLaunch: true,
-        Tags: [{ Key: 'Name', Value: `${stackSlug}-public-1` }, { Key: 'Environment', Value: environment }],
-      },
-    },
-    PublicSubnet2: {
-      Type: 'AWS::EC2::Subnet',
-      Properties: {
-        VpcId: { Ref: 'VPC' },
-        CidrBlock: '10.0.2.0/24',
-        AvailabilityZone: { 'Fn::Select': [1, { 'Fn::GetAZs': '' }] },
-        MapPublicIpOnLaunch: true,
-        Tags: [{ Key: 'Name', Value: `${stackSlug}-public-2` }, { Key: 'Environment', Value: environment }],
-      },
-    },
-    PublicRouteTable: {
-      Type: 'AWS::EC2::RouteTable',
-      Properties: { VpcId: { Ref: 'VPC' }, Tags: [{ Key: 'Name', Value: `${stackSlug}-public-rt` }] },
-    },
-    PublicRoute: {
-      Type: 'AWS::EC2::Route',
-      DependsOn: 'AttachGateway',
-      Properties: { RouteTableId: { Ref: 'PublicRouteTable' }, DestinationCidrBlock: '0.0.0.0/0', GatewayId: { Ref: 'InternetGateway' } },
-    },
-    SubnetRouteTableAssociation1: {
-      Type: 'AWS::EC2::SubnetRouteTableAssociation',
-      Properties: { SubnetId: { Ref: 'PublicSubnet1' }, RouteTableId: { Ref: 'PublicRouteTable' } },
-    },
-    SubnetRouteTableAssociation2: {
-      Type: 'AWS::EC2::SubnetRouteTableAssociation',
-      Properties: { SubnetId: { Ref: 'PublicSubnet2' }, RouteTableId: { Ref: 'PublicRouteTable' } },
-    },
-
-    // ECR Repository is created manually before CloudFormation
-    // to ensure the Docker image is available before ECS Service starts
-
-    // ECS Cluster
-    ECSCluster: {
-      Type: 'AWS::ECS::Cluster',
-      Properties: {
-        ClusterName: `${stackSlug}-cluster`,
-        Tags: [{ Key: 'Environment', Value: environment }],
-      },
-    },
-
-    // IAM Role for ECS Task Execution
-    ECSTaskExecutionRole: {
-      Type: 'AWS::IAM::Role',
-      Properties: {
-        AssumeRolePolicyDocument: {
-          Version: '2012-10-17',
-          Statement: [{ Effect: 'Allow', Principal: { Service: 'ecs-tasks.amazonaws.com' }, Action: 'sts:AssumeRole' }],
-        },
-        ManagedPolicyArns: [
-          'arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy',
-        ],
-      },
-    },
-
-    // IAM Role for ECS Task (application permissions)
-    ECSTaskRole: {
-      Type: 'AWS::IAM::Role',
-      Properties: {
-        AssumeRolePolicyDocument: {
-          Version: '2012-10-17',
-          Statement: [{ Effect: 'Allow', Principal: { Service: 'ecs-tasks.amazonaws.com' }, Action: 'sts:AssumeRole' }],
-        },
-        ManagedPolicyArns: [
-          'arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess',
-          'arn:aws:iam::aws:policy/CloudWatchLogsFullAccess',
-        ],
-      },
-    },
-
-    // CloudWatch Log Group
-    ECSLogGroup: {
-      Type: 'AWS::Logs::LogGroup',
-      Properties: {
-        LogGroupName: `/ecs/${stackSlug}-api`,
-        RetentionInDays: 7,
-      },
-    },
-
-    // ECS Task Definition
-    ECSTaskDefinition: {
-      Type: 'AWS::ECS::TaskDefinition',
-      Properties: {
-        Family: `${stackSlug}-api`,
-        NetworkMode: 'awsvpc',
-        RequiresCompatibilities: ['FARGATE'],
-        Cpu: String(cpu),
-        Memory: String(memory),
-        ExecutionRoleArn: { 'Fn::GetAtt': ['ECSTaskExecutionRole', 'Arn'] },
-        TaskRoleArn: { 'Fn::GetAtt': ['ECSTaskRole', 'Arn'] },
-        ContainerDefinitions: [
-          {
-            Name: 'api',
-            Image: imageUri || { 'Fn::Sub': `\${AWS::AccountId}.dkr.ecr.\${AWS::Region}.amazonaws.com/${stackSlug}-api:latest` },
-            PortMappings: [{ ContainerPort: port, Protocol: 'tcp' }],
-            Environment: [
-              { Name: 'APP_ENV', Value: environment },
-              { Name: 'NODE_ENV', Value: environment },
-              { Name: 'PORT', Value: String(port) },
-            ],
-            LogConfiguration: {
-              LogDriver: 'awslogs',
-              Options: {
-                'awslogs-group': { Ref: 'ECSLogGroup' },
-                'awslogs-region': { Ref: 'AWS::Region' },
-                'awslogs-stream-prefix': 'api',
-              },
-            },
-            HealthCheck: {
-              Command: [`CMD-SHELL`, `wget --quiet --tries=1 --spider http://localhost:${port}${healthCheckPath} || exit 1`],
-              Interval: 30,
-              Timeout: 5,
-              Retries: 3,
-              StartPeriod: 120,
-            },
-          },
-        ],
-        Tags: [{ Key: 'Environment', Value: environment }],
-      },
-    },
-
-    // Application Load Balancer Security Group
-    ALBSecurityGroup: {
-      Type: 'AWS::EC2::SecurityGroup',
-      Properties: {
-        GroupDescription: 'Security group for Application Load Balancer',
-        VpcId: { Ref: 'VPC' },
-        SecurityGroupIngress: [
-          { IpProtocol: 'tcp', FromPort: 80, ToPort: 80, CidrIp: '0.0.0.0/0' },
-          { IpProtocol: 'tcp', FromPort: 443, ToPort: 443, CidrIp: '0.0.0.0/0' },
-        ],
-        SecurityGroupEgress: [{ IpProtocol: '-1', CidrIp: '0.0.0.0/0' }],
-        Tags: [{ Key: 'Name', Value: `${stackSlug}-alb-sg` }, { Key: 'Environment', Value: environment }],
-      },
-    },
-
-    // ECS Service Security Group
-    ECSSecurityGroup: {
-      Type: 'AWS::EC2::SecurityGroup',
-      Properties: {
-        GroupDescription: 'Security group for ECS tasks',
-        VpcId: { Ref: 'VPC' },
-        SecurityGroupIngress: [
-          { IpProtocol: 'tcp', FromPort: port, ToPort: port, SourceSecurityGroupId: { Ref: 'ALBSecurityGroup' } },
-        ],
-        SecurityGroupEgress: [{ IpProtocol: '-1', CidrIp: '0.0.0.0/0' }],
-        Tags: [{ Key: 'Name', Value: `${stackSlug}-ecs-sg` }, { Key: 'Environment', Value: environment }],
-      },
-    },
-
-    // Application Load Balancer
-    ApplicationLoadBalancer: {
-      Type: 'AWS::ElasticLoadBalancingV2::LoadBalancer',
-      Properties: {
-        Name: `${stackSlug}-alb`,
-        Type: 'application',
-        Scheme: 'internet-facing',
-        IpAddressType: 'ipv4',
-        Subnets: [{ Ref: 'PublicSubnet1' }, { Ref: 'PublicSubnet2' }],
-        SecurityGroups: [{ Ref: 'ALBSecurityGroup' }],
-        Tags: [{ Key: 'Environment', Value: environment }],
-      },
-    },
-
-    // Target Group
-    ECSTargetGroup: {
-      Type: 'AWS::ElasticLoadBalancingV2::TargetGroup',
-      Properties: {
-        Name: `${stackSlug}-tg`,
-        Port: port,
-        Protocol: 'HTTP',
-        VpcId: { Ref: 'VPC' },
-        TargetType: 'ip',
-        HealthCheckEnabled: true,
-        HealthCheckPath: healthCheckPath,
-        HealthCheckProtocol: 'HTTP',
-        HealthCheckIntervalSeconds: 30,
-        HealthCheckTimeoutSeconds: 5,
-        HealthyThresholdCount: 2,
-        UnhealthyThresholdCount: 5,
-        Matcher: { HttpCode: '200' },
-        TargetGroupAttributes: [
-          { Key: 'deregistration_delay.timeout_seconds', Value: '30' },
-        ],
-        Tags: [{ Key: 'Environment', Value: environment }],
-      },
-    },
-
-    // ALB Listener (HTTP)
-    ALBListener: {
-      Type: 'AWS::ElasticLoadBalancingV2::Listener',
-      Properties: {
-        LoadBalancerArn: { Ref: 'ApplicationLoadBalancer' },
-        Port: 80,
-        Protocol: 'HTTP',
-        DefaultActions: [
-          {
-            Type: 'forward',
-            TargetGroupArn: { Ref: 'ECSTargetGroup' },
-          },
-        ],
-      },
-    },
-
-    // ECS Service
-    ECSService: {
-      Type: 'AWS::ECS::Service',
-      DependsOn: 'ALBListener',
-      Properties: {
-        ServiceName: `${stackSlug}-api-service`,
-        Cluster: { Ref: 'ECSCluster' },
-        TaskDefinition: { Ref: 'ECSTaskDefinition' },
-        DesiredCount: desiredCount,
-        LaunchType: 'FARGATE',
-        NetworkConfiguration: {
-          AwsvpcConfiguration: {
-            AssignPublicIp: 'ENABLED',
-            Subnets: [{ Ref: 'PublicSubnet1' }, { Ref: 'PublicSubnet2' }],
-            SecurityGroups: [{ Ref: 'ECSSecurityGroup' }],
-          },
-        },
-        LoadBalancers: [
-          {
-            ContainerName: 'api',
-            ContainerPort: port,
-            TargetGroupArn: { Ref: 'ECSTargetGroup' },
-          },
-        ],
-        HealthCheckGracePeriodSeconds: 300,
-        Tags: [{ Key: 'Environment', Value: environment }],
-      },
-    },
-
-    // Auto Scaling Target
-    ECSAutoScalingTarget: {
-      Type: 'AWS::ApplicationAutoScaling::ScalableTarget',
-      Properties: {
-        MaxCapacity: autoScalingConfig.max,
-        MinCapacity: autoScalingConfig.min,
-        ResourceId: { 'Fn::Sub': 'service/${ECSCluster}/${ECSService.Name}' },
-        RoleARN: { 'Fn::Sub': 'arn:aws:iam::${AWS::AccountId}:role/aws-service-role/ecs.application-autoscaling.amazonaws.com/AWSServiceRoleForApplicationAutoScaling_ECSService' },
-        ScalableDimension: 'ecs:service:DesiredCount',
-        ServiceNamespace: 'ecs',
-      },
-    },
-
-    // Auto Scaling Policy - CPU
-    ECSAutoScalingPolicyCPU: {
-      Type: 'AWS::ApplicationAutoScaling::ScalingPolicy',
-      Properties: {
-        PolicyName: `${stackSlug}-cpu-scaling`,
-        PolicyType: 'TargetTrackingScaling',
-        ScalingTargetId: { Ref: 'ECSAutoScalingTarget' },
-        TargetTrackingScalingPolicyConfiguration: {
-          TargetValue: autoScalingConfig.targetCpuUtilization,
-          PredefinedMetricSpecification: {
-            PredefinedMetricType: 'ECSServiceAverageCPUUtilization',
-          },
-          ScaleInCooldown: 300,
-          ScaleOutCooldown: 60,
-        },
-      },
-    },
-
-    // Auto Scaling Policy - Memory
-    ECSAutoScalingPolicyMemory: {
-      Type: 'AWS::ApplicationAutoScaling::ScalingPolicy',
-      Properties: {
-        PolicyName: `${stackSlug}-memory-scaling`,
-        PolicyType: 'TargetTrackingScaling',
-        ScalingTargetId: { Ref: 'ECSAutoScalingTarget' },
-        TargetTrackingScalingPolicyConfiguration: {
-          TargetValue: autoScalingConfig.targetMemoryUtilization,
-          PredefinedMetricSpecification: {
-            PredefinedMetricType: 'ECSServiceAverageMemoryUtilization',
-          },
-          ScaleInCooldown: 300,
-          ScaleOutCooldown: 60,
-        },
-      },
-    },
-
-    // S3 Bucket for Frontend
-    FrontendBucket: {
-      Type: 'AWS::S3::Bucket',
-      DeletionPolicy: 'Retain',
-      Properties: {
-        BucketName: { 'Fn::Sub': `${stackSlug}-frontend-\${AWS::AccountId}` },
-        WebsiteConfiguration: {
-          IndexDocument: 'index.html',
-          ErrorDocument: 'index.html',
-        },
-        PublicAccessBlockConfiguration: {
-          BlockPublicAcls: false,
-          BlockPublicPolicy: false,
-          IgnorePublicAcls: false,
-          RestrictPublicBuckets: false,
-        },
-        CorsConfiguration: {
-          CorsRules: [{ AllowedHeaders: ['*'], AllowedMethods: ['GET', 'HEAD'], AllowedOrigins: ['*'], MaxAge: 3600 }],
-        },
-        Tags: [{ Key: 'Environment', Value: environment }],
-      },
-    },
-
-    // S3 Bucket Policy for Frontend
-    FrontendBucketPolicy: {
-      Type: 'AWS::S3::BucketPolicy',
-      Properties: {
-        Bucket: { Ref: 'FrontendBucket' },
-        PolicyDocument: {
-          Version: '2012-10-17',
-          Statement: [{ Effect: 'Allow', Principal: '*', Action: 's3:GetObject', Resource: { 'Fn::Sub': 'arn:aws:s3:::${FrontendBucket}/*' } }],
-        },
-      },
-    },
-
-    // S3 Bucket for Assets
-    AssetsBucket: {
-      Type: 'AWS::S3::Bucket',
-      DeletionPolicy: 'Retain',
-      Properties: {
-        BucketName: { 'Fn::Sub': `${stackSlug}-assets-\${AWS::AccountId}` },
-        PublicAccessBlockConfiguration: { BlockPublicAcls: false, BlockPublicPolicy: false, IgnorePublicAcls: false, RestrictPublicBuckets: false },
-        CorsConfiguration: { CorsRules: [{ AllowedHeaders: ['*'], AllowedMethods: ['GET', 'HEAD'], AllowedOrigins: ['*'], MaxAge: 3600 }] },
-        Tags: [{ Key: 'Environment', Value: environment }],
-      },
-    },
-
-    // S3 Bucket Policy for Assets
-    AssetsBucketPolicy: {
-      Type: 'AWS::S3::BucketPolicy',
-      Properties: {
-        Bucket: { Ref: 'AssetsBucket' },
-        PolicyDocument: {
-          Version: '2012-10-17',
-          Statement: [{ Effect: 'Allow', Principal: '*', Action: 's3:GetObject', Resource: { 'Fn::Sub': 'arn:aws:s3:::${AssetsBucket}/*' } }],
-        },
-      },
-    },
-
-    // S3 Bucket for Documentation
-    DocsBucket: {
-      Type: 'AWS::S3::Bucket',
-      DeletionPolicy: 'Retain',
-      Properties: {
-        BucketName: { 'Fn::Sub': `${stackSlug}-docs-\${AWS::AccountId}` },
-        WebsiteConfiguration: {
-          IndexDocument: 'index.html',
-          ErrorDocument: '404.html',
-        },
-        PublicAccessBlockConfiguration: { BlockPublicAcls: false, BlockPublicPolicy: false, IgnorePublicAcls: false, RestrictPublicBuckets: false },
-        CorsConfiguration: { CorsRules: [{ AllowedHeaders: ['*'], AllowedMethods: ['GET', 'HEAD'], AllowedOrigins: ['*'], MaxAge: 3600 }] },
-        Tags: [{ Key: 'Environment', Value: environment }, { Key: 'Purpose', Value: 'documentation' }],
-      },
-    },
-
-    // CloudFront Origin Access Control for S3
-    CloudFrontOAC: {
-      Type: 'AWS::CloudFront::OriginAccessControl',
-      Properties: {
-        OriginAccessControlConfig: {
-          Name: { 'Fn::Sub': `${stackSlug}-oac` },
-          OriginAccessControlOriginType: 's3',
-          SigningBehavior: 'always',
-          SigningProtocol: 'sigv4',
-        },
-      },
-    },
-
-    // CloudFront Distribution
-    CloudFrontDistribution: {
-      Type: 'AWS::CloudFront::Distribution',
-      DependsOn: ['FrontendBucket', 'ApplicationLoadBalancer'],
-      Properties: {
-        DistributionConfig: {
-          Enabled: true,
-          Comment: { 'Fn::Sub': `${stackSlug} CloudFront Distribution` },
-          DefaultRootObject: 'index.html',
-          PriceClass: 'PriceClass_100',
-          HttpVersion: 'http2and3',
-          IPV6Enabled: true,
-          // Origins: S3 for frontend, S3 for docs, ALB for API
-          Origins: [
-            {
-              Id: 'S3Origin',
-              DomainName: { 'Fn::GetAtt': ['FrontendBucket', 'RegionalDomainName'] },
-              S3OriginConfig: {
-                OriginAccessIdentity: '',
-              },
-              OriginAccessControlId: { 'Fn::GetAtt': ['CloudFrontOAC', 'Id'] },
-            },
-            {
-              Id: 'DocsS3Origin',
-              DomainName: { 'Fn::GetAtt': ['DocsBucket', 'RegionalDomainName'] },
-              S3OriginConfig: {
-                OriginAccessIdentity: '',
-              },
-              OriginAccessControlId: { 'Fn::GetAtt': ['CloudFrontOAC', 'Id'] },
-            },
-            {
-              Id: 'ALBOrigin',
-              DomainName: { 'Fn::GetAtt': ['ApplicationLoadBalancer', 'DNSName'] },
-              CustomOriginConfig: {
-                HTTPPort: 80,
-                HTTPSPort: 443,
-                OriginProtocolPolicy: 'https-only',
-                OriginSSLProtocols: ['TLSv1.2'],
-              },
-            },
-          ],
-          // Default behavior: serve from S3
-          DefaultCacheBehavior: {
-            TargetOriginId: 'S3Origin',
-            ViewerProtocolPolicy: 'redirect-to-https',
-            AllowedMethods: ['GET', 'HEAD', 'OPTIONS'],
-            CachedMethods: ['GET', 'HEAD'],
-            Compress: true,
-            CachePolicyId: '658327ea-f89d-4fab-a63d-7e88639e58f6', // CachingOptimized
-            OriginRequestPolicyId: '88a5eaf4-2fd4-4709-b370-b4c650ea3fcf', // CORS-S3Origin
-          },
-          // Cache behaviors for API routes and docs
-          CacheBehaviors: [
-            {
-              PathPattern: '/docs/*',
-              TargetOriginId: 'DocsS3Origin',
-              ViewerProtocolPolicy: 'redirect-to-https',
-              AllowedMethods: ['GET', 'HEAD', 'OPTIONS'],
-              CachedMethods: ['GET', 'HEAD'],
-              Compress: true,
-              CachePolicyId: '658327ea-f89d-4fab-a63d-7e88639e58f6', // CachingOptimized
-              OriginRequestPolicyId: '88a5eaf4-2fd4-4709-b370-b4c650ea3fcf', // CORS-S3Origin
-            },
-            {
-              PathPattern: '/docs',
-              TargetOriginId: 'DocsS3Origin',
-              ViewerProtocolPolicy: 'redirect-to-https',
-              AllowedMethods: ['GET', 'HEAD', 'OPTIONS'],
-              CachedMethods: ['GET', 'HEAD'],
-              Compress: true,
-              CachePolicyId: '658327ea-f89d-4fab-a63d-7e88639e58f6', // CachingOptimized
-              OriginRequestPolicyId: '88a5eaf4-2fd4-4709-b370-b4c650ea3fcf', // CORS-S3Origin
-            },
-            {
-              PathPattern: '/api/*',
-              TargetOriginId: 'ALBOrigin',
-              ViewerProtocolPolicy: 'redirect-to-https',
-              AllowedMethods: ['DELETE', 'GET', 'HEAD', 'OPTIONS', 'PATCH', 'POST', 'PUT'],
-              CachedMethods: ['GET', 'HEAD'],
-              CachePolicyId: '4135ea2d-6df8-44a3-9df3-4b5a84be39ad', // CachingDisabled
-              OriginRequestPolicyId: '216adef6-5c7f-47e4-b989-5492eafa07d3', // AllViewer
-            },
-            {
-              PathPattern: '/health',
-              TargetOriginId: 'ALBOrigin',
-              ViewerProtocolPolicy: 'redirect-to-https',
-              AllowedMethods: ['GET', 'HEAD', 'OPTIONS'],
-              CachedMethods: ['GET', 'HEAD'],
-              CachePolicyId: '4135ea2d-6df8-44a3-9df3-4b5a84be39ad', // CachingDisabled
-              OriginRequestPolicyId: '216adef6-5c7f-47e4-b989-5492eafa07d3', // AllViewer
-            },
-          ],
-          // Custom error responses for SPA routing
-          CustomErrorResponses: [
-            {
-              ErrorCode: 403,
-              ResponseCode: 200,
-              ResponsePagePath: '/index.html',
-              ErrorCachingMinTTL: 10,
-            },
-            {
-              ErrorCode: 404,
-              ResponseCode: 200,
-              ResponsePagePath: '/index.html',
-              ErrorCachingMinTTL: 10,
-            },
-          ],
-          // Aliases will be added dynamically if SSL certificate exists
-          ViewerCertificate: {
-            CloudFrontDefaultCertificate: true,
-          },
-        },
-        Tags: [{ Key: 'Environment', Value: environment }],
-      },
-    },
-  }
-
-  // Update S3 bucket policy to allow CloudFront OAC access
-  resources.FrontendBucketPolicy = {
-    Type: 'AWS::S3::BucketPolicy',
-    DependsOn: 'CloudFrontOAC',
-    Properties: {
-      Bucket: { Ref: 'FrontendBucket' },
-      PolicyDocument: {
-        Version: '2012-10-17',
-        Statement: [
-          {
-            Effect: 'Allow',
-            Principal: { Service: 'cloudfront.amazonaws.com' },
-            Action: 's3:GetObject',
-            Resource: { 'Fn::Sub': 'arn:aws:s3:::${FrontendBucket}/*' },
-            Condition: {
-              StringEquals: {
-                'AWS:SourceArn': { 'Fn::Sub': 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}' },
-              },
-            },
-          },
-        ],
-      },
-    },
-  }
-
-  // Docs bucket policy to allow CloudFront OAC access
-  resources.DocsBucketPolicy = {
-    Type: 'AWS::S3::BucketPolicy',
-    DependsOn: 'CloudFrontOAC',
-    Properties: {
-      Bucket: { Ref: 'DocsBucket' },
-      PolicyDocument: {
-        Version: '2012-10-17',
-        Statement: [
-          {
-            Effect: 'Allow',
-            Principal: { Service: 'cloudfront.amazonaws.com' },
-            Action: 's3:GetObject',
-            Resource: { 'Fn::Sub': 'arn:aws:s3:::${DocsBucket}/*' },
-            Condition: {
-              StringEquals: {
-                'AWS:SourceArn': { 'Fn::Sub': 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}' },
-              },
-            },
-          },
-        ],
-      },
-    },
-  }
-
-  // Add DNS records if hosted zone is configured - point to CloudFront
-  if (hostedZoneId) {
-    // CloudFront hosted zone ID (global - same for all regions)
-    const cloudFrontHostedZoneId = 'Z2FDTNDATAQYW2'
-
-    resources.DNSRecord = {
-      Type: 'AWS::Route53::RecordSet',
-      DependsOn: 'CloudFrontDistribution',
-      Properties: {
-        HostedZoneId: hostedZoneId,
-        Name: siteDomain,
-        Type: 'A',
-        AliasTarget: {
-          HostedZoneId: cloudFrontHostedZoneId,
-          DNSName: { 'Fn::GetAtt': ['CloudFrontDistribution', 'DomainName'] },
-          EvaluateTargetHealth: false,
-        },
-      },
-    }
-
-    // Add www subdomain if in sslDomains
-    if (sslDomains.includes(`www.${siteDomain}`)) {
-      resources.DNSRecordWww = {
-        Type: 'AWS::Route53::RecordSet',
-        DependsOn: 'CloudFrontDistribution',
-        Properties: {
-          HostedZoneId: hostedZoneId,
-          Name: `www.${siteDomain}`,
-          Type: 'A',
-          AliasTarget: {
-            HostedZoneId: cloudFrontHostedZoneId,
-            DNSName: { 'Fn::GetAtt': ['CloudFrontDistribution', 'DomainName'] },
-            EvaluateTargetHealth: false,
-          },
-        },
-      }
-    }
-  }
-
-  // Build outputs
-  const outputs: Record<string, any> = {
-    VpcId: { Description: 'VPC ID', Value: { Ref: 'VPC' }, Export: { Name: { 'Fn::Sub': '${AWS::StackName}-VpcId' } } },
-    ECSClusterName: { Description: 'ECS Cluster Name', Value: { Ref: 'ECSCluster' }, Export: { Name: { 'Fn::Sub': '${AWS::StackName}-ECSCluster' } } },
-    // ECR Repository is created manually before CloudFormation, so URI is not in stack outputs
-    LoadBalancerDNS: { Description: 'ALB DNS Name', Value: { 'Fn::GetAtt': ['ApplicationLoadBalancer', 'DNSName'] } },
-    ApplicationURL: { Description: 'URL to access the API', Value: { 'Fn::Sub': 'http://${ApplicationLoadBalancer.DNSName}' } },
-    CloudFrontDomainName: { Description: 'CloudFront Distribution Domain Name', Value: { 'Fn::GetAtt': ['CloudFrontDistribution', 'DomainName'] } },
-    CloudFrontDistributionId: { Description: 'CloudFront Distribution ID', Value: { Ref: 'CloudFrontDistribution' } },
-    FrontendBucketName: { Description: 'S3 bucket for frontend', Value: { Ref: 'FrontendBucket' }, Export: { Name: { 'Fn::Sub': '${AWS::StackName}-FrontendBucket' } } },
-    FrontendURL: { Description: 'Frontend website URL', Value: { 'Fn::Sub': 'https://${CloudFrontDistribution.DomainName}' } },
-    AssetsBucketName: { Description: 'S3 bucket for static assets', Value: { Ref: 'AssetsBucket' }, Export: { Name: { 'Fn::Sub': '${AWS::StackName}-AssetsBucket' } } },
-    DocsBucketName: { Description: 'S3 bucket for documentation', Value: { Ref: 'DocsBucket' }, Export: { Name: { 'Fn::Sub': '${AWS::StackName}-DocsBucket' } } },
-    DocsURL: { Description: 'Documentation URL', Value: { 'Fn::Sub': 'https://${CloudFrontDistribution.DomainName}/docs' } },
-  }
-
-  // Add domain URL output if DNS is configured
-  if (hostedZoneId) {
-    outputs.DomainURL = { Description: 'Domain URL', Value: `https://${siteDomain}` }
-  }
-
-  const template = {
-    AWSTemplateFormatVersion: '2010-09-09',
-    Description: `Stacks Serverless Infrastructure (ECS + S3 + CloudFront) for ${projectName} (${environment})`,
-    Parameters: {
-      Environment: { Type: 'String', Default: environment, Description: 'Deployment environment' },
-      DomainName: { Type: 'String', Default: siteDomain, Description: 'Domain name for the application' },
-    },
-    Resources: resources,
-    Outputs: outputs,
-  }
-
-  return JSON.stringify(template, null, 2)
+  return JSON.stringify(image ? useContainerImage(template as Parameters<typeof useContainerImage>[0], cloudConfig.project.slug, image) : template)
 }
 
 /**
@@ -823,80 +140,6 @@ function formatResourceStatus(status: string): string {
     return `${colors.gray}${status}${colors.reset}`
   }
   return status
-}
-
-/**
- * Get short resource type name for cleaner output
- */
-function getShortResourceType(resourceType: string): string {
-  // Remove AWS:: prefix and simplify common types
-  return resourceType
-    .replace('AWS::', '')
-    .replace('EC2::', '')
-    .replace('ElasticLoadBalancingV2::', 'ELB::')
-    .replace('AutoScaling::', 'ASG::')
-    .replace('IAM::', '')
-    .replace('S3::', 'S3::')
-}
-
-/**
- * Create CDK-style progress callback
- * @param filter - Optional filter: 'delete' to only show DELETE events, 'create' for CREATE, 'update' for UPDATE/CREATE
- *
- * Compatible with ts-cloud-core StackEvent: { EventId, StackName, LogicalResourceId, PhysicalResourceId?, ResourceType, Timestamp, ResourceStatus, ResourceStatusReason? }
- */
-function createProgressCallback(filter?: 'delete' | 'create' | 'update'): (event: {
-  LogicalResourceId: string
-  ResourceType: string
-  ResourceStatus: string
-  ResourceStatusReason?: string
-  Timestamp: string
-  EventId: string
-  StackName: string
-  PhysicalResourceId?: string
-}) => void {
-  const maxIdLength = 35
-  const maxTypeLength = 30
-  const seenEvents = new Set<string>()
-
-  return (event) => {
-    const eventStatus = event.ResourceStatus
-    const eventResourceId = event.LogicalResourceId
-    const eventResourceType = event.ResourceType
-    const eventReason = event.ResourceStatusReason
-
-    // Filter events based on type if specified
-    if (filter === 'delete' && !eventStatus.includes('DELETE')) {
-      return
-    }
-    if (filter === 'create' && !eventStatus.includes('CREATE')) {
-      return
-    }
-    // For updates, show both UPDATE and CREATE events (new resources may be created during update)
-    if (filter === 'update' && !eventStatus.includes('UPDATE') && !eventStatus.includes('CREATE')) {
-      return
-    }
-
-    // Deduplicate events (same resource + status)
-    const eventKey = `${eventResourceId}:${eventStatus}`
-    if (seenEvents.has(eventKey)) {
-      return
-    }
-    seenEvents.add(eventKey)
-
-    const resourceId = eventResourceId.padEnd(maxIdLength).substring(0, maxIdLength)
-    const resourceType = getShortResourceType(eventResourceType).padEnd(maxTypeLength).substring(0, maxTypeLength)
-    const status = formatResourceStatus(eventStatus)
-
-    // Format: ResourceId | ResourceType | Status
-    const line = `  ${resourceId} ${resourceType} ${status}`
-    console.log(line)
-
-    // Show reason for failures
-    if (eventReason && (eventStatus.includes('FAILED') || eventStatus.includes('ROLLBACK'))) {
-      console.log(`    └─ ${eventReason}`)
-    }
-  }
 }
 
 /**
@@ -1205,21 +448,20 @@ ${(distConfig.CustomErrorResponses?.Items || []).map((e: any) => `      <CustomE
  * Deploy the infrastructure stack using ts-cloud
  */
 export async function deployStack(options: DeployStackOptions): Promise<void> {
-  const { environment, region, waitForCompletion = true, verbose = false } = options
+  const { environment, region, image, waitForCompletion = true, verbose = false } = options
 
   const projectConfig = await getProjectConfig()
   const projectName = projectConfig.name
   // The name @stacksjs/cloud looks the stack up by - its jump box, its
   // deployment state - so the two cannot drift apart again.
-  const { stacksCloudName } = await import('@stacksjs/cloud')
-  const stackName = await stacksCloudName()
+  const { deployedStackName } = await import('@stacksjs/cloud')
+  const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
+  const cf = new AWSCloudFormationClient(region)
+  const stackName = await deployedStackName(cf, undefined, environment)
 
   if (verbose) console.log(`Deploying ${stackName} to ${region}...`)
 
   try {
-    const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
-    const cf = new AWSCloudFormationClient(region)
-
     // Check deployment mode from cloud config
     const cloudConfig = await getCloudConfig()
     const deploymentMode = cloudConfig?.infrastructure?.compute?.mode || cloudConfig?.mode || 'server'
@@ -1230,6 +472,7 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
     const templateBody = await generateTemplate({
       environment,
       projectName,
+      image,
     })
 
     // Cross-region failover replicas (`infrastructure.storage.<name>.failover`,
@@ -1277,118 +520,24 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
       ? { templateUrl }
       : { templateBody }
 
-    // Check if stack exists
-    let stackExists = false
-    let _isUpdate = false
-    try {
-      const stack = (await cf.describeStacks({ stackName })).Stacks?.[0]
-      if (stack && stack.StackStatus) {
-        if (verbose) console.log(`Current status: ${formatResourceStatus(stack.StackStatus)}`)
-        stackExists = true
-        _isUpdate = true
+    const stack = await settledStack(cf, stackName)
+    let stackExists = stack !== undefined
+    if (stack) {
+      if (verbose) console.log(`Current status: ${formatResourceStatus(stack.StackStatus!)}`)
 
-        // If an operation is already in progress, wait for it to finish first
-        if (stack.StackStatus.endsWith('_IN_PROGRESS')) {
-          console.log(`Stack is busy (${stack.StackStatus}). Waiting for current operation to finish...`)
-          const waitType = stack.StackStatus.startsWith('DELETE')
-            ? 'stack-delete-complete' as const
-            : stack.StackStatus.startsWith('CREATE')
-              ? 'stack-create-complete' as const
-              : 'stack-update-complete' as const
-          try {
-            await cf.waitForStack(stackName, waitType)
-          } catch {
-            // If wait fails, re-check status below
-          }
-          // Re-check stack state after waiting
-          try {
-            const refreshedStack = (await cf.describeStacks({ stackName })).Stacks?.[0]
-            if (!refreshedStack || !refreshedStack.StackStatus) {
-              stackExists = false
-              _isUpdate = false
-            } else {
-              if (verbose) console.log(`Stack settled to: ${formatResourceStatus(refreshedStack.StackStatus)}`)
-              // Re-evaluate with the settled status (fall through to checks below)
-              stack.StackStatus = refreshedStack.StackStatus
-            }
-          } catch {
-            stackExists = false
-            _isUpdate = false
-          }
-        }
-
-        // UPDATE_ROLLBACK_COMPLETE means a previous update failed but the stack
-        // rolled back successfully -- it is safe to run another update.
-        if (stack.StackStatus === 'UPDATE_ROLLBACK_COMPLETE') {
-          console.log('Stack rolled back from a previous update. Re-deploying...')
-          // stackExists stays true, _isUpdate stays true -- will run updateStack below
-        }
-        // DELETE_COMPLETE means the stack was fully deleted; treat as non-existent.
-        else if (stack.StackStatus === 'DELETE_COMPLETE') {
-          stackExists = false
-          _isUpdate = false
-        }
-        // ROLLBACK_COMPLETE / CREATE_FAILED / ROLLBACK_FAILED mean the initial
-        // creation failed. The only option is to delete and recreate.
-        else if (
-          stack.StackStatus === 'ROLLBACK_COMPLETE'
-          || stack.StackStatus === 'ROLLBACK_FAILED'
-          || stack.StackStatus === 'CREATE_FAILED'
-        ) {
-          console.log(`Stack is in ${stack.StackStatus} state. Deleting before recreating...`)
-          await cf.deleteStack(stackName)
-          await cf.waitForStack(stackName, 'stack-delete-complete')
-
-          // Clean up any retained resources (S3 buckets with DeletionPolicy: Retain)
-          console.log('Cleaning up retained resources...')
-          try {
-            const { S3Client } = await import('@stacksjs/ts-cloud')
-            const s3 = new S3Client(region)
-
-            // Calculate the bucket names that would have been created
-            const accountId = await getAwsAccountId(region)
-            const assetsBucketName = `${projectName}-${environment}-assets-${accountId}`
-            const frontendBucketName = `${projectName}-${environment}-frontend-${accountId}`
-
-            // Clean up assets bucket
-            if (verbose) console.log(`  Checking bucket: ${assetsBucketName}`)
-            try {
-              await s3.emptyAndDeleteBucket(assetsBucketName)
-              console.log(`✓ Deleted retained bucket: ${assetsBucketName}`)
-            } catch (bucketError: any) {
-              // Bucket might not exist, which is fine
-              if (!bucketError.message?.includes('NoSuchBucket') && !bucketError.message?.includes('does not exist')) {
-                console.log(`⚠ Could not delete assets bucket: ${bucketError.message}`)
-              } else {
-                if (verbose) console.log('  No retained assets bucket to clean up')
-              }
-            }
-
-            // Clean up frontend bucket
-            if (verbose) console.log(`  Checking bucket: ${frontendBucketName}`)
-            try {
-              await s3.emptyAndDeleteBucket(frontendBucketName)
-              console.log(`✓ Deleted retained bucket: ${frontendBucketName}`)
-            } catch (bucketError: any) {
-              // Bucket might not exist, which is fine
-              if (!bucketError.message?.includes('NoSuchBucket') && !bucketError.message?.includes('does not exist')) {
-                console.log(`⚠ Could not delete frontend bucket: ${bucketError.message}`)
-              } else {
-                if (verbose) console.log('  No retained frontend bucket to clean up')
-              }
-            }
-          } catch (cleanupError: any) {
-            console.log(`⚠ Cleanup error: ${cleanupError.message}`)
-          }
-
-          stackExists = false
-          _isUpdate = false
-        }
+      // UPDATE_ROLLBACK_COMPLETE means a previous update failed but the stack
+      // rolled back successfully -- it is safe to run another update.
+      if (stack.StackStatus === 'UPDATE_ROLLBACK_COMPLETE') {
+        console.log('Stack rolled back from a previous update. Re-deploying...')
       }
-    }
-    catch {
-      // Stack doesn't exist
-      stackExists = false
+      // ROLLBACK_COMPLETE / CREATE_FAILED / ROLLBACK_FAILED mean the initial
+      // creation failed. The only option is to delete and recreate.
+      else if (['ROLLBACK_COMPLETE', 'ROLLBACK_FAILED', 'CREATE_FAILED'].includes(stack.StackStatus!)) {
+        console.log(`Stack is in ${stack.StackStatus} state. Deleting before recreating...`)
+        await cf.deleteStack(stackName)
+        await cf.waitForStack(stackName, 'stack-delete-complete')
+        stackExists = false
+      }
     }
 
     if (stackExists) {
@@ -1430,53 +579,11 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
       }
     }
     else {
-      // Before creating a new stack, clean up any retained resources from previous failed deployments
-      console.log('Checking for retained resources...')
-      try {
-        const { S3Client } = await import('@stacksjs/ts-cloud')
-        const s3 = new S3Client(region)
-
-        // Calculate the bucket names that would be created
-        const accountId = await getAwsAccountId(region)
-        const assetsBucketName = `${projectName}-${environment}-assets-${accountId}`
-        const frontendBucketName = `${projectName}-${environment}-frontend-${accountId}`
-
-        // Clean up assets bucket
-        if (verbose) console.log(`  Checking bucket: ${assetsBucketName}`)
-        try {
-          await s3.emptyAndDeleteBucket(assetsBucketName)
-          console.log(`✓ Cleaned up existing bucket: ${assetsBucketName}`)
-        } catch (bucketError: any) {
-          // Bucket doesn't exist, which is fine
-          if (!bucketError.message?.includes('NoSuchBucket') && !bucketError.message?.includes('does not exist')) {
-            console.log(`⚠ Could not delete assets bucket: ${bucketError.message}`)
-            // Don't fail deployment for cleanup issues
-          } else {
-            if (verbose) console.log('  No existing assets bucket to clean up')
-          }
-        }
-
-        // Clean up frontend bucket
-        if (verbose) console.log(`  Checking bucket: ${frontendBucketName}`)
-        try {
-          await s3.emptyAndDeleteBucket(frontendBucketName)
-          console.log(`✓ Cleaned up existing bucket: ${frontendBucketName}`)
-        } catch (bucketError: any) {
-          // Bucket doesn't exist, which is fine
-          if (!bucketError.message?.includes('NoSuchBucket') && !bucketError.message?.includes('does not exist')) {
-            console.log(`⚠ Could not delete frontend bucket: ${bucketError.message}`)
-            // Don't fail deployment for cleanup issues
-          } else {
-            if (verbose) console.log('  No existing frontend bucket to clean up')
-          }
-        }
-
-        // Note: DNS records are managed by CloudFormation -- no pre-create cleanup needed
-      } catch (cleanupError: any) {
-        console.log(`⚠ Pre-deployment cleanup error: ${cleanupError.message}`)
-        // Don't fail deployment for cleanup issues
-      }
-
+      // A bucket an earlier stack retained is not touched. A deploy used to empty
+      // and delete the assets and frontend buckets here, without asking, whenever
+      // it found no stack; a retained bucket is retained because it holds files.
+      // When one is in the way CloudFormation says which, and `buddy cloud:cleanup`
+      // removes it on request.
       // Create new stack
       console.log('Creating stack...')
       console.log('')
@@ -1520,9 +627,9 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
     }
 
     // Get cloud config for domain info (reuse cloudConfig from above)
-    const siteDomain = cloudConfig?.infrastructure?.dns?.domain || 'stacksjs.com'
+    const siteDomain = cloudConfig?.infrastructure?.dns?.domain
     const sslConfig = cloudConfig?.infrastructure?.ssl || { enabled: true, domains: [] }
-    const sslDomains = sslConfig.domains || [siteDomain, `www.${siteDomain}`]
+    const sslDomains = sslConfig.domains?.length ? sslConfig.domains : siteDomain ? [siteDomain, `www.${siteDomain}`] : []
 
     // Get stack outputs
     try {
@@ -1542,7 +649,8 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
         console.log('')
         console.log(`    Stack:       ${stackName}`)
         console.log(`    Status:      ${stack.StackStatus}`)
-        console.log(`    Domain:      https://${siteDomain}`)
+        if (siteDomain)
+          console.log(`    Domain:      https://${siteDomain}`)
 
         if (outputs.LoadBalancerDNS) {
           console.log(`    Load Balancer: ${outputs.LoadBalancerDNS}`)
@@ -1559,7 +667,7 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
         console.log('')
 
         // Auto-setup DNS and SSL if configured
-        if (sslConfig.enabled && cloudConfig?.infrastructure?.dns?.hostedZoneId && outputs.LoadBalancerDNS) {
+        if (sslConfig.enabled && siteDomain && cloudConfig?.infrastructure?.dns?.hostedZoneId && outputs.LoadBalancerDNS) {
           await setupDnsAndSsl({
             region,
             domain: siteDomain,
@@ -1573,7 +681,7 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
           console.log('  Next steps:')
           console.log('  1. DNS records need to be updated to point to the ALB')
           console.log('  2. SSL certificate needs to be requested and attached')
-          console.log(`     Run: ./buddy cloud:ssl to set up SSL for ${siteDomain}`)
+          console.log(`     Run: ./buddy cloud:ssl to set up SSL${siteDomain ? ` for ${siteDomain}` : ''}`)
           console.log('')
         }
       }
@@ -1603,8 +711,8 @@ export async function deployFrontend(options: DeployFrontendOptions): Promise<vo
     const cf = new AWSCloudFormationClient(region)
 
     // Get bucket name from stack outputs
-    const { stacksCloudName } = await import('@stacksjs/cloud')
-    const stackName = await stacksCloudName()
+    const { deployedStackName } = await import('@stacksjs/cloud')
+    const stackName = await deployedStackName(cf, undefined, environment)
     const stack = (await cf.describeStacks({ stackName })).Stacks?.[0]
     const bucketName = stack?.Outputs?.find((o: { OutputKey: string }) => o.OutputKey === 'AssetsBucketName')?.OutputValue
 
@@ -1637,32 +745,18 @@ export async function getDeploymentStatus(_options: { environment: string, regio
   outputs: Record<string, string>
 }> {
   const { environment, region } = _options
-  const { stacksCloudName } = await import('@stacksjs/cloud')
-  const stackName = await stacksCloudName()
-
+  const { deployedStackName } = await import('@stacksjs/cloud')
   const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
   const cf = new AWSCloudFormationClient(region)
 
-  try {
-    const stack = (await cf.describeStacks({ stackName })).Stacks?.[0]
-    if (!stack || !stack.StackStatus) {
-      return { status: 'NOT_FOUND', outputs: {} }
-    }
-
-    const outputs: Record<string, string> = {}
-    for (const output of stack.Outputs || []) {
-      if (output.OutputKey && output.OutputValue) {
-        outputs[output.OutputKey] = output.OutputValue
-      }
-    }
-
-    return {
-      status: stack.StackStatus,
-      outputs,
-    }
-  } catch {
-    return { status: 'NOT_FOUND', outputs: {} }
+  const stack = await findStack(cf, await deployedStackName(cf, undefined, environment))
+  const outputs: Record<string, string> = {}
+  for (const output of stack?.Outputs || []) {
+    if (output.OutputKey && output.OutputValue)
+      outputs[output.OutputKey] = output.OutputValue
   }
+
+  return { status: stack?.StackStatus ?? 'NOT_FOUND', outputs }
 }
 
 interface UndeployStackOptions {
@@ -1679,62 +773,20 @@ export async function undeployStack(options: UndeployStackOptions): Promise<void
 
   const projectConfig = await getProjectConfig()
   // The name `deployStack()` created it under, and @stacksjs/cloud reads.
-  const { stacksCloudName } = await import('@stacksjs/cloud')
-  const stackName = await stacksCloudName()
+  const { deployedStackName } = await import('@stacksjs/cloud')
+  const { AWSCloudFormationClient, AWSClient } = await import('@stacksjs/ts-cloud')
+  const cf = new AWSCloudFormationClient(region)
+  const stackName = await deployedStackName(cf, undefined, environment)
 
   console.log(`Undeploying ${stackName} from ${region}...`)
   console.log('')
 
   try {
-    const { AWSCloudFormationClient, AWSClient } = await import('@stacksjs/ts-cloud')
-    const cf = new AWSCloudFormationClient(region)
-
-    // Check if stack exists
-    let stackExists = false
-    try {
-      const stack = (await cf.describeStacks({ stackName })).Stacks?.[0]
-      if (stack && stack.StackStatus) {
-        console.log(`Current status: ${formatResourceStatus(stack.StackStatus)}`)
-        stackExists = true
-
-        // If an operation is in progress, wait for it to complete first
-        if (stack.StackStatus.endsWith('_IN_PROGRESS')) {
-          console.log(`Waiting for current operation (${stack.StackStatus}) to finish...`)
-          const waitType = stack.StackStatus.startsWith('DELETE')
-            ? 'stack-delete-complete' as const
-            : stack.StackStatus.startsWith('CREATE')
-              ? 'stack-create-complete' as const
-              : 'stack-update-complete' as const
-          try {
-            await cf.waitForStack(stackName, waitType)
-          } catch {
-            // Ignore -- we re-check below
-          }
-          // Re-check after waiting
-          try {
-            const refreshedStack = (await cf.describeStacks({ stackName })).Stacks?.[0]
-            if (!refreshedStack || !refreshedStack.StackStatus
-              || refreshedStack.StackStatus === 'DELETE_COMPLETE') {
-              console.log('Stack was already deleted during the in-progress operation.')
-              return
-            }
-          } catch {
-            console.log('Stack was already deleted during the in-progress operation.')
-            return
-          }
-        }
-
-        // Stack was already deleted
-        if (stack.StackStatus === 'DELETE_COMPLETE') {
-          stackExists = false
-        }
-      }
-    }
-    catch {
-      stackExists = false
-    }
-
-    if (!stackExists) {
+    // Check if stack exists, once whatever is running on it has finished
+    const stack = await settledStack(cf, stackName)
+    if (stack)
+      console.log(`Current status: ${formatResourceStatus(stack.StackStatus!)}`)
+    else {
       console.log(`Stack ${stackName} does not exist. Nothing to undeploy.`)
       return
     }

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import process from 'node:process'
 import { runCommand, spinner } from '@stacksjs/cli'
 import { config } from '@stacksjs/config'
@@ -7,8 +7,10 @@ import { path as p } from '@stacksjs/path'
 import { storage } from '@stacksjs/storage'
 import { ExitCode } from '@stacksjs/types'
 import { assertPublicationAllowed } from '../publication-preflight'
-import { runBeforeDeployHook } from './hooks'
+import { deployedImage } from './container-image'
+import { runAfterDeployHook, runBeforeDeployHook } from './hooks'
 import { cloudDeploymentMode, cloudFormationDeployProblem } from './mode'
+import { staticCacheControl } from './static-assets'
 
 await assertPublicationAllowed({ cwd: p.projectPath(), channel: 'web' })
 
@@ -170,40 +172,14 @@ if (storage.hasFiles(docsDir)) {
     }
     docsSpinner.succeed('Documentation built with BunPress')
   } catch (docsError: any) {
-    // BunPress might not be installed - skip gracefully
-    docsSpinner.stop()
-    console.log(`⚠ Documentation build skipped: ${docsError.message}`)
+    docsSpinner.fail(`Documentation build failed: ${docsError.message}`)
+    deployStepFailures.push(`Documentation build failed: ${docsError.message}`)
+    // The pages it got to before it failed are not the documentation.
+    rmSync(docsBuildDir, { recursive: true, force: true })
     if (isVerbose) log.debug('To build docs manually: bunx @stacksjs/bunpress build --dir ./docs --outdir ./dist/docs')
   }
 } else {
   if (isVerbose) log.debug('No docs directory found, skipping documentation build')
-}
-
-// Build blog static site
-const blogDistExists = storage.hasFiles(p.projectPath('dist/blog'))
-const blogIndexPath = p.projectPath('dist/blog/index.html')
-const blogBuilderPath = p.frameworkPath('core/cms/src/build.ts')
-const blogConfigPath = p.projectPath('config/blog.ts')
-const blogHtmlIsFresh = existsSync(blogIndexPath)
-  && [blogBuilderPath, blogConfigPath]
-    .filter(path => existsSync(path))
-    .every(path => statSync(blogIndexPath).mtimeMs >= statSync(path).mtimeMs)
-
-if (!blogDistExists || !blogHtmlIsFresh) {
-  const blogBuildSpinner = spinner('Building blog...')
-  blogBuildSpinner.start()
-  try {
-    const blogConfig = (await import(p.projectPath('config/blog'))).default
-    const { buildBlogSite } = await import(p.frameworkPath('core/cms/src/build'))
-    await buildBlogSite({ config: blogConfig, outDir: p.projectPath('dist/blog') })
-    blogBuildSpinner.succeed('Blog built successfully')
-  } catch (blogBuildError: any) {
-    blogBuildSpinner.stop()
-    console.log(`⚠ Blog build skipped: ${blogBuildError.message}`)
-    if (isVerbose) log.debug(`Blog build error: ${blogBuildError.stack}`)
-  }
-} else {
-  if (isVerbose) log.debug('Pre-built blog found at dist/blog, skipping build')
 }
 
 // Views are served via STX at runtime (SSR) — no pre-build step needed.
@@ -305,17 +281,17 @@ try {
   const environment = process.env.APP_ENV || process.env.NODE_ENV || 'production'
   // AWS_REGION, else the region config/cloud.ts declares - the one ts-cloud
   // puts the stack's subnets in - rather than a literal us-east-1.
-  const { stacksCloudName, stacksCloudRegion } = await import('@stacksjs/cloud')
+  const { deployedStackName, stacksCloudRegion } = await import('@stacksjs/cloud')
   const region = await stacksCloudRegion(undefined, environment)
-  // The stack deployStack() creates. Its outputs were read from
-  // `<project.name || project.slug>-cloud`, which is another stack whenever
-  // only the slug is set.
-  const cloudStackName = await stacksCloudName()
+  // The stack deployStack() creates or updates, for this environment.
+  const { CloudFormationClient: StackClient } = await import('@stacksjs/ts-cloud')
+  const cloudStackName = await deployedStackName(new StackClient(region), undefined, environment)
 
   const cloudConfigModule = await import(p.projectPath('config/cloud'))
   const projectName = cloudConfigModule?.tsCloud?.project?.name || cloudConfigModule?.tsCloud?.project?.slug || 'stacks'
 
   // Build and push the container image before deploying infrastructure.
+  let containerImage: string
   {
     console.log('')
     console.log('Serverless deployment mode detected')
@@ -333,13 +309,13 @@ try {
       )
     }
 
-    const ecrRepository = `${accountId}.dkr.ecr.${region}.amazonaws.com/${projectName}-${environment}-api`
-    const imageTag = `${ecrRepository}:latest`
+    // A tag of its own, so the stack names exactly this image and rolls to it.
+    const { repository: repoName, uri: imageTag } = deployedImage({ accountId, region, projectName, environment, tag: `${Date.now()}-${randomUUID().slice(0, 8)}` })
     if (!/^[a-z0-9._:/-]+$/i.test(imageTag)) {
       throw new Error(`Invalid Docker image tag: "${imageTag}"`)
     }
 
-    if (isVerbose) log.debug(`ECR repository: ${ecrRepository}`)
+    if (isVerbose) log.debug(`Container image: ${imageTag}`)
 
     // Step 1: Verify ECR credentials (actual login happens before push)
     if (isVerbose) log.debug('ECR credentials will be validated before push...')
@@ -375,7 +351,6 @@ try {
     try {
       const { ECRClient } = await import('@stacksjs/ts-cloud')
       const ecr = new ECRClient(region)
-      const repoName = `${projectName}-${environment}-api`
 
       // Check if repository exists
       try {
@@ -473,6 +448,7 @@ try {
       throw error
     }
 
+    containerImage = imageTag
     console.log('')
     console.log('Container image ready in ECR. CloudFormation will use this image.')
     console.log('')
@@ -500,36 +476,26 @@ try {
   await deployStack({
     environment,
     region,
+    image: containerImage,
     waitForCompletion: true,
     verbose: isVerbose,
   })
 
   // Run custom deploy script: afterDeploy hook
   try {
-    const deployScript = await import(p.projectPath('cloud/deploy-script'))
-    if (typeof deployScript.afterDeploy === 'function') {
+    await runAfterDeployHook(p.projectPath(), async () => {
       const { CloudFormationClient } = await import('@stacksjs/ts-cloud')
-      const cf = new CloudFormationClient(region)
-      const stackName = cloudStackName
-      let stackOutputs: Record<string, string> = {}
-      try {
-        stackOutputs = await cf.getStackOutputs(stackName)
-      } catch (e) {
-        if (isVerbose) log.debug(`Failed to get stack outputs: ${e instanceof Error ? e.message : String(e)}`)
-      }
-      await deployScript.afterDeploy({ environment, region, outputs: stackOutputs })
-    }
+      return { environment, region, outputs: await new CloudFormationClient(region).getStackOutputs(cloudStackName) }
+    })
   } catch (hookError: any) {
-    if (hookError.code === 'ERR_MODULE_NOT_FOUND' || hookError.code === 'MODULE_NOT_FOUND') {
-      if (isVerbose) log.debug('No afterDeploy hook found (cloud/deploy-script not found)')
-    } else {
-      console.warn(`⚠ afterDeploy hook failed: ${hookError.message}`)
-      if (isVerbose) log.debug(`afterDeploy error stack: ${hookError.stack}`)
-    }
+    console.warn(`⚠ afterDeploy hook failed: ${hookError.message}`)
+    deployStepFailures.push(`afterDeploy hook failed: ${hookError.message}`)
+    if (isVerbose) log.debug(`afterDeploy error stack: ${hookError.stack}`)
   }
 
   // Run database migrations after infrastructure is deployed
   // This ensures the RDS database is available before we try to migrate
+  let databaseMigrated = false
   const migrateSpinner = spinner('Running database migrations...')
   migrateSpinner.start()
   try {
@@ -540,6 +506,7 @@ try {
 
     // Execute migrations against the production database
     await runDatabaseMigration()
+    databaseMigrated = true
 
     migrateSpinner.succeed('Database migrations completed')
   } catch (migrationError: any) {
@@ -629,9 +596,7 @@ try {
         await traverseDirectory(dir, async (filePath, key) => {
           const content = readFileSync(filePath)
           const contentType = getMimeType(filePath)
-          const cacheControl = key === 'index.html' || key.endsWith('/index.html')
-            ? 'no-cache, no-store, must-revalidate'
-            : 'public, max-age=31536000, immutable'
+          const cacheControl = staticCacheControl(key)
           await withS3Retry(() => s3.putObject({ bucket: bucketName, key, body: content, contentType, cacheControl }), `upload ${key}`)
           if (isVerbose) log.debug(`  Uploaded: ${key}`)
         })
@@ -717,9 +682,7 @@ try {
           await traverseDirectory(dir, async (filePath, key) => {
             const content = readFileSync(filePath)
             const contentType = getMimeType(filePath)
-            const cacheControl = key.endsWith('.html')
-              ? 'no-cache, no-store, must-revalidate'
-              : 'public, max-age=31536000, immutable'
+            const cacheControl = staticCacheControl(key)
             await withS3Retry(() => s3.putObject({ bucket: docsBucketName, key, body: content, contentType, cacheControl }), `upload docs ${key}`)
             if (isVerbose) log.debug(`  Uploaded docs: ${key}`)
           }, '', ['.DS_Store', '.bunpress'])
@@ -769,10 +732,34 @@ try {
     if (isVerbose) log.debug('No docs build found at dist/docs, skipping docs deployment')
   }
 
-  // Deploy blog static site to S3
+  // Build the blog, then deploy it. Every time: its pages come from the posts in
+  // the database, and an existing build was reused for as long as the builder and
+  // config/blog.ts were older than it, so new and edited posts did not appear.
+  // After the migrations, since the builder reads those tables and turns a
+  // database it cannot read into an empty blog, which must not replace a real one.
   const blogDistPath = p.projectPath('dist/blog')
-  const { existsSync: blogExists } = await import('node:fs')
-  if (blogExists(blogDistPath)) {
+  let blogIsCurrent = true
+  if (existsSync(p.projectPath('config/blog.ts'))) {
+    const blogBuildSpinner = spinner('Building blog...')
+    blogBuildSpinner.start()
+    try {
+      if (!databaseMigrated)
+        throw new Error('the database was not ready, see the migration failure above')
+      const blogConfig = (await import(p.projectPath('config/blog'))).default
+      const { buildBlogSite } = await import(p.frameworkPath('core/cms/src/build'))
+      rmSync(blogDistPath, { recursive: true, force: true })
+      await buildBlogSite({ config: blogConfig, outDir: blogDistPath })
+      blogBuildSpinner.succeed('Blog built successfully')
+    } catch (blogBuildError: any) {
+      blogIsCurrent = false
+      blogBuildSpinner.fail(`Blog build failed: ${blogBuildError.message}`)
+      deployStepFailures.push(`Blog build failed: ${blogBuildError.message}`)
+      if (isVerbose) log.debug(`Blog build error: ${blogBuildError.stack}`)
+    }
+  }
+
+  // Deploy blog static site to S3
+  if (blogIsCurrent && existsSync(blogDistPath)) {
     const blogDeploySpinner = spinner('Deploying blog to S3...')
     blogDeploySpinner.start()
 
@@ -794,9 +781,7 @@ try {
         await traverseDirectory(blogDistPath, async (filePath, key) => {
           const content = readBlogFile(filePath)
           const contentType = getMimeType(filePath)
-          const cacheControl = key.endsWith('.html')
-            ? 'no-cache, no-store, must-revalidate'
-            : 'public, max-age=31536000, immutable'
+          const cacheControl = staticCacheControl(key)
           await withS3Retry(() => blogS3.putObject({ bucket: blogBucketName, key, body: content, contentType, cacheControl }), `upload blog ${key}`)
           if (isVerbose) log.debug(`  Uploaded blog: ${key}`)
         }, '', ['.DS_Store'])
@@ -839,7 +824,7 @@ try {
       if (isVerbose) log.debug(`Blog deploy error: ${blogDeployError.stack}`)
     }
   } else {
-    if (isVerbose) log.debug('No blog build found at dist/blog, skipping blog deployment')
+    if (isVerbose) log.debug('No current blog build at dist/blog, skipping blog deployment')
   }
 
   // Deploy 404 page and configure CloudFront error responses
@@ -1038,16 +1023,15 @@ try {
 
     errorPageSpinner.succeed('404 error page configured')
   } catch (errorPageError: any) {
-    errorPageSpinner.stop()
-    console.log(`⚠ 404 page configuration skipped: ${errorPageError.message}`)
+    errorPageSpinner.fail(`404 page configuration failed: ${errorPageError.message}`)
+    deployStepFailures.push(`404 page configuration failed: ${errorPageError.message}`)
     if (isVerbose) log.debug(`Error page config error: ${errorPageError.stack}`)
   }
   // ============================================
   // Tunnel server deployment (custom domains only)
   // ============================================
-  try {
-    const tunnelCloudConfig = await import(p.projectPath('config/cloud'))
-    const tunnelConfig = tunnelCloudConfig?.tsCloud?.infrastructure?.tunnel
+  {
+    const tunnelConfig = cloudConfigModule?.tsCloud?.infrastructure?.tunnel
 
     if (tunnelConfig?.enabled) {
       const tunnelDomain = tunnelConfig.domain || ''
@@ -1062,7 +1046,7 @@ try {
           const { deployTunnelServer } = await import('@stacksjs/tunnel')
           await deployTunnelServer({
             domain: tunnelDomain,
-            region: tunnelConfig.region || tunnelCloudConfig?.tsCloud?.project?.region || 'us-east-1',
+            region: tunnelConfig.region || cloudConfigModule?.tsCloud?.project?.region || 'us-east-1',
             instanceType: tunnelConfig.instanceType,
             prefix: tunnelConfig.prefix,
             enableSsl: tunnelConfig.ssl?.enabled,
@@ -1073,15 +1057,12 @@ try {
           tunnelSpinner.succeed(`Tunnel server deployed to ${tunnelDomain}`)
         }
         catch (tunnelError: any) {
-          tunnelSpinner.stop()
-          console.log(`⚠ Tunnel deployment skipped: ${tunnelError.message}`)
+          tunnelSpinner.fail(`Tunnel deployment failed: ${tunnelError.message}`)
+          deployStepFailures.push(`Tunnel deployment failed: ${tunnelError.message}`)
           if (isVerbose) log.debug(`Tunnel deploy error: ${tunnelError.stack}`)
         }
       }
     }
-  }
-  catch {
-    // Tunnel config not available — skip silently
   }
 
   // ============================================
@@ -1102,9 +1083,12 @@ try {
     // Load cloud config for DNS settings
     const dnsCloudConfig = await import(p.projectPath('config/cloud'))
     const hostedZoneId = dnsCloudConfig?.tsCloud?.infrastructure?.dns?.hostedZoneId
-    const siteDomain = dnsCloudConfig?.tsCloud?.infrastructure?.dns?.domain || 'stacksjs.com'
+    const siteDomain = dnsCloudConfig?.tsCloud?.infrastructure?.dns?.domain
 
-    if (hostedZoneId) {
+    if (hostedZoneId && !siteDomain) {
+      dnsSpinner.stop()
+      console.log('⚠ DNS reconciliation skipped: set infrastructure.dns.domain in config/cloud.ts to the domain of the hosted zone')
+    } else if (hostedZoneId) {
       const route53 = new Route53Client(region)
 
       // CloudFront hosted zone ID (always Z2FDTNDATAQYW2 for all CloudFront distributions)
@@ -1119,6 +1103,7 @@ try {
       ]
 
       let recordsCreated = 0
+      const dnsFailures: string[] = []
       for (const { domain, cfDomain } of domainMappings) {
         if (!cfDomain) continue
 
@@ -1175,10 +1160,12 @@ try {
             if (isVerbose) log.debug(`  DNS record exists: ${domain}`)
           }
         } catch (dnsErr: any) {
-          if (isVerbose) log.debug(`  DNS check/create failed for ${domain}: ${dnsErr.message}`)
+          dnsFailures.push(`${domain}: ${dnsErr.message}`)
         }
       }
 
+      if (dnsFailures.length > 0)
+        throw new Error(dnsFailures.join('; '))
       if (recordsCreated > 0) {
         dnsSpinner.succeed(`DNS records reconciled (${recordsCreated} created)`)
       } else {
@@ -1189,8 +1176,8 @@ try {
       if (isVerbose) log.debug('No hosted zone ID configured, skipping DNS reconciliation')
     }
   } catch (dnsError: any) {
-    dnsSpinner.stop()
-    console.log(`⚠ DNS reconciliation skipped: ${dnsError.message}`)
+    dnsSpinner.fail(`DNS reconciliation failed: ${dnsError.message}`)
+    deployStepFailures.push(`DNS reconciliation failed: ${dnsError.message}`)
     if (isVerbose) log.debug(`DNS error: ${dnsError.stack}`)
   }
 
