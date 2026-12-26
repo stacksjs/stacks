@@ -22,9 +22,11 @@ tag transactional/broadcast affects the transactional-allowed policy; do not tag
 marketing as transactional merely to bypass an opt-out.
 
 EmailMessage.idempotencyKey returns the cached prior successful result on a
-retry, and only successful sends are recorded. The implementation looks up the
-key before delivery and records after delivery, so do not call this exactly-once
-concurrent provider sending or a transactional outbox. Missing table/connection
+retry, and only successful sends are recorded. The key is claimed before
+delivery and completed after it; an attempt that finds it claimed gets a failed
+result ("already in flight"). A claim left by a process that died lapses after
+15 minutes, and the next attempt then sends, so this is not exactly-once
+delivery or a transactional outbox. Missing table/connection
 compatibility paths can warn and degrade controls; apply EmailSuppression,
 EmailIdempotency and EmailWebhookEvent model migrations first. Inspect source
 failure handling before treating a key as a guarantee.
@@ -61,6 +63,14 @@ provider event ID, classifies it, persists suppressions for hard bounces,
 complaints/unsubscribe and emits the associated framework event. Soft bounces
 are events rather than automatic permanent suppressions. A configured processor
 does not mean its default route bundle is mounted or its credentials exist.
+
+An SNS topic signs with SHA-1 until its SignatureVersion attribute is 2, and
+those messages are refused with reason `sha1-signature` and one warning per
+topic. Change the topic (`aws sns set-topic-attributes --attribute-name
+SignatureVersion --attribute-value 2`), or set `email.webhooks.ses.allowSha1`.
+A SendGrid `dropped` event is classified by its reason: only a bounced, invalid,
+unsubscribed or spam-reporting address is suppressed, never a quota or content
+drop.
 
 Source: `webhook-handlers.ts`, `webhook-signatures.ts`, `webhook-dedup.ts`,
 `webhook-events.ts`; evidence: `tests/webhook-signatures.test.ts`.

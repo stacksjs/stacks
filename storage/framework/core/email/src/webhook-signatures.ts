@@ -11,7 +11,8 @@
  *               allowlist. Postmark doesn't sign the body — they
  *               rely on the auth + IP combo to authenticate.
  *
- *   - SES (SNS): SHA1-RSA signature over a canonical message form
+ *   - SES (SNS): RSA signature (SHA-256, or SHA-1 where the app allows
+ *                it) over a canonical message form
  *                using a cert published at a `SigningCertURL`. Cert
  *                URL must match the standard SNS pattern
  *                (`sns.<region>.amazonaws.com` host) to prevent
@@ -28,10 +29,12 @@
 
 import { createHmac, createVerify, timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
+import { config } from '@stacksjs/config'
+import { log } from '@stacksjs/logging'
 
 export type SignatureVerification =
   | { ok: true }
-  | { ok: false, reason: 'missing-config' | 'missing-signature' | 'bad-signature' | 'expired' | 'untrusted-cert-url' | 'cert-fetch-failed' }
+  | { ok: false, reason: 'missing-config' | 'missing-signature' | 'bad-signature' | 'sha1-signature' | 'expired' | 'untrusted-cert-url' | 'cert-fetch-failed' }
 
 // =============================================================================
 // Mailgun
@@ -227,7 +230,12 @@ export interface SesSnsSignatureInput {
   toleranceSeconds?: number
   /**
    * Explicitly opt in to legacy SNS `SignatureVersion: "1"` (RSA-SHA1).
-   * Defaults to `false` (only SignatureVersion "2" / RSA-SHA256 accepted).
+   * Falls back to `email.webhooks.ses.allowSha1`, then `false` (only
+   * SignatureVersion "2" / RSA-SHA256 accepted).
+   *
+   * An SNS topic signs with version 1 until its `SignatureVersion` attribute
+   * is set to 2, so a refused message says so: `sha1-signature`, with a warning
+   * that names the setting.
    */
   allowSha1?: boolean
 }
@@ -321,6 +329,22 @@ async function defaultCertFetcher(url: string): Promise<string> {
   return pem
 }
 
+const warnedSha1Topics = new Set<string>()
+
+/** Once per topic: a new topic signs with SHA-1, and every event it sends is refused. */
+function warnSha1Topic(topicArn: string): void {
+  const topic = String(topicArn)
+  if (warnedSha1Topics.has(topic) || warnedSha1Topics.size >= 100)
+    return
+  warnedSha1Topics.add(topic)
+  log.warn(
+    `[email/webhooks] refused an SES event: SNS topic ${topic} signs with SHA-1 (SignatureVersion 1), which every topic does until it is told otherwise. `
+    + `Bounces and complaints are not being recorded. Set the topic's SignatureVersion to 2 `
+    + `(aws sns set-topic-attributes --topic-arn ${topic} --attribute-name SignatureVersion --attribute-value 2), `
+    + `or accept SHA-1 with email.webhooks.ses.allowSha1.`,
+  )
+}
+
 /**
  * Verify an SNS message signature (SES uses SNS for delivery). The
  * cert URL host MUST match `sns.<region>.amazonaws.com` — any other
@@ -379,8 +403,10 @@ export async function verifySesSnsSignature(input: SesSnsSignatureInput): Promis
 
   if (msg.SignatureVersion !== '1' && msg.SignatureVersion !== '2')
     return { ok: false, reason: 'bad-signature' }
-  if (msg.SignatureVersion === '1' && input.allowSha1 !== true)
-    return { ok: false, reason: 'bad-signature' }
+  if (msg.SignatureVersion === '1' && (input.allowSha1 ?? config.email?.webhooks?.ses?.allowSha1) !== true) {
+    warnSha1Topic(msg.TopicArn)
+    return { ok: false, reason: 'sha1-signature' }
+  }
 
   const algo = msg.SignatureVersion === '2' ? 'SHA256' : 'SHA1'
   try {

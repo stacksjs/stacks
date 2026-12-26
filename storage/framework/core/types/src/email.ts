@@ -472,6 +472,31 @@ export interface EmailOptions {
    * `${app.url}${unsubscribeRoute}/${signed-token}`.
    */
   unsubscribeRoute?: string
+
+  /**
+   * Credentials of the provider event webhooks (`/webhooks/email/*`), for an
+   * app that keeps them in config instead of the environment.
+   */
+  webhooks?: {
+    /** Falls back to `MAILGUN_WEBHOOK_SIGNING_KEY`. */
+    mailgun?: { signingKey?: string }
+    /** Falls back to `POSTMARK_WEBHOOK_USERNAME` and `POSTMARK_WEBHOOK_PASSWORD`. */
+    postmark?: { username?: string, password?: string, ipAllowlist?: readonly string[] }
+    ses?: {
+      /** The SNS topic SES publishes to. Falls back to `SES_SNS_TOPIC_ARN`. */
+      expectedTopicArn?: string
+      /** Confirm the topic's subscription when SNS asks. On by default. */
+      autoConfirmSubscriptions?: boolean
+      /**
+       * Accept SHA-1 signatures. An SNS topic uses them until its
+       * `SignatureVersion` attribute is set to 2, and is refused until then.
+       * Prefer changing the topic. Off by default.
+       */
+      allowSha1?: boolean
+    }
+    /** Falls back to `SENDGRID_WEBHOOK_PUBLIC_KEY`. */
+    sendgrid?: { publicKeyPem?: string }
+  }
 }
 
 export type EmailConfig = Partial<EmailOptions>

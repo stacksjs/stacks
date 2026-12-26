@@ -31,6 +31,7 @@ import {
   suppress,
   verifyUnsubscribeToken,
 } from '@stacksjs/email'
+import type { EmailConfig } from '@stacksjs/types'
 import { config } from '@stacksjs/config'
 import process from 'node:process'
 
@@ -39,18 +40,8 @@ import process from 'node:process'
 // the framework routes register).
 void _ignored
 
-interface EmailConfigShape {
-  webhooks?: {
-    mailgun?: { signingKey?: string }
-    postmark?: { username?: string, password?: string, ipAllowlist?: ReadonlyArray<string> }
-    ses?: { autoConfirmSubscriptions?: boolean, expectedTopicArn?: string }
-    sendgrid?: { publicKeyPem?: string }
-  }
-  newsletter?: { signup?: boolean }
-}
-
-function emailConfig(): EmailConfigShape {
-  return ((config as { email?: EmailConfigShape } | undefined)?.email ?? {}) as EmailConfigShape
+function emailConfig(): EmailConfig {
+  return config?.email ?? {}
 }
 
 // ============================================================================
@@ -129,6 +120,7 @@ route.post('/webhooks/email/ses', async (req) => {
   const result = await handleSesWebhook(rawBody, {
     expectedTopicArn,
     autoConfirmSubscriptions: cfg.autoConfirmSubscriptions,
+    allowSha1: cfg.allowSha1,
   })
   return Response.json(result.body, { status: result.status })
 }).skipCsrf()

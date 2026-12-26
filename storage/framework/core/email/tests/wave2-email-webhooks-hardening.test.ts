@@ -88,7 +88,7 @@ describe('Wave 2 Email & Webhook Hardening (#48, #54, #55, #59, #60)', () => {
       expectedTopicArn: baseMsg.TopicArn,
       fetchCert: async () => pubPem,
     })
-    expect(sha1Res).toEqual({ ok: false, reason: 'bad-signature' })
+    expect(sha1Res).toEqual({ ok: false, reason: 'sha1-signature' })
 
     // SHA-1 accepted only with explicit allowSha1: true
     const sha1OptIn = await verifySesSnsSignature({

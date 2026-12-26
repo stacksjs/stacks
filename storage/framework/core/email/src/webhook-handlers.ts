@@ -298,6 +298,11 @@ export interface SesWebhookConfig {
    * `false` to require manual confirmation. Default `true`.
    */
   autoConfirmSubscriptions?: boolean
+  /**
+   * Accept the SHA-1 signatures of a topic whose `SignatureVersion` is still 1.
+   * Falls back to `email.webhooks.ses.allowSha1`. Default `false`.
+   */
+  allowSha1?: boolean
 }
 
 export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig = {}): Promise<WebhookResult> {
@@ -320,6 +325,7 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
     fetchCert: config.fetchCert,
     expectedTopicArn,
     toleranceSeconds: config.toleranceSeconds,
+    allowSha1: config.allowSha1,
   })
   if (!v.ok) return unauthorized(v.reason)
 
@@ -464,7 +470,7 @@ export async function handleSendgridWebhook(
     const fresh = await recordWebhookEventOrSkip('sendgrid', id)
     if (!fresh) continue
 
-    const classification = classifySendgridEvent(ev.event, ev.type)
+    const classification = classifySendgridEvent(ev.event, ev.type, ev.reason)
     if (!classification) continue
 
     try {
@@ -489,10 +495,24 @@ export async function handleSendgridWebhook(
   }
 }
 
-function classifySendgridEvent(event: string, type: string | undefined): EmailEventClassification | null {
+/**
+ * SendGrid drops a message for what it already knows about the address, or for
+ * something about the message or the account. Only the first says anything
+ * about the recipient: a message over the plan's quota used to suppress every
+ * address on the list for good.
+ */
+function classifySendgridDrop(reason: string | undefined): EmailEventClassification {
+  const text = String(reason ?? '').trim().toLowerCase()
+  if (text.includes('spam report')) return 'complaint'
+  if (text.includes('unsubscribed')) return 'unsubscribe'
+  if (text.includes('bounced address') || text === 'invalid') return 'bounce-hard'
+  return 'bounce-soft'
+}
+
+function classifySendgridEvent(event: string, type: string | undefined, reason: string | undefined): EmailEventClassification | null {
   switch (event) {
     case 'bounce':            return type === 'blocked' ? 'bounce-soft' : 'bounce-hard'
-    case 'dropped':           return 'bounce-hard'
+    case 'dropped':           return classifySendgridDrop(reason)
     case 'spamreport':        return 'complaint'
     case 'unsubscribe':       return 'unsubscribe'
     case 'group_unsubscribe': return 'unsubscribe'
