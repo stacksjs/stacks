@@ -1,7 +1,7 @@
 import { toString } from '@stacksjs/strings'
 import { getTypeName } from '@stacksjs/types'
 
-export function isDef<T = any>(val?: T): val is T {
+export function isDef<T>(val?: T): val is Exclude<T, undefined> {
   return typeof val !== 'undefined'
 }
 
@@ -34,43 +34,43 @@ export const isBrowser: boolean = typeof window !== 'undefined'
 
 export const isServer: boolean = typeof document === 'undefined' // https://remix.run/docs/en/v1/pages/gotchas#typeof-window-checks
 
-export function isMap(val: unknown): val is Map<any, any> {
+export function isMap(val: unknown): val is Map<unknown, unknown> {
   return toString(val) === '[object Map]'
 }
 
-export function isSet(val: unknown): val is Set<any> {
+export function isSet(val: unknown): val is Set<unknown> {
   return toString(val) === '[object Set]'
 }
 
-export function isPromise<T = any>(val: unknown): val is Promise<T> {
+export function isPromise<T = unknown>(val: unknown): val is Promise<T> {
   return toString(val) === '[object Promise]'
 }
 
-export function isUndefined(v: unknown): boolean {
+export function isUndefined(v: unknown): v is undefined {
   return getTypeName(v) === 'undefined'
 }
 
-export function isNull(v: unknown): boolean {
+export function isNull(v: unknown): v is null {
   return getTypeName(v) === 'null'
 }
 
-export function isSymbol(v: unknown): boolean {
+export function isSymbol(v: unknown): v is symbol {
   return getTypeName(v) === 'symbol'
 }
 
-export function isDate(v: unknown): boolean {
+export function isDate(v: unknown): v is Date {
   return getTypeName(v) === 'date'
 }
 
-export function isRegExp(v: unknown): boolean {
+export function isRegExp(v: unknown): v is RegExp {
   return getTypeName(v) === 'regexp'
 }
 
-export function isArray(v: unknown): boolean {
+export function isArray(v: unknown): v is unknown[] {
   return getTypeName(v) === 'array'
 }
 
-export function isPrimitive(v: unknown): boolean {
+export function isPrimitive(v: unknown): v is string | number | boolean | symbol | null | undefined {
   const type = getTypeName(v)
   return (
     type === 'null'
@@ -82,19 +82,19 @@ export function isPrimitive(v: unknown): boolean {
   )
 }
 
-export function isInteger(v: unknown): boolean {
+export function isInteger(v: unknown): v is number {
   return isNumber(v) && Number.isInteger(v)
 }
 
-export function isFloat(v: unknown): boolean {
+export function isFloat(v: unknown): v is number {
   return isNumber(v) && Number.isFinite(v) && !Number.isInteger(v)
 }
 
-export function isPositive(v: unknown): boolean {
+export function isPositive(v: unknown): v is number {
   return isNumber(v) && v > 0
 }
 
-export function isNegative(v: unknown): boolean {
+export function isNegative(v: unknown): v is number {
   return isNumber(v) && v < 0
 }
 

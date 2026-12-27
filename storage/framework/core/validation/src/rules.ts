@@ -88,5 +88,5 @@ export interface ErrorReporterContract {
   /**
    * Report error for a field
    */
-  report: (message: string, rule: string, field: FieldContext, args?: Record<string, any>) => any
+  report: (message: string, rule: string, field: FieldContext, args?: Record<string, unknown>) => unknown
 }

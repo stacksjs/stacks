@@ -102,18 +102,24 @@ export function isCustomValidator(value: unknown): value is StacksValidator<any,
   )
 }
 
+export interface ResolvedSyncValidationRule {
+  validate: (value: unknown) => unknown
+  isRequired?: boolean
+  name?: string
+}
+
 /**
  * Evaluate a custom validator's optional synchronous `rule` (accepting either a
  * prebuilt rule instance or a `(schema) => rule` factory).
  */
-export function resolveValidatorSyncRule(validator: StacksValidator<any, any>): { validate: (value: any) => any, isRequired?: boolean, name?: string } | undefined {
+export function resolveValidatorSyncRule(validator: StacksValidator<any, any>): ResolvedSyncValidationRule | undefined {
   if (!validator.rule)
     return undefined
   const resolved = typeof validator.rule === 'function'
     ? (validator.rule as (s: SchemaInstance) => unknown)(schema)
     : validator.rule
   if (resolved && typeof resolved === 'object' && typeof (resolved as { validate?: unknown }).validate === 'function')
-    return resolved as { validate: (value: any) => any, isRequired?: boolean, name?: string }
+    return resolved as ResolvedSyncValidationRule
   return undefined
 }
 

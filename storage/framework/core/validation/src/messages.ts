@@ -25,7 +25,7 @@ interface RuleLike {
   name?: string
   isRequired?: boolean
   fieldName?: string
-  getRules?: () => ReadonlyArray<{ name?: string, message?: string, params?: Record<string, any> }>
+  getRules?: () => ReadonlyArray<{ name?: string, message?: string, params?: Record<string, unknown> }>
 }
 
 /**

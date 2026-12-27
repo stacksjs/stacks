@@ -52,7 +52,7 @@ function globSync(patterns: string[], options: { absolute?: boolean } = {}): str
 }
 
 interface RequestData {
-  [key: string]: any
+  [key: string]: unknown
 }
 
 interface ValidationField {
@@ -226,7 +226,7 @@ export async function validateFieldAsync(
   modelFile: string,
   params: RequestData,
   asyncRules?: Record<string, AsyncValidator>,
-): Promise<any> {
+): Promise<ValidationResult> {
   // Run sync validation first
   const syncResult = await validateField(modelFile, params)
 
@@ -252,7 +252,7 @@ export async function validateFieldAsync(
   return syncResult
 }
 
-export async function customValidate(attributes: CustomAttributes, params: RequestData): Promise<any> {
+export async function customValidate(attributes: CustomAttributes, params: RequestData): Promise<ValidationResult> {
   beginValidation()
   const ruleObject: Record<string, Validator<any>> = Object.create(null)
   // Built and then never handed to anything, so these were dropped too.
