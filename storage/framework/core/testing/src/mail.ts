@@ -242,7 +242,7 @@ function matchesMail<T extends EmailMessage>(message: T, matcher: MailMatcher<T>
   return true
 }
 
-function describeMatcher(matcher: MailMatcher<any>): string {
+function describeMatcher<T extends EmailMessage>(matcher: MailMatcher<T>): string {
   if (typeof matcher === 'function')
     return matcher.name || 'predicate'
   if (matcher instanceof RegExp)

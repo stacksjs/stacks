@@ -903,9 +903,10 @@ export class SmtpServer {
             contentType: 'message/rfc822',
           })
           console.log(`SMTP: Email stored in S3: ${sentKey}`)
-        } catch (s3Err: any) {
+        } catch (s3Err: unknown) {
           // Log but don't fail - the email was already sent successfully
-          console.error(`SMTP: Failed to store sent email in S3 (email was sent successfully):`, s3Err.message)
+          const message = s3Err instanceof Error ? s3Err.message : String(s3Err)
+          console.error(`SMTP: Failed to store sent email in S3 (email was sent successfully):`, message)
         }
       }
 
@@ -914,8 +915,9 @@ export class SmtpServer {
       // Reset for next message
       this.resetSession(session)
     }
-    catch (err: any) {
-      console.error('SMTP: Failed to send email:', err?.message ?? err)
+    catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      console.error('SMTP: Failed to send email:', message)
       this.send(session, '451 Temporary failure sending message')
       this.resetSession(session)
     }

@@ -1176,7 +1176,7 @@ export class ImapServer {
 
     const exists = messages.length
     const recent = 0
-    const unseenIdx = messages.findIndex((m: any) => !m.flags.includes('\\Seen'))
+    const unseenIdx = messages.findIndex(m => !m.flags.includes('\\Seen'))
     const unseen = unseenIdx >= 0 ? unseenIdx + 1 : 0
     const uidnext = Math.max(
       this.getUidCounterForFolder(session.email || '', mailbox) + 1,
@@ -1389,7 +1389,7 @@ export class ImapServer {
           results.push(`UIDVALIDITY ${this.getUidValidity(session.email || '')}`)
           break
         case 'UNSEEN':
-          results.push(`UNSEEN ${messages.filter((m: any) => !m.flags.includes('\\Seen')).length}`)
+          results.push(`UNSEEN ${messages.filter(m => !m.flags.includes('\\Seen')).length}`)
           break
       }
     }
@@ -1837,7 +1837,7 @@ export class ImapServer {
     const messages = this.getMessagesForFolder(session.email || '', folder)
     const indices = this.parseSequenceSet(sequenceSet, messages.length)
     const silent = operation.toUpperCase().includes('.SILENT')
-    const flags = flagsStr.split(/\s+/).filter((f: any) => f)
+    const flags = flagsStr.split(/\s+/).filter(Boolean)
     if (flags.some(flag => !this.isValidImapFlag(flag))) {
       this.send(session, `${tag} BAD Invalid flag syntax`)
       return
@@ -1913,7 +1913,7 @@ export class ImapServer {
     const maxUid = existingUids.length > 0 ? existingUids[existingUids.length - 1]! : 0
     const uids = this.parseSequenceSet(uidSet, maxUid, existingUids)
     const silent = operation.toUpperCase().includes('.SILENT')
-    const flags = flagsStr.split(/\s+/).filter((f: any) => f)
+    const flags = flagsStr.split(/\s+/).filter(Boolean)
     if (flags.some(flag => !this.isValidImapFlag(flag))) {
       this.send(session, `${tag} BAD Invalid flag syntax`)
       return
@@ -2143,14 +2143,14 @@ export class ImapServer {
     }
 
     // Send EXPUNGE responses for moved messages (in reverse order per RFC)
-    const sortedIndices = [...movedIndices].sort((a: any, b: any) => b - a)
+    const sortedIndices = [...movedIndices].sort((a, b) => b - a)
     for (const idx of sortedIndices) {
       this.send(session, `* ${idx} EXPUNGE`)
     }
 
     // Update cache
     const movedSet = new Set(movedIndices)
-    const remainingMessages = messages.filter((_: any, i: any) => !movedSet.has(i + 1))
+    const remainingMessages = messages.filter((_, i) => !movedSet.has(i + 1))
     this.setMessagesForFolder(session.email, sourceFolder, remainingMessages)
 
     // Update EXISTS count
@@ -2226,14 +2226,14 @@ export class ImapServer {
     }
 
     // Send EXPUNGE responses for moved messages (in reverse order per RFC)
-    const sortedIndices = [...movedIndices].sort((a: any, b: any) => b - a)
+    const sortedIndices = [...movedIndices].sort((a, b) => b - a)
     for (const idx of sortedIndices) {
       this.send(session, `* ${idx} EXPUNGE`)
     }
 
     // Update cache
     const movedSet = new Set(movedIndices)
-    const remainingMessages = messages.filter((_: any, i: any) => !movedSet.has(i + 1))
+    const remainingMessages = messages.filter((_, i) => !movedSet.has(i + 1))
     this.setMessagesForFolder(session.email, sourceFolder, remainingMessages)
 
     // Update EXISTS count
@@ -2296,7 +2296,7 @@ export class ImapServer {
 
     // Remove deleted messages from cache
     const expungedSet = new Set(indicesToExpunge)
-    const remainingMessages = messages.filter((_: any, i: any) => !expungedSet.has(i + 1))
+    const remainingMessages = messages.filter((_, i) => !expungedSet.has(i + 1))
     this.setMessagesForFolder(session.email, folder, remainingMessages)
 
     // Send EXISTS if messages were removed
@@ -2399,7 +2399,7 @@ export class ImapServer {
     }
 
     // Remove deleted messages from cache
-    const remainingMessages = messages.filter((m: any) => !m.flags.includes('\\Deleted'))
+    const remainingMessages = messages.filter(m => !m.flags.includes('\\Deleted'))
     this.setMessagesForFolder(session.email || '', folder, remainingMessages)
 
     // Send EXISTS if messages were removed
@@ -2630,7 +2630,7 @@ export class ImapServer {
       const messages: EmailMessage[] = loaded.filter((m): m is EmailMessage => m !== null)
 
       // Sort messages by UID (ascending) for correct sequence numbers
-      messages.sort((a: any, b: any) => a.uid - b.uid)
+      messages.sort((a, b) => a.uid - b.uid)
 
       // Save UID mapping if new messages were added
       if (hasNewMessages) {
@@ -2638,7 +2638,7 @@ export class ImapServer {
       }
 
       // Update UID counter for folder to max UID
-      const maxUid = messages.length > 0 ? Math.max(...messages.map((m: any) => m.uid)) : 0
+      const maxUid = messages.length > 0 ? Math.max(...messages.map(m => m.uid)) : 0
       this.setUidCounterForFolder(email, folder, maxUid)
       this.setMessagesForFolder(email, folder, messages)
       this.cacheTimestamp.set(cacheKey, Date.now())
@@ -2744,7 +2744,7 @@ export class ImapServer {
     const allMessages: EmailMessage[] = loaded.filter((m): m is EmailMessage => m !== null)
 
     // Sort messages by UID (ascending) for correct sequence numbers
-    allMessages.sort((a: any, b: any) => a.uid - b.uid)
+    allMessages.sort((a, b) => a.uid - b.uid)
 
     // Save UID mapping if new messages were added
     if (hasNewMessages) {
@@ -2752,7 +2752,7 @@ export class ImapServer {
     }
 
     // Update UID counter for folder to max UID
-    const maxUid = allMessages.length > 0 ? Math.max(...allMessages.map((m: any) => m.uid)) : 0
+    const maxUid = allMessages.length > 0 ? Math.max(...allMessages.map(m => m.uid)) : 0
     this.setUidCounterForFolder(email, folder, maxUid)
     this.setMessagesForFolder(email, folder, allMessages)
     this.cacheTimestamp.set(cacheKey, Date.now())
@@ -2858,7 +2858,7 @@ export class ImapServer {
     const starredMessages: EmailMessage[] = loaded.filter((m): m is EmailMessage => m !== null)
 
     // Sort messages by UID (ascending) for correct sequence numbers
-    starredMessages.sort((a: any, b: any) => a.uid - b.uid)
+    starredMessages.sort((a, b) => a.uid - b.uid)
 
     // Save UID mapping if new messages were added
     if (hasNewMessages) {
@@ -2866,7 +2866,7 @@ export class ImapServer {
     }
 
     // Update UID counter for folder to max UID
-    const maxUid = starredMessages.length > 0 ? Math.max(...starredMessages.map((m: any) => m.uid)) : 0
+    const maxUid = starredMessages.length > 0 ? Math.max(...starredMessages.map(m => m.uid)) : 0
     this.setUidCounterForFolder(email, folder, maxUid)
     this.setMessagesForFolder(email, folder, starredMessages)
     this.cacheTimestamp.set(cacheKey, Date.now())
@@ -2973,7 +2973,7 @@ export class ImapServer {
     const importantMessages: EmailMessage[] = loaded.filter((m): m is EmailMessage => m !== null)
 
     // Sort messages by UID (ascending) for correct sequence numbers
-    importantMessages.sort((a: any, b: any) => a.uid - b.uid)
+    importantMessages.sort((a, b) => a.uid - b.uid)
 
     // Save UID mapping if new messages were added
     if (hasNewMessages) {
@@ -2981,7 +2981,7 @@ export class ImapServer {
     }
 
     // Update UID counter for folder to max UID
-    const maxUid = importantMessages.length > 0 ? Math.max(...importantMessages.map((m: any) => m.uid)) : 0
+    const maxUid = importantMessages.length > 0 ? Math.max(...importantMessages.map(m => m.uid)) : 0
     this.setUidCounterForFolder(email, folder, maxUid)
     this.setMessagesForFolder(email, folder, importantMessages)
     this.cacheTimestamp.set(cacheKey, Date.now())
@@ -3103,7 +3103,7 @@ export class ImapServer {
       const messages: EmailMessage[] = loaded.filter((m): m is EmailMessage => m !== null)
 
       // Sort messages by UID (ascending) for correct sequence numbers
-      messages.sort((a: any, b: any) => a.uid - b.uid)
+      messages.sort((a, b) => a.uid - b.uid)
 
       // Save UID mapping if new messages were added
       if (hasNewMessages) {
@@ -3111,7 +3111,7 @@ export class ImapServer {
       }
 
       // Update UID counter for folder to max UID
-      const maxUid = messages.length > 0 ? Math.max(...messages.map((m: any) => m.uid)) : 0
+      const maxUid = messages.length > 0 ? Math.max(...messages.map(m => m.uid)) : 0
       this.setUidCounterForFolder(email, folder, maxUid)
       this.setMessagesForFolder(email, folder, messages)
       this.cacheTimestamp.set(cacheKey, Date.now())

@@ -242,12 +242,74 @@ export async function click(cdp: Cdp, target: string | { selector: string, text?
 // The protocol session
 // ---------------------------------------------------------------------------
 
-type Listener = (params: any) => void
+type Listener = (params: never) => void
 
 interface Pending {
-  resolve: (value: any) => void
+  resolve: (value: never) => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
+}
+
+interface CdpMessage {
+  id?: number
+  method?: string
+  params?: Record<string, unknown>
+  result?: unknown
+  error?: { message?: string }
+}
+
+/** Typed Chrome DevTools Protocol event payloads for `Cdp.on` / `Cdp.once`. */
+export interface CdpEventMap {
+  'Fetch.requestPaused': PausedRequest
+  'Fetch.authRequired': {
+    requestId: string
+    request: { url: string, method: string, headers: Record<string, string> }
+    authChallenge: { source: string, origin: string, scheme: string, realm?: string }
+  }
+  'Runtime.bindingCalled': { name: string, payload: string, executionContextId?: number }
+  'Runtime.exceptionThrown': { exceptionDetails?: { text?: string, exception?: { description?: string } } }
+  'Runtime.consoleAPICalled': { type: string, args?: Array<{ value?: unknown, description?: string }> }
+  'Log.entryAdded': { entry?: { level?: string, text?: string } }
+  'Network.requestWillBeSent': {
+    requestId: string
+    frameId?: string
+    loaderId?: string
+    type?: string
+    request: { url: string, method: string, headers: Record<string, string>, postData?: string }
+  }
+  'Network.responseReceived': {
+    requestId: string
+    frameId?: string
+    type?: string
+    response: { url: string, status: number, mimeType?: string, headers?: Record<string, string> }
+  }
+  'Network.loadingFinished': { requestId: string, encodedDataLength?: number }
+  'Network.loadingFailed': { requestId: string, errorText?: string, canceled?: boolean }
+  'Page.frameNavigated': { frame: { id: string, parentId?: string, loaderId?: string, url: string, urlFragment?: string, unreachableUrl?: string } }
+  'Page.frameDetached': { frameId: string, reason?: string }
+  'Page.navigatedWithinDocument': { frameId: string, url: string }
+  'Page.loadEventFired': { timestamp: number }
+  'Page.screencastFrame': { data: string, metadata: Record<string, unknown>, sessionId: number }
+}
+
+/** Typed Chrome DevTools Protocol command result shapes for `Cdp.send`. */
+export interface CdpCommandResultMap {
+  'Browser.getVersion': {
+    protocolVersion: string
+    product: string
+    revision: string
+    userAgent: string
+    jsVersion: string
+  }
+  'Runtime.evaluate': {
+    result?: { type?: string, value?: unknown, description?: string }
+    exceptionDetails?: { text?: string, exception?: { description?: string } }
+  }
+  'Page.navigate': { frameId: string, loaderId?: string, errorText?: string }
+  'Page.getFrameTree': { frameTree: { frame: { id: string, url: string, parentId?: string, loaderId?: string } } }
+  'Page.captureScreenshot': { data: string }
+  'Target.createBrowserContext': { browserContextId: string }
+  'Target.createTarget': { targetId: string }
 }
 
 interface CdpTransportFailure {
@@ -290,7 +352,7 @@ export interface PausedRequest {
   responseStatusCode?: number
   responseErrorReason?: string
   networkId?: string
-  [key: string]: any
+  [key: string]: unknown
 }
 
 /** Answers a paused request with `cdp.send('Fetch.continueRequest' | 'Fetch.fulfillRequest' | ...)`. */
@@ -493,9 +555,9 @@ export class Cdp {
   }
 
   private receive(raw: string): void {
-    let message: any
+    let message: CdpMessage
     try {
-      message = JSON.parse(raw)
+      message = JSON.parse(raw) as CdpMessage
     }
     catch {
       return
@@ -506,18 +568,20 @@ export class Cdp {
       this.pending.delete(message.id)
       clearTimeout(pending.timer)
       if (message.error) pending.reject(new Error(message.error.message))
-      else pending.resolve(message.result)
+      else pending.resolve(message.result as never)
       return
     }
-    this.track(message.method, message.params ?? {})
-    if (message.method === 'Fetch.requestPaused' && !this.routePaused(message.params ?? {})) return
-    this.dispatch(message.method, message.params ?? {})
+    if (!message.method) return
+    const params = message.params ?? {}
+    this.track(message.method, params)
+    if (message.method === 'Fetch.requestPaused' && !this.routePaused(params as PausedRequest)) return
+    this.dispatch(message.method, params)
   }
 
-  private dispatch(method: string, params: any): void {
+  private dispatch(method: string, params: Record<string, unknown>): void {
     for (const listener of [...(this.listeners.get(method) ?? [])]) {
       try {
-        listener(params)
+        listener(params as never)
       }
       catch (error) {
         this.errors.push(`Listener for ${method} threw: ${(error as Error)?.message ?? String(error)}`)
@@ -567,7 +631,7 @@ export class Cdp {
   }
 
   /** The patterns Chrome should pause on: every `intercept()` layer and the caller's own. */
-  private async applyFetch(): Promise<any> {
+  private async applyFetch(): Promise<Record<string, unknown>> {
     const patterns = [...this.interceptors.flatMap(interceptor => interceptor.patterns), ...(this.ownFetch?.patterns ?? [])]
     if (!patterns.length) return await this.command('Fetch.disable')
     return await this.command('Fetch.enable', { ...this.ownFetch?.params, patterns })
@@ -619,9 +683,11 @@ export class Cdp {
     }
   }
 
-  private track(method: string, params: any): void {
+  private track(method: string, rawParams: Record<string, unknown>): void {
     if (method === 'Network.requestWillBeSent') {
+      const params = rawParams as Partial<CdpEventMap['Network.requestWillBeSent']>
       const { requestId, frameId, loaderId } = params
+      if (!requestId) return
       // Chrome can omit terminal events for requests of a replaced document.
       // A started navigation is insufficient: retire only on a frame commit.
       this.requestLoaders.delete(requestId)
@@ -637,37 +703,61 @@ export class Cdp {
       // finished. Counting it left every page with such a worker unable to
       // settle, so a story could not open a page with a map on it at all.
       if (!/^(?:blob|data):/i.test(String(params.request?.url ?? '')))
-        this.inFlight.set(params.requestId, `${params.request?.method} ${params.request?.url}`)
+        this.inFlight.set(requestId, `${params.request?.method} ${params.request?.url}`)
     }
-    else if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed')
-      this.finishRequest(params.requestId)
-    else if (method === 'Network.responseReceived' && params.response?.mimeType === 'text/event-stream')
-      this.finishRequest(params.requestId)
-    else if (method === 'Page.frameNavigated' && params.frame?.id && params.frame?.loaderId) {
-      const { id, loaderId } = params.frame
-      const previous = this.frameLoaders.get(id)
-      if (previous && previous !== loaderId) this.retireFrameRequests(id, previous)
-      this.frameLoaders.set(id, loaderId)
+    else if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') {
+      const params = rawParams as Partial<CdpEventMap['Network.loadingFailed']>
+      if (params.requestId) this.finishRequest(params.requestId)
     }
-    else if (method === 'Page.frameDetached' && params.reason === 'remove') {
-      this.frameLoaders.delete(params.frameId)
-      this.retireFrameRequests(params.frameId)
+    else if (method === 'Network.responseReceived') {
+      const params = rawParams as Partial<CdpEventMap['Network.responseReceived']>
+      if (params.response?.mimeType === 'text/event-stream' && params.requestId)
+        this.finishRequest(params.requestId)
+    }
+    else if (method === 'Page.frameNavigated') {
+      const params = rawParams as Partial<CdpEventMap['Page.frameNavigated']>
+      if (params.frame?.id && params.frame?.loaderId) {
+        const { id, loaderId } = params.frame
+        const previous = this.frameLoaders.get(id)
+        if (previous && previous !== loaderId) this.retireFrameRequests(id, previous)
+        this.frameLoaders.set(id, loaderId)
+      }
+    }
+    else if (method === 'Page.frameDetached') {
+      const params = rawParams as Partial<CdpEventMap['Page.frameDetached']>
+      if (params.reason === 'remove' && params.frameId) {
+        this.frameLoaders.delete(params.frameId)
+        this.retireFrameRequests(params.frameId)
+      }
     }
 
-    if (method === 'Runtime.exceptionThrown')
+    if (method === 'Runtime.exceptionThrown') {
+      const params = rawParams as Partial<CdpEventMap['Runtime.exceptionThrown']>
       this.errors.push(params.exceptionDetails?.exception?.description || params.exceptionDetails?.text || 'Runtime exception')
-    else if (method === 'Runtime.consoleAPICalled' && params.type === 'error')
-      this.errors.push((params.args || []).map((item: any) => item.value ?? item.description ?? '').join(' '))
-    else if (method === 'Log.entryAdded' && params.entry?.level === 'error' && !String(params.entry.text).includes('favicon'))
-      this.errors.push(params.entry.text)
-    else if (method === 'Network.loadingFailed' && !params.canceled)
-      this.errors.push(`Network: ${params.errorText || 'request failed'}`)
+    }
+    else if (method === 'Runtime.consoleAPICalled') {
+      const params = rawParams as Partial<CdpEventMap['Runtime.consoleAPICalled']>
+      if (params.type === 'error')
+        this.errors.push((params.args || []).map(item => item.value ?? item.description ?? '').join(' '))
+    }
+    else if (method === 'Log.entryAdded') {
+      const params = rawParams as Partial<CdpEventMap['Log.entryAdded']>
+      if (params.entry?.level === 'error' && params.entry.text && !String(params.entry.text).includes('favicon'))
+        this.errors.push(params.entry.text)
+    }
+    else if (method === 'Network.loadingFailed') {
+      const params = rawParams as Partial<CdpEventMap['Network.loadingFailed']>
+      if (!params.canceled)
+        this.errors.push(`Network: ${params.errorText || 'request failed'}`)
+    }
   }
 
   /**
    * Listen for an event. Any number of listeners per method, called in the
    * order they were added; returns a function that removes this one.
    */
+  on<K extends keyof CdpEventMap>(method: K, listener: (params: CdpEventMap[K]) => void): () => void
+  on<T = Record<string, unknown>>(method: string, listener: (params: T) => void): () => void
   on(method: string, listener: Listener): () => void {
     let set = this.listeners.get(method)
     if (!set) this.listeners.set(method, set = new Set())
@@ -675,6 +765,8 @@ export class Cdp {
     return () => this.off(method, listener)
   }
 
+  off<K extends keyof CdpEventMap>(method: K, listener: (params: CdpEventMap[K]) => void): void
+  off<T = Record<string, unknown>>(method: string, listener: (params: T) => void): void
   off(method: string, listener: Listener): void {
     this.listeners.get(method)?.delete(listener)
   }
@@ -685,7 +777,9 @@ export class Cdp {
    * The next `method` event whose params pass `match` (any, by default).
    * Rejects after `timeoutMs`, or immediately when Chrome closes (event-driven, no polling timer).
    */
-  once<T = any>(method: string, match: (params: T) => boolean = () => true, timeoutMs: number = this.commandTimeoutMs): Promise<T> {
+  once<K extends keyof CdpEventMap>(method: K, match?: (params: CdpEventMap[K]) => boolean, timeoutMs?: number): Promise<CdpEventMap[K]>
+  once<T = Record<string, unknown>>(method: string, match?: (params: T) => boolean, timeoutMs?: number): Promise<T>
+  once<T = Record<string, unknown>>(method: string, match: (params: T) => boolean = () => true, timeoutMs: number = this.commandTimeoutMs): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       if (this.closed) return reject(this.closedError())
       const cleanup = () => {
@@ -702,7 +796,7 @@ export class Cdp {
         reject(new Error(`Timed out after ${timeoutMs}ms waiting for ${method}`))
       }, timeoutMs)
       timer.unref?.()
-      const off = this.on(method, (params: T) => {
+      const off = this.on<T>(method, (params: T) => {
         if (!match(params)) return
         cleanup()
         resolve(params)
@@ -717,16 +811,18 @@ export class Cdp {
    * answer to one paused request resolves without being sent (see the class
    * docs).
    */
-  send<T = any>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  send<K extends keyof CdpCommandResultMap>(method: K, params?: Record<string, unknown>): Promise<CdpCommandResultMap[K]>
+  send<T = Record<string, unknown>>(method: string, params?: Record<string, unknown>): Promise<T>
+  send<T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     if (method === 'Fetch.enable') {
       const { patterns, ...rest } = params as { patterns?: FetchPattern[] }
       // No patterns means every request at the request stage.
       this.ownFetch = { patterns: patterns?.length ? patterns.map(pattern => ({ ...pattern })) : [{ urlPattern: '*' }], params: rest }
-      return this.closed ? this.command(method, params) : this.applyFetch()
+      return (this.closed ? this.command<T>(method, params) : this.applyFetch()) as Promise<T>
     }
     if (method === 'Fetch.disable') {
       this.ownFetch = null
-      return this.closed ? this.command(method, params) : this.applyFetch()
+      return (this.closed ? this.command<T>(method, params) : this.applyFetch()) as Promise<T>
     }
     if (FETCH_ANSWERS.has(method) && typeof params.requestId === 'string') {
       if (this.answered.get(params.requestId) === true) return Promise.resolve({} as T)
@@ -735,7 +831,7 @@ export class Cdp {
     return this.command<T>(method, params)
   }
 
-  private command<T = any>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  private command<T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     const id = ++this.id
     return new Promise<T>((resolve, reject) => {
       if (this.closed) return reject(this.closedError())
@@ -757,7 +853,7 @@ export class Cdp {
   }
 
   /** Evaluate `expression` in the page (awaiting a promise) and return its value. */
-  async evaluate<T = any>(expression: string): Promise<T> {
+  async evaluate<T = unknown>(expression: string): Promise<T> {
     const result = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text)
     return result.result?.value as T

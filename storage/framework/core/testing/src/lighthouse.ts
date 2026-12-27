@@ -371,11 +371,13 @@ export async function auditLighthouse(options: LighthouseOptions, runner?: Light
           const value = report.audits?.[id]?.numericValue
           if (typeof value === 'number' && Number.isFinite(value)) metrics[id] = value
         }
+        const auditEntries = Object.entries(report.audits || {}) as Array<[string, { score?: number | null, title?: string, displayValue?: string }]>
         const result: LighthouseResult = {
           url, finalUrl: report.finalDisplayedUrl || report.finalUrl || url, device: formFactor, scores, minimum,
           passed: lighthouseCategories.every(category => scores[category] >= minimum),
-          findings: Object.entries(report.audits || {}).filter(([, audit]) => (audit as any).score !== null && typeof (audit as any).score === 'number' && (audit as any).score < 1)
-            .map(([id, audit]) => ({ id, title: (audit as any).title, value: (audit as any).displayValue })),
+          findings: auditEntries
+            .filter(([, audit]) => audit.score !== null && typeof audit.score === 'number' && audit.score < 1)
+            .map(([id, audit]) => ({ id, title: audit.title ?? id, value: audit.displayValue })),
           metrics,
           largestPerformanceLoss: largestPerformanceLoss(report),
           lcpTraceMs: lcpTraceMs(report),

@@ -113,7 +113,7 @@ export function browserStory(options: BrowserStoryOptions): StoryDriver<BrowserS
     let latest: Uint8Array | undefined
     let off: (() => void) | undefined
     const documents = new Map<string, { status: number }>()
-    const offDocuments = cdp.on('Network.responseReceived', response => { if (response.type === 'Document') documents.set(response.frameId, { status: response.response.status }) })
+    const offDocuments = cdp.on('Network.responseReceived', response => { if (response.type === 'Document' && response.frameId) documents.set(response.frameId, { status: response.response.status }) })
     // A call into a page that is closing may never settle. Everything that
     // waits on the encoder also waits on this, so shutdown cannot hang.
     let release!: () => void

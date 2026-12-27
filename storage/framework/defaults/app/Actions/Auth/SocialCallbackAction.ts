@@ -103,7 +103,8 @@ export default new Action({
       if (descriptor.nonce) {
         // The driver already refuses a mismatched nonce when given one; this
         // also refuses a flow that somehow carried none.
-        if (!flow.nonce || identity.raw?.nonce !== flow.nonce)
+        const rawNonce = identity.raw && typeof identity.raw === 'object' ? (identity.raw as { nonce?: unknown }).nonce : undefined
+        if (!flow.nonce || rawNonce !== flow.nonce)
           return failure('Sign-in could not be completed. Please try again.')
         // Apple sends the name once, on the first authorization, in the form body.
         if (!identity.name)

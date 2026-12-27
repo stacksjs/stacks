@@ -50,17 +50,17 @@ interface RegisteredFactory<T extends object = RowAttributes> {
 }
 
 interface ForRelation {
-  parent: RowAttributes | FactoryBuilder<any, any>
+  parent: RowAttributes | FactoryBuilder<RowAttributes, boolean>
   foreignKey?: string
 }
 
 interface HasRelation {
-  child: FactoryBuilder<any, any>
+  child: FactoryBuilder<RowAttributes, boolean>
   relationshipOrForeignKey?: string
 }
 
 interface HasAttachedRelation<T extends object = RowAttributes> {
-  related: FactoryBuilder<any, any> | RowAttributes | RowAttributes[]
+  related: FactoryBuilder<RowAttributes, boolean> | RowAttributes | RowAttributes[]
   pivotData?: PivotDataInput<T>
   pivotTable?: string
 }
@@ -89,8 +89,8 @@ export interface ModelFactory<T extends object = RowAttributes> {
 
 const FACTORY_STATE_KEY = Symbol.for('stacks.testing.factoryState')
 interface TestingFactoryState {
-  customFactories: Map<string, RegisteredFactory<any>>
-  namedStates: Map<string, Map<string, Partial<RowAttributes> | FactoryStateFn<any>>>
+  customFactories: Map<string, RegisteredFactory<object>>
+  namedStates: Map<string, Map<string, Partial<RowAttributes> | FactoryStateFn<never>>>
   beforeWriteHooks: Set<() => Promise<void>>
 }
 const globalFactoryState: TestingFactoryState = ((globalThis as Record<symbol, unknown>)[FACTORY_STATE_KEY] as TestingFactoryState | undefined) ?? (() => {
@@ -211,7 +211,7 @@ export function defineFactoryState<T extends object = RowAttributes>(
     map = new Map()
     namedStates.set(modelName, map)
   }
-  map.set(stateName, state as Partial<RowAttributes> | FactoryStateFn<any>)
+  map.set(stateName, state as Partial<RowAttributes> | FactoryStateFn<never>)
 }
 
 /**
@@ -339,24 +339,30 @@ export class FactoryBuilder<
   /**
    * Associate generated records with a parent record or parent factory (belongsTo).
    */
-  for(
-    parentModelOrFactory: RowAttributes | FactoryBuilder<any, any>,
+  for<P extends object = RowAttributes, PMany extends boolean = boolean>(
+    parentModelOrFactory: P | FactoryBuilder<P, PMany>,
     foreignKey?: string,
   ): FactoryBuilder<T, TMany> {
     return this.clone({
-      forRelations: [...this.cfg.forRelations, { parent: parentModelOrFactory, foreignKey }],
+      forRelations: [
+        ...this.cfg.forRelations,
+        { parent: parentModelOrFactory as unknown as RowAttributes | FactoryBuilder<RowAttributes, boolean>, foreignKey },
+      ],
     })
   }
 
   /**
    * Create child records linked to each created parent record (hasMany / hasOne).
    */
-  has(
-    childFactory: FactoryBuilder<any, any>,
+  has<C extends object = RowAttributes, CMany extends boolean = boolean>(
+    childFactory: FactoryBuilder<C, CMany>,
     relationshipOrForeignKey?: string,
   ): FactoryBuilder<T, TMany> {
     return this.clone({
-      hasRelations: [...this.cfg.hasRelations, { child: childFactory, relationshipOrForeignKey }],
+      hasRelations: [
+        ...this.cfg.hasRelations,
+        { child: childFactory as unknown as FactoryBuilder<RowAttributes, boolean>, relationshipOrForeignKey },
+      ],
     })
   }
 
@@ -364,15 +370,19 @@ export class FactoryBuilder<
    * Attach related records (or create them from a factory) via a many-to-many
    * pivot table for each created parent record.
    */
-  hasAttached(
-    relatedOrFactory: FactoryBuilder<any, any> | RowAttributes | RowAttributes[],
+  hasAttached<R extends object = RowAttributes, RMany extends boolean = boolean>(
+    relatedOrFactory: FactoryBuilder<R, RMany> | R | R[],
     pivotData?: PivotDataInput<T>,
     pivotTable?: string,
   ): FactoryBuilder<T, TMany> {
     return this.clone({
       hasAttachedRelations: [
         ...this.cfg.hasAttachedRelations,
-        { related: relatedOrFactory, pivotData, pivotTable },
+        {
+          related: relatedOrFactory as unknown as FactoryBuilder<RowAttributes, boolean> | RowAttributes | RowAttributes[],
+          pivotData,
+          pivotTable,
+        },
       ],
     })
   }
@@ -509,7 +519,7 @@ export class FactoryBuilder<
             )
           }
           const patch = typeof registeredState === 'function'
-            ? await registeredState({ ...row }, i)
+            ? await registeredState({ ...row } as never, i)
             : registeredState
           row = { ...row, ...patch }
         }

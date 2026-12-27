@@ -321,10 +321,10 @@ export async function purgeCloudflareDnsCache(
   try {
     let client: CloudflarePurgeClient | undefined = options.createClient?.(target)
     if (!client) {
-      const cloud = await import('@stacksjs/ts-cloud') as Record<string, any>
+      const cloud = await import('@stacksjs/ts-cloud') as CdnPurgeProviders
       if (typeof cloud.CloudflareProvider !== 'function')
         return { attempted: false, purged: false, zone: target.zone, hosts: target.hosts, error: 'Installed @stacksjs/ts-cloud does not export CloudflareProvider.' }
-      client = new cloud.CloudflareProvider(target.apiToken, { zoneId: target.zoneId, accountId: target.accountId }) as CloudflarePurgeClient
+      client = new cloud.CloudflareProvider(target.apiToken, { zoneId: target.zoneId, accountId: target.accountId })
     }
     attempted = true
     const ok = await client.purgeCache(target.zone, { purgeEverything: true })
@@ -358,7 +358,7 @@ export function useCdnPurger(purger: CdnPurger | null): void {
 
 /** What {@link cdnPurgerFromConfig} needs from `@stacksjs/ts-cloud`. */
 export interface CdnPurgeProviders {
-  resolveCloudflareCdnPlan?: (config: any, options?: { env?: (key: string) => string | undefined }) => { plan: { apiToken: string, zone: string, zoneId?: string, accountId?: string } | null, errors: string[] }
+  resolveCloudflareCdnPlan?(config: unknown, options?: { env?: (key: string) => string | undefined }): { plan: { apiToken: string, zone: string, zoneId?: string, accountId?: string } | null, errors: string[] }
   CloudflareProvider?: new (apiToken: string, options: { zoneId?: string, accountId?: string }) => CloudflarePurgeClient
   CloudFrontClient?: new () => CloudFrontPurgeClient
 }
