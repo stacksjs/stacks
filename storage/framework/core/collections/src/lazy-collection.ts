@@ -173,17 +173,17 @@ implements Iterable<T>, AsyncIterable<T> {
   static make<T>(source: SyncSource<T>): LazyCollection<T, false>
   static make<T>(source: AsyncSource<T>): LazyCollection<T, true>
   static make<T>(source: LazySource<T>): LazyCollection<T, boolean>
-  static make<T>(source: LazySource<T>): LazyCollection<T, any> {
+  static make<T>(source: LazySource<T>): LazyCollection<T, boolean> {
     if (source instanceof LazyCollection) {
-      return source
+      return source as LazyCollection<T, boolean>
     }
-    return new LazyCollection(source)
+    return new LazyCollection<T, boolean>(source)
   }
 
   static from<T>(source: SyncSource<T>): LazyCollection<T, false>
   static from<T>(source: AsyncSource<T>): LazyCollection<T, true>
   static from<T>(source: LazySource<T>): LazyCollection<T, boolean>
-  static from<T>(source: LazySource<T>): LazyCollection<T, any> {
+  static from<T>(source: LazySource<T>): LazyCollection<T, boolean> {
     return LazyCollection.make(source)
   }
 
@@ -334,7 +334,7 @@ implements Iterable<T>, AsyncIterable<T> {
   ): LazyCollection<U, IsAsync>
   map<U>(
     callback: (item: T, index: number) => U | Promise<U>,
-  ): LazyCollection<U, any> {
+  ): LazyCollection<U, boolean> {
     const self = this
     const asyncCallback = isAsyncFunction(callback)
     const mapAsync = async function* (source: AsyncIterable<T>, index = 0) {
@@ -342,7 +342,7 @@ implements Iterable<T>, AsyncIterable<T> {
         yield await callback(item, index++)
       }
     }
-    return this.createDerived<U, any>(
+    return this.createDerived<U, boolean>(
       function* () {
         let index = 0
         const iter = transformIterator(self.rawSyncIterable(), rest => mapAsync(rest, index))
@@ -372,7 +372,7 @@ implements Iterable<T>, AsyncIterable<T> {
   ): LazyCollection<T, IsAsync>
   filter(
     predicate?: (item: T, index: number) => unknown,
-  ): LazyCollection<T, any> {
+  ): LazyCollection<T, boolean> {
     const self = this
     const fn = predicate ?? ((item: T) => Boolean(item))
     const asyncCallback = isAsyncFunction(fn)
@@ -381,7 +381,7 @@ implements Iterable<T>, AsyncIterable<T> {
         if (await fn(item, index++)) yield item
       }
     }
-    return this.createDerived<T, any>(
+    return this.createDerived<T, boolean>(
       function* () {
         let index = 0
         const iter = transformIterator(self.rawSyncIterable(), rest => filterAsync(rest, index))
@@ -408,7 +408,7 @@ implements Iterable<T>, AsyncIterable<T> {
   ): LazyCollection<T, IsAsync>
   reject(
     predicate: (item: T, index: number) => boolean | Promise<boolean>,
-  ): LazyCollection<T, any> {
+  ): LazyCollection<T, boolean> {
     const self = this
     const asyncCallback = isAsyncFunction(predicate)
     const rejectAsync = async function* (source: AsyncIterable<T>, index = 0) {
@@ -416,7 +416,7 @@ implements Iterable<T>, AsyncIterable<T> {
         if (!(await predicate(item, index++))) yield item
       }
     }
-    return this.createDerived<T, any>(
+    return this.createDerived<T, boolean>(
       function* () {
         let index = 0
         const iter = transformIterator(self.rawSyncIterable(), rest => rejectAsync(rest, index))
@@ -443,7 +443,7 @@ implements Iterable<T>, AsyncIterable<T> {
   ): LazyCollection<U, IsAsync>
   flatMap<U>(
     callback: (item: T, index: number) => Iterable<U> | AsyncIterable<U> | Promise<Iterable<U> | AsyncIterable<U>>,
-  ): LazyCollection<U, any> {
+  ): LazyCollection<U, boolean> {
     const self = this
     const asyncCallback = isAsyncFunction(callback)
     const yieldMapped = async function* (
@@ -466,7 +466,7 @@ implements Iterable<T>, AsyncIterable<T> {
         yield* yieldMapped(callback(item, index++))
       }
     }
-    return this.createDerived<U, any>(
+    return this.createDerived<U, boolean>(
       function* () {
         let index = 0
         const iter = transformIterator<T, U>(self.rawSyncIterable(), rest => flatMapAsync(rest, index))

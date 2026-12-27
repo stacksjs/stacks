@@ -20,14 +20,14 @@ export type EnsureTypeMap = {
   bigint: bigint
   symbol: symbol
   undefined: undefined
-  function: (...args: any[]) => unknown
+  function: (...args: never[]) => unknown
   object: Record<string, unknown>
   array: unknown[]
   null: null
 }
 
 // eslint-disable-next-line pickier/no-unused-vars
-export type Constructor<T = any> = abstract new (...args: any[]) => T
+export type Constructor<T = unknown> = abstract new (...args: never[]) => T
 export type EnsureType = PrimitiveTypeName | Constructor
 
 export type ResolvedEnsureType<E extends EnsureType> =
@@ -283,13 +283,13 @@ export function pipeThrough<C, A, B, D, E, F>(collection: C, callbacks: readonly
 export function pipeThrough<C, A, B, D, E, F, G>(collection: C, callbacks: readonly [PipeStep<C, A>, PipeStep<A, B>, PipeStep<B, D>, PipeStep<D, E>, PipeStep<E, F>, PipeStep<F, G>]): G
 export function pipeThrough<C, R = unknown>(
   collection: C,
-  callbacks: ReadonlyArray<(value: any) => any>,
+  callbacks: ReadonlyArray<(value: never) => unknown>,
 ): R
 export function pipeThrough<C, R = unknown>(
   collection: C,
-  callbacks: ReadonlyArray<(value: any) => any>,
+  callbacks: ReadonlyArray<(value: never) => unknown>,
 ): R {
-  return callbacks.reduce<unknown>((carry, fn) => fn(carry), collection) as R
+  return callbacks.reduce<unknown>((carry, fn) => fn(carry as never), collection) as R
 }
 
 /**
@@ -393,7 +393,7 @@ export interface CollectionExtensions<T> {
     <A, B, D, E>(callbacks: readonly [PipeStep<ExtendedCollection<T>, A>, PipeStep<A, B>, PipeStep<B, D>, PipeStep<D, E>]): E
     <A, B, D, E, F>(callbacks: readonly [PipeStep<ExtendedCollection<T>, A>, PipeStep<A, B>, PipeStep<B, D>, PipeStep<D, E>, PipeStep<E, F>]): F
     <A, B, D, E, F, G>(callbacks: readonly [PipeStep<ExtendedCollection<T>, A>, PipeStep<A, B>, PipeStep<B, D>, PipeStep<D, E>, PipeStep<E, F>, PipeStep<F, G>]): G
-    <R = unknown>(callbacks: ReadonlyArray<(value: any) => any>): R
+    <R = unknown>(callbacks: ReadonlyArray<(value: never) => unknown>): R
   }
   chunkWhile: (predicate: (value: T, index: number, chunk: readonly T[]) => boolean) => ExtendedCollection<T[]>
   select: <K extends keyof T>(keys: readonly K[] | K, ...rest: K[]) => ExtendedCollection<Pick<T, K>>
@@ -410,11 +410,11 @@ const EXTENDED_MARKER = Symbol.for('stacks.collections.extended')
 function wrapResult(res: unknown): unknown {
   if (res && typeof res === 'object') {
     if (EXTENDED_MARKER in res) return res
-    if (isCollection(res)) return enhanceCollection(res as CollectionOperations<any>)
+    if (isCollection(res)) return enhanceCollection(res as CollectionOperations<unknown>)
     if (Array.isArray(res) && res.length === 2 && isCollection(res[0]) && isCollection(res[1])) {
       return [
-        enhanceCollection(res[0] as CollectionOperations<any>),
-        enhanceCollection(res[1] as CollectionOperations<any>),
+        enhanceCollection(res[0] as CollectionOperations<unknown>),
+        enhanceCollection(res[1] as CollectionOperations<unknown>),
       ]
     }
     if (res instanceof Map) {
@@ -428,7 +428,7 @@ function wrapResult(res: unknown): unknown {
       if (hasCollections) {
         const wrapped = new Map()
         for (const [k, v] of res.entries()) {
-          wrapped.set(k, isCollection(v) ? enhanceCollection(v as CollectionOperations<any>) : v)
+          wrapped.set(k, isCollection(v) ? enhanceCollection(v as CollectionOperations<unknown>) : v)
         }
         return wrapped
       }
@@ -491,7 +491,7 @@ export function enhanceCollection<T>(base: CollectionOperations<T>): ExtendedCol
       return pipeInto(proxy, TargetClass)
     },
 
-    pipeThrough<R = unknown>(callbacks: ReadonlyArray<(value: any) => any>): R {
+    pipeThrough<R = unknown>(callbacks: ReadonlyArray<(value: never) => unknown>): R {
       return pipeThrough(proxy, callbacks)
     },
 
