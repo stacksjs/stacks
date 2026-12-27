@@ -874,6 +874,47 @@ grep -rn "defaults/app/Scheduler" app config routes
 - To turn a job off, add it at the same path under `app/Jobs` with `enabled: false`. See [Default Jobs](/packages/scheduler#default-jobs).
 - Remove your own schedule for the same work. One named after the job keeps its timing and replaces the framework's.
 
+## Deploys start the scheduler for the default jobs
+
+### What changed
+
+`buddy deploy` used to start the scheduler only when `app/Scheduler.ts` scheduled something or scheduled backups were on. An app with commerce or the CMS enabled and an empty `app/Scheduler.ts` ran none of the framework's default jobs in production. The deploy now starts the scheduler for those jobs too.
+
+### Who is affected
+
+Apps deployed to a server (Hetzner, SSH, or AWS in server mode) gain a scheduler at their next deploy when no site in `config/cloud.ts` sets `scheduler`, nothing started one before, and at least one of these is true in the environment being deployed:
+
+- `commerce.enabled` is `true`.
+- `cms.enabled` is `true`, with `pages` or `posts` on, which is the default.
+- `analytics.capturePageviews` is `true`, or `analytics.retentionDays` is set.
+- `database.outbox.relay` is `true`.
+- `app/Scheduler.ts` only registers workflows with `registerScheduledWorkflow()`.
+
+Check these before you deploy:
+
+- **Memory.** The scheduler is a separate process that stays up and holds about 170 MB while idle. On a server that several apps share, each app that gains one adds that much.
+- **Your own jobs.** Jobs in `app/Jobs` that declare a `rate` start running, because the scheduler reads them as well.
+- **Nightly prunes.** Expired auth tokens, webhook deliveries older than 30 days and data past a retention you declared start being deleted.
+- **Overdue content.** Pages and posts left on `scheduled` with a time in the past go live. See [the section above](#scheduled-pages-expired-holds-and-other-default-jobs-now-run).
+
+Previews are unaffected, except that one whose `app/Scheduler.ts` registers a workflow is now refused, like any other app with scheduled work, unless its site sets `scheduler: false`.
+
+### Detect
+
+```bash
+grep -n "scheduler" config/cloud.ts
+grep -n "enabled\|capturePageviews\|retentionDays\|relay" config/commerce.ts config/cms.ts config/analytics.ts config/database.ts
+grep -rn "rate:" app/Jobs
+```
+
+The deploy prints which site runs the scheduler and for which jobs.
+
+### Remediate
+
+- To refuse it, set `scheduler: false` on a site in `config/cloud.ts`. Doing so later removes the process at the next deploy.
+- To limit its memory, set `scheduler: { memoryHigh: '512M' }` on the site instead.
+- To turn off single jobs, add each at the same path under `app/Jobs` with `enabled: false`. With all of them off, no scheduler is started.
+
 ## Serverless environments have stacks of their own
 
 ### What changed

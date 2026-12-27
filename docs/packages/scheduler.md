@@ -351,7 +351,30 @@ A run is skipped while the last one is still going, on this server or another. A
 
 To change a job, put your own at the same path under `app/Jobs`. It replaces the default: `rate` changes when it runs, and `enabled: false` turns it off. Scheduling the job by name in `app/Scheduler.ts` also replaces the framework's timing.
 
-`buddy deploy` starts the scheduler on the server when `app/Scheduler.ts` schedules something or scheduled backups are on. If neither is true of your app, set `scheduler: true` on one site in `config/cloud.ts`, or none of these jobs run there.
+### When a Deploy Starts the Scheduler
+
+`buddy deploy` to a server runs one scheduler, on the site that runs your migrations, when any of these is true:
+
+- `app/Scheduler.ts` schedules something, or registers a workflow with `registerScheduledWorkflow()`.
+- Scheduled backups are on.
+- One of the jobs above is in use in the environment you deploy, and your app has not turned it off.
+
+`scheduler` on any site in `config/cloud.ts` decides instead:
+
+```ts
+sites: {
+  main: {
+    start: 'bun run start',
+    scheduler: false, // run none. `true` runs one here
+  },
+}
+```
+
+With `scheduler: false`, none of the jobs above run in production, and neither do the framework's nightly prunes. The next deploy also removes a scheduler that an earlier one started.
+
+The scheduler is a process of its own and holds about 170 MB while idle, which counts when several apps share a server. `scheduler: { memoryHigh: '512M' }` runs it with a limit.
+
+`buddy dev` uses the same jobs to decide whether to run the scheduler beside your servers. Preview deployments never run one.
 
 ### Analytics Retention
 

@@ -23,17 +23,28 @@ describe('the dev scheduler', () => {
     expect(devSchedulerEnabled({ hasScheduledWork: false })).toBe(false)
   })
 
-  test('an app schedules work through app/Scheduler.ts or a job', () => {
+  test('an app schedules work through app/Scheduler.ts or a job', async () => {
+    const none = async () => []
     const root = mkdtempSync(join(tmpdir(), 'stacks-dev-scheduler-'))
     try {
-      expect(hasScheduledWork(root)).toBe(false)
+      expect(await hasScheduledWork(root, none)).toBe(false)
       mkdirSync(join(root, 'app/Jobs'), { recursive: true })
-      expect(hasScheduledWork(root)).toBe(false)
+      expect(await hasScheduledWork(root, none)).toBe(false)
       writeFileSync(join(root, 'app/Jobs/SendDigest.ts'), 'export default { rate: "@daily" }')
-      expect(hasScheduledWork(root)).toBe(true)
+      expect(await hasScheduledWork(root, none)).toBe(true)
       rmSync(join(root, 'app/Jobs'), { recursive: true })
       writeFileSync(join(root, 'app/Scheduler.ts'), 'export default () => {}')
-      expect(hasScheduledWork(root)).toBe(true)
+      expect(await hasScheduledWork(root, none)).toBe(true)
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('a default job of the framework\'s is enough, as it is for a deploy', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'stacks-dev-scheduler-'))
+    try {
+      expect(await hasScheduledWork(root, async () => ['PublishScheduledPagesJob'])).toBe(true)
     }
     finally {
       rmSync(root, { recursive: true, force: true })

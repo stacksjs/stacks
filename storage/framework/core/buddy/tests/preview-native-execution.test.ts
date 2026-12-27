@@ -7,7 +7,7 @@ import { publicationEnvironment } from '../../actions/tests/helpers/publication-
 // Native orchestration + installed release/gateway generator. Only external
 // process/SSH/provider transports are inert; this does not prove host ownership
 // or sandbox trusted config/build/application code.
-async function nativeDeploy(execution?: 'preview', defense = false, selection?: { deploy: 'bucket' | 'server', site?: string }) {
+async function nativeDeploy(execution?: 'preview', defense = false, selection?: { deploy: 'bucket' | 'server', site?: string }, app: { files?: Record<string, string>, site?: Record<string, unknown> } = {}) {
   const checkout = resolve(import.meta.dir, '../../../../..')
   const root = mkdtempSync(join(tmpdir(), 'preview-native-'))
   try {
@@ -20,6 +20,8 @@ async function nativeDeploy(execution?: 'preview', defense = false, selection?: 
     // The internal mode is defense in depth: even a separately loaded native
     // email policy must not enter mail reconciliation or credential persistence.
     writeFileSync(join(root, 'config/email.ts'), `export default { domain: 'production.example.test', server: { enabled: ${defense}, generatePasswords: true }, mailboxes: ['support'] }`)
+    for (const [file, source] of Object.entries(app.files ?? {}))
+      writeFileSync(join(root, file), source)
     writeFileSync(join(root, 'capture.ts'), `
 import { mock } from 'bun:test'
 import * as processes from 'node:child_process'
@@ -69,7 +71,7 @@ const deploy = async (config) => runSshDeploy({
 })
 const config = { project: { name: 'Fixture', slug: 'fixture' }, cloud: { provider: 'ssh' },
   ...(${defense} ? { infrastructure: { compute: { proxy: { cdn: { provider: 'cloudflare', frontedHosts: ['production.example.test'], purge: true } } } } } : {}),
-  sites: { main: { start: 'bun run start', port: 3340, domain: 'base.example.test', env: { DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: 'database/preview.sqlite' }, ...(${execution ? JSON.stringify(execution) : 'undefined'} === 'preview' ? { scheduler: false } : {}) } } }
+  sites: { main: { start: 'bun run start', port: 3340, domain: 'base.example.test', env: { DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: 'database/preview.sqlite' }, ...(${execution ? JSON.stringify(execution) : 'undefined'} === 'preview' ? { scheduler: false } : {}), ...${JSON.stringify(app.site ?? {})} } } }
 const selection = ${JSON.stringify(selection) ?? 'undefined'}
 if (selection) {
   config.sites = { assets: { deploy: selection.deploy, port: 3339, ...(selection.deploy === 'bucket' ? { start: 'bun run unused' } : {}), build: 'bun build-marker.ts', scheduler: false }, ...config.sites }
@@ -153,6 +155,37 @@ test('ordinary native deployment still infers and installs the application sched
   expect(capture.error).toBeUndefined()
   expect(JSON.stringify(capture.requests)).toContain('fixture-pr-7-main-scheduler.service')
   expect(productionEnvWritten).toBe(false)
+}, 45_000)
+
+// On only where it is deployed, which is not where this test's process runs.
+const shop = {
+  'app/Scheduler.ts': 'export default function () {}',
+  'config/commerce.ts': `export default { enabled: true, env: ['production'] }`,
+}
+
+test('a deployment installs the scheduler when only the framework\'s default jobs need it', async () => {
+  const { capture, output } = await nativeDeploy(undefined, false, undefined, { files: shop })
+  expect(capture.error, output).toBeUndefined()
+  expect(JSON.stringify(capture.requests)).toContain('systemctl enable fixture-pr-7-main-scheduler.service')
+  expect(output).toContain('Commerce/RetryUnconfirmedRefundsJob')
+}, 45_000)
+
+test.each([
+  ['the app says scheduler: false', shop, { scheduler: false }],
+  ['no feature needs it', { 'app/Scheduler.ts': shop['app/Scheduler.ts'] }, {}],
+])('a deployment installs none when %s', async (_reason, files, site) => {
+  const { capture, output } = await nativeDeploy(undefined, false, undefined, { files, site })
+  expect(capture.error, output).toBeUndefined()
+  expect(capture.requests.length).toBeGreaterThan(0)
+  expect(JSON.stringify(capture.requests)).not.toContain('systemctl enable fixture-pr-7-main-scheduler.service')
+  expect(output).not.toContain('Scheduler:')
+}, 45_000)
+
+test('a preview of an app with default jobs still runs no scheduler', async () => {
+  const { capture, output } = await nativeDeploy('preview', false, undefined, { files: shop })
+  expect(capture.error, output).toBeUndefined()
+  expect(capture.requests.length).toBeGreaterThan(0)
+  expect(JSON.stringify(capture.requests)).not.toContain('systemctl enable fixture-pr-7-main-scheduler.service')
 }, 45_000)
 
 test('native preview execution cannot enter inherited CDN/mail policy or persist production credentials', async () => {
