@@ -946,6 +946,41 @@ Remove code that parses a cast attribute after a save, such as `JSON.parse(row.s
 
 To sign out everywhere, `POST` to `/auth/logout-all`, or call `Auth.logoutOtherDevices(currentPassword)` before `Auth.logout()`.
 
+## `backoffConfig` decides when a job is retried
+
+### What changed
+
+A job's `backoffConfig` was stored and never read, so its retries waited for `backoff`, or for the default without one. Now every driver waits as `backoffConfig` says, and it is used when a job sets both.
+
+On Redis, a job with more than three `tries` was moved to the dead letter queue after its third failure when `defaultDeadLetterOptions` was enabled. It now gets all of its tries.
+
+### Who is affected
+
+Jobs with a `backoffConfig`, and Redis jobs with more tries than the connection's `defaultDeadLetterOptions.maxRetries` (3 by default).
+
+### Detect
+
+```bash
+grep -rn "backoffConfig" app/Jobs
+```
+
+### Remediate
+
+Check that the values are what you want: `initialDelay` and `maxDelay` are in milliseconds, while `backoff` is in seconds. Remove `backoffConfig` to keep waiting for `backoff`. [Job Retries with Backoff](/packages/queue#job-retries-with-backoff) lists the strategies and defaults.
+
+## Every declared queue event is raised
+
+### What changed
+
+- `job:retrying`, `job:stalled`, `job:progress`, `queue:paused`, `queue:resumed`, `queue:error`, `worker:started` and `worker:stopped` could be listened for and were never raised. They are now.
+- The SQS worker raises `job:processing`, `job:completed` and `job:failed`, like the other drivers.
+- `batch:failed` is raised once, when the batch ends as failed. It was raised for every job of the batch that failed for good. A batch with `allowFailures()` whose last job failed now raises `batch:completed`, which it never did.
+- `attemptsMade` counts the tries a job used. A run that only held the job back, by a rate limit for example, no longer counts.
+
+### Remediate
+
+Use `job:failed` to hear about each failing job of a batch. Check listeners on `*`, which now receive more events.
+
 ## Verifying the upgrade
 
 Run through this checklist after upgrading:

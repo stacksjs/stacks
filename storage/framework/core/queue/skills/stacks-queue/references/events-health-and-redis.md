@@ -35,12 +35,22 @@ await emitQueueEvent('job:completed', { jobId, result, duration })
 ### Event Types
 `'job:added'` | `'job:processing'` | `'job:completed'` | `'job:failed'` | `'job:retrying'` | `'job:stalled'` | `'job:progress'` | `'queue:paused'` | `'queue:resumed'` | `'queue:error'` | `'worker:started'` | `'worker:stopped'` | `'batch:added'` | `'batch:completed'` | `'batch:failed'`
 
+Raised in the process that does the work, by the database, Redis, SQS and memory workers. The sync driver raises only `job:added`.
+
+- `job:failed` is raised for every failed try, then `job:retrying` (`attemptsMade`, `error`, `delay` in seconds) when the job goes back on the queue.
+- `job:stalled`: a job taken back from a dead worker. On SQS only when it is received after its last try; never on memory.
+- `job:progress`: from `setJobProgress()`.
+- `queue:paused` / `queue:resumed`: `pauseQueue()`, `resumeQueue()`, the circuit breaker and `RedisQueue.pause()` / `resume()`, on a change only.
+- `queue:error`: a worker cannot reach its queue, at most once a minute for each queue.
+- `worker:started` / `worker:stopped`: with `workerId`.
+- `batch:completed` or `batch:failed`: once, for how the batch ended.
+
 ### QueueEventPayload
 ```typescript
 interface QueueEventPayload {
   jobId?: string, queueName?: string, jobName?: string, data?: any,
   result?: any, error?: Error, progress?: number, timestamp: number,
-  attemptsMade?: number, duration?: number
+  attemptsMade?: number, duration?: number, delay?: number, workerId?: string
 }
 ```
 

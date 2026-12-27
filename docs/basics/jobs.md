@@ -124,6 +124,22 @@ export default new Job({
 })
 ```
 
+`backoffConfig` computes the delay instead, in milliseconds. It is used when a job sets both:
+
+```typescript
+import { Job } from '@stacksjs/queue'
+
+export default new Job({
+  name: 'CallPartnerApi',
+  tries: 5,
+  // About 1, 2, 4 and 8 seconds
+  backoffConfig: { strategy: 'exponential', initialDelay: 1000, factor: 2, maxDelay: 60_000 },
+  handle: async () => { await callPartner() },
+})
+```
+
+[Job Retries with Backoff](/packages/queue#job-retries-with-backoff) explains the strategies, the maximum and jitter.
+
 ### Unique Jobs
 
 Keep a second copy from being queued while the first is waiting or running:
@@ -238,6 +254,10 @@ onQueueEvent('job:added', ({ jobId, queueName }) => {
 
 onQueueEvent('job:completed', ({ jobId, duration }) => {
   console.log(`Job ${jobId} completed in ${duration}ms`)
+})
+
+onQueueEvent('job:retrying', ({ jobName, attemptsMade, delay }) => {
+  console.log(`${jobName} failed ${attemptsMade} times, next try in ${delay}s`)
 })
 ```
 

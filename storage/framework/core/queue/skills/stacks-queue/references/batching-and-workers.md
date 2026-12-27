@@ -39,7 +39,9 @@ const b = await Batch.find(dispatched.id)
 ## Job discovery and backoff config
 
 - `discoverJobs()` scans `app/Jobs/**/*.{ts,js}` (skips `.test.`, `.spec.`, `index`). Helpers: `getJob(name)`, `getScheduledJobs()`, `getAllJobs()`, `executeJob(name, payload)`, singleton `jobRegistry`.
-- `BackoffConfig`: `{ strategy?: 'fixed' | 'exponential' | 'linear', initialDelay?, factor?, maxDelay?, jitter?: { enabled?, factor?, minDelay?, maxDelay? } }`.
+- `backoffConfig`: `{ strategy?: 'fixed' | 'linear' | 'exponential' | 'random', initialDelay?, factor?, maxDelay?, jitter?: { enabled?, factor?, minDelay?, maxDelay? } }`, in milliseconds (`backoff` is in seconds). Every driver computes a retry's delay from it.
+- Precedence: a dispatch's `.backoff()` beats the job file; within one place `backoffConfig` beats `backoff`. `maxDelay` (default 12 hours) caps the wait after jitter. `jitter: { enabled: false }` makes waits exact; without a `jitter` block `STACKS_QUEUE_RETRY_JITTER` (0.2) applies.
+- Database and SQS wait whole seconds, rounded up. Redis stores the waits with the job at dispatch, and `RedisQueue.requeue()` carries on with the schedule.
 
 ## Running one job directly
 

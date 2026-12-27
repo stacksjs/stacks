@@ -416,11 +416,25 @@ const { counts, averageDuration, throughputPerMinute, recentErrors } = metrics.g
 | Event | When |
 |-------|------|
 | `job:added` | A job was queued |
-| `job:processing` | A worker started it |
-| `job:completed`, `job:failed` | How a try ended |
-| `batch:added`, `batch:completed`, `batch:failed` | A batch was dispatched, and how it ended |
+| `job:processing` | A worker started a try |
+| `job:completed`, `job:failed` | How a try ended. A job that fails three times raises `job:failed` three times |
+| `job:retrying` | A failed job went back on the queue, with the `error`, the tries used (`attemptsMade`) and the wait in seconds (`delay`) |
+| `job:stalled` | A job came back because its worker disappeared (see below) |
+| `job:progress` | `setJobProgress()` stored a new value, in `progress` |
+| `queue:paused`, `queue:resumed` | A queue was paused or resumed by hand or by the circuit breaker |
+| `queue:error` | A worker could not reach its queue. At most once a minute for each queue |
+| `worker:started`, `worker:stopped` | A worker began, and stopped after its last job, with its `workerId` |
+| `batch:added` | A batch was dispatched |
+| `batch:completed`, `batch:failed` | How a batch ended, once. A batch that allows failures completes |
 
-Events are raised in the process that does the work: a listener in the web server hears `job:added`, not `job:completed`.
+Events are raised in the process that does the work: a listener in the web server hears `job:added`, not `job:completed`. The database, Redis, SQS and memory workers all raise them. The sync driver runs the job where it is dispatched, without a worker, and raises only `job:added`.
+
+`job:stalled` depends on what a driver can tell:
+
+- **Database**: the worker that takes the job back from a dead one raises it, before the job runs again.
+- **Redis**: the process whose check puts the job back raises it. That can be one that only dispatches.
+- **SQS**: the message returns by itself, and SQS does not say why. It is raised only for a job received again after its last try, which no failure or retry explains.
+- **Memory**: the jobs are gone with the process, so it is never raised.
 
 ### The `@OnQueueEvent` decorator
 
@@ -654,6 +668,40 @@ export default new Job({
 
 A number waits the same time before every try. With an array shorter than the number of tries, the last delay repeats.
 
+For a delay that is computed, use `backoffConfig`. Its times are in **milliseconds**:
+
+```typescript
+import { Job } from '@stacksjs/queue'
+
+export default new Job({
+  name: 'CallPartnerApi',
+  tries: 6,
+  backoffConfig: {
+    strategy: 'exponential',
+    initialDelay: 1000,
+    factor: 2,
+    maxDelay: 10_000,
+    jitter: { enabled: false },
+  }, // waits 1, 2, 4, 8 and 10 seconds
+  handle: async () => { await callPartner() },
+})
+```
+
+| Strategy | The wait before each retry | `factor` by default |
+|----------|----------------------------|---------------------|
+| `fixed` | `initialDelay` | Not used |
+| `linear` | `initialDelay`, and `factor` times `initialDelay` more for every retry | 1 |
+| `exponential` | `initialDelay`, multiplied by `factor` for every retry | 2 |
+| `random` | Anything from `initialDelay` to `maxDelay`, or to `factor` times `initialDelay` without a `maxDelay` | 2 |
+
+- **Defaults**: `strategy` is `exponential` and `initialDelay` is 1000.
+- **Maximum**: no wait computed from the strategy is longer than `maxDelay`, jitter included. It is 12 hours by default, the most SQS can hold a message back.
+- **Jitter**: `jitter` moves each wait up or down by at most its `factor` (0.2 is 20%, the default), within its own `minDelay` and `maxDelay`. Without a `jitter` block the wait is spread like a plain `backoff`: up to 20% longer, or what `STACKS_QUEUE_RETRY_JITTER` says. `jitter: { enabled: false }` keeps the waits exact.
+- **Precedence**: `backoffConfig` is used when a job sets both. What a dispatch sets comes before the job file, so `.backoff([10])` replaces the file's `backoffConfig`.
+- **Retry-After**: on the database and SQS drivers, an error with a longer `retryAfter` (seconds) wins, even over `maxDelay`.
+- **Precision**: the database and SQS drivers wait whole seconds, rounded up. Memory and Redis keep the milliseconds.
+- **Redis**: the waits are worked out when the job is dispatched and stored with it, up to 100 of them. A job a middleware holds back goes on where its schedule was.
+
 ## API Reference
 
 ### Dispatching
@@ -690,7 +738,8 @@ A number waits the same time before every try. With an array shorter than the nu
 | `name`, `description` | What it is called; the name defaults to the file's |
 | `handle` or `action` | What it does |
 | `queue` | The queue it goes on |
-| `tries`, `backoff` | How often, and how far apart, it is tried |
+| `tries`, `backoff` | How often, and how many seconds apart, it is tried |
+| `backoffConfig` | A computed delay in milliseconds, instead of `backoff` |
 | `timeout` | The longest one try may take, in seconds |
 | `rate` | A cron expression to run it on |
 | `middleware` | What wraps it |

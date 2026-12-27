@@ -47,12 +47,12 @@ export default new Job({
   queue?: string             // queue name (default: 'default')
   tries?: number             // max retry attempts
   backoff?: number | number[] // seconds between retries
-  backoffConfig?: {          // advanced backoff
-    strategy: 'fixed' | 'exponential' | 'linear'
-    initialDelay: number
-    factor: number
-    maxDelay: number
-    jitter?: { enabled: boolean, factor: number }
+  backoffConfig?: {          // computed delay in MILLISECONDS; used instead of backoff when both are set
+    strategy?: 'fixed' | 'linear' | 'exponential' | 'random' // default 'exponential'
+    initialDelay?: number    // default 1000
+    factor?: number          // default 2; linear 1
+    maxDelay?: number        // default 12 hours
+    jitter?: { enabled?: boolean, factor?: number, minDelay?: number, maxDelay?: number }
   }
   timeout?: number           // max seconds per attempt
   rate?: string              // schedule, e.g. Every.Hour; use an explicit schedule for custom policy
