@@ -87,10 +87,11 @@ describe('production-server liveness & CSRF handoff', () => {
     expect(handleProductionLiveness(new Request('http://127.0.0.1:3000/other'))).toBeNull()
   })
 
-  it('passes _stxContext?.csrf as the 3rd minted arg to seedCsrfCookieIfMissing', () => {
+  it('passes _stxContext?.csrf as the 3rd minted arg to seedCsrfCookieIfMissing after document cache headers', () => {
     const src = readFileSync(join(import.meta.dir, '../src/production-server.ts'), 'utf-8')
     expect(src).toContain('._stxContext?.csrf')
-    expect(src).toContain('seedCsrfCookieIfMissing(req, secured ?? response, minted)')
+    expect(src).toContain('seedCsrfCookieIfMissing(req, finished ?? response, minted)')
+    expect(src.indexOf('applyDocumentCacheControl(req,')).toBeLessThan(src.indexOf('seedCsrfCookieIfMissing(req,'))
   })
 })
 

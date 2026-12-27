@@ -98,6 +98,21 @@ describe('applyDocumentCacheControl', () => {
     const out = applyDocumentCacheControl(anon(), html(), header)
     expect(await out.text()).toContain('<!doctype html>')
   })
+
+  it('lets seedCsrfCookieIfMissing skip Set-Cookie when document caching marks the page shared', async () => {
+    const { seedCsrfCookieIfMissing } = await import('../../router/src/csrf')
+    const shared = applyDocumentCacheControl(anon(), html(), header)
+    const afterCsrf = seedCsrfCookieIfMissing(anon(), shared)
+    expect(afterCsrf.headers.get('cache-control')).toBe(header)
+    expect(afterCsrf.headers.getSetCookie()).toEqual([])
+
+    // A non-shareable response (authenticated request) still gets its CSRF cookie.
+    const signedIn = anon({ authorization: 'Bearer abc' })
+    const unshared = applyDocumentCacheControl(signedIn, html(), header)
+    const afterSignedInCsrf = seedCsrfCookieIfMissing(signedIn, unshared)
+    expect(afterSignedInCsrf.headers.get('cache-control')).toBeNull()
+    expect(afterSignedInCsrf.headers.getSetCookie()[0]).toStartWith('X-CSRF-Token=')
+  })
 })
 
 describe('isAuthenticatedRequest', () => {
