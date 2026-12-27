@@ -1,5 +1,109 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.18...v0.76.19)
+
+## ✨ Features
+
+- **serve**: enable SO_REUSEPORT on deployed Linux serve relays ([577d371](https://github.com/stacksjs/stacks/commit/577d371)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: stop a worker once its queue is empty with --stop-when-empty ([59c2df3](https://github.com/stacksjs/stacks/commit/59c2df3)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **components**: let visitors take back their cookie consent ([91f8c3b](https://github.com/stacksjs/stacks/commit/91f8c3b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **storefront**: ship the shop pages every cart page links to ([7437519](https://github.com/stacksjs/stacks/commit/7437519)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cache**: renew an atomic lock with refresh() ([f9d34fb](https://github.com/stacksjs/stacks/commit/f9d34fb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **types**: drop legacy generate:types stub and fix watchTypes ([b149bd2](https://github.com/stacksjs/stacks/commit/b149bd2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: keep the dashboard sign-up route a thin mount ([973af1e](https://github.com/stacksjs/stacks/commit/973af1e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cms**: load the slug helper only when it is needed ([e919143](https://github.com/stacksjs/stacks/commit/e919143)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **storefront**: type the cart event and optional prep time ([52bd430](https://github.com/stacksjs/stacks/commit/52bd430)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cms**: give every tag and category a usable slug ([a817f4f](https://github.com/stacksjs/stacks/commit/a817f4f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: count only the rows a bulk delete removed ([6613e9c](https://github.com/stacksjs/stacks/commit/6613e9c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: return stored users from sign-in lookups ([d7137ca](https://github.com/stacksjs/stacks/commit/d7137ca)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: claim the next job when another worker takes the first ([7e782cb](https://github.com/stacksjs/stacks/commit/7e782cb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cache**: clear a failover store of what it missed while down ([fbb751d](https://github.com/stacksjs/stacks/commit/fbb751d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **storefront**: show the real item count on the cart page ([8aefcdd](https://github.com/stacksjs/stacks/commit/8aefcdd)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **realtime**: keep split characters and large input in the bridge ([cb8d804](https://github.com/stacksjs/stacks/commit/cb8d804)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: keep unfinished second-factor checks off the lockout ([2e6246b](https://github.com/stacksjs/stacks/commit/2e6246b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: stop keeping chain handlers another worker finished ([607ad74](https://github.com/stacksjs/stacks/commit/607ad74)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **config**: serve the shop pages only with the storefront ([aedb77e](https://github.com/stacksjs/stacks/commit/aedb77e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **search-engine**: find a table's columns on MySQL 8 ([6dfc075](https://github.com/stacksjs/stacks/commit/6dfc075)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: show how long the webhook and quarantine lists are ([ec1e054](https://github.com/stacksjs/stacks/commit/ec1e054)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **server**: keep the cookie rule off the full config entry ([73cbea2](https://github.com/stacksjs/stacks/commit/73cbea2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: read and count a batch in the store that holds it ([d77f03e](https://github.com/stacksjs/stacks/commit/d77f03e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: type the refund rows the webhook and retry read ([969cd4a](https://github.com/stacksjs/stacks/commit/969cd4a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: only ask for agreement when there are terms ([ff63a2a](https://github.com/stacksjs/stacks/commit/ff63a2a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **storefront**: accept reviews from guests who placed the order ([d509de0](https://github.com/stacksjs/stacks/commit/d509de0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: delete abandoned carts that still have lines ([db08424](https://github.com/stacksjs/stacks/commit/db08424)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auctions**: decide bids on buy-now and honour late extensions ([34bdec3](https://github.com/stacksjs/stacks/commit/34bdec3)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: type the restore result as its awaited write ([df96afe](https://github.com/stacksjs/stacks/commit/df96afe)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: let a reloaded gift card be edited ([19e79c8](https://github.com/stacksjs/stacks/commit/19e79c8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: give every soft delete the same hooks, events and cascade ([3d33c21](https://github.com/stacksjs/stacks/commit/3d33c21)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **socials**: accept Google id_tokens from the app's own phones ([fbadbb6](https://github.com/stacksjs/stacks/commit/fbadbb6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **security**: never resend a POST that may have been delivered ([fde0617](https://github.com/stacksjs/stacks/commit/fde0617)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: sign out only the device that asked to be signed out ([8d4866e](https://github.com/stacksjs/stacks/commit/8d4866e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: settle late upsell payments and restock variants ([2397f81](https://github.com/stacksjs/stacks/commit/2397f81)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **newsletter**: keep subscribers whose mail SendGrid dropped itself ([e496be1](https://github.com/stacksjs/stacks/commit/e496be1)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: give stock back when an order is cancelled ([304012c](https://github.com/stacksjs/stacks/commit/304012c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: enter refunds recorded by hand in the refund ledger ([3de7384](https://github.com/stacksjs/stacks/commit/3de7384)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **deploy**: run the pushed image and stop hiding failed steps ([1d4956c](https://github.com/stacksjs/stacks/commit/1d4956c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cloud**: give each environment a stack of its own ([57140f5](https://github.com/stacksjs/stacks/commit/57140f5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **calendar**: narrow time zone names without losing their type ([88c1ba7](https://github.com/stacksjs/stacks/commit/88c1ba7)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: give every tag a slug and make trait writes repeatable ([3739620](https://github.com/stacksjs/stacks/commit/3739620)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **ai**: answer the tool calls an agent stops before running ([f930193](https://github.com/stacksjs/stacks/commit/f930193)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **ai**: move image requests off the retired DALL-E models ([dc21d2b](https://github.com/stacksjs/stacks/commit/dc21d2b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **push**: give iPhones sound, badge and collapse key through FCM ([18bbc90](https://github.com/stacksjs/stacks/commit/18bbc90)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: make email-first passkey sign-in work over JSON ([3220d7b](https://github.com/stacksjs/stacks/commit/3220d7b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **storefront**: update the cart badge and trap focus in the drawer ([bf9eb9f](https://github.com/stacksjs/stacks/commit/bf9eb9f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **storefront**: never charge full price when discounts fail to load ([27f8f6a](https://github.com/stacksjs/stacks/commit/27f8f6a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: keep the sort order when eager loading linked relations ([cac395d](https://github.com/stacksjs/stacks/commit/cac395d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: count a Postgres outbox attempt when it is delivered ([6654d4d](https://github.com/stacksjs/stacks/commit/6654d4d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **storage**: do not cache dated file names forever ([04e91c2](https://github.com/stacksjs/stacks/commit/04e91c2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: sell products whose stock is not tracked ([0d9f783](https://github.com/stacksjs/stacks/commit/0d9f783)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **storage**: take large tus uploads in pieces and prune expired ones ([fe1495f](https://github.com/stacksjs/stacks/commit/fe1495f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **server**: time the proxied backend, not the upload ([8ad7d50](https://github.com/stacksjs/stacks/commit/8ad7d50)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **middleware**: rate limits no longer mark a bearer request signed in ([f667809](https://github.com/stacksjs/stacks/commit/f667809)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ⚡ Performance Improvements
+
+- **server**: apply document cache headers before CSRF cookie seeding ([f3a4fe6](https://github.com/stacksjs/stacks/commit/f3a4fe6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cache**: stop rewriting the tag index on every cache hit ([ec23fdc](https://github.com/stacksjs/stacks/commit/ec23fdc)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: read a bearer token and its client in one query ([b9dd515](https://github.com/stacksjs/stacks/commit/b9dd515)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ♻️ Code Refactoring
+
+- **email**: keep the resend rule out of the driver folder ([4ad0db3](https://github.com/stacksjs/stacks/commit/4ad0db3)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **composables**: build useDark on useColorMode ([956aeaa](https://github.com/stacksjs/stacks/commit/956aeaa)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- say that signing out everywhere is a POST ([51740eb](https://github.com/stacksjs/stacks/commit/51740eb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- refresh the component count and skill catalog ([2c0cb98](https://github.com/stacksjs/stacks/commit/2c0cb98)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- note the delete and sign-out changes for upgrades ([2acbadb](https://github.com/stacksjs/stacks/commit/2acbadb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- explain the upgrade steps for the December fixes ([14dd8cd](https://github.com/stacksjs/stacks/commit/14dd8cd)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- describe the queue and storage APIs that exist ([cb23700](https://github.com/stacksjs/stacks/commit/cb23700)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cli**: regenerate the buddy command reference ([fd9e28f](https://github.com/stacksjs/stacks/commit/fd9e28f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ✅ Tests
+
+- reach a MySQL server that requires TLS ([1df50d6](https://github.com/stacksjs/stacks/commit/1df50d6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: read the cart badge from its new markup ([8d392bd](https://github.com/stacksjs/stacks/commit/8d392bd)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **storefront**: give the cart fixture its updated_at column ([bd942ed](https://github.com/stacksjs/stacks/commit/bd942ed)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- follow the renamed cart, bundle and release names ([18be490](https://github.com/stacksjs/stacks/commit/18be490)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: expect sign-out to revoke the presented token ([56524bd](https://github.com/stacksjs/stacks/commit/56524bd)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: cover stored discounts that cannot be read ([2962645](https://github.com/stacksjs/stacks/commit/2962645)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 💚 Continuous Integration
+
+- pin third-party actions and bound every job ([c74ba69](https://github.com/stacksjs/stacks/commit/c74ba69)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🔧 Chores
+
+- merge main into the improvements sweep ([feb9469](https://github.com/stacksjs/stacks/commit/feb9469)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.17...v0.76.18)
 
 ## 🐛 Bug Fixes
