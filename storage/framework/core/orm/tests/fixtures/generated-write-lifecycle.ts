@@ -110,7 +110,7 @@ for (const watched of [false, true]) {
   assert.equal(stored.meta, '{"w":1}')
   assert.deepEqual(body.data, { ...stored, active: true, meta: { w: 1 } }, 'the response is the stored row, cast')
 
-  Gadget.find(viaModel.id).update({ name: 'Desk', active: false })
+  Gadget.find(viaModel.id).update({ name: 'Desk', active: false, meta: { w: 2 } })
   const expectedUpdate = events.take()
   assert.deepEqual(expectedUpdate.map(([event]) => event), UPDATE)
   ran.splice(0)

@@ -1051,6 +1051,10 @@ async function executeOptimisticInstanceUpdate(
     }
   }
 
+  const casts = castsOf(def)
+  const observed = casts && getObservers(def).length > 0
+  if (observed) castForReading(target, casts)
+
   // Run observer before-hooks (`saving`, `updating`) + model `beforeUpdate` hooks
   if (!(await runObserverHook(def, 'saving', recv, eventsAreSuppressed)))
     return false
@@ -1068,12 +1072,8 @@ async function executeOptimisticInstanceUpdate(
 
   const expectedVersion = Number(target._original?.[versionCol] ?? target._attributes?.[versionCol] ?? 1)
   const nextVersion = expectedVersion + 1
-  const rawDirty = computeDirtyAttributes(target)
-  const defCasts = (def as { casts?: Record<string, CastDefinition> }).casts
-  const dirtyCast = defCasts && Object.keys(defCasts).length > 0
-    ? castAttributes(rawDirty, defCasts, 'set')
-    : rawDirty
-  const dirtyBeforeSave: Record<string, unknown> = { ...await encryptWritePayload(def, dirtyCast) }
+  if (casts) castForStorage(target, casts)
+  const dirtyBeforeSave: Record<string, unknown> = { ...await encryptWritePayload(def, computeDirtyAttributes(target)) }
 
   const dialect = getDatabaseDialect()
   const setClauses: string[] = []
@@ -1115,6 +1115,7 @@ async function executeOptimisticInstanceUpdate(
 
   target._attributes[versionCol] = nextVersion
   if (now !== undefined) target._attributes.updated_at = now
+  if (observed) castForReading(target, casts)
   target._original = { ...target._attributes }
   persistedChangesByTarget.set(rawTarget, { ...dirtyBeforeSave, [versionCol]: nextVersion })
 
@@ -1329,14 +1330,14 @@ function createSaveMethod(
     // Optimistic locking conditional UPDATE on existing rows
     const optLock = !isNew ? resolveOptimisticLockingConfig(def?.traits as Record<string, unknown> | undefined) : null
     if (optLock) {
-      return yield* wait(executeOptimisticInstanceUpdate(rawTarget, target, recv, optLock.column))
+      return yield* wait(saveKeepingReadable(target, () => executeOptimisticInstanceUpdate(rawTarget, target, recv, optLock.column)))
     }
 
     const setters = def?.set as Record<string, (attrs: Record<string, unknown>) => unknown> | undefined
     if (!setters || Object.keys(setters).length === 0 || typeof target.isDirty !== 'function') {
       const dirtyBeforeSave = computeDirtyAttributes(target)
       try {
-        const saved = yield* wait(keepWrapped(saveInPlainText(target), rawTarget, recv))
+        const saved = yield* wait(keepWrapped(saveKeepingReadable(target, () => saveInPlainText(target)), rawTarget, recv))
         persistedChangesByTarget.set(rawTarget, dirtyBeforeSave)
         return saved
       }
@@ -1358,7 +1359,7 @@ function createSaveMethod(
     const attrObj = target._attributes as object | undefined
     if (attrObj) settersAlreadyApplied.add(attrObj)
     try {
-      const result = yield* wait(keepWrapped(saveInPlainText(target), rawTarget, recv))
+      const result = yield* wait(keepWrapped(saveKeepingReadable(target, () => saveInPlainText(target)), rawTarget, recv))
       persistedChangesByTarget.set(rawTarget, dirtyBeforeSave)
       return result
     }
@@ -1561,6 +1562,10 @@ const PROXY_METHOD_DISPATCH: Record<string, ProxyMethodFactory> = {
           }
         }
         ;(target.fill as (payload: Record<string, unknown>) => unknown)(expanded)
+        for (const column of casts ? Object.keys(casts) : []) {
+          if (Object.hasOwn(expanded, column) && Object.is(target._attributes[column], expanded[column]))
+            markStoredForm(target._attributes, column)
+        }
       }
       return recv
     }
@@ -1651,6 +1656,9 @@ const PROXY_METHOD_DISPATCH: Record<string, ProxyMethodFactory> = {
           if (strip.has(key) || strip.has(toColumnName(key)))
             delete cloned._attributes[key]
         }
+        // The copy holds what the row held: do not cast it a second time.
+        const forms = storedForms.get(target._attributes)
+        if (forms) storedForms.set(cloned._attributes, forms === NO_STORED_FORMS ? forms : new Map(forms))
       }
     }
 
@@ -1685,6 +1693,120 @@ function childCastsFor(item: unknown): Record<string, CastDefinition> | undefine
   return (item as { _definition?: { casts?: Record<string, CastDefinition> } } | null | undefined)?._definition?.casts
 }
 
+/**
+ * Which cast attributes of a row hold their column's stored form.
+ *
+ * A row holds its cast attributes as a read gives them, except for what
+ * `fill()` put there, which is cast for the column already. The two cannot be
+ * told apart by looking, and casting either of them again gives another value
+ * or one the driver refuses. An attribute bag that was cast for reading has an
+ * entry here, listing the stored form of the attributes that were given one;
+ * such an attribute holds it for as long as the two are identical. A bag with
+ * no entry comes straight from the database and is in stored form throughout.
+ */
+const storedForms = new WeakMap<object, Map<string, unknown>>()
+const NO_STORED_FORMS: Map<string, unknown> = new Map()
+
+function castsOf(definition: unknown): Record<string, CastDefinition> | undefined {
+  return (definition as { casts?: Record<string, CastDefinition> } | undefined)?.casts
+}
+
+/** Note that `column` holds the stored form of its value. */
+function markStoredForm(attributes: Record<string, unknown>, column: string): void {
+  const forms = storedForms.get(attributes)
+  if (forms === NO_STORED_FORMS) storedForms.set(attributes, new Map([[column, attributes[column]]]))
+  else forms?.set(column, attributes[column])
+}
+
+/** Cast the attributes that are in stored form for reading, each of them once. */
+function castForReading(instance: WrappedModelInstance, casts: Record<string, CastDefinition>): void {
+  const attributes = instance._attributes
+  const known = storedForms.get(attributes)
+  if (known === NO_STORED_FORMS) return
+  // An update that is under way keeps the stored form of what it reads here,
+  // for `castForStorage()` to put back where nothing changed the value since.
+  const forms = known ?? (instance._original ? new Map<string, unknown>() : NO_STORED_FORMS)
+  for (const { attr, kind, caster } of resolveModelCasts(casts)) {
+    if (kind === 'multi' || !Object.hasOwn(attributes, attr)) continue
+    const held = attributes[attr]
+    if (known && !(known.has(attr) && known.get(attr) === held)) continue
+    if (forms !== NO_STORED_FORMS) forms.set(attr, held)
+    attributes[attr] = (caster as CasterInterface).get.call(caster, held)
+  }
+  storedForms.set(attributes, forms)
+}
+
+/**
+ * Cast the attributes a write is about to store for their columns: every one
+ * of a new row, the changed ones of a stored row.
+ */
+function castForStorage(instance: WrappedModelInstance, casts: Record<string, CastDefinition>): void {
+  const attributes = instance._attributes
+  const forms = storedForms.get(attributes)
+  if (!forms) return
+  const isNew = instance._exists === false
+  const original = isNew ? null : instance._original
+  // Nothing was set on a stored row that has no originals yet.
+  if (!isNew && !original) return
+  const changes = isNew ? attributes : computeDirtyAttributes(instance)
+  for (const { attr, kind, caster } of resolveModelCasts(casts)) {
+    if (kind === 'multi' || !Object.hasOwn(attributes, attr) || !(Object.hasOwn(changes, attr) || forms.has(attr))) continue
+    const cast = caster as CasterInterface
+    const held = attributes[attr]
+    const stored = forms.get(attr)
+    const unchanged = forms.has(attr) && (held === stored || isDeepStrictEqual(held, cast.get.call(cast, stored)))
+    attributes[attr] = unchanged ? stored : cast.set.call(cast, held)
+    markStoredForm(attributes, attr)
+    // The stored form of the new value can be what the old one reads as (cents
+    // and whole amounts), which would pass for no change at all.
+    if (original && Object.is(original[attr], attributes[attr])) {
+      const before = cast.set.call(cast, original[attr])
+      if (!Object.is(before, attributes[attr]))
+        instance._original = { ...instance._original, [attr]: before }
+    }
+  }
+}
+
+/** The last hook but encryption: what the others left on the row, as its columns store it. */
+function castHooks(definition: BQBModelDefinition): BQBModelDefinition['hooks'] {
+  const casts = castsOf(definition)
+  if (!casts || Object.keys(casts).length === 0) return undefined
+  return { beforeUpdate: (model: any) => { castForStorage(model, casts) } }
+}
+
+/** Run a save that stores cast attributes, and leave the row as a read gives it. */
+function saveKeepingReadable(target: WrappedModelInstance, write: () => unknown): unknown {
+  const casts = castsOf(target._definition)
+  if (!casts || !target._attributes || Object.keys(casts).length === 0) return write()
+
+  const { _attributes: attributes, _original: original } = target
+  if (target._exists === false) {
+    castForStorage(target, casts)
+    // An insert puts back every column it wrote, in stored form.
+    storedForms.delete(attributes)
+  }
+  return settle(function* () {
+    let saved = false
+    try {
+      const result = yield* wait(write())
+      saved = true
+      return result
+    }
+    finally {
+      if (!saved && target._exists !== false) target._original = original
+      const before = { ...attributes }
+      castForReading(target, casts)
+      if (saved && target._original) {
+        for (const column of Object.keys(casts)) {
+          if (Object.hasOwn(attributes, column) && Object.is(target._original[column], before[column]))
+            target._original[column] = attributes[column]
+        }
+        storedForms.set(attributes, NO_STORED_FORMS)
+      }
+    }
+  })
+}
+
 function wrapModelInstance<T extends object>(
   instance: T,
   casts?: Record<string, CastDefinition>,
@@ -1703,13 +1825,8 @@ function wrapModelInstance<T extends object>(
   // sees the same correctly-typed value. Multi-attribute `CastsAttributes`
   // resolve dynamically in the Proxy `get` trap so they always reflect the
   // latest values of all constituent columns.
-  if (casts) {
-    for (const entry of resolveModelCasts(casts)) {
-      if (entry.kind !== 'multi' && Object.hasOwn(attrs, entry.attr)) {
-        attrs[entry.attr] = (entry.caster as CasterInterface).get.call(entry.caster, attrs[entry.attr])
-      }
-    }
-  }
+  // Once per attribute bag, however often its instance is wrapped.
+  if (casts) castForReading(candidate, casts)
 
   let handler = casts
     ? castModelInstanceProxyHandlers.get(casts)
@@ -5941,9 +6058,9 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
   const userHooks = (definition as unknown as BQBModelDefinition).hooks
   const encryption = encryptionHooks(definition)
   const softDeleteHooks = buildSoftDeleteHooks(definition as unknown as BQBModelDefinition)
-  // The lifecycle encrypts what it writes itself, after these.
+  // The lifecycle casts and encrypts what it writes itself, after these.
   const lifecycleHooks = mergeModelHooks(encryption.first, softDeleteHooks, userHooks, classObserverHooks, observeHooks, searchHooks, touchesHooks, auditTrailHooks as BQBModelDefinition['hooks'], activityTrailHooks as BQBModelDefinition['hooks'])
-  const hooks = mergeModelHooks(lifecycleHooks, encryption.last)
+  const hooks = mergeModelHooks(lifecycleHooks, castHooks(definition as unknown as BQBModelDefinition), encryption.last)
 
   // Build trait methods based on model config. Computed early (before
   // `defWithHooks`/`createModel`) and stamped onto `definition` itself so

@@ -871,6 +871,33 @@ hooks: {
 }
 ```
 
+## Saving a row casts its attributes once
+
+### What changed
+
+`row.update()`, `row.save()` and `row.replicate()` lost track of which attributes were cast already. On a model with `casts`:
+
+- `row.update({ settings: {...} })` on a `json` attribute threw `Binding expected string` once the model had a class observer. So did `row.settings = {...}` followed by `row.save()`, on every model.
+- With a class observer, other casts could store the value as it is read: a `datetime` in another format, or a custom cast's read value.
+- A new value was skipped when its stored form equals the old value as it is read, such as a price in cents going from `1` to `0.01`.
+
+Each attribute is now cast for its column right before the statement, and the row is readable again after it: `row.settings` is an object and `row.active` a boolean, where they were the JSON text and `0` or `1` until the row was loaded again.
+
+### Who is affected
+
+Apps with `casts` on a model whose rows they save. A model that has both a class observer and a custom or `datetime` cast may hold rows that were stored in the wrong form.
+
+### Detect
+
+```bash
+git grep -n -E "casts: \{" -- app/Models
+git grep -n -E "observe\(" -- app
+```
+
+### Remediate
+
+Remove code that parses a cast attribute after a save, such as `JSON.parse(row.settings)`, and code that casts it by hand before `save()`. For a model in both lists above, look for columns that hold the read form, and correct them with SQL: reading such a row and saving it does not.
+
 ## Signing out leaves other devices signed in
 
 ### What changed
