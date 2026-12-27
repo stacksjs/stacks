@@ -7,7 +7,9 @@ export interface OrmDriver<T = unknown> {
   update: (id: number, data: Partial<T>) => Promise<T | undefined>
   delete: (id: number) => Promise<boolean>
   all: () => Promise<T[]>
-  where: (column: string, value: unknown) => Promise<T[]>
+  where: [keyof T] extends [never]
+    ? (column: string, value: unknown) => Promise<T[]>
+    : <K extends keyof T & string>(column: K, value: T[K]) => Promise<T[]>
 }
 
 export type SelectedResult<TJson, K extends string> =
@@ -20,19 +22,19 @@ export interface SelectedQuery<TTable, TJson, K extends string> {
   whereIn<C extends keyof TTable>(column: C, values: readonly TTable[C][]): SelectedQuery<TTable, TJson, K>
   whereNotIn<C extends keyof TTable>(column: C, values: readonly TTable[C][]): SelectedQuery<TTable, TJson, K>
   whereBetween<C extends keyof TTable>(column: C, range: readonly [TTable[C], TTable[C]]): SelectedQuery<TTable, TJson, K>
-  whereRef(column: keyof TTable, ...args: string[]): SelectedQuery<TTable, TJson, K>
+  whereRef<C extends keyof TTable, C2 extends keyof TTable>(column: C, ...args: [C2] | [Operator, C2]): SelectedQuery<TTable, TJson, K>
   when(condition: boolean, callback: (query: SelectedQuery<TTable, TJson, K>) => SelectedQuery<TTable, TJson, K>): SelectedQuery<TTable, TJson, K>
   whereNull(column: keyof TTable): SelectedQuery<TTable, TJson, K>
   whereNotNull(column: keyof TTable): SelectedQuery<TTable, TJson, K>
   whereLike(column: keyof TTable, value: string): SelectedQuery<TTable, TJson, K>
-  whereAny<V = unknown>(columns: readonly (keyof TTable)[], ...args: [V] | [Operator, V]): SelectedQuery<TTable, TJson, K>
-  whereAll<V = unknown>(columns: readonly (keyof TTable)[], ...args: [V] | [Operator, V]): SelectedQuery<TTable, TJson, K>
-  whereNone<V = unknown>(columns: readonly (keyof TTable)[], ...args: [V] | [Operator, V]): SelectedQuery<TTable, TJson, K>
+  whereAny<C extends keyof TTable>(columns: readonly C[], ...args: [TTable[C]] | [Operator, TTable[C]]): SelectedQuery<TTable, TJson, K>
+  whereAll<C extends keyof TTable>(columns: readonly C[], ...args: [TTable[C]] | [Operator, TTable[C]]): SelectedQuery<TTable, TJson, K>
+  whereNone<C extends keyof TTable>(columns: readonly C[], ...args: [TTable[C]] | [Operator, TTable[C]]): SelectedQuery<TTable, TJson, K>
   orderBy(column: keyof TTable, order: 'asc' | 'desc'): SelectedQuery<TTable, TJson, K>
   orderByAsc(column: keyof TTable): SelectedQuery<TTable, TJson, K>
   orderByDesc(column: keyof TTable): SelectedQuery<TTable, TJson, K>
   groupBy(column: keyof TTable): SelectedQuery<TTable, TJson, K>
-  having<V = string>(column: keyof TTable, operator: Operator, value: V): SelectedQuery<TTable, TJson, K>
+  having<C extends keyof TTable>(column: C, operator: Operator, value: TTable[C]): SelectedQuery<TTable, TJson, K>
   inRandomOrder(): SelectedQuery<TTable, TJson, K>
   whereColumn(first: keyof TTable, operator: Operator, second: keyof TTable): SelectedQuery<TTable, TJson, K>
   skip(count: number): SelectedQuery<TTable, TJson, K>

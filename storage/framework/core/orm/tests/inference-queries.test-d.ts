@@ -71,6 +71,7 @@ Article.orderBy('missing')
 
 async function queryResultContracts(): Promise<void> {
   const found = await Article.find(1)
+
   if (found) {
     const title: string = found.title
     const views: number = found.get('views')
@@ -372,6 +373,91 @@ dishes.where('cost', 200)
 dishes.where('price', '200')
 // @ts-expect-error Operator predicates must match the column type too.
 dishes.where('name', '=', 200)
+dishes.whereRef('price', '>', 'id')
+// @ts-expect-error Unknown right-hand column in whereRef is rejected.
+dishes.whereRef('price', '>', 'nonexistent')
+dishes.whereAny(['name'], 'Soup')
+// @ts-expect-error Wrong value type for whereAny column is rejected.
+dishes.whereAny(['price'], 'expensive')
+dishes.having('price', '>', 100)
+// @ts-expect-error Wrong value type for having column is rejected.
+dishes.having('price', '>', '100')
+
+// Null-only factories fall through to validation.rule as nullable, and Model.observe / static delegates are narrowly typed.
+const NullFactoryItem = defineModel({
+  name: 'NullFactoryItem',
+  table: 'null_factory_items',
+  primaryKey: 'id',
+  autoIncrement: true,
+  traits: {
+    useApi: {
+      uri: 'null-factory-items',
+      routes: ['index', 'show', 'store', 'update', 'destroy'],
+    },
+  },
+  attributes: {
+    title: {
+      required: true,
+      fillable: true,
+      validation: { rule: schema.string() },
+    },
+    parentId: {
+      fillable: true,
+      validation: { rule: schema.number() },
+      factory: (): null => null,
+    },
+    views: {
+      fillable: true,
+      validation: { rule: schema.number() },
+    },
+  },
+} as const)
+
+NullFactoryItem.where('parentId', 42)
+NullFactoryItem.where('parentId', null)
+// @ts-expect-error String value rejected for nullable numeric attribute with null-only factory.
+NullFactoryItem.where('parentId', 'not-a-number')
+
+// Model.observe contextually types every lifecycle hook parameter without annotations.
+NullFactoryItem.observe({
+  created(item) {
+    const _title: string = item.title
+    const _parent: number | null = item.parentId
+    void [_title, _parent]
+  },
+  updating(item) {
+    return item.views >= 0
+  },
+})
+
+// Static query/value delegates infer column types and builder context without annotations.
+const firstTitle: string | null = NullFactoryItem.value('title')
+const soleViews: number | null = NullFactoryItem.soleValue('views')
+const soleItem = NullFactoryItem.findSole(1)
+const _soleItemTitle: string = soleItem.title
+NullFactoryItem.when(true, (q) => q.where('views', '>', 0))
+NullFactoryItem.incrementEach({ views: 1 })
+// @ts-expect-error Unknown column rejected on Model.value().
+NullFactoryItem.value('nonexistent')
+// @ts-expect-error Unknown column rejected on Model.incrementEach().
+NullFactoryItem.incrementEach({ nonexistent: 1 })
+void [firstTitle, soleViews, _soleItemTitle]
+
+// Invalid useApi route literal is rejected at compile time.
+defineModel({
+  name: 'BadApiRouteModel',
+  table: 'bad_api_route_models',
+  traits: {
+    useApi: {
+      uri: 'bad',
+      // @ts-expect-error Unknown API route name rejected.
+      routes: ['index', 'bogus'],
+    },
+  },
+  attributes: {
+    name: { fillable: true, validation: { rule: schema.string() } },
+  },
+} as const)
 
 declare const menuRequest: import('@stacksjs/types').RequestInstance<MenuRow>
 const modelValidation = menuRequest.validate()
