@@ -175,7 +175,7 @@ export function validateEnv(envProxy: StacksEnv = env): string[] {
   // Validating every declared key, so the read is dynamic by nature - see the
   // note on the proxy handler above.
   const bag = envProxy as unknown as Record<string, string | number | boolean | undefined>
-  for (const [key, allowedValues] of Object.entries(envEnum)) {
+  for (const [key, allowedValues] of Object.entries(envEnum) as Array<[string, readonly string[]]>) {
     const value = bag[key]
     if (value !== undefined && value !== '' && !allowedValues.includes(String(value))) {
       errors.push(`${key}="${value}" is not valid. Allowed values: ${allowedValues.join(', ')}`)
@@ -186,15 +186,33 @@ export function validateEnv(envProxy: StacksEnv = env): string[] {
 }
 
 /**
+ * `StacksEnv` narrowed so every statically named key passed to
+ * {@link requireEnv} is non-undefined. Falls back to `StacksEnv` when given a
+ * dynamic `string[]`.
+ */
+export type RequiredEnv<K extends string> =
+  string extends K
+    ? StacksEnv
+    : StacksEnv & {
+        [P in K]: P extends keyof StacksEnv
+          ? Exclude<StacksEnv[P], undefined>
+          : string
+      }
+
+/**
  * Assert that every key in `keys` is set on `process.env` (non-empty).
  *
  * Use this at boot to fail fast on misconfigured environments —
  * `requireEnv(['APP_KEY', 'STRIPE_SECRET'])` throws a single error
  * listing every missing key, which is much friendlier than "your
- * Stripe API key is empty" mid-checkout. Returns the env proxy so it
- * can be chained: `const envOk = requireEnv([...])`.
+ * Stripe API key is empty" mid-checkout. Returns the env proxy narrowed
+ * with those keys guaranteed non-undefined: `const envOk = requireEnv([...])`.
  */
-export function requireEnv(keys: ReadonlyArray<string>, envProxy: StacksEnv = env): StacksEnv {
+// eslint-disable-next-line ts/no-empty-object-type
+export function requireEnv<const Keys extends ReadonlyArray<EnvKey | (string & {})>>(
+  keys: Keys,
+  envProxy: StacksEnv = env,
+): RequiredEnv<Keys[number]> {
   const missing: string[] = []
   const bag = envProxy as unknown as Record<string, string | number | boolean | undefined>
   for (const key of keys) {
@@ -204,5 +222,5 @@ export function requireEnv(keys: ReadonlyArray<string>, envProxy: StacksEnv = en
   if (missing.length > 0) {
     throw new Error(`[env] Missing required environment variable(s): ${missing.join(', ')}. Set them in .env or your process environment before booting.`)
   }
-  return envProxy
+  return envProxy as RequiredEnv<Keys[number]>
 }

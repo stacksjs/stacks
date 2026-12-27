@@ -1,14 +1,31 @@
 export type HealthStatus = 'ok' | 'warning' | 'failed'
 
-export interface HealthCheckOutcome {
-  status: HealthStatus
+/**
+ * Augmentation target for named health checks registered by the application.
+ * Augment via `declare module '@stacksjs/health' { interface HealthChecks { database: true } }`
+ * to get autocomplete on `Health.run({ only: [...] })` with zero codegen.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface HealthChecks {}
+
+/** Narrowed union of declared health check names, or `string` when unaugmented. */
+export type HealthCheckName = keyof HealthChecks extends never
+  ? string
+  : keyof HealthChecks & string
+
+/** Open health check name union: autocompletes declared names while allowing dynamic checks. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type OpenHealthCheckName = (keyof HealthChecks & string) | (string & {})
+
+export interface HealthCheckOutcome<TStatus extends HealthStatus = HealthStatus> {
+  status: TStatus
   shortSummary: string
   notificationMessage?: string
   meta?: Record<string, unknown>
 }
 
 export interface HealthCheckResult extends HealthCheckOutcome {
-  name: string
+  name: OpenHealthCheckName
   label: string
   durationMs: number
   checkedAt: string
@@ -20,7 +37,7 @@ export interface HealthCheckRunContext {
 }
 
 export interface HealthCheck {
-  name: string
+  name: OpenHealthCheckName
   label?: string
   timeoutMs?: number
   run: (context?: HealthCheckRunContext) => Promise<HealthCheckOutcome> | HealthCheckOutcome
@@ -38,7 +55,7 @@ export interface HealthRunOptions {
   /** Per-check timeout in milliseconds (default: 5000). */
   timeoutMs?: number
   /** Run only checks matching these names. */
-  only?: readonly string[]
+  only?: readonly OpenHealthCheckName[]
   /**
    * Optional cache TTL in milliseconds for reusing a recent report
    * (prevents `/health` DoS amplification). Defaults to the registry's
@@ -70,10 +87,10 @@ export type HealthStatusChangeListener = (event: HealthStatusChangeEvent) => voi
 
 /** Helper builders for creating `HealthCheckOutcome` objects. */
 export const HealthResult = {
-  ok(shortSummary = 'OK', meta?: Record<string, unknown>): HealthCheckOutcome {
+  ok(shortSummary = 'OK', meta?: Record<string, unknown>): HealthCheckOutcome<'ok'> {
     return { status: 'ok', shortSummary, ...(meta ? { meta } : {}) }
   },
-  warning(shortSummary: string, meta?: Record<string, unknown>, notificationMessage?: string): HealthCheckOutcome {
+  warning(shortSummary: string, meta?: Record<string, unknown>, notificationMessage?: string): HealthCheckOutcome<'warning'> {
     return {
       status: 'warning',
       shortSummary,
@@ -81,7 +98,7 @@ export const HealthResult = {
       ...(meta ? { meta } : {}),
     }
   },
-  failed(shortSummary: string, meta?: Record<string, unknown>, notificationMessage?: string): HealthCheckOutcome {
+  failed(shortSummary: string, meta?: Record<string, unknown>, notificationMessage?: string): HealthCheckOutcome<'failed'> {
     return {
       status: 'failed',
       shortSummary,

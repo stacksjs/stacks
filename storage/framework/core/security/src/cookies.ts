@@ -14,12 +14,12 @@ const KEY_BYTES = 32
 
 export interface CookieCryptoOptions {
   key?: string
-  previousKeys?: string[]
+  previousKeys?: readonly string[]
 }
 
 export interface EncryptCookiesMiddlewareOptions extends CookieCryptoOptions {
   /** Cookie names to skip encrypting/signing and decrypting/verifying. */
-  except?: string[]
+  except?: readonly string[]
   /** Protection mode: 'encrypt' (AES-256-GCM, default) or 'sign' (HMAC-SHA256). */
   mode?: 'encrypt' | 'sign'
 }

@@ -1,11 +1,7 @@
 import { registerNumericEnvKeys } from './numeric-keys'
 import type { BooleanValidatorType, EnumValidatorType, NumberValidatorType, StringValidatorType, Validator } from '@stacksjs/ts-validation'
 
-interface EnumObject {
-  [key: string]: string[]
-}
-
-export const envEnum: EnumObject = {
+export const envEnum = {
   APP_ENV: ['local', 'dev', 'development', 'staging', 'stage', 'prod', 'production', 'test', 'testing'],
   DB_CONNECTION: ['mysql', 'sqlite', 'postgres', 'singlestore', 'vitess', 'turso', 'libsql', 'dynamodb'],
   DB_MIGRATE_FRESH: ['allow', 'confirm', 'disabled'],
@@ -24,7 +20,12 @@ export const envEnum: EnumObject = {
   OPENSEARCH_PROTOCOL: ['http', 'https'],
   MALWARE_DRIVER: ['auto', 'guardian', 'clamd', 'eicar', 'none'],
   FRONTEND_APP_ENV: ['development', 'staging', 'production'],
-}
+} as const
+
+export type EnvEnumKey = keyof typeof envEnum
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type AppEnvironment = (typeof envEnum.APP_ENV)[number] | (string & {})
 
 interface StringEnvConfig {
   validation: StringValidatorType

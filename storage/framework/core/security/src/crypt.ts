@@ -248,7 +248,7 @@ async function decryptV1(encrypted: string, passphrase: string): Promise<string 
 
 export interface DecryptOptions {
   key?: string
-  previousKeys?: string[]
+  previousKeys?: readonly string[]
   /**
    * Opt in to legacy `ts-security-crypto` PBKDF2 fallback when a ciphertext
    * begins with a V2 (`0x02`) envelope byte. Defaults to `false` to prevent
@@ -267,7 +267,7 @@ export interface DecryptOptions {
  * Parse comma-separated previous application keys from `process.env.APP_PREVIOUS_KEYS`
  * (or an explicit list), trimming whitespace and omitting empty segments.
  */
-function getPreviousAppKeys(explicitKeys?: string[]): string[] {
+function getPreviousAppKeys(explicitKeys?: readonly string[]): string[] {
   if (explicitKeys !== undefined) {
     return explicitKeys
       .map(key => key.trim())
@@ -304,7 +304,7 @@ function resolvePrimaryKey(customKey?: string): string {
 
 function parseDecryptArgs(
   customPassphraseOrOptions?: string | DecryptOptions,
-  options?: { previousKeys?: string[], allowLegacyFallbackForV2?: boolean, allowLegacyFallbackForV1?: boolean },
+  options?: { previousKeys?: readonly string[], allowLegacyFallbackForV2?: boolean, allowLegacyFallbackForV1?: boolean },
 ): { primaryKey: string, previousKeys: string[], allowLegacyFallbackForV2: boolean, allowLegacyFallbackForV1: boolean } {
   if (typeof customPassphraseOrOptions === 'object' && customPassphraseOrOptions !== null) {
     const primaryKey = resolvePrimaryKey(customPassphraseOrOptions.key)
@@ -422,7 +422,7 @@ async function encrypt(message: string, customPassphrase?: string): Promise<stri
 async function decrypt(
   encrypted: string,
   customPassphraseOrOptions?: string | DecryptOptions,
-  options?: { previousKeys?: string[], allowLegacyFallbackForV2?: boolean, allowLegacyFallbackForV1?: boolean },
+  options?: { previousKeys?: readonly string[], allowLegacyFallbackForV2?: boolean, allowLegacyFallbackForV1?: boolean },
 ): Promise<string> {
   if (!encrypted) {
     throw new Error('decrypt() requires a non-empty encrypted string')
@@ -460,7 +460,7 @@ async function decrypt(
 async function needsReencryption(
   encrypted: string,
   customPassphraseOrOptions?: string | DecryptOptions,
-  options?: { previousKeys?: string[], allowLegacyFallbackForV2?: boolean, allowLegacyFallbackForV1?: boolean },
+  options?: { previousKeys?: readonly string[], allowLegacyFallbackForV2?: boolean, allowLegacyFallbackForV1?: boolean },
 ): Promise<boolean> {
   if (!encrypted) {
     return false

@@ -3,6 +3,7 @@
  * Replaces std-env with native implementations
  */
 
+import type { AppEnvironment } from './types'
 import process from 'node:process'
 import { platform as osPlatform } from 'node:os'
 
@@ -40,7 +41,7 @@ export const hasWindow: boolean = typeof globalThis.window !== 'undefined'
  * `NODE_ENV` is the fallback, since a plain `bun test` sets it and nothing
  * else.
  */
-export function appEnv(): string {
+export function appEnv(): AppEnvironment {
   return process.env.APP_ENV || process.env.NODE_ENV || 'local'
 }
 
@@ -117,8 +118,24 @@ export const isColorSupported: boolean = Boolean(
   ),
 )
 
+export type CIProviderName =
+  | 'github'
+  | 'gitlab'
+  | 'circle'
+  | 'travis'
+  | 'jenkins'
+  | 'vercel'
+  | 'netlify'
+  | 'heroku'
+  | 'aws'
+  | 'azure'
+  | 'cloudflare'
+  | 'railway'
+  | 'render'
+  | 'unknown'
+
 // Provider detection (CI/CD platform)
-const providers: Record<string, { name: string, detected: boolean }> = {
+const providers: Record<Exclude<CIProviderName, 'unknown'>, { name: string, detected: boolean }> = {
   github: {
     name: 'GitHub Actions',
     detected: Boolean(process.env.GITHUB_ACTIONS),
@@ -173,8 +190,9 @@ const providers: Record<string, { name: string, detected: boolean }> = {
   },
 }
 
-export const provider: string = Object.keys(providers).find((key) => {
-  const entry = providers[key]
-  return entry !== undefined && entry.detected
+export const provider: CIProviderName = (Object.keys(providers) as Array<Exclude<CIProviderName, 'unknown'>>).find((key) => {
+  return providers[key].detected
 }) || 'unknown'
-export const providerInfo: { name: string, detected: boolean } = providers[provider] || { name: 'Unknown', detected: false }
+export const providerInfo: { name: string, detected: boolean } = provider !== 'unknown'
+  ? providers[provider]
+  : { name: 'Unknown', detected: false }
