@@ -814,40 +814,38 @@ export async function startProductionServer(options?: { port?: string | number, 
             return inspect(secured)
           }
 
-          let finished: Response | undefined
+          // A page that showed a refused form's messages has shown them: the
+          // cookie that carried them goes with this response. Before the
+          // cache header below, which never shares a document that sets one.
+          let finished: Response | undefined = secured
+          const shown = clearShownFormFlash(req, finished ?? response, config.app?.key)
+          if (shown !== (finished ?? response))
+            finished = shown
+
+          // Apply declared document caching before CSRF seeding so anonymous
+          // shareable HTML pages receive `Cache-Control: public, ...` and
+          // `seedCsrfCookieIfMissing` skips `Set-Cookie` via
+          // `responseDeclaresShared` instead of defeating shared caching on
+          // every first visit.
+          if (documentCacheControl) {
+            const cached = applyDocumentCacheControl(req, finished ?? response, documentCacheControl)
+            if (cached !== (finished ?? response))
+              finished = cached
+          }
+
           try {
             const { seedCsrfCookieIfMissing } = await import(resolveCsrfMiddlewarePath())
             const minted = (req as { _stxContext?: { csrf?: string } })._stxContext?.csrf
-            finished = (await seedCsrfCookieIfMissing(req, secured ?? response, minted)) ?? secured
+            finished = (await seedCsrfCookieIfMissing(req, finished ?? response, minted)) ?? finished
           }
           catch (error) {
             // Never fail a page render over a cookie — the CSRF middleware
             // still rejects unsafe requests, so this is fail-closed.
             log.debug(`CSRF cookie seeding skipped: ${(error as Error).message}`)
-            finished = secured
           }
 
-          // A page that showed a refused form's messages has shown them: the
-          // cookie that carried them goes with this response. Before the
-          // cache header below, which never shares a document that sets one.
-          const shown = clearShownFormFlash(req, finished ?? response, config.app?.key)
-          if (shown !== (finished ?? response))
-            finished = shown
-
-          // Last, so it sees whatever cookies the steps above added. A
-          // document that sets one is about a single visitor and never gets a
-          // shared-cache header, however the app configured this.
-          //
-          // An app that declared no document cache keeps the existing
-          // contract exactly, `undefined` — meaning "unchanged" — included.
-          if (!documentCacheControl) {
-            finishRequestCapture(req, finished ?? response)
-            return inspect(finished)
-          }
-
-          const cached = applyDocumentCacheControl(req, finished ?? response, documentCacheControl)
-          finishRequestCapture(req, cached ?? finished ?? response)
-          return inspect(cached)
+          finishRequestCapture(req, finished ?? response)
+          return inspect(finished)
         }),
       })
 

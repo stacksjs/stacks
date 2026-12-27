@@ -799,7 +799,7 @@ declare module '@stacksjs/database' {
       updated_at: string | null
       name: string
       label: string
-      type: "text" | "textarea" | "email" | "phone" | "select" | "checkbox" | "radio" | "date" | "file" | "currency" | "section_break"
+      type: "text" | "textarea" | "email" | "phone" | "select" | "checkbox" | "radio" | "date" | "file" | "currency" | "section_break" | "number" | "url" | "time" | "multiselect" | "rating" | "hidden" | "signature"
       required: number
       position: number
       width: "full" | "half"

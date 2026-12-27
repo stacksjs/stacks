@@ -103,8 +103,12 @@ export async function runServeSession(command: ServeCommand, options?: ServeOpti
   const publicHost = web ? (process.env.HOST?.trim() || '0.0.0.0') : resolveApiHost()
   const publicPort = await servingPort(configuredPort, web)
   // Linux and macOS can reset connections still queued on a closing shared
-  // listener. Keep the public listener alive across worker replacements.
-  const relay = createServeRelay(publicHost, publicPort)
+  // listener. Keep the public listener alive across worker replacements, and
+  // allow SO_REUSEPORT on deployed Linux hosts so blue/green rollovers can bind
+  // before the previous release retires.
+  const deployEnv = (process.env.APP_ENV || process.env.NODE_ENV || '').toLowerCase()
+  const reusePort = process.platform === 'linux' && (deployEnv === 'production' || deployEnv === 'staging')
+  const relay = createServeRelay(publicHost, publicPort, undefined, { reusePort })
   const requestedGrace = Number(process.env.SHUTDOWN_GRACE_MS)
   const grace = Number.isFinite(requestedGrace) && requestedGrace > 0 ? requestedGrace : 15_000
   const shutdown = new AbortController()

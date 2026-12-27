@@ -19,7 +19,16 @@ export interface ServeRelay {
   stop: () => void
 }
 
-export function createServeRelay(host: string, port: number, onActivity?: () => void): ServeRelay {
+export interface ServeRelayOptions {
+  /**
+   * Enable SO_REUSEPORT on Linux so a new release's relay can bind the public
+   * port alongside the retiring release during blue/green deploys without
+   * EADDRINUSE handoff gaps.
+   */
+  reusePort?: boolean
+}
+
+export function createServeRelay(host: string, port: number, onActivity?: () => void, options?: ServeRelayOptions): ServeRelay {
   let current: ServeRelayTarget | undefined
   let sequence = 0
   // The port opens before the first worker can answer, so a port that is
@@ -52,7 +61,10 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
   })
   const listening = new Promise<number>((resolve, reject) => {
     server.once('error', reject)
-    server.listen({ host, port, exclusive: true }, () => {
+    const listenOptions = options?.reusePort && process.platform === 'linux'
+      ? { host, port, reusePort: true }
+      : { host, port, exclusive: true }
+    server.listen(listenOptions as Parameters<typeof server.listen>[0], () => {
       server.off('error', reject)
       const address = server.address()
       if (address && typeof address !== 'string')
