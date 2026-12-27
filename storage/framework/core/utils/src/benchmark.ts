@@ -9,6 +9,32 @@ export type BenchmarkInput
     | readonly BenchmarkCallback[]
     | Record<string, BenchmarkCallback>
 
+type BenchmarkSingleReturn<TReturn, TSync> =
+  [Extract<TReturn, PromiseLike<any>>] extends [never]
+    ? TSync
+    : [Exclude<TReturn, PromiseLike<any>>] extends [never]
+      ? Promise<TSync>
+      : TSync | Promise<TSync>
+
+type AnyCallbackAsync<TCb> = true extends (TCb extends () => infer R
+  ? [Exclude<R, PromiseLike<any>>] extends [never]
+      ? true
+      : false
+  : false)
+  ? true
+  : false
+
+type AllCallbacksSync<TCb> = [Extract<TCb extends () => infer R ? R : never, PromiseLike<any>>] extends [never]
+  ? true
+  : false
+
+type BenchmarkCollectionReturn<TCb, TSync> =
+  AllCallbacksSync<TCb> extends true
+    ? TSync
+    : AnyCallbackAsync<TCb> extends true
+      ? Promise<TSync>
+      : TSync | Promise<TSync>
+
 function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
   return value !== null
     && (typeof value === 'object' || typeof value === 'function')
@@ -67,9 +93,9 @@ export class Benchmark {
    * Returns synchronously for synchronous callbacks and returns a Promise when
    * any callback is asynchronous.
    */
-  static measure(benchmarkables: BenchmarkCallback, iterations?: number): number | Promise<number>
-  static measure(benchmarkables: readonly BenchmarkCallback[], iterations?: number): number[] | Promise<number[]>
-  static measure(benchmarkables: Record<string, BenchmarkCallback>, iterations?: number): Record<string, number> | Promise<Record<string, number>>
+  static measure<T>(benchmarkables: () => T, iterations?: number): BenchmarkSingleReturn<T, number>
+  static measure<const TList extends readonly BenchmarkCallback[]>(benchmarkables: TList, iterations?: number): BenchmarkCollectionReturn<TList[number], number[]>
+  static measure<const TMap extends Record<string, BenchmarkCallback>>(benchmarkables: TMap, iterations?: number): BenchmarkCollectionReturn<TMap[keyof TMap], Record<keyof TMap, number>>
   static measure(
     benchmarkables: BenchmarkInput,
     iterations = 1,
@@ -138,10 +164,26 @@ export class Benchmark {
    * Measure and dump human-readable millisecond timings to `console.log`
    * (returning the formatted output for inspection/testing).
    */
+  static dd<T>(
+    benchmarkables: () => T,
+    iterations?: number,
+    writer?: (output: string) => void,
+  ): BenchmarkSingleReturn<T, string>
+  static dd<const TList extends readonly BenchmarkCallback[]>(
+    benchmarkables: TList,
+    iterations?: number,
+    writer?: (output: string[]) => void,
+  ): BenchmarkCollectionReturn<TList[number], string[]>
+  static dd<const TMap extends Record<string, BenchmarkCallback>>(
+    benchmarkables: TMap,
+    iterations?: number,
+    writer?: (output: Record<keyof TMap, string>) => void,
+  ): BenchmarkCollectionReturn<TMap[keyof TMap], Record<keyof TMap, string>>
   static dd(
     benchmarkables: BenchmarkInput,
     iterations = 1,
-    writer: (output: string | string[] | Record<string, string>) => void = output => console.log(output),
+    // eslint-disable-next-line ts/no-explicit-any -- implementation accepts any narrowed overload writer
+    writer: (output: any) => void = output => console.log(output),
   ): string | string[] | Record<string, string> | Promise<string | string[] | Record<string, string>> {
     const measured = Benchmark.measure(benchmarkables as BenchmarkCallback, iterations) as
       | number

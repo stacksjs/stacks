@@ -1,6 +1,30 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 
 /**
+ * Augmentation target for visible application Context keys.
+ *
+ * Applications can augment `AppContext` via `declare module '@stacksjs/utils'`
+ * so `Context.add()`, `Context.get()`, `Context.pull()`, and `Context.only()`
+ * infer exact value types with zero codegen.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface AppContext {}
+
+/**
+ * Augmentation target for hidden application Context keys (excluded from logs).
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface AppHiddenContext {}
+
+/** Visible context key with autocomplete from augmented `AppContext`. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type ContextKey = (keyof AppContext & string) | (string & {})
+
+/** Hidden context key with autocomplete from augmented `AppHiddenContext`. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type HiddenContextKey = (keyof AppHiddenContext & string) | (string & {})
+
+/**
  * Internal backing store for a single Context scope (HTTP request, queued job,
  * or fallback global scope when outside an explicit `Context.scope()`).
  */
@@ -181,6 +205,9 @@ export class ContextRepository {
   }
 
   /** Add one key/value pair or a record of visible context values. */
+  add<K extends keyof AppContext & string>(key: K, value: AppContext[K]): this
+  add(values: Partial<AppContext> & Record<string, unknown>): this
+  add(key: ContextKey, value: unknown): this
   add(key: string | Record<string, unknown>, value?: unknown): this {
     const target = this.store().data
     if (typeof key === 'string') {
@@ -197,6 +224,8 @@ export class ContextRepository {
   }
 
   /** Add a visible context value only if the key does not already exist. */
+  addIf<K extends keyof AppContext & string>(key: K, value: AppContext[K]): this
+  addIf(key: ContextKey, value: unknown): this
   addIf(key: string, value: unknown): this {
     assertSafeContextKey(key)
     if (!this.has(key)) {
@@ -206,6 +235,9 @@ export class ContextRepository {
   }
 
   /** Add one key/value pair or a record of hidden context values (excluded from logs). */
+  addHidden<K extends keyof AppHiddenContext & string>(key: K, value: AppHiddenContext[K]): this
+  addHidden(values: Partial<AppHiddenContext> & Record<string, unknown>): this
+  addHidden(key: HiddenContextKey, value: unknown): this
   addHidden(key: string | Record<string, unknown>, value?: unknown): this {
     const target = this.store().hidden
     if (typeof key === 'string') {
@@ -222,6 +254,8 @@ export class ContextRepository {
   }
 
   /** Add a hidden context value only if the hidden key does not already exist. */
+  addHiddenIf<K extends keyof AppHiddenContext & string>(key: K, value: AppHiddenContext[K]): this
+  addHiddenIf(key: HiddenContextKey, value: unknown): this
   addHiddenIf(key: string, value: unknown): this {
     assertSafeContextKey(key)
     if (!this.hasHidden(key)) {
@@ -297,6 +331,12 @@ export class ContextRepository {
   }
 
   /** Retrieve a visible context value, or `defaultValue` when missing. */
+  get<K extends keyof AppContext & string>(key: K): AppContext[K] | undefined
+  get<K extends keyof AppContext & string, D>(key: K, defaultValue: () => D): Exclude<AppContext[K], undefined> | D
+  get<K extends keyof AppContext & string, D>(key: K, defaultValue: D): Exclude<AppContext[K], undefined> | D
+  get<T>(key: ContextKey, defaultValue: () => T): T
+  get<T>(key: ContextKey, defaultValue: T): T
+  get<T = unknown>(key: ContextKey, defaultValue?: T | (() => T)): T
   get<T = unknown>(key: string, defaultValue?: T | (() => T)): T {
     const data = this.store().data
     if (hasOwn(data, key))
@@ -305,6 +345,12 @@ export class ContextRepository {
   }
 
   /** Retrieve a hidden context value, or `defaultValue` when missing. */
+  getHidden<K extends keyof AppHiddenContext & string>(key: K): AppHiddenContext[K] | undefined
+  getHidden<K extends keyof AppHiddenContext & string, D>(key: K, defaultValue: () => D): Exclude<AppHiddenContext[K], undefined> | D
+  getHidden<K extends keyof AppHiddenContext & string, D>(key: K, defaultValue: D): Exclude<AppHiddenContext[K], undefined> | D
+  getHidden<T>(key: HiddenContextKey, defaultValue: () => T): T
+  getHidden<T>(key: HiddenContextKey, defaultValue: T): T
+  getHidden<T = unknown>(key: HiddenContextKey, defaultValue?: T | (() => T)): T
   getHidden<T = unknown>(key: string, defaultValue?: T | (() => T)): T {
     const hidden = this.store().hidden
     if (hasOwn(hidden, key))
@@ -313,6 +359,12 @@ export class ContextRepository {
   }
 
   /** Retrieve and remove a visible context value. */
+  pull<K extends keyof AppContext & string>(key: K): AppContext[K] | undefined
+  pull<K extends keyof AppContext & string, D>(key: K, defaultValue: () => D): Exclude<AppContext[K], undefined> | D
+  pull<K extends keyof AppContext & string, D>(key: K, defaultValue: D): Exclude<AppContext[K], undefined> | D
+  pull<T>(key: ContextKey, defaultValue: () => T): T
+  pull<T>(key: ContextKey, defaultValue: T): T
+  pull<T = unknown>(key: ContextKey, defaultValue?: T | (() => T)): T
   pull<T = unknown>(key: string, defaultValue?: T | (() => T)): T {
     const value = this.get<T>(key, defaultValue)
     this.forget(key)
@@ -320,6 +372,12 @@ export class ContextRepository {
   }
 
   /** Retrieve and remove a hidden context value. */
+  pullHidden<K extends keyof AppHiddenContext & string>(key: K): AppHiddenContext[K] | undefined
+  pullHidden<K extends keyof AppHiddenContext & string, D>(key: K, defaultValue: () => D): Exclude<AppHiddenContext[K], undefined> | D
+  pullHidden<K extends keyof AppHiddenContext & string, D>(key: K, defaultValue: D): Exclude<AppHiddenContext[K], undefined> | D
+  pullHidden<T>(key: HiddenContextKey, defaultValue: () => T): T
+  pullHidden<T>(key: HiddenContextKey, defaultValue: T): T
+  pullHidden<T = unknown>(key: HiddenContextKey, defaultValue?: T | (() => T)): T
   pullHidden<T = unknown>(key: string, defaultValue?: T | (() => T)): T {
     const value = this.getHidden<T>(key, defaultValue)
     this.forgetHidden(key)
@@ -327,39 +385,39 @@ export class ContextRepository {
   }
 
   /** Determine if a visible key exists in context. */
-  has(key: string): boolean {
+  has(key: ContextKey): boolean {
     return hasOwn(this.store().data, key)
   }
 
   /** Determine if a hidden key exists in context. */
-  hasHidden(key: string): boolean {
+  hasHidden(key: HiddenContextKey): boolean {
     return hasOwn(this.store().hidden, key)
   }
 
   /** Determine if a visible key is missing from context. */
-  missing(key: string): boolean {
+  missing(key: ContextKey): boolean {
     return !this.has(key)
   }
 
   /** Determine if a hidden key is missing from context. */
-  missingHidden(key: string): boolean {
+  missingHidden(key: HiddenContextKey): boolean {
     return !this.hasHidden(key)
   }
 
   /** Return a subset of visible context containing only the given keys. */
-  only(keys: readonly string[]): Record<string, unknown> {
+  only<K extends ContextKey>(keys: readonly K[]): { [P in K]?: P extends keyof AppContext ? AppContext[P] : unknown } {
     const data = this.store().data
     const out: Record<string, unknown> = {}
     for (const key of keys) {
       if (hasOwn(data, key))
         out[key] = data[key]
     }
-    return out
+    return out as { [P in K]?: P extends keyof AppContext ? AppContext[P] : unknown }
   }
 
   /** Return visible context excluding the given keys. */
-  except(keys: readonly string[]): Record<string, unknown> {
-    const excluded = new Set(keys)
+  except(keys: readonly ContextKey[]): Record<string, unknown> {
+    const excluded = new Set<string>(keys)
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(this.store().data)) {
       if (!excluded.has(k))
@@ -369,19 +427,19 @@ export class ContextRepository {
   }
 
   /** Return a subset of hidden context containing only the given keys. */
-  onlyHidden(keys: readonly string[]): Record<string, unknown> {
+  onlyHidden<K extends HiddenContextKey>(keys: readonly K[]): { [P in K]?: P extends keyof AppHiddenContext ? AppHiddenContext[P] : unknown } {
     const hidden = this.store().hidden
     const out: Record<string, unknown> = {}
     for (const key of keys) {
       if (hasOwn(hidden, key))
         out[key] = hidden[key]
     }
-    return out
+    return out as { [P in K]?: P extends keyof AppHiddenContext ? AppHiddenContext[P] : unknown }
   }
 
   /** Return hidden context excluding the given keys. */
-  exceptHidden(keys: readonly string[]): Record<string, unknown> {
-    const excluded = new Set(keys)
+  exceptHidden(keys: readonly HiddenContextKey[]): Record<string, unknown> {
+    const excluded = new Set<string>(keys)
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(this.store().hidden)) {
       if (!excluded.has(k))
@@ -407,7 +465,7 @@ export class ContextRepository {
   }
 
   /** Remove one or more visible context keys. */
-  forget(keys: string | readonly string[]): this {
+  forget(keys: ContextKey | readonly ContextKey[]): this {
     const data = this.store().data
     const list = Array.isArray(keys) ? keys : [keys]
     for (const key of list) {
@@ -417,7 +475,7 @@ export class ContextRepository {
   }
 
   /** Remove one or more hidden context keys. */
-  forgetHidden(keys: string | readonly string[]): this {
+  forgetHidden(keys: HiddenContextKey | readonly HiddenContextKey[]): this {
     const hidden = this.store().hidden
     const list = Array.isArray(keys) ? keys : [keys]
     for (const key of list) {

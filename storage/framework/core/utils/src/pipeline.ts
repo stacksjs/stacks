@@ -1,14 +1,14 @@
-export type PipeFunction<T> = (data: T, next: (data: T) => T) => T
+export type PipeFunction<T, R = T> = (data: T, next: (data: T) => R) => R
 
-export interface PipeClass<T> {
-  handle: PipeFunction<T>
+export interface PipeClass<T, R = T> {
+  handle: PipeFunction<T, R>
 }
 
-export type Pipe<T> = PipeFunction<T> | PipeClass<T>
+export type Pipe<T, R = T> = PipeFunction<T, R> | PipeClass<T, R>
 
 export class Pipeline<T> {
   private passable!: T
-  private pipes: Pipe<T>[] = []
+  private pipes: Pipe<T, any>[] = []
   private method = 'handle'
 
   static send<T>(passable: T): Pipeline<T> {
@@ -17,12 +17,12 @@ export class Pipeline<T> {
     return pipeline
   }
 
-  through(pipes: readonly Pipe<T>[]): this {
+  through(pipes: readonly Pipe<T, any>[]): this {
     this.pipes = [...pipes]
     return this
   }
 
-  pipe(...pipes: Pipe<T>[]): this {
+  pipe(...pipes: Pipe<T, any>[]): this {
     this.pipes.push(...pipes)
     return this
   }
@@ -32,9 +32,9 @@ export class Pipeline<T> {
     return this
   }
 
-  then(destination: (data: T) => T): T {
+  then<R = T>(destination: (data: T) => R): R {
     const pipeline = this.pipes.reduceRight(
-      (next: (data: T) => T, pipe: Pipe<T>) => {
+      (next: (data: T) => R, pipe: Pipe<T, R>) => {
         return (passable: T) => {
           if (typeof pipe === 'function') {
             return pipe(passable, next)
@@ -42,7 +42,7 @@ export class Pipeline<T> {
 
           const handler = (pipe as unknown as Record<string, unknown>)[this.method]
           if (typeof handler === 'function') {
-            return handler.call(pipe, passable, next)
+            return handler.call(pipe, passable, next) as R
           }
 
           return next(passable)

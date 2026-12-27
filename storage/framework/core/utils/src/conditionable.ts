@@ -10,6 +10,15 @@ export type MixinConstructor<T = object> = new (...args: any[]) => T
  * `callback(resolved)` and return its result; otherwise invoke `defaultCallback`
  * if provided (or return `undefined`).
  */
+export function when<T, R, D>(
+  value: T | (() => T),
+  callback: (value: NonNullable<T>) => R,
+  defaultCallback: (value: T) => D,
+): R | D
+export function when<T, R = unknown>(
+  value: T | (() => T),
+  callback: (value: NonNullable<T>) => R,
+): R | undefined
 export function when<T, R = unknown, D = undefined>(
   value: T | (() => T),
   callback: (value: NonNullable<T>) => R,
@@ -32,6 +41,15 @@ export function when<T, R = unknown, D = undefined>(
  * Inverse of `when()`: when `value` evaluates falsy, invoke `callback(resolved)`;
  * otherwise invoke `defaultCallback` if provided.
  */
+export function unless<T, R, D>(
+  value: T | (() => T),
+  callback: (value: T) => R,
+  defaultCallback: (value: NonNullable<T>) => D,
+): R | D
+export function unless<T, R = unknown>(
+  value: T | (() => T),
+  callback: (value: T) => R,
+): R | undefined
 export function unless<T, R = unknown, D = undefined>(
   value: T | (() => T),
   callback: (value: T) => R,
