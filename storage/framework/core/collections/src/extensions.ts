@@ -270,9 +270,21 @@ export function pipeInto<C, R>(collection: C, TargetClass: new (collection: C) =
   return new TargetClass(collection)
 }
 
+type PipeStep<TIn, TOut> = (value: TIn) => TOut
+
 /**
  * Pass a collection sequentially through an array of callbacks (Laravel `Collection::pipeThrough`).
  */
+export function pipeThrough<C, A>(collection: C, callbacks: readonly [PipeStep<C, A>]): A
+export function pipeThrough<C, A, B>(collection: C, callbacks: readonly [PipeStep<C, A>, PipeStep<A, B>]): B
+export function pipeThrough<C, A, B, D>(collection: C, callbacks: readonly [PipeStep<C, A>, PipeStep<A, B>, PipeStep<B, D>]): D
+export function pipeThrough<C, A, B, D, E>(collection: C, callbacks: readonly [PipeStep<C, A>, PipeStep<A, B>, PipeStep<B, D>, PipeStep<D, E>]): E
+export function pipeThrough<C, A, B, D, E, F>(collection: C, callbacks: readonly [PipeStep<C, A>, PipeStep<A, B>, PipeStep<B, D>, PipeStep<D, E>, PipeStep<E, F>]): F
+export function pipeThrough<C, A, B, D, E, F, G>(collection: C, callbacks: readonly [PipeStep<C, A>, PipeStep<A, B>, PipeStep<B, D>, PipeStep<D, E>, PipeStep<E, F>, PipeStep<F, G>]): G
+export function pipeThrough<C, R = unknown>(
+  collection: C,
+  callbacks: ReadonlyArray<(value: any) => any>,
+): R
 export function pipeThrough<C, R = unknown>(
   collection: C,
   callbacks: ReadonlyArray<(value: any) => any>,
@@ -374,7 +386,15 @@ export interface CollectionExtensions<T> {
   ensure: <E extends EnsureType>(types: E | readonly E[]) => ExtendedCollection<ResolvedEnsureType<E>>
   multiply: (multiplier: number) => ExtendedCollection<T>
   pipeInto: <R>(TargetClass: new (collection: ExtendedCollection<T>) => R) => R
-  pipeThrough: <R = unknown>(callbacks: ReadonlyArray<(value: any) => any>) => R
+  pipeThrough: {
+    <A>(callbacks: readonly [PipeStep<ExtendedCollection<T>, A>]): A
+    <A, B>(callbacks: readonly [PipeStep<ExtendedCollection<T>, A>, PipeStep<A, B>]): B
+    <A, B, D>(callbacks: readonly [PipeStep<ExtendedCollection<T>, A>, PipeStep<A, B>, PipeStep<B, D>]): D
+    <A, B, D, E>(callbacks: readonly [PipeStep<ExtendedCollection<T>, A>, PipeStep<A, B>, PipeStep<B, D>, PipeStep<D, E>]): E
+    <A, B, D, E, F>(callbacks: readonly [PipeStep<ExtendedCollection<T>, A>, PipeStep<A, B>, PipeStep<B, D>, PipeStep<D, E>, PipeStep<E, F>]): F
+    <A, B, D, E, F, G>(callbacks: readonly [PipeStep<ExtendedCollection<T>, A>, PipeStep<A, B>, PipeStep<B, D>, PipeStep<D, E>, PipeStep<E, F>, PipeStep<F, G>]): G
+    <R = unknown>(callbacks: ReadonlyArray<(value: any) => any>): R
+  }
   chunkWhile: (predicate: (value: T, index: number, chunk: readonly T[]) => boolean) => ExtendedCollection<T[]>
   select: <K extends keyof T>(keys: readonly K[] | K, ...rest: K[]) => ExtendedCollection<Pick<T, K>>
   value: {

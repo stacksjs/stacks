@@ -84,6 +84,10 @@ export type PartitionFilter<T> = (_i: T, _idx: number, _arr: readonly T[]) => un
  * console.log(even) // [2, 4]
  * ```
  */
+export function partition<T, S extends T>(
+  array: readonly T[],
+  _f1: (_i: T, _idx: number, _arr: readonly T[]) => _i is S,
+): [S[], Exclude<T, S>[]]
 export function partition<T>(array: readonly T[], _f1: PartitionFilter<T>): [T[], T[]]
 export function partition<T>(array: readonly T[], _f1: PartitionFilter<T>, _f2: PartitionFilter<T>): [T[], T[], T[]]
 export function partition<T>(
@@ -320,7 +324,7 @@ export function clampArrayRange(arr: readonly unknown[], n: number): number {
  * sample([1, 2, 3, 4], 2) // [2, 3]
  * ```
  */
-export function sample<T>(arr: T[], count: number): T[] {
+export function sample<T>(arr: readonly T[], count: number): T[] {
   if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('sample count must be a non-negative safe integer')
   if (arr.length === 0) return []
   return Array.from({ length: count }, () => arr[Math.floor(Math.random() * arr.length)]!)
