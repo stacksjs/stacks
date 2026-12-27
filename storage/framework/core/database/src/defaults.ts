@@ -51,38 +51,68 @@ export interface ConnectionDefaults {
   prefix?: string
 }
 
+/** Supported database driver names with literal autocomplete while remaining open. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type DatabaseDriverName = 'sqlite' | 'mysql' | 'postgres' | 'singlestore' | (string & {})
+
+/** Environment keys consumed when resolving database connection defaults. */
+export interface DatabaseEnvProxy {
+  DB_CONNECTION?: string
+  DB_DATABASE?: string
+  DB_DATABASE_PATH?: string
+  DB_HOST?: string
+  DB_PORT?: number | string
+  DB_USERNAME?: string
+  DB_PASSWORD?: string
+}
+
+function envString(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.length > 0 ? value : fallback
+}
+
+function envPort(value: unknown, fallback: number): number {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0)
+    return value
+  if (typeof value === 'string' && value.trim().length > 0) {
+    const parsed = Number(value)
+    if (Number.isFinite(parsed) && parsed > 0)
+      return parsed
+  }
+  return fallback
+}
+
 /**
  * Get default connection config for a given database driver.
  * Reads from the typed env proxy so values are auto-coerced.
  */
-export function getConnectionDefaults(driver: string, envProxy?: Record<string, any>): ConnectionDefaults {
+export function getConnectionDefaults(driver: DatabaseDriverName, envProxy?: DatabaseEnvProxy): ConnectionDefaults {
   // If an env proxy is provided, use it; otherwise use bare defaults
   const e = envProxy ?? {}
 
   switch (driver) {
     case 'sqlite':
       return {
-        database: e.DB_DATABASE_PATH || DB_NAMES.sqlitePath,
+        database: envString(e.DB_DATABASE_PATH, DB_NAMES.sqlitePath),
         prefix: '',
       }
 
     case 'mysql':
       return {
-        database: e.DB_DATABASE || DB_NAMES.default,
-        host: e.DB_HOST || DB_HOST_DEFAULT,
-        port: e.DB_PORT || DB_PORTS.mysql,
-        username: e.DB_USERNAME || DB_USERS.mysql,
-        password: e.DB_PASSWORD || '',
+        database: envString(e.DB_DATABASE, DB_NAMES.default),
+        host: envString(e.DB_HOST, DB_HOST_DEFAULT),
+        port: envPort(e.DB_PORT, DB_PORTS.mysql),
+        username: envString(e.DB_USERNAME, DB_USERS.mysql),
+        password: typeof e.DB_PASSWORD === 'string' ? e.DB_PASSWORD : '',
         prefix: '',
       }
 
     case 'postgres':
       return {
-        database: e.DB_DATABASE || DB_NAMES.default,
-        host: e.DB_HOST || DB_HOST_DEFAULT,
-        port: e.DB_PORT || DB_PORTS.postgres,
-        username: e.DB_USERNAME || DB_USERS.postgres,
-        password: e.DB_PASSWORD || '',
+        database: envString(e.DB_DATABASE, DB_NAMES.default),
+        host: envString(e.DB_HOST, DB_HOST_DEFAULT),
+        port: envPort(e.DB_PORT, DB_PORTS.postgres),
+        username: envString(e.DB_USERNAME, DB_USERS.postgres),
+        password: typeof e.DB_PASSWORD === 'string' ? e.DB_PASSWORD : '',
         prefix: '',
       }
 

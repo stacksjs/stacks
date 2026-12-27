@@ -20,6 +20,7 @@
 import process from 'node:process'
 import { SQL } from 'bun'
 import { env as envVars } from '@stacksjs/env'
+import type { DatabaseEnvProxy } from './defaults'
 import { DB_HOST_DEFAULT, DB_NAMES, DB_PORTS, DB_USERS, getConnectionDefaults } from './defaults'
 import { resolveDatabaseTls } from './tls'
 
@@ -28,8 +29,8 @@ import { resolveDatabaseTls } from './tls'
  * Bun's `SQL` instance; declared here so tests can substitute a fake.
  */
 export interface MaintenanceClient {
-  unsafe: (sql: string) => any
-  close: () => any
+  unsafe: (sql: string) => unknown
+  close: () => unknown
 }
 
 export type ConnectFn = (url: string) => MaintenanceClient
@@ -185,7 +186,7 @@ export function classifyConnectionError(error: unknown): ConnectionFailureKind {
  * on open, DynamoDB has no SQL catalog, and an unknown driver is not ours to
  * guess at.
  */
-export function resolveConnectionTarget(envProxy: Record<string, any> = envVars): ConnectionTarget | null {
+export function resolveConnectionTarget(envProxy: DatabaseEnvProxy = envVars): ConnectionTarget | null {
   const driver = String(envProxy.DB_CONNECTION || 'sqlite')
 
   if (driver !== 'postgres' && driver !== 'mysql' && driver !== 'singlestore')
@@ -265,8 +266,10 @@ async function withConnection<T>(
   try {
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        const e: any = new Error(`Timed out after ${timeoutMs}ms connecting to ${target.dialect} at ${target.host}:${target.port}`)
-        e.code = 'ETIMEDOUT'
+        const e = Object.assign(
+          new Error(`Timed out after ${timeoutMs}ms connecting to ${target.dialect} at ${target.host}:${target.port}`),
+          { code: 'ETIMEDOUT' },
+        )
         reject(e)
       }, timeoutMs)
     })
@@ -390,10 +393,10 @@ export async function canCreateDatabases(
   for (const candidate of target.maintenanceCandidates) {
     try {
       return await withConnection(target, candidate, deps, async (client) => {
-        const rows: any = await client.unsafe(
+        const rows: unknown = await client.unsafe(
           'select rolcreatedb, rolsuper from pg_roles where rolname = current_user',
         )
-        const row = Array.isArray(rows) ? rows[0] : undefined
+        const row = (Array.isArray(rows) ? rows[0] : undefined) as { rolcreatedb?: unknown, rolsuper?: unknown } | undefined
         if (!row)
           return null
         return Boolean(row.rolcreatedb || row.rolsuper)

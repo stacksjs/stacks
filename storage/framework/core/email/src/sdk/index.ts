@@ -218,7 +218,7 @@ export class EmailSDK {
   async sendTemplate(options: {
     to: string | string[]
     template: string
-    data: Record<string, any>
+    data: Record<string, unknown>
     from?: EmailAddress | string
     subject?: string
   }): Promise<SendResult> {
@@ -296,7 +296,7 @@ export class EmailSDK {
    * Get a specific email
    */
   async getEmail(mailbox: string, messageId: string): Promise<{
-    metadata: Record<string, any>
+    metadata: Record<string, unknown>
     html?: string
     text?: string
     raw?: string
@@ -321,8 +321,8 @@ export class EmailSDK {
         try {
           metadata = JSON.parse(metaResult) as Record<string, unknown>
         }
-        catch (parseError: any) {
-          console.debug(`[email-sdk] Failed to parse email metadata: ${parseError.message}`)
+        catch (parseError: unknown) {
+          console.debug(`[email-sdk] Failed to parse email metadata: ${getErrorMessage(parseError)}`)
         }
       }
 
@@ -611,7 +611,7 @@ export class EmailSDK {
     })
   }
 
-  private renderTemplate(template: string, data: Record<string, any>): string {
+  private renderTemplate(template: string, data: Record<string, unknown>): string {
     const escapeHtml = (input: string): string => input
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')

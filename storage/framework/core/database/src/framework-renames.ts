@@ -192,7 +192,7 @@ export function applyFrameworkRenamesToPlan(
 }
 
 /** Runs one SQL string and returns its rows (empty for statements with none). */
-export type RenameSqlRunner = (sql: string) => Promise<any[]>
+export type RenameSqlRunner = (sql: string) => Promise<unknown[]>
 
 export type RenameDialect = 'sqlite' | 'mysql' | 'postgres'
 
@@ -223,9 +223,12 @@ function firstValue(row: unknown): unknown {
   return Object.values(row as Record<string, unknown>)[0]
 }
 
-function pickString(row: any, ...keys: string[]): string {
+function pickString(row: unknown, ...keys: string[]): string {
+  if (!row || typeof row !== 'object')
+    return ''
+  const record = row as Record<string, unknown>
   for (const key of keys) {
-    const value = row?.[key] ?? row?.[key.toLowerCase()] ?? row?.[key.toUpperCase()]
+    const value = record[key] ?? record[key.toLowerCase()] ?? record[key.toUpperCase()]
     if (typeof value === 'string')
       return value
   }

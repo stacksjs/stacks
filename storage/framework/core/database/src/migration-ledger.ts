@@ -553,7 +553,7 @@ function emptySchema(): LiveSchema {
   return { tables: new Set(), columns: new Map(), indexes: new Set(), indexShapes: new Set(), constraints: new Set(), enums: new Set() }
 }
 
-function rowsOf(result: unknown): any[] {
+function rowsOf(result: unknown): unknown[] {
   return Array.isArray(result) ? result : []
 }
 
@@ -566,7 +566,7 @@ function rowsOf(result: unknown): any[] {
  * fine in production, useless for a test that needs to build a specific
  * drift state, and unable to audit a database other than the configured one.
  */
-export type SqlRunner = (sql: string) => Promise<any[]>
+export type SqlRunner = (sql: string) => Promise<unknown[]>
 
 async function defaultRunner(): Promise<SqlRunner> {
   const { db, ensureDatabaseConfigLoaded } = await import('./utils')
@@ -593,9 +593,12 @@ async function appDatabaseReady(options: { run?: SqlRunner }): Promise<void> {
   await ensureDatabaseConfigLoaded()
 }
 
-function pick(row: any, ...keys: string[]): string {
+function pick(row: unknown, ...keys: string[]): string {
+  if (!row || typeof row !== 'object')
+    return ''
+  const record = row as Record<string, unknown>
   for (const key of keys) {
-    const value = row?.[key] ?? row?.[key.toLowerCase()] ?? row?.[key.toUpperCase()]
+    const value = record[key] ?? record[key.toLowerCase()] ?? record[key.toUpperCase()]
     if (typeof value === 'string' && value.length > 0) return value
   }
   return ''

@@ -847,7 +847,7 @@ class DynamoClient {
   /**
    * Start an entity-centric query
    */
-  entity<T = any>(entityType: string): EntityQueryBuilder<T> {
+  entity<T = Record<string, unknown>>(entityType: string): EntityQueryBuilder<T> {
     if (!this._configured) {
       throw new Error('DynamoDB not configured. Call dynamo.connection() first.')
     }
@@ -1073,7 +1073,7 @@ class DynamoClient {
   /**
    * Get a single item by key
    */
-  async get<T = any>(pk: string, sk?: string): Promise<T | undefined> {
+  async get<T = Record<string, unknown>>(pk: string, sk?: string): Promise<T | undefined> {
     if (!this.client) {
       throw new Error('DynamoDB client not configured. Call setClient() first.')
     }

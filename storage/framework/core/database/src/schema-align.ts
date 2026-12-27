@@ -49,7 +49,7 @@ import { comparableIndexKey, indexShape, postgresIndexStatement } from './index-
 import { sqlStatementsOf } from './sql-statements'
 
 /** Runs one SQL string and returns its rows (see `migration-ledger.ts`). */
-export type AlignSqlRunner = (sql: string) => Promise<any[]>
+export type AlignSqlRunner = (sql: string) => Promise<unknown[]>
 
 export interface DesiredIndex {
   name: string
@@ -839,11 +839,11 @@ export function planSchemaAlignment(
   }
 }
 
-function rows(result: unknown): any[] {
-  return Array.isArray(result) ? result : []
+function rows(result: unknown): Record<string, unknown>[] {
+  return Array.isArray(result) ? result as Record<string, unknown>[] : []
 }
 
-function text(row: any, key: string): string {
+function text(row: Record<string, unknown> | null | undefined, key: string): string {
   const value = row?.[key]
   return value === null || value === undefined ? '' : String(value)
 }
