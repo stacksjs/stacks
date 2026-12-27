@@ -58,21 +58,22 @@ export async function deleteRecordsForZone(
   if (!hostedZones || !hostedZones.HostedZones || hostedZones.HostedZones.length === 0)
     return err(handleError(`No hosted zones found for domain: ${normalizedDomain}`))
 
-  const exactZones = hostedZones.HostedZones.filter((zone: any) => normalizeDomain(zone.Name) === normalizedDomain)
+  const exactZones = hostedZones.HostedZones.filter(zone => normalizeDomain(zone.Name) === normalizedDomain)
   // Prefer public hosted zones when both public and private zones exist for the same domain.
-  const hostedZone = exactZones.find((zone: any) => !zone.Config?.PrivateZone) ?? exactZones[0]
+  const hostedZone = exactZones.find(zone => !zone.Config?.PrivateZone) ?? exactZones[0]
   if (!hostedZone)
     return err(handleError(`Hosted Zone not found for domain: ${normalizedDomain}`))
 
   // Fetch all record sets across all Route53 pages and filter out NS/SOA (which are required)
-  const allRecordSets: any[] = []
+  type Route53RecordSet = NonNullable<Awaited<ReturnType<Route53Client['listResourceRecordSets']>>['ResourceRecordSets']>[number]
+  const allRecordSets: Route53RecordSet[] = []
   const cursors = new Set<string>()
   let startRecordName: string | undefined
   let startRecordType: string | undefined
   let startRecordIdentifier: string | undefined
 
   while (true) {
-    const page: any = await route53.listResourceRecordSets({
+    const page = await route53.listResourceRecordSets({
       HostedZoneId: hostedZone.Id,
       ...(startRecordName ? { StartRecordName: startRecordName } : {}),
       ...(startRecordType ? { StartRecordType: startRecordType } : {}),
@@ -101,8 +102,8 @@ export async function deleteRecordsForZone(
     return err(handleError(`No DNS records found for domain: ${normalizedDomain}`))
 
   const changes = allRecordSets
-    .filter((rs: any) => rs.Type !== 'NS' && rs.Type !== 'SOA')
-    .map((recordSet: any) => ({ Action: 'DELETE' as const, ResourceRecordSet: recordSet }))
+    .filter(rs => rs.Type !== 'NS' && rs.Type !== 'SOA')
+    .map(recordSet => ({ Action: 'DELETE' as const, ResourceRecordSet: recordSet }))
 
   if (changes.length > 0) {
     const failures: string[] = []
@@ -123,8 +124,9 @@ export async function deleteRecordsForZone(
               ChangeBatch: { Changes: [change] },
             })
           }
-          catch (individualError: any) {
-            failures.push(`${change.ResourceRecordSet.Name} (${change.ResourceRecordSet.Type}): ${individualError.message}`)
+          catch (individualError: unknown) {
+            const message = individualError instanceof Error ? individualError.message : String(individualError)
+            failures.push(`${change.ResourceRecordSet.Name} (${change.ResourceRecordSet.Type}): ${message}`)
           }
         }
       }
@@ -188,8 +190,8 @@ export async function createHostedZone(
       DNSName: normalizedDomain,
     })
 
-    const matchingZones = existingHostedZones.HostedZones?.filter((zone: any) => normalizeDomain(zone.Name) === normalizedDomain) ?? []
-    const existingHostedZone = matchingZones.find((zone: any) => !zone.Config?.PrivateZone) ?? matchingZones[0]
+    const matchingZones = existingHostedZones.HostedZones?.filter(zone => normalizeDomain(zone.Name) === normalizedDomain) ?? []
+    const existingHostedZone = matchingZones.find(zone => !zone.Config?.PrivateZone) ?? matchingZones[0]
 
     // if the hosted zone already exists, then return it
     if (existingHostedZone)
@@ -225,7 +227,7 @@ export function writeNameserversToConfig(nameservers: string[]): void {
     const fileContent = fs.readFileSync(path, 'utf-8')
     const modifiedContent = fileContent.replace(
       /nameservers: \[.*?\]/s,
-      `nameservers: [${nameservers.map((ns: any) => `'${sanitizeNameserver(ns)}'`).join(', ')}]`,
+      `nameservers: [${nameservers.map(ns => `'${sanitizeNameserver(ns)}'`).join(', ')}]`,
     )
     const tmpPath = `${path}.${process.pid}.${Date.now()}.tmp`
     fs.writeFileSync(tmpPath, modifiedContent, 'utf-8')
@@ -250,8 +252,8 @@ export async function findHostedZone(domain: string): Promise<Result<string | nu
       return err(handleError(`No hosted zones found for domain ${normalizedDomain}`))
 
     // Prefer public hosted zones when multiple zones share the exact domain name.
-    const exactZones = HostedZones.filter((zone: any) => normalizeDomain(zone.Name) === normalizedDomain)
-    const hostedZone = exactZones.find((zone: any) => !zone.Config?.PrivateZone) ?? exactZones[0]
+    const exactZones = HostedZones.filter(zone => normalizeDomain(zone.Name) === normalizedDomain)
+    const hostedZone = exactZones.find(zone => !zone.Config?.PrivateZone) ?? exactZones[0]
 
     if (hostedZone)
       return ok(hostedZone.Id) as unknown as Result<string | null | undefined, Error>
@@ -277,7 +279,7 @@ export async function getNameservers(domainName?: string): Promise<string[] | un
       DomainName: domainName,
     })
 
-    return domainDetail?.Nameservers?.map((ns: any) => ns.Name) || []
+    return domainDetail?.Nameservers?.map(ns => ns.Name) || []
   }
   catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
@@ -305,7 +307,7 @@ export async function getHostedZoneNameservers(domainName: string): Promise<stri
       DNSName: normalizedDomain,
     })
 
-    const hostedZone = hostedZones.HostedZones?.find((zone: any) => normalizeDomain(zone.Name) === normalizedDomain)
+    const hostedZone = hostedZones.HostedZones?.find(zone => normalizeDomain(zone.Name) === normalizedDomain)
 
     if (!hostedZone) {
       log.debug('No hosted zone found for domain:', domainName)
@@ -422,7 +424,7 @@ export async function hasUserDomainBeenAddedToCloud(domainName?: string): Promis
   if (!existingHostedZones || !existingHostedZones.HostedZones || existingHostedZones.HostedZones.length === 0)
     return false
 
-  const existingHostedZone = existingHostedZones.HostedZones.find((zone: any) => normalizeDomain(zone.Name) === domainName)
+  const existingHostedZone = existingHostedZones.HostedZones.find(zone => normalizeDomain(zone.Name) === domainName)
 
   if (existingHostedZone) {
     log.debug('Hosted zone found:', existingHostedZone)

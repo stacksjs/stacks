@@ -5,12 +5,26 @@ export type WhoIsEncoding = 'utf8' | 'utf-8' | 'ascii' | 'latin1' | 'binary' | (
 /** Shape of a custom WHOIS extraction template passed via `WhoIsOptions.parseData`. */
 export type WhoIsParseTemplate = Record<string, string | readonly string[]>
 
+/** Default structured fields extracted when no custom `parseData` template is supplied. */
+export interface WhoIsDefaultParsedData {
+  'Domain Name': string
+  'Creation Date': string
+  'Updated Date': string
+  'Registry Expiry Date': string
+  'Domain Status': string[]
+  'Registrar': string
+  [key: string]: string | string[]
+}
+
+/** Generic key-value shape of parsed WHOIS data. */
+export type WhoIsParsedData = Record<string, string | string[]>
+
 /**
  * Response returned from whois function. Contains the raw text from WhoIs server and parsed/fornatted WhoIs data (if parsed is true)
  *
  * @interface
  */
-export interface WhoIsResponse {
+export interface WhoIsResponse<TParsed extends Record<string, unknown> = WhoIsDefaultParsedData> {
   /**
    * Raw text response from WhoIs server
    */
@@ -18,7 +32,7 @@ export interface WhoIsResponse {
   /**
    * Parsed/Formatted key-value pairs of the response (if parsed is true)
    */
-  parsedData: any | null
+  parsedData: TParsed | null
 }
 
 /**

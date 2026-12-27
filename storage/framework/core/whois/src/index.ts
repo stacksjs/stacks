@@ -1,5 +1,5 @@
 import type { SocksClientOptions } from './socks'
-import type { ProxyData, WhoIsOptions, WhoIsResponse } from './types'
+import type { ProxyData, WhoIsDefaultParsedData, WhoIsOptions, WhoIsResponse } from './types'
 import { lookup as dnsLookup } from 'node:dns/promises'
 import Net from 'node:net'
 import { log } from '@stacksjs/logging'
@@ -336,9 +336,9 @@ export async function rdapLookup(
     }
   }
 
-  let data: any
+  let rawParsed: unknown
   try {
-    data = JSON.parse(rawText)
+    rawParsed = JSON.parse(rawText)
   }
   catch {
     return {
@@ -346,16 +346,22 @@ export async function rdapLookup(
       parsedData: null,
     }
   }
+  const data = (rawParsed && typeof rawParsed === 'object' ? rawParsed : {}) as {
+    ldhName?: unknown
+    status?: unknown[]
+    events?: Array<{ eventAction?: string, eventDate?: string }>
+    entities?: Array<{ roles?: unknown[], vcardArray?: [string, unknown[]] }>
+  }
 
   const events: Array<{ eventAction?: string, eventDate?: string }> = Array.isArray(data.events) ? data.events : []
   const findEvent = (action: string): string =>
     events.find(e => e.eventAction?.toLowerCase() === action)?.eventDate ?? ''
 
   let registrar = ''
-  const entities: any[] = Array.isArray(data.entities) ? data.entities : []
+  const entities = Array.isArray(data.entities) ? data.entities : []
   const registrarEntity = entities.find(e => Array.isArray(e.roles) && e.roles.includes('registrar'))
   if (registrarEntity && Array.isArray(registrarEntity.vcardArray?.[1])) {
-    const fnEntry = registrarEntity.vcardArray[1].find((entry: any) => Array.isArray(entry) && entry[0] === 'fn')
+    const fnEntry = registrarEntity.vcardArray[1].find((entry): entry is unknown[] => Array.isArray(entry) && entry[0] === 'fn')
     if (fnEntry && typeof fnEntry[3] === 'string')
       registrar = fnEntry[3]
   }
@@ -451,14 +457,15 @@ export class WhoIsParser {
    * @param outputData Data which needs to be extracted from the raw text (key/value pairs). Keys are used to extract from raw text and values are filled.
    * @returns Filled {@link outputData}
    */
-  private static iterParse(rawData: string, outputData: any) {
-    const fields = new Map(Object.keys(outputData).map(key => [key.toLowerCase(), key]))
+  private static iterParse<T extends Record<string, unknown>>(rawData: string, outputData: T): T {
+    const target = outputData as Record<string, unknown>
+    const fields = new Map(Object.keys(target).map(key => [key.toLowerCase(), key]))
     const assign = (field: string, value: string): void => {
-      const current = outputData[field]
+      const current = target[field]
       if (Array.isArray(current))
         current.push(value)
       else
-        outputData[field] = value
+        target[field] = value
     }
 
     // A key whose value is on the following line (`Registrar:` with the name
@@ -523,21 +530,20 @@ export class WhoIsParser {
    * @param outputData Data which needs to be extracted from the raw text (key/value pairs). Keys are used to extract from raw text and values are filled.
    * @returns Filled {@link outputData}
    */
-  public static parseData(rawData: string, outputData: any | null): any {
-    if (!outputData) {
-      outputData = {
-        'Domain Name': '',
-        'Creation Date': '',
-        'Updated Date': '',
-        'Registry Expiry Date': '',
-        'Domain Status': [],
-        'Registrar': '',
-      }
+  public static parseData(rawData: string, outputData: null | undefined): WhoIsDefaultParsedData
+  public static parseData<T extends Record<string, unknown>>(rawData: string, outputData: T): T
+  public static parseData(rawData: string, outputData?: Record<string, unknown> | null): Record<string, unknown>
+  public static parseData(rawData: string, outputData?: Record<string, unknown> | null): Record<string, unknown> {
+    const target: Record<string, unknown> = outputData ?? {
+      'Domain Name': '',
+      'Creation Date': '',
+      'Updated Date': '',
+      'Registry Expiry Date': '',
+      'Domain Status': [],
+      'Registrar': '',
     }
 
-    outputData = WhoIsParser.iterParse(rawData, outputData)
-
-    return outputData
+    return WhoIsParser.iterParse(rawData, target)
   }
 }
 
@@ -670,7 +676,7 @@ export async function tcpWhois(
   }
 
   return new Promise((resolve, reject) => {
-    SocksClient.createConnection(options, (err: any, info: any) => {
+    SocksClient.createConnection(options, (err, info) => {
       if (err) {
         reject(err)
       }
@@ -823,12 +829,12 @@ export async function whois(
       }
     }
 
-    let outputData: any | null = null
+    let outputData: Record<string, unknown> | null = null
     if (options?.parseData)
       outputData = shallowCopy(options.parseData)
 
     try {
-      const parsedData = WhoIsParser.parseData(rawData, outputData)
+      const parsedData = WhoIsParser.parseData(rawData, outputData) as WhoIsDefaultParsedData
       return {
         _raw: rawData,
         parsedData,
@@ -842,7 +848,7 @@ export async function whois(
       }
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     log.debug(`Error in WHOIS lookup for ${domain} on server ${server}`, err)
     if (options?.rdapFallback) {
       try {
