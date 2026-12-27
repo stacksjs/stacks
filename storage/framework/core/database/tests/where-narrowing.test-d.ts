@@ -29,6 +29,19 @@ export function validPredicates(): void {
 
   // orWhereBetween checks column names and value types.
   db.selectFrom('pages').orWhereBetween('id', [1, 50])
+
+  // having checks column names and values, while still allowing SQL aggregate expressions.
+  db.selectFrom('pages').groupBy('status').having('id', '>', 5).having('COUNT(*)', '>', 1)
+
+  // addSelect merges newly picked columns onto the narrowed row type.
+  const added = db.selectFrom('pages').select('id').addSelect('title').first()
+  const _addedId: number | undefined = added?.id
+  const _addedTitle: string | undefined = added?.title
+  void [_addedId, _addedTitle]
+
+  // when() narrows truthy condition values in its callback with zero annotations.
+  const maybeStatus: 'draft' | 'published' | undefined = undefined
+  db.selectFrom('pages').when(maybeStatus, (qb, status) => qb.where('status', '=', status))
 }
 
 export function invalidPredicates(): void {
@@ -61,4 +74,10 @@ export function invalidPredicates(): void {
 
   // @ts-expect-error invalid value in object equality map
   db.selectFrom('pages').where({ status: 'bogus' })
+
+  // @ts-expect-error unknown column on having
+  db.selectFrom('pages').having('nonexistent_column', '>', 1)
+
+  // @ts-expect-error invalid value type on having
+  db.selectFrom('pages').having('id', '>', 'five')
 }
