@@ -22,7 +22,7 @@
  * stacksjs/stacks#1863 (T-3).
  */
 
-import type { FileInfo } from '@stacksjs/bun-router'
+import type { FileInfo, KnownRouteName } from '@stacksjs/bun-router'
 import type { AccessToken, Collection } from '@stacksjs/types'
 import type { RequestTypeRegistry } from './index'
 
@@ -65,7 +65,7 @@ export interface StacksRequestMarkers {
    * The enclosing `route.group({ validationResponse })` renderer, stamped by
    * the route's middleware handler. An action's own renderer wins over it.
    */
-  _validationResponse?: (errors: Record<string, string[]>, request: Request) => Response
+  _validationResponse?: (errors: Record<string, string[]>, request: import('./middleware').StacksRequest) => Response
 
   /**
    * Set when the action exported `skipCsrf: true` / `csrf: false`,
@@ -321,8 +321,8 @@ export interface StacksRequestMacros {
   ajax?: () => boolean
   /** Match the request pathname against one or more wildcard patterns (e.g. `'admin/*'`). */
   is?: (...patterns: string[]) => boolean
-  /** Match the current route's name against one or more wildcard patterns (e.g. `'posts.*'`). */
-  routeIs?: (...patterns: string[]) => boolean
+  /** Match the current route's name against one or more registered route names or wildcard patterns (e.g. `'posts.*'`). */
+  routeIs?: (...patterns: Array<KnownRouteName | `${string}*`>) => boolean
   /** Current full URL with additional/updated query parameters merged in. */
   fullUrlWithQuery?: (query: Record<string, unknown>) => string
   /** Current full URL with the specified query parameter(s) removed. */

@@ -15,6 +15,7 @@ import { isAbsolute, relative, sep } from 'node:path'
 import { log } from '@stacksjs/logging/runtime'
 import { appPath, projectPath, storagePath } from '@stacksjs/path/project'
 import type { RequestInstance } from '@stacksjs/types'
+import type { StacksRequest } from './middleware'
 import { isApiRequest, JSON_CONTENT_TYPE } from './api-shape'
 import { problemDetailsBody, wantsProblemJson } from './error-body'
 import { type FormRefusal, formRefusalOf } from './refuse'
@@ -25,7 +26,7 @@ import type {
 } from './action-validation'
 
 export type RouteHandlerFn = (_req: EnhancedRequest) => Response | Promise<Response>
-export type ValidationResponder = (errors: Record<string, string[]>, request: Request) => Response
+export type ValidationResponder = (errors: Record<string, string[]>, request: StacksRequest) => Response
 
 export interface RouterAction {
   handle: (req: any) => unknown
@@ -83,6 +84,7 @@ export function configureActionRuntime(nextHost: ActionRuntimeHost): void {
 function getHost(): ActionRuntimeHost {
   if (!host)
     throw new Error('[Router] Action runtime was used before being configured.')
+
   return host
 }
 
@@ -108,12 +110,15 @@ function assertSafeHandlerPath(handlerPath: string): void {
   if (typeof handlerPath !== 'string' || handlerPath.length === 0) {
     throw new Error(`[Router] Refusing to resolve handler '${String(handlerPath)}': empty or non-string`)
   }
+
   if (handlerPath.includes('\0')) {
     throw new Error('[Router] Refusing to resolve handler with null byte')
   }
+
   if (handlerPath.startsWith('/') || /^[A-Za-z]:[\\/]/.test(handlerPath)) {
     throw new Error(`[Router] Refusing to resolve absolute handler path '${handlerPath}'`)
   }
+
   const segments = handlerPath.split(/[/\\]/)
   if (segments.some(s => s === '..')) {
     throw new Error(`[Router] Refusing to resolve handler path '${handlerPath}' (contains '..' segment)`)
@@ -121,20 +126,25 @@ function assertSafeHandlerPath(handlerPath: string): void {
 }
 
 let _moduleImportCache: Map<string, Promise<any>> | undefined
+
 function cachedImport(fullPath: string): Promise<any> {
   const cache = _moduleImportCache ??= new Map()
   let p = cache.get(fullPath)
+
   if (!p) {
     p = import(fullPath)
     cache.set(fullPath, p)
   }
+
   return p
 }
 
 let _resolvedHandlerCache: Map<string, RouteHandlerFn | Promise<RouteHandlerFn>> | undefined
+
 export function resolveStringHandler(handlerPath: string): RouteHandlerFn | Promise<RouteHandlerFn> {
   const cache = _resolvedHandlerCache ??= new Map()
   let resolved = cache.get(handlerPath)
+
   if (!resolved) {
     resolved = resolveStringHandlerUncached(handlerPath).then((handler) => {
       cache.set(handlerPath, handler)
@@ -143,8 +153,10 @@ export function resolveStringHandler(handlerPath: string): RouteHandlerFn | Prom
       cache.delete(handlerPath)
       throw error
     })
+
     cache.set(handlerPath, resolved)
   }
+
   return resolved
 }
 
@@ -160,12 +172,15 @@ function formPageFallbackFromBody(req: Request): string | null {
   const site = req.headers.get('sec-fetch-site')
   if (site && site !== 'same-origin')
     return null
+
   const formBody = (req as Request & { formBody?: Record<string, unknown> }).formBody
   if (!formBody || typeof formBody !== 'object')
     return null
+
   const candidate = formBody._from ?? formBody._redirect_back
   if (typeof candidate !== 'string')
     return null
+
   const trimmed = candidate.trim()
   return isLocalPagePath(trimmed) ? trimmed : null
 }
@@ -174,7 +189,9 @@ function formPage(req: Request): string | null {
   const referer = req.headers.get('referer')
   if (!referer)
     return formPageFallbackFromBody(req)
+
   let page: URL
+
   try {
     page = new URL(referer)
   }
@@ -183,12 +200,14 @@ function formPage(req: Request): string | null {
   }
 
   const site = req.headers.get('sec-fetch-site')
+
   if (site) {
     if (site !== 'same-origin')
       return null
   }
   else {
     let hostHeader = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim() || req.headers.get('host')
+
     if (!hostHeader) {
       try {
         hostHeader = new URL(req.url).host
@@ -197,15 +216,19 @@ function formPage(req: Request): string | null {
         return null
       }
     }
+
     if (hostHeader !== page.host)
       return null
+
     const origin = req.headers.get('origin')
     if (origin && origin !== page.origin)
       return null
   }
+
   const target = `${page.pathname}${page.search}`
   if (!isLocalPagePath(target))
     return null
+
   return target
 }
 
@@ -215,6 +238,7 @@ function isPageFormPost(req: EnhancedRequest): boolean {
     return false
   if (isApiRequest(req as unknown as Request))
     return false
+
   const destination = req.headers.get('sec-fetch-dest')
   return !destination || destination === 'document' || destination === 'iframe' || destination === 'frame'
 }
@@ -225,6 +249,7 @@ function isLocalPagePath(path: string): boolean {
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001F\u007F\s\\]/.test(path.slice(0, 2)))
     return false
+
   try {
     return new URL(path, 'http://stacks.invalid').host === 'stacks.invalid'
   }
@@ -239,6 +264,7 @@ function requestIsSecure(req: EnhancedRequest): boolean {
 }
 
 let formFlashModule: typeof import('@stacksjs/config') | undefined
+
 function requireFormFlash(): typeof import('@stacksjs/config') {
   // eslint-disable-next-line ts/no-require-imports
   return formFlashModule ??= require('@stacksjs/config') as typeof import('@stacksjs/config')
@@ -257,6 +283,7 @@ function backToPage(req: EnhancedRequest, page: string, told: { errors?: Record<
   }, (flash.config as { app?: { key?: string } }).app?.key)
   if (!sealed)
     return null
+
   return new Response(null, {
     status: 303,
     headers: { 'location': page, 'set-cookie': flash.formFlashCookie(sealed, requestIsSecure(req)), 'cache-control': 'no-store' },
@@ -285,7 +312,7 @@ function refusedFormDocument(errors: Record<string, string[]>, status = 422): Re
 export function validationRefusal(req: EnhancedRequest, errors: Record<string, string[]>, responder?: ValidationResponder): Response {
   if (!isPageFormPost(req)) {
     const render = responder ?? req._validationResponse ?? getHost().getAppValidationResponder()
-    return render ? render(errors, req as unknown as Request) : validationFailureResponse(errors)
+    return render ? render(errors, req as unknown as StacksRequest) : validationFailureResponse(errors)
   }
 
   const page = formPage(req as unknown as Request)
@@ -309,6 +336,7 @@ function refusedByAction(req: EnhancedRequest, refusal: FormRefusal): Response {
   const page = formPage(req as unknown as Request)
   if (!page)
     return refusedFormDocument(errors, refusal.status)
+
   const told = refusal.field
     ? { errors: { [refusal.field]: [refusal.message] } }
     : { formError: refusal.message }
@@ -324,14 +352,17 @@ export function maybeRefuseMiddlewareForm(error: unknown, req: EnhancedRequest):
   const refusal = formRefusalOf(error)
   if (!refusal || !isPageFormPost(req))
     return undefined
+
   const response = refusedByAction(req, refusal)
   const extraHeaders = (error as { headers?: Record<string, string> } | null)?.headers
+
   if (extraHeaders && typeof extraHeaders === 'object') {
     for (const [name, value] of Object.entries(extraHeaders)) {
       if (value && !response.headers.has(name) && name.toLowerCase() !== 'content-type')
         response.headers.set(name, value)
     }
   }
+
   return response
 }
 
@@ -340,6 +371,7 @@ function answeredWithData(result: unknown): boolean {
     return !(result instanceof ReadableStream)
   if (result.status < 200 || result.status > 299 || result.headers.has('content-disposition'))
     return false
+
   return result.status === 204 || JSON_CONTENT_TYPE.test(result.headers.get('content-type') ?? '')
 }
 
@@ -360,12 +392,14 @@ function noticeDocument(notice: string): Response {
 
 function refusalAsProblemDetails(refusal: FormRefusal, req: EnhancedRequest): Response {
   let instance: string | undefined
+
   try {
     instance = new URL(req.url).pathname
   }
   catch {
     instance = undefined
   }
+
   const problem = problemDetailsBody({
     status: refusal.status,
     code: refusal.field ? 'validation_failed' : 'request_refused',
@@ -387,11 +421,14 @@ function refusalAsProblemDetails(refusal: FormRefusal, req: EnhancedRequest): Re
 function actionAnswer(result: unknown, req: EnhancedRequest, action: RouterAction): Response {
   const { formatResult } = getHost()
   const refusal = formRefusalOf(result)
+
   if (!isPageFormPost(req)) {
     if (refusal && wantsProblemJson(req.headers))
       return refusalAsProblemDetails(refusal, req)
+
     return formatResult(result, req)
   }
+
   if (refusal)
     return refusedByAction(req, refusal)
   if (!answeredWithData(result))
@@ -405,6 +442,7 @@ function actionAnswer(result: unknown, req: EnhancedRequest, action: RouterActio
     return notice ? noticeDocument(notice) : formatResult(result, req)
   if (!notice)
     return new Response(null, { status: 303, headers: { 'location': page, 'cache-control': 'no-store' } })
+
   return backToPage(req, page, { notice }) ?? noticeDocument(notice)
 }
 
@@ -413,6 +451,7 @@ export function precognitionRequest(req: EnhancedRequest, knownHeader?: string |
   const viaHeader = typeof header === 'string' && header.toLowerCase() === 'true'
 
   let viaQuery = false
+
   try {
     if (!viaHeader && req.url.includes('?'))
       viaQuery = new URL(req.url).searchParams.get('_validate') === '1'
@@ -459,6 +498,7 @@ const staleRegistryWarned = new Set<string>()
 function warnStaleActionRegistry(name: string, registered: string, appFile: string): void {
   if (staleRegistryWarned.has(name))
     return
+
   staleRegistryWarned.add(name)
   log.warn(`[router] The action registry maps ${name} to ${registered}, but the app has ${appFile}; using the app's. The registry is stale: run \`./buddy generate:auto-imports\` and commit storage/framework/auto-imports if you track it.`)
 }
@@ -485,6 +525,7 @@ export function provideActions(loaders: Record<string, () => Promise<{ default?:
 export async function resolveActionHandler(handlerPath: string): Promise<(request: RequestInstance<any, any>) => Response | Promise<Response>> {
   if (typeof handlerPath !== 'string' || !/^Actions\/[\w/-]+(?:\.ts)?$/.test(handlerPath) || handlerPath.includes('Controller'))
     throw new Error(`[Router] '${String(handlerPath)}' does not name an action. An action is named by its path under app/, as in 'Actions/Orders/ShipOrderAction'.`)
+
   const handler = await resolveStringHandler(handlerPath)
   return request => handler(request as unknown as EnhancedRequest)
 }
@@ -502,10 +543,12 @@ async function resolveStringHandlerUncached(handlerPath: string): Promise<RouteH
   modulePath = modulePath.endsWith('.ts') ? modulePath.slice(0, -3) : modulePath
 
   const provided = providedActions.get(modulePath)
+
   if (provided) {
     const action = (await provided()).default as RouterAction | undefined
     if (!action || typeof action.handle !== 'function')
       throw new Error(`Action '${handlerPath}' has no default export with a handle() method`)
+
     namedActions.set(handlerPath, action)
     return wrapAction(action, handlerPath)
   }
@@ -625,6 +668,7 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     const precognition = precognitionHeader === null && !requestHasQuery
       ? null
       : precognitionRequest(req, precognitionHeader)
+
     if (precognition) {
       if (!action.validations)
         return precognitionSuccess()
@@ -650,6 +694,7 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
         return validationFailureResponse(precognitionResult.errors)
       if (asyncValidationEntries.length > 0)
         return { precognitionAsyncOnly: precognition.only }
+
       return precognitionSuccess()
     }
 
@@ -677,11 +722,13 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
 
     const input = valMod.getRequestInput(req, entries, actionMayHaveRouteParams, req.url.includes('?'))
     let errors: Record<string, string[]> | undefined
+
     for (const entry of entries) {
       const [field, validation] = entry
       const rule = valMod.entryRule(validation) as unknown as { validateAsync: (value: unknown, column?: string) => Promise<{ valid: boolean, errors?: Array<{ message: string }> }> }
       const message = valMod.entryMessage(validation)
       let result: { valid: boolean, errors?: Array<{ message: string }> }
+
       try {
         result = await rule.validateAsync(input[field], valMod.columnForField(field))
       }
@@ -691,17 +738,22 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
         const isValidationThrow = status === 422 || (err instanceof Error && err.name === 'ValidationError')
         if (!isValidationThrow)
           throw err
+
         result = { valid: false, errors: [{ message: err instanceof Error && err.message ? err.message : `${field} validation failed` }] }
       }
+
       if (result.valid) continue
+
       const { decorate } = entry[2] ??= valMod.createValidationFieldLabel(field)
       const messages = typeof message === 'string'
         ? [message]
         : (result.errors ?? [{ message: 'is invalid' }]).map(error => decorate(error.message))
       ;(errors ??= Object.create(null))[field] = messages
     }
+
     if (options?.precognition)
       return errors ? validationFailureResponse(errors) : precognitionSuccess()
+
     return errors ? validationRefusal(req, errors, action.validationResponse) : undefined
   }
 
@@ -717,6 +769,7 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     })
     if (options?.precognition)
       return result.valid ? precognitionSuccess() : validationFailureResponse(result.errors)
+
     return result.valid ? undefined : validationRefusal(req, result.errors, action.validationResponse)
   }
 
@@ -743,9 +796,11 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     if (actionSkipsCsrf) {
       req._skipCsrf = true
     }
+
     if (actionForcesJson) {
       req._forceJson = true
     }
+
     req._requestValidationRules = requestValidationRules
     const earlyResponse = prepareRequest(req)
     if (earlyResponse instanceof Response)
@@ -772,9 +827,11 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
         ? await pendingAuth
         : pendingAuth
       if (auth instanceof Response) return hookAnswer(auth, req)
+
       if (auth === false) {
         if (isPageFormPost(req))
           return refusedByAction(req, { message: 'You are not allowed to perform this action.', status: 403 })
+
         const { createMiddlewareErrorResponse } = await import('./error-handler')
         const forbidden = Object.assign(new Error('Forbidden'), { name: 'Forbidden', status: 403 })
         return await createMiddlewareErrorResponse(forbidden, req)
@@ -801,6 +858,7 @@ function iterableToStream(source: AsyncIterable<string | Uint8Array>): ReadableS
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       iterator ??= source[Symbol.asyncIterator]()
+
       try {
         const { value, done } = await iterator.next()
         if (done)
@@ -823,6 +881,7 @@ export function stream(
   options: StreamOptions = {},
 ): Response {
   const baseHeaders: Record<string, string> = {}
+
   if (options.type === 'sse') {
     baseHeaders['Content-Type'] = 'text/event-stream; charset=utf-8'
     baseHeaders['Cache-Control'] = 'no-cache'
@@ -840,9 +899,11 @@ export function stream(
     : iterableToStream(source)
 
   const merged = new Headers(baseHeaders)
+
   if (options.headers) {
     const extra = new Headers(options.headers)
     extra.forEach((value, key) => merged.set(key, value))
   }
+
   return new Response(body, { status: options.status ?? 200, headers: merged })
 }

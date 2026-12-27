@@ -87,6 +87,7 @@ export const response: Omit<typeof bunRouterResponse, 'redirect' | 'back' | 'fil
   earlyHints(hints: EarlyHint | readonly EarlyHint[], target?: Response): Response {
     if (target)
       return withPreloadHints(target, hints)
+
     return createEarlyHintsResponse(hints)
   },
 })
@@ -195,7 +196,7 @@ export { applyCachePolicy, cacheControlValue, cachePolicyOf, canonicalQueryRedir
 export type { CachePolicy, CacheQueryOptions } from './cache-control'
 export type { ValidationResponder } from './stacks-router'
 export type { RouteAdmission, WithheldRoute } from './stacks-router'
-export type { ChainableRoute, RedirectRoute, RedirectStatus, RouteMonitorOption, RouterAction, StacksHandler, StacksRouterInstance } from './stacks-router'
+export type { ChainableRoute, RedirectRoute, RedirectStatus, RouteMonitorOption, RouterAction, ScopedStacksRouter, StacksHandler, StacksInlineRequest, StacksMiddlewareFn, StacksRouterInstance, TypedInlineRouteHandler } from './stacks-router'
 
 /*
  * Typed routes, bound to this application's router.
