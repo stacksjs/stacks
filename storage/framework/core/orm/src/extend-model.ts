@@ -38,14 +38,18 @@ const RELATION_KEYS = [
   'belongsToMany',
   'hasOneThrough',
   'hasManyThrough',
+  'morphTo',
   'morphMany',
   'morphOne',
   'morphToMany',
   'morphedByMany',
+  'hasOneOfMany',
+  'latestOfMany',
+  'oldestOfMany',
 ] as const
 
 /** Keys whose objects merge one level deep rather than being replaced. */
-const SHALLOW_MERGE_KEYS = ['traits', 'dashboard'] as const
+const SHALLOW_MERGE_KEYS = ['traits', 'dashboard', 'scopes', 'casts', 'get', 'set', 'states'] as const
 
 /** What an extension may say. Everything is optional; anything absent is inherited. */
 export type ModelExtension = Partial<StacksModelDefinition>

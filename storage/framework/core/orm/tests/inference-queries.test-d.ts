@@ -441,7 +441,43 @@ NullFactoryItem.incrementEach({ views: 1 })
 NullFactoryItem.value('nonexistent')
 // @ts-expect-error Unknown column rejected on Model.incrementEach().
 NullFactoryItem.incrementEach({ nonexistent: 1 })
-void [firstTitle, soleViews, _soleItemTitle]
+
+// Chained query builder preserves Stacks extensions, scopes, and withCount/withSum extra fields.
+const ChainedArticle = defineModel({
+  name: 'ChainedArticle',
+  table: 'chained_articles',
+  hasMany: { comments: 'Comment' },
+  scopes: {
+    popular: (q: any, minViews: number) => q.where('views', '>=', minViews),
+  },
+  attributes: {
+    title: { required: true, fillable: true, validation: { rule: schema.string() } },
+    views: { required: true, fillable: true, validation: { rule: schema.number() } },
+  },
+} as const)
+
+const chainedTitle: string | null = ChainedArticle.where('views', '>', 5).lockForUpdate().value('title')
+const chainedWithCount = ChainedArticle
+  .where('views', '>', 5)
+  .popular(10)
+  .withCount('comments')
+  .orderBy('views', 'desc')
+  .whereHas('comments')
+  .first()
+const _chainedCount: number | undefined = chainedWithCount?.comments_count
+const _chainedArticleTitle: string | undefined = chainedWithCount?.title
+const maybeMin: number | undefined = 10
+ChainedArticle.where('views', '>', 0).when(maybeMin, (q, min) => {
+  const _narrowMin: number = min
+  void _narrowMin
+  return q.where('views', '>=', min)
+})
+ChainedArticle.where('views', '>', 0).incrementEach({ views: 1 })
+// @ts-expect-error Unknown column rejected on chained .value()
+ChainedArticle.where('views', '>', 0).value('nonexistent')
+// @ts-expect-error Wrong argument type rejected on chained direct scope
+ChainedArticle.where('views', '>', 0).popular('ten')
+void [firstTitle, soleViews, _soleItemTitle, chainedTitle, _chainedCount, _chainedArticleTitle]
 
 // Invalid useApi route literal is rejected at compile time.
 defineModel({

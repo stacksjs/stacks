@@ -5950,10 +5950,15 @@ type PivotResult<TDef, TResult> = [PivotNames<TDef>] extends [never]
         & { [Key in PivotNames<TDef>]: () => PivotWrites }
         & { pivot: (relation: PivotNames<TDef>) => PivotWrites }
         : TResult
+type RecordWithExtra<TRow, TExtra> = [keyof TExtra] extends [never] ? TRow : TRow & TExtra
 type PivotQueryRecord<
   TDef extends ModelDefinition,
   TSelected extends QueryColumnName<QueryDefinition<TDef>> = QueryColumnName<QueryDefinition<TDef>>,
-> = PivotResult<TDef, NonNullable<ReturnType<ModelQueryBuilder<QueryDefinition<TDef>, TSelected>['first']>>>
+  TExtra = {},
+> = RecordWithExtra<
+  PivotResult<TDef, NonNullable<ReturnType<ModelQueryBuilder<QueryDefinition<TDef>, TSelected>['first']>>>,
+  TExtra
+>
 type PivotBuilderOverriddenKey =
   | 'withTrashed' | 'onlyTrashed'
   | 'where' | 'orWhere'
@@ -5961,71 +5966,129 @@ type PivotBuilderOverriddenKey =
   | 'whereNull' | 'orWhereNull' | 'whereNotNull' | 'orWhereNotNull'
   | 'whereLike' | 'orWhereLike' | 'whereILike' | 'orWhereILike' | 'whereNotILike' | 'orWhereNotILike' | 'whereNotLike' | 'orWhereNotLike'
   | 'whereRaw' | 'orWhereRaw' | 'whereGroup' | 'orWhereGroup'
-  | 'whereBetween' | 'whereNotBetween' | 'when'
+  | 'whereBetween' | 'whereNotBetween' | 'when' | 'unless' | 'tap'
   | 'orderBy' | 'orderByDesc' | 'orderByAsc' | 'latest' | 'oldest'
   | 'limit' | 'take' | 'offset' | 'skip' | 'select' | 'with'
   | 'get' | 'first' | 'firstOrFail' | 'find' | 'findOrFail' | 'last' | 'sole'
   | 'chunk' | 'paginate' | 'simplePaginate' | 'cursorPaginate'
+  | 'scope' | 'withoutGlobalScope' | 'withoutGlobalScopes'
+  | 'withCount' | 'withSum' | 'withAvg' | 'withMin' | 'withMax' | 'withExists'
+  | 'has' | 'doesntHave' | 'whereHas' | 'whereDoesntHave' | 'orWhereHas' | 'orWhereDoesntHave'
+  | 'whereAny' | 'whereAll' | 'whereNone'
+  | 'chunkById' | 'eachById' | 'chunkMap' | 'lazy' | 'lazyById'
+  | 'onWriteConnection' | 'useReadReplica' | 'lockForUpdate' | 'sharedLock' | 'withoutTenancy'
+  | 'value' | 'soleValue' | 'findSole' | 'incrementEach' | 'decrementEach'
 interface PivotQueryBuilderMethods<
   TDef extends ModelDefinition,
   TSelected extends QueryColumnName<QueryDefinition<TDef>> = QueryColumnName<QueryDefinition<TDef>>,
+  TExtra = {},
 > {
-  withTrashed(): PivotQueryBuilder<TDef, TSelected>
-  onlyTrashed(): PivotQueryBuilder<TDef, TSelected>
-  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected>
-  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
-  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: Exclude<QueryWhereOperator, 'in' | 'not in'>, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected>
-  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected>
-  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
-  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: Exclude<QueryWhereOperator, 'in' | 'not in'>, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected>
-  whereIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
-  orWhereIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
-  whereNotIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
-  orWhereNotIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
-  whereNull<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected>
-  orWhereNull<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected>
-  whereNotNull<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected>
-  orWhereNotNull<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected>
-  whereLike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string, caseSensitive?: boolean): PivotQueryBuilder<TDef, TSelected>
-  orWhereLike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string, caseSensitive?: boolean): PivotQueryBuilder<TDef, TSelected>
-  whereILike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string): PivotQueryBuilder<TDef, TSelected>
-  orWhereILike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string): PivotQueryBuilder<TDef, TSelected>
-  whereNotILike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string): PivotQueryBuilder<TDef, TSelected>
-  orWhereNotILike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string): PivotQueryBuilder<TDef, TSelected>
-  whereNotLike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string, caseSensitive?: boolean): PivotQueryBuilder<TDef, TSelected>
-  orWhereNotLike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string, caseSensitive?: boolean): PivotQueryBuilder<TDef, TSelected>
-  whereRaw(fragment: string, bindings: readonly unknown[]): PivotQueryBuilder<TDef, TSelected>
-  whereRaw(fragment: string, ...bindings: unknown[]): PivotQueryBuilder<TDef, TSelected>
-  whereRaw(fragment: string, ...params: unknown[]): PivotQueryBuilder<TDef, TSelected>
-  orWhereRaw(fragment: string, bindings: readonly unknown[]): PivotQueryBuilder<TDef, TSelected>
-  orWhereRaw(fragment: string, ...bindings: unknown[]): PivotQueryBuilder<TDef, TSelected>
-  orWhereRaw(fragment: string, ...params: unknown[]): PivotQueryBuilder<TDef, TSelected>
-  whereGroup(callback: (builder: PivotQueryBuilder<TDef, TSelected>) => unknown): PivotQueryBuilder<TDef, TSelected>
-  orWhereGroup(callback: (builder: PivotQueryBuilder<TDef, TSelected>) => unknown): PivotQueryBuilder<TDef, TSelected>
-  whereBetween<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, range: [min: QueryColumnValue<QueryDefinition<TDef>, K>, max: QueryColumnValue<QueryDefinition<TDef>, K>]): PivotQueryBuilder<TDef, TSelected>
-  whereNotBetween<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, range: [min: QueryColumnValue<QueryDefinition<TDef>, K>, max: QueryColumnValue<QueryDefinition<TDef>, K>]): PivotQueryBuilder<TDef, TSelected>
-  when(condition: unknown, callback: (builder: PivotQueryBuilder<TDef, TSelected>) => PivotQueryBuilder<TDef, TSelected>): PivotQueryBuilder<TDef, TSelected>
-  orderBy<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, direction?: 'asc' | 'desc'): PivotQueryBuilder<TDef, TSelected>
-  orderByDesc<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected>
-  orderByAsc<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected>
-  latest(column?: QueryColumnName<QueryDefinition<TDef>>): PivotQueryBuilder<TDef, TSelected>
-  oldest(column?: QueryColumnName<QueryDefinition<TDef>>): PivotQueryBuilder<TDef, TSelected>
-  limit(count: number): PivotQueryBuilder<TDef, TSelected>
-  take(count: number): PivotQueryBuilder<TDef, TSelected>
-  offset(count: number): PivotQueryBuilder<TDef, TSelected>
-  skip(count: number): PivotQueryBuilder<TDef, TSelected>
-  select<K extends QueryColumnName<QueryDefinition<TDef>>>(...columns: K[]): PivotQueryBuilder<TDef, K>
-  with<R extends InferRelationNames<QueryDefinition<TDef>>>(...relations: R[]): PivotQueryBuilder<TDef, TSelected>
-  get(): PivotQueryRecord<TDef, TSelected>[]
-  first(): PivotQueryRecord<TDef, TSelected> | undefined
-  firstOrFail(): PivotQueryRecord<TDef, TSelected>
-  find(id: number | string): PivotQueryRecord<TDef, TSelected> | undefined
-  findOrFail(id: number | string): PivotQueryRecord<TDef, TSelected>
-  last(): PivotQueryRecord<TDef, TSelected> | undefined
-  sole(): PivotQueryRecord<TDef, TSelected>
-  chunk(size: number, callback: (items: PivotQueryRecord<TDef, TSelected>[]) => void | false | Promise<void | false>): void
+  withTrashed(): PivotQueryBuilder<TDef, TSelected, TExtra>
+  onlyTrashed(): PivotQueryBuilder<TDef, TSelected, TExtra>
+  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: Exclude<QueryWhereOperator, 'in' | 'not in'>, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: Exclude<QueryWhereOperator, 'in' | 'not in'>, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhereIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereNotIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhereNotIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereNull<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhereNull<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereNotNull<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhereNotNull<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereLike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string, caseSensitive?: boolean): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhereLike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string, caseSensitive?: boolean): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereILike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhereILike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereNotILike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhereNotILike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereNotLike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string, caseSensitive?: boolean): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhereNotLike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string, caseSensitive?: boolean): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereRaw(fragment: string, bindings: readonly unknown[]): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereRaw(fragment: string, ...bindings: unknown[]): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereRaw(fragment: string, ...params: unknown[]): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhereRaw(fragment: string, bindings: readonly unknown[]): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhereRaw(fragment: string, ...bindings: unknown[]): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhereRaw(fragment: string, ...params: unknown[]): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereGroup(callback: (builder: PivotQueryBuilder<TDef, TSelected, TExtra>) => unknown): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhereGroup(callback: (builder: PivotQueryBuilder<TDef, TSelected, TExtra>) => unknown): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereBetween<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, range: [min: QueryColumnValue<QueryDefinition<TDef>, K>, max: QueryColumnValue<QueryDefinition<TDef>, K>]): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereNotBetween<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, range: [min: QueryColumnValue<QueryDefinition<TDef>, K>, max: QueryColumnValue<QueryDefinition<TDef>, K>]): PivotQueryBuilder<TDef, TSelected, TExtra>
+  when<TVal>(
+    condition: TVal,
+    callback: (builder: PivotQueryBuilder<TDef, TSelected, TExtra>, value: NonNullable<TVal>) => PivotQueryBuilder<TDef, TSelected, TExtra> | void,
+    defaultCallback?: (builder: PivotQueryBuilder<TDef, TSelected, TExtra>, value: TVal) => PivotQueryBuilder<TDef, TSelected, TExtra> | void,
+  ): PivotQueryBuilder<TDef, TSelected, TExtra>
+  unless<TVal>(
+    condition: TVal,
+    callback: (builder: PivotQueryBuilder<TDef, TSelected, TExtra>, value: TVal) => PivotQueryBuilder<TDef, TSelected, TExtra> | void,
+    defaultCallback?: (builder: PivotQueryBuilder<TDef, TSelected, TExtra>, value: NonNullable<TVal>) => PivotQueryBuilder<TDef, TSelected, TExtra> | void,
+  ): PivotQueryBuilder<TDef, TSelected, TExtra>
+  tap(callback: (builder: PivotQueryBuilder<TDef, TSelected, TExtra>) => void): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orderBy<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, direction?: 'asc' | 'desc'): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orderByDesc<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orderByAsc<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected, TExtra>
+  latest(column?: QueryColumnName<QueryDefinition<TDef>>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  oldest(column?: QueryColumnName<QueryDefinition<TDef>>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  limit(count: number): PivotQueryBuilder<TDef, TSelected, TExtra>
+  take(count: number): PivotQueryBuilder<TDef, TSelected, TExtra>
+  offset(count: number): PivotQueryBuilder<TDef, TSelected, TExtra>
+  skip(count: number): PivotQueryBuilder<TDef, TSelected, TExtra>
+  select<K extends QueryColumnName<QueryDefinition<TDef>>>(...columns: K[]): PivotQueryBuilder<TDef, K, TExtra>
+  with<R extends InferRelationNames<QueryDefinition<TDef>>>(...relations: R[]): PivotQueryBuilder<TDef, TSelected, TExtra>
+  // Stacks query extensions (scopes, aggregates, relation existence, locking, chunking, single-value)
+  scope<K extends ModelScopeName<TDef>>(name: K, ...args: ScopeArgs<TDef, K>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  withoutGlobalScope(name: string): PivotQueryBuilder<TDef, TSelected, TExtra>
+  withoutGlobalScopes(names?: readonly string[]): PivotQueryBuilder<TDef, TSelected, TExtra>
+  withCount<const R extends ModelRelationWithArg<TDef>>(...relations: R[]): PivotQueryBuilder<TDef, TSelected, TExtra & AggregateFieldsFor<R, 'count', number>>
+  withSum<const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C): PivotQueryBuilder<TDef, TSelected, TExtra & AggregateFieldsFor<R, 'sum', number | null, C>>
+  withAvg<const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C): PivotQueryBuilder<TDef, TSelected, TExtra & AggregateFieldsFor<R, 'avg', number | null, C>>
+  withMin<const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C): PivotQueryBuilder<TDef, TSelected, TExtra & AggregateFieldsFor<R, 'min', number | null, C>>
+  withMax<const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C): PivotQueryBuilder<TDef, TSelected, TExtra & AggregateFieldsFor<R, 'max', number | null, C>>
+  withExists<const R extends ModelRelationWithArg<TDef>>(...relations: R[]): PivotQueryBuilder<TDef, TSelected, TExtra & AggregateFieldsFor<R, 'exists', boolean>>
+  has(relation: ModelRelationNameOrPath<TDef>, operator?: QueryWhereOperator | number, count?: number): PivotQueryBuilder<TDef, TSelected, TExtra>
+  doesntHave(relation: ModelRelationNameOrPath<TDef>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereHas(relation: ModelRelationNameOrPath<TDef>, callback?: WithConstraint | QueryWhereOperator | number, operator?: QueryWhereOperator | number, count?: number): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereDoesntHave(relation: ModelRelationNameOrPath<TDef>, callback?: WithConstraint): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhereHas(relation: ModelRelationNameOrPath<TDef>, callback?: WithConstraint | QueryWhereOperator | number, operator?: QueryWhereOperator | number, count?: number): PivotQueryBuilder<TDef, TSelected, TExtra>
+  orWhereDoesntHave(relation: ModelRelationNameOrPath<TDef>, callback?: WithConstraint): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereAny<K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereAny<K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereAny<K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], operator: Exclude<QueryWhereOperator, 'in' | 'not in'>, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereAll<K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereAll<K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereAll<K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], operator: Exclude<QueryWhereOperator, 'in' | 'not in'>, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereNone<K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereNone<K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  whereNone<K extends QueryColumnName<QueryDefinition<TDef>>>(columns: readonly K[], operator: Exclude<QueryWhereOperator, 'in' | 'not in'>, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected, TExtra>
+  onWriteConnection(): PivotQueryBuilder<TDef, TSelected, TExtra>
+  useReadReplica(): PivotQueryBuilder<TDef, TSelected, TExtra>
+  lockForUpdate(): PivotQueryBuilder<TDef, TSelected, TExtra>
+  sharedLock(): PivotQueryBuilder<TDef, TSelected, TExtra>
+  withoutTenancy(): PivotQueryBuilder<TDef, TSelected, TExtra>
+  chunkById(size: number, callback: (items: PivotQueryRecord<TDef, TSelected, TExtra>[]) => void | boolean | Promise<void | boolean>, column?: QueryColumnName<QueryDefinition<TDef>>): Promise<boolean>
+  eachById(count: number, callback: (item: PivotQueryRecord<TDef, TSelected, TExtra>, index: number) => void | boolean | Promise<void | boolean>, column?: QueryColumnName<QueryDefinition<TDef>>): Promise<boolean>
+  chunkMap<TResult>(count: number, callback: (item: PivotQueryRecord<TDef, TSelected, TExtra>, index: number) => TResult | Promise<TResult>, column?: QueryColumnName<QueryDefinition<TDef>>): Promise<TResult[]>
+  lazy(chunkSize?: number): AsyncIterable<PivotQueryRecord<TDef, TSelected, TExtra>>
+  lazyById(chunkSize?: number, column?: QueryColumnName<QueryDefinition<TDef>>): AsyncIterable<PivotQueryRecord<TDef, TSelected, TExtra>>
+  value<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): QueryColumnValue<QueryDefinition<TDef>, K> | null
+  soleValue<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): QueryColumnValue<QueryDefinition<TDef>, K> | null
+  findSole(id: number | string): PivotQueryRecord<TDef, TSelected, TExtra>
+  incrementEach(columns: Partial<Record<QueryColumnName<QueryDefinition<TDef>>, number>>, extra?: Partial<ModelWriteData<TDef>>): Promise<number>
+  decrementEach(columns: Partial<Record<QueryColumnName<QueryDefinition<TDef>>, number>>, extra?: Partial<ModelWriteData<TDef>>): Promise<number>
+  get(): PivotQueryRecord<TDef, TSelected, TExtra>[]
+  first(): PivotQueryRecord<TDef, TSelected, TExtra> | undefined
+  firstOrFail(): PivotQueryRecord<TDef, TSelected, TExtra>
+  find(id: number | string): PivotQueryRecord<TDef, TSelected, TExtra> | undefined
+  findOrFail(id: number | string): PivotQueryRecord<TDef, TSelected, TExtra>
+  last(): PivotQueryRecord<TDef, TSelected, TExtra> | undefined
+  sole(): PivotQueryRecord<TDef, TSelected, TExtra>
+  chunk(size: number, callback: (items: PivotQueryRecord<TDef, TSelected, TExtra>[]) => void | false | Promise<void | false>): void
   paginate(page?: number | PaginateOptions, perPage?: number): {
-    data: PivotQueryRecord<TDef, TSelected>[]
+    data: PivotQueryRecord<TDef, TSelected, TExtra>[]
     total: number
     page: number
     perPage: number
@@ -6037,7 +6100,7 @@ interface PivotQueryBuilderMethods<
     meta: { perPage: number, page: number, total: number, lastPage: number }
   }
   simplePaginate(perPage?: number | PaginateOptions, page?: number): {
-    data: PivotQueryRecord<TDef, TSelected>[]
+    data: PivotQueryRecord<TDef, TSelected, TExtra>[]
     page: number
     perPage: number
     hasMorePages: boolean
@@ -6047,17 +6110,25 @@ interface PivotQueryBuilderMethods<
     meta: { perPage: number, page: number, hasMore: boolean }
   }
   cursorPaginate(perPage?: number, cursor?: unknown, column?: QueryColumnName<QueryDefinition<TDef>> | readonly QueryColumnName<QueryDefinition<TDef>>[], direction?: 'asc' | 'desc'): {
-    data: PivotQueryRecord<TDef, TSelected>[]
+    data: PivotQueryRecord<TDef, TSelected, TExtra>[]
     perPage: number
     hasMorePages: boolean
     isEmpty: boolean
     meta: { perPage: number, nextCursor: string | null, prevCursor: string | null }
   }
 }
+type StacksQueryBuilderBase<
+  TDef extends ModelDefinition,
+  TSelected extends QueryColumnName<QueryDefinition<TDef>> = QueryColumnName<QueryDefinition<TDef>>,
+  TExtra = {},
+> = Omit<ModelQueryBuilder<QueryDefinition<TDef>, TSelected>, PivotBuilderOverriddenKey>
+  & PivotQueryBuilderMethods<TDef, TSelected, TExtra>
 type PivotQueryBuilder<
   TDef extends ModelDefinition,
   TSelected extends QueryColumnName<QueryDefinition<TDef>> = QueryColumnName<QueryDefinition<TDef>>,
-> = Omit<ModelQueryBuilder<QueryDefinition<TDef>, TSelected>, PivotBuilderOverriddenKey> & PivotQueryBuilderMethods<TDef, TSelected>
+  TExtra = {},
+> = StacksQueryBuilderBase<TDef, TSelected, TExtra>
+  & DirectScopeMethods<TDef, StacksQueryBuilderBase<TDef, TSelected, TExtra>>
 interface PivotStaticBuilderMethods<TDef extends ModelDefinition> {
   where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef>
   where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef>
@@ -6189,15 +6260,11 @@ export type ModelAuditStatics<TDef> = TDef extends { traits: { useAudit: true | 
   ? AuditHelpers
   : {}
 
-type ModelWithPivotAccess<TDef extends ModelDefinition> = TDef extends { belongsToMany: object }
-  ? WithPivotAccess<TDef, QueryModel<TDef>>
-  : QueryModel<TDef>
+type ModelWithPivotAccess<TDef extends ModelDefinition> = WithPivotAccess<TDef, QueryModel<TDef>>
 
-type PaginationRecord<TDef extends ModelDefinition> = [PivotNames<TDef>] extends [never]
-  ? ReturnType<QueryModel<TDef>['paginate']>['data'][number]
-  : PivotQueryRecord<TDef>
+type PaginationRecord<TDef extends ModelDefinition> = PivotQueryRecord<TDef>
 
-type StacksQueryBuilderFor<TDef extends ModelDefinition> = ReturnType<ModelWithPivotAccess<TDef>['query']>
+type StacksQueryBuilderFor<TDef extends ModelDefinition> = PivotQueryBuilder<TDef>
 
 type ModelRelationNameOrPath<TDef extends ModelDefinition> =
   [InferRelationNames<QueryDefinition<TDef>>] extends [never]
@@ -6220,13 +6287,13 @@ type ScopeArgs<TDef extends ModelDefinition, K extends string> =
     ? TArgs
     : unknown[]
 
-type DirectScopeMethods<TDef extends ModelDefinition> =
+type DirectScopeMethods<TDef extends ModelDefinition, TBuilder = StacksQueryBuilderFor<TDef>> =
   TDef extends { scopes: infer S extends Readonly<Record<string, (query: any, ...args: any[]) => unknown>> }
     ? {
         // eslint-disable-next-line pickier/no-unused-vars
         [K in Extract<keyof S, string>]: S[K] extends (query: any, ...args: infer TArgs) => unknown
           // eslint-disable-next-line pickier/no-unused-vars
-          ? (...args: TArgs) => StacksQueryBuilderFor<TDef>
+          ? (...args: TArgs) => TBuilder
           : never
       }
     : {}
@@ -6259,21 +6326,6 @@ type AggregateFieldsFor<Arg, Kind extends AggregateKind, TVal, Col extends strin
   [K in AggregateEntryKeys<Arg> as AggregateAliasFor<K, Kind, Col>]: TVal
 }
 
-type WithExtraRow<TResult, TExtra> =
-  TResult extends Promise<infer V> ? Promise<WithExtraRow<V, TExtra>>
-    : TResult extends readonly (infer V)[] ? (V & TExtra)[]
-      : TResult extends { data: readonly (infer V)[] } ? Omit<TResult, 'data'> & { data: (V & TExtra)[] }
-        : TResult extends undefined ? undefined
-          : TResult & TExtra
-
-type AugmentedQueryBuilder<TBuilder, TExtra> = Omit<
-  TBuilder,
-  'get' | 'first' | 'firstOrFail' | 'find' | 'findOrFail' | 'last' | 'sole' | 'paginate' | 'simplePaginate' | 'cursorPaginate'
-> & {
-  [K in Extract<keyof TBuilder, 'get' | 'first' | 'firstOrFail' | 'find' | 'findOrFail' | 'last' | 'sole' | 'paginate' | 'simplePaginate' | 'cursorPaginate'>]:
-    TBuilder[K] extends (...args: infer A) => infer R ? (...args: A) => WithExtraRow<R, TExtra> : TBuilder[K]
-}
-
 export type StacksModelStatic<TDef extends ModelDefinition> = Omit<ModelWithPivotAccess<TDef>, 'update' | 'delete' | 'paginate' | 'simplePaginate' | 'cursorPaginate' | keyof ModelSoftDeleteStatics<TDef>> & TDef & TraitMethods & ModelSearchStatics<TDef> & ModelSoftDeleteStatics<TDef> & ModelAuditStatics<TDef> & DirectScopeMethods<TDef> & {
   readonly [MODEL_DEFINITION]: TDef
   paginate: (perPage?: number, page?: number) => Paginator<PaginationRecord<TDef>>
@@ -6284,9 +6336,9 @@ export type StacksModelStatic<TDef extends ModelDefinition> = Omit<ModelWithPivo
    * `null` means there is no such page. Pass several columns to break ties (`['created_at', 'id']`).
    */
   cursorPaginate: (perPage?: number, cursor?: string | number | unknown[] | null, column?: QueryColumnName<QueryDefinition<TDef>> | readonly QueryColumnName<QueryDefinition<TDef>>[], direction?: 'asc' | 'desc') => CursorPaginator<PaginationRecord<TDef>>
-  update: (id: number | string, data: ModelWriteData<TDef>) => ModelWrite<TDef, ReturnType<ModelWithPivotAccess<TDef>['find']>>
-  forceUpdate: (id: number | string, data: ModelForceWriteData<TDef>) => ModelWrite<TDef, ReturnType<ModelWithPivotAccess<TDef>['find']>>
-  forceCreate: (data: ModelForceWriteData<TDef>) => ReturnType<ModelWithPivotAccess<TDef>['create']>
+  update: (id: number | string, data: ModelWriteData<TDef>) => ModelWrite<TDef, PivotResult<TDef, ReturnType<QueryModel<TDef>['find']>>>
+  forceUpdate: (id: number | string, data: ModelForceWriteData<TDef>) => ModelWrite<TDef, PivotResult<TDef, ReturnType<QueryModel<TDef>['find']>>>
+  forceCreate: (data: ModelForceWriteData<TDef>) => PivotResult<TDef, ReturnType<QueryModel<TDef>['create']>>
   delete: (id: number | string) => ModelWrite<TDef, boolean>
   withoutEvents: <T>(fn: () => T | Promise<T>) => Promise<T>
   /** Run `fn` with declared `validation.rule`s suppressed (bulk imports, backfills). */
@@ -6301,12 +6353,12 @@ export type StacksModelStatic<TDef extends ModelDefinition> = Omit<ModelWithPivo
   withoutGlobalScope: (name: string) => StacksQueryBuilderFor<TDef>
   withoutGlobalScopes: (names?: readonly string[]) => StacksQueryBuilderFor<TDef>
   // Relation aggregates & existence queries
-  withCount: <const R extends ModelRelationWithArg<TDef>>(...relations: R[]) => AugmentedQueryBuilder<StacksQueryBuilderFor<TDef>, AggregateFieldsFor<R, 'count', number>>
-  withSum: <const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C) => AugmentedQueryBuilder<StacksQueryBuilderFor<TDef>, AggregateFieldsFor<R, 'sum', number | null, C>>
-  withAvg: <const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C) => AugmentedQueryBuilder<StacksQueryBuilderFor<TDef>, AggregateFieldsFor<R, 'avg', number | null, C>>
-  withMin: <const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C) => AugmentedQueryBuilder<StacksQueryBuilderFor<TDef>, AggregateFieldsFor<R, 'min', number | null, C>>
-  withMax: <const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C) => AugmentedQueryBuilder<StacksQueryBuilderFor<TDef>, AggregateFieldsFor<R, 'max', number | null, C>>
-  withExists: <const R extends ModelRelationWithArg<TDef>>(...relations: R[]) => AugmentedQueryBuilder<StacksQueryBuilderFor<TDef>, AggregateFieldsFor<R, 'exists', boolean>>
+  withCount: <const R extends ModelRelationWithArg<TDef>>(...relations: R[]) => PivotQueryBuilder<TDef, QueryColumnName<QueryDefinition<TDef>>, AggregateFieldsFor<R, 'count', number>>
+  withSum: <const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C) => PivotQueryBuilder<TDef, QueryColumnName<QueryDefinition<TDef>>, AggregateFieldsFor<R, 'sum', number | null, C>>
+  withAvg: <const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C) => PivotQueryBuilder<TDef, QueryColumnName<QueryDefinition<TDef>>, AggregateFieldsFor<R, 'avg', number | null, C>>
+  withMin: <const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C) => PivotQueryBuilder<TDef, QueryColumnName<QueryDefinition<TDef>>, AggregateFieldsFor<R, 'min', number | null, C>>
+  withMax: <const R extends ModelRelationWithArg<TDef>, const C extends string>(relation: R, column: C) => PivotQueryBuilder<TDef, QueryColumnName<QueryDefinition<TDef>>, AggregateFieldsFor<R, 'max', number | null, C>>
+  withExists: <const R extends ModelRelationWithArg<TDef>>(...relations: R[]) => PivotQueryBuilder<TDef, QueryColumnName<QueryDefinition<TDef>>, AggregateFieldsFor<R, 'exists', boolean>>
   has: (relation: ModelRelationNameOrPath<TDef>, operator?: QueryWhereOperator | number, count?: number) => StacksQueryBuilderFor<TDef>
   doesntHave: (relation: ModelRelationNameOrPath<TDef>) => StacksQueryBuilderFor<TDef>
   whereHas: (relation: ModelRelationNameOrPath<TDef>, callback?: WithConstraint | QueryWhereOperator | number, operator?: QueryWhereOperator | number, count?: number) => StacksQueryBuilderFor<TDef>
