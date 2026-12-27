@@ -67,7 +67,7 @@ describe('the automatic 422 emitted for an Action `validations:` block', () => {
     // Which callers those are is `isPageFormPost` (stacksjs/stacks#3312). An
     // action, group or app renderer replaces the envelope only when one is
     // set (stacksjs/stacks#3588, validation-response.test.ts).
-    expect(text).toContain('return render ? render(errors, req as unknown as Request) : validationFailureResponse(errors)')
+    expect(text).toMatch(/return render \? render\(errors, req\b[^)]*\) : validationFailureResponse\(errors\)/)
   })
 
   it('no longer emits the `error`-keyed shape', async () => {

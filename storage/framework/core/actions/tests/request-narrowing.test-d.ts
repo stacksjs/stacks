@@ -1,0 +1,135 @@
+/**
+ * What a request knows about its fields, and what `model:` teaches an action's
+ * request about them.
+ *
+ * These were assertions on the source text of `request.ts` and `action.ts`
+ * (`toContain('only<K extends keyof TFields & string>(keys: K[])')`), so
+ * rewording a declaration failed them and a declaration that no longer
+ * narrowed would not have. The compiler checks the behavior instead.
+ *
+ * Checked by `bun run typecheck`; nothing here executes.
+ */
+
+import type { RequestInstance, SafeData } from '@stacksjs/types'
+import { Action } from '@stacksjs/actions'
+import { defineModel } from '@stacksjs/orm'
+import { schema } from '@stacksjs/validation/runtime'
+
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
+type Expect<T extends true> = T
+
+interface PostFields extends Record<string, any> {
+  title: string
+  views: number
+}
+// An interface that extends a record keeps its index signature, so name the keys alone.
+type Fields = Pick<PostFields, 'title' | 'views'>
+
+declare const request: RequestInstance<Fields>
+declare const routed: RequestInstance<Fields, { postId: string }>
+declare const bare: RequestInstance
+declare const keys: readonly ('title')[]
+
+// ── get() and input() answer the field's own type ─────────────────────────
+
+const title = request.get('title')
+const views = request.input('views')
+const defaulted = request.get('views', 1)
+const param = routed.get('postId')
+export type Reads = [
+  Expect<Equal<typeof title, string>>,
+  Expect<Equal<typeof views, number>>,
+  Expect<Equal<typeof defaulted, number>>,
+  Expect<Equal<typeof param, string>>,
+]
+
+// ── only() and except() keep or drop exactly the keys they are given ──────
+
+const only = request.only(['title'])
+const onlyReadonly = request.only(keys)
+const except = request.except(['title'])
+export type Subsets = [
+  Expect<Equal<typeof only, Pick<Fields, 'title'>>>,
+  Expect<Equal<typeof onlyReadonly, Pick<Fields, 'title'>>>,
+  Expect<Equal<typeof except, Omit<Fields, 'title'>>>,
+]
+
+// @ts-expect-error `slug` is not a field
+request.only(['slug'])
+// @ts-expect-error `slug` is not a field
+request.except(['slug'])
+
+// ── the casting methods take a field or a path parameter, nothing else ────
+
+const casts = [request.string('title'), request.integer('views'), request.float('views'), request.boolean('title'), routed.string('postId')] as const
+export type Casts = Expect<Equal<typeof casts, readonly [string, number, number, boolean, string]>>
+
+// @ts-expect-error `slug` is not a field
+request.string('slug')
+// @ts-expect-error `slug` is not a field
+request.integer('slug')
+// @ts-expect-error `slug` is not a field
+request.float('slug')
+// @ts-expect-error `slug` is not a field
+request.boolean('slug')
+
+// ── has() stays open: callers ask about query keys no model declares ──────
+
+const asked: boolean = request.has('utm_source') && request.has(['title', 'utm_source']) && request.filled('title') && request.missing('page') && request.hasAny(['title', 'page'])
+void asked
+
+// ── safe() narrows the same way ───────────────────────────────────────────
+
+const safe = request.safe()
+const safeTitle = safe.get('title')
+const safeOnly = safe.only(['views'])
+export type Safe = [
+  Expect<Equal<typeof safe, SafeData<Fields>>>,
+  Expect<Equal<typeof safeTitle, string>>,
+  Expect<Equal<typeof safeOnly, Pick<Fields, 'views'>>>,
+]
+
+// @ts-expect-error `slug` is not a field
+safe.get('slug')
+
+// ── a request nobody described accepts any key ────────────────────────────
+
+bare.only(['anything'])
+bare.string('anything')
+
+// ── model: a defineModel() return types the request's body ────────────────
+
+const Article = defineModel({
+  name: 'Article',
+  table: 'articles',
+  attributes: {
+    title: { fillable: true, validation: { rule: schema.string().required() } },
+    views: { fillable: true, validation: { rule: schema.number().required() } },
+  },
+} as const)
+
+void new Action({
+  name: 'StoreArticle',
+  model: Article,
+  handle(fromModel) {
+    const heading: string = fromModel.get('title')
+    const count: number = fromModel.get('views')
+    // @ts-expect-error `title` is a string, which only the model could say
+    const wrong: number = fromModel.get('title')
+    // @ts-expect-error the model has no such attribute
+    fromModel.only(['slug'])
+    return { heading, count, wrong }
+  },
+})
+
+// A model named by a string is a runtime lookup. No registry of names types it,
+// so the request stays open.
+void new Action({
+  name: 'StoreByName',
+  model: 'Article',
+  handle(open) {
+    const anything: number = open.get('title')
+    open.only(['slug'])
+    return { anything }
+  },
+})

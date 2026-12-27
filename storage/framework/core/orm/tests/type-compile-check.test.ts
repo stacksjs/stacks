@@ -364,18 +364,12 @@ describe('Action class uses smart InferRequest for model-aware handlers', () => 
     expect(existsSync(actionFile)).toBe(true)
   })
 
-  test('defines InferRequest type that uses _isStacksModel discriminator', () => {
+  // What `model:` teaches the request (a `defineModel()` return narrows it, a
+  // name does not) is checked by the compiler, in
+  // `actions/tests/request-narrowing.test-d.ts`.
+  test('defines InferRequest over the action\'s model', () => {
     const content = readFileSync(actionFile, 'utf-8')
-    // Post stacksjs/stacks#1851 the alias takes three generics
-    // (TModel, TValidations, TPath); accept either the original
-    // single-generic shape or the current multi-generic one so this
-    // assertion stays useful without breaking on each refactor.
     expect(content).toMatch(/type InferRequest<TModel[^=>]*>/)
-    expect(content).toContain('_isStacksModel')
-    // The RequestInstance instantiation now wraps `ResolveBody<TModel,
-    // TValidations>`; pin the structural shape via regex rather than
-    // a literal string.
-    expect(content).toMatch(/RequestInstance<[^>]*TModel[^>]*>/)
   })
 
   test('Action class is generic over TModel', () => {
@@ -416,9 +410,9 @@ describe('Action class uses smart InferRequest for model-aware handlers', () => 
 
   test('does NOT use string-to-type mapping', () => {
     const content = readFileSync(actionFile, 'utf-8')
-    // Should not have any pattern like TModelName extends keyof SomeRegistry
+    // A model named by a string stays a runtime lookup: no registry of names.
     expect(content).not.toContain('keyof ModelRegistry')
-    expect(content).not.toContain('extends keyof')
+    expect(content).not.toMatch(/TModel\w* extends keyof/)
   })
 
   test('ActionValidations uses structural validate() typing (not schema.string)', () => {
@@ -445,6 +439,8 @@ describe('Action class uses smart InferRequest for model-aware handlers', () => 
 
 // ─── 8. RequestInstance is generic with field narrowing ────────────────
 
+// How the methods narrow (`only`, `except`, `has`, the casts) is checked by the
+// compiler, in `actions/tests/request-narrowing.test-d.ts`.
 describe('RequestInstance<TFields> is generic with model-aware narrowing', () => {
   test('request.ts exists', () => {
     expect(existsSync(requestFile)).toBe(true)
@@ -483,16 +479,6 @@ describe('RequestInstance<TFields> is generic with model-aware narrowing', () =>
     expect(content).toContain('input<K extends keyof TInput<TFields, TParams> & string>(key: K')
   })
 
-  test('only() method returns Pick<TFields, K>', () => {
-    const content = readFileSync(requestFile, 'utf-8')
-    expect(content).toContain('only<K extends keyof TFields & string>(keys: K[]): Pick<TFields, K>')
-  })
-
-  test('except() method returns Omit<TFields, K>', () => {
-    const content = readFileSync(requestFile, 'utf-8')
-    expect(content).toContain('except<K extends keyof TFields & string>(keys: K[]): Omit<TFields, K>')
-  })
-
   test('validate() returns Promise<TFields>', () => {
     const content = readFileSync(requestFile, 'utf-8')
     expect(content).toContain('(rules?: RequestValidationRules, messages?: Record<string, string>): Promise<TFields>')
@@ -503,13 +489,6 @@ describe('RequestInstance<TFields> is generic with model-aware narrowing', () =>
     expect(content).toContain('all: () => TFields')
   })
 
-  test('has() narrows keys to keyof TFields', () => {
-    const content = readFileSync(requestFile, 'utf-8')
-    // `has` deliberately stays wide: callers check for keys that may not be
-    // declared on the model (query params, flashed input).
-    expect(content).toContain('has: (key: string | string[]) => boolean')
-  })
-
   test('safe() returns SafeData<TFields>', () => {
     const content = readFileSync(requestFile, 'utf-8')
     expect(content).toContain('safe: () => SafeData<TFields>')
@@ -518,14 +497,6 @@ describe('RequestInstance<TFields> is generic with model-aware narrowing', () =>
   test('keys() returns model field names', () => {
     const content = readFileSync(requestFile, 'utf-8')
     expect(content).toContain('keys: () => (keyof TFields & string)[]')
-  })
-
-  test('type-casting methods narrow keys to keyof TFields', () => {
-    const content = readFileSync(requestFile, 'utf-8')
-    expect(content).toContain('string(key: keyof TFields & string')
-    expect(content).toContain('integer(key: keyof TFields & string')
-    expect(content).toContain('float(key: keyof TFields & string')
-    expect(content).toContain('boolean(key: keyof TFields & string')
   })
 
   test('file methods are NOT narrowed (independent of model)', () => {

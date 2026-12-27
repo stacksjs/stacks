@@ -134,23 +134,12 @@ describe('model files are self-contained (no generated type imports)', () => {
 
 // ─── 3. RequestInstance narrowing structure ────────────────────────────
 
+// What each input method answers, `safe()` included, is checked by the compiler,
+// in `actions/tests/request-narrowing.test-d.ts`, and so is the way a model
+// passed as `model:` types an action's request.
 describe('RequestInstance<TFields> narrowing structure', () => {
   const requestFile = join(rootDir, 'storage/framework/core/types/src/request.ts')
   const content = readFileSync(requestFile, 'utf-8')
-
-  test('all input methods use keyof TFields & string (not plain string)', () => {
-    // Count occurrences of narrowed vs wide patterns
-    const narrowedPatterns = (content.match(/keyof TFields & string/g) || []).length
-    expect(narrowedPatterns).toBeGreaterThanOrEqual(15) // get, input, only, except, has, hasAny, filled, missing, merge, keys, string, integer, float, boolean, etc.
-  })
-
-  test('get() return type is TFields[K] (not any)', () => {
-    // Method-shorthand, because `get` is overloaded (narrow + wide forms);
-    // an arrow property cannot carry overloads.
-    // See the note in `type-compile-check.test.ts`: keyed on the merged
-    // input bag, so a path param is as typed as a validated body field.
-    expect(content).toContain('get<K extends keyof TInput<TFields, TParams> & string>(key: K, defaultValue?: TInput<TFields, TParams>[K]): TInput<TFields, TParams>[K]')
-  })
 
   test('validate() return type is TFields (not any)', () => {
     expect(content).toContain('(): Promise<TFields>')
@@ -163,12 +152,6 @@ describe('RequestInstance<TFields> narrowing structure', () => {
   test('merge() accepts Partial<TFields> (not Record<string, any>)', () => {
     expect(content).toContain('merge(data: Partial<TFields>): void')
   })
-
-  test('SafeData interface narrows to TFields', () => {
-    expect(content).toContain('interface SafeData<T extends Record<string, any>')
-    expect(content).toContain('only<K extends keyof T>(keys: K[]): Pick<T, K>')
-    expect(content).toContain('get<K extends keyof T>(key: K): T[K]')
-  })
 })
 
 // ─── 4. Action class smart model inference ────────────────────────────
@@ -176,16 +159,6 @@ describe('RequestInstance<TFields> narrowing structure', () => {
 describe('Action class InferRequest type resolution', () => {
   const actionFile = join(rootDir, 'storage/framework/core/actions/src/action.ts')
   const content = readFileSync(actionFile, 'utf-8')
-
-  test('InferRequest resolves RequestInstance<TModel> when _isStacksModel is true', () => {
-    // Discriminator stays as a literal string — it's the load-bearing
-    // marker. The InferRequest body now routes through `ResolveBody<
-    // TModel, TValidations>` instead of `TModel` directly, so match
-    // the structural shape (RequestInstance<…something with TModel…>)
-    // rather than the exact one-arg form.
-    expect(content).toContain('TModel extends { _isStacksModel: true }')
-    expect(content).toMatch(/RequestInstance<[^>]*TModel[^>]*>/)
-  })
 
   test('ActionOptions model property accepts object references', () => {
     // model should be TModel, not just string
@@ -462,11 +435,6 @@ describe('full type inference chain is structurally correct', () => {
   test('orm-globals.d.ts maps RequestInstance<TModel> to _RequestInstance<_ModelRow<TModel>>', () => {
     const content = readFileSync(join(typesDir, 'orm-globals.d.ts'), 'utf-8')
     expect(content).toContain('_RequestInstance<_ModelRow<TModel>>')
-  })
-
-  test('Action InferRequest uses _isStacksModel to resolve RequestInstance', () => {
-    const content = readFileSync(join(rootDir, 'storage/framework/core/actions/src/action.ts'), 'utf-8')
-    expect(content).toContain("TModel extends { _isStacksModel: true }")
   })
 })
 
