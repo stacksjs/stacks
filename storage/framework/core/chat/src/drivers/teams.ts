@@ -37,7 +37,7 @@ export interface TeamsCardAction {
   type: 'Action.OpenUrl' | 'Action.Submit' | 'Action.ShowCard'
   title: string
   url?: string
-  data?: Record<string, any>
+  data?: Record<string, unknown>
   card?: TeamsAdaptiveCard
 }
 

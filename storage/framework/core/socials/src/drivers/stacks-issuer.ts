@@ -116,7 +116,7 @@ export class StacksIssuerProvider extends AbstractProvider implements ProviderIn
     return `${this.endpoint('authorize')}?${params.toString()}`
   }
 
-  private async post(url: string, form: URLSearchParams): Promise<any> {
+  private async post(url: string, form: URLSearchParams): Promise<Record<string, unknown>> {
     const { response, text } = await fetchSafePublicHttps(url, {
       method: 'POST',
       headers: {

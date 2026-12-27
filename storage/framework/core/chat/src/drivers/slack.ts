@@ -301,7 +301,13 @@ export class SlackDriver extends BaseChatDriver {
     if (!channel)
       throw new Error('Slack bot-token sends need message.to: the channel to post in')
 
-    const payload: any = {
+    const payload: {
+      channel: string
+      thread_ts?: string
+      text: string
+      mrkdwn: boolean
+      blocks?: unknown[]
+    } = {
       channel,
       ...(typeof message.data?.threadTs === 'string' ? { thread_ts: message.data.threadTs } : {}),
       text: escapeSlackText(message.content || message.subject || ''),

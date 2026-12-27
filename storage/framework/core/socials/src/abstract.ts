@@ -5,14 +5,14 @@ export interface ProviderConfig {
   clientId: string
   clientSecret: string
   redirectUrl: string
-  guzzle?: Record<string, any>
+  guzzle?: Record<string, unknown>
 }
 
 export abstract class AbstractProvider implements ProviderInterface {
   protected clientId: string
   protected clientSecret: string
   protected redirectUrl: string
-  protected parameters: Record<string, any> = {}
+  protected parameters: Record<string, string> = {}
   protected _scopes: string[] = []
   protected scopeSeparator: string = ','
   protected _stateless: boolean = false
@@ -50,15 +50,15 @@ export abstract class AbstractProvider implements ProviderInterface {
   /**
    * Get the GET parameters for the code request.
    */
-  protected async getCodeFields(state: string | null = null): Promise<Record<string, any>> {
-    const fields: Record<string, any> = {
+  protected async getCodeFields(state: string | null = null): Promise<Record<string, string>> {
+    const fields: Record<string, string> = {
       client_id: this.clientId,
       redirect_uri: this.redirectUrl,
       scope: this.formatScopes(this.getScopes(), this.scopeSeparator),
       response_type: 'code',
     }
 
-    if (this.usesState()) {
+    if (this.usesState() && state !== null) {
       fields.state = state
     }
 
@@ -364,8 +364,11 @@ export abstract class AbstractProvider implements ProviderInterface {
   /**
    * Set the custom parameters of the request.
    */
-  public with(parameters: Record<string, any>): this {
-    this.parameters = parameters
+  public with(parameters: Record<string, string | number | boolean>): this {
+    const normalized: Record<string, string> = {}
+    for (const [key, value] of Object.entries(parameters))
+      normalized[key] = String(value)
+    this.parameters = normalized
     return this
   }
 

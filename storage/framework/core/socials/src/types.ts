@@ -16,7 +16,7 @@ export interface SocialUser {
   emailVerified?: boolean | null
   avatar: string | null
   token: string
-  raw?: any
+  raw?: unknown
 }
 
 /** Strict fail-closed check: only explicit boolean `true` counts as verified. */
@@ -33,8 +33,9 @@ export interface GitHubUser {
   id: number
   login: string
   name: string | null
+  email?: string | null
   avatar_url: string | null
-  [key: string]: any
+  [key: string]: unknown
 }
 
 /**
@@ -69,7 +70,7 @@ export interface ProviderInterface {
    */
   withState: (state: string) => this
   /** Extra authorization-URL parameters (Apple's `nonce`, Google's `prompt`, ...). */
-  with: (parameters: Record<string, any>) => this
+  with: (parameters: Record<string, string | number | boolean>) => this
   /** Override the configured callback URL for this flow (http/https only). */
   setRedirectUrl: (url: string) => this
   /** The PKCE verifier to persist with the flow, or null when PKCE is off. */
@@ -123,7 +124,7 @@ export interface AppleIdTokenClaims {
   email?: string
   email_verified?: boolean | 'true' | 'false'
   is_private_email?: boolean | 'true' | 'false'
-  [key: string]: any
+  [key: string]: unknown
 }
 
 export type SocialPublishingProvider =

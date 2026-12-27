@@ -18,11 +18,17 @@ export interface GatewayIdentity {
   capabilities?: number
 }
 
+export interface DiscordGatewayReady {
+  session_id?: string | null
+  resume_gateway_url?: string | null
+  [key: string]: unknown
+}
+
 export interface GatewayOptions {
   url?: string
   WebSocket?: new (url: string) => WebSocket
   /** Called with every dispatched event. */
-  onDispatch: (type: string, data: any) => void
+  onDispatch: (type: string, data: Record<string, unknown>) => void
   /** Called when the token is refused; the gateway stops. */
   onAuthFailed?: (reason: string) => void
 }
@@ -72,9 +78,9 @@ export class DiscordGateway {
   private failures = 0
   private readonly Socket: new (url: string) => WebSocket
   private readonly url: string
-  private readyWaiters: Array<{ resolve: (data: any) => void, reject: (err: Error) => void, timer: ReturnType<typeof setTimeout> }> = []
+  private readyWaiters: Array<{ resolve: (data: DiscordGatewayReady) => void, reject: (err: Error) => void, timer: ReturnType<typeof setTimeout> }> = []
   /** The most recent READY payload, kept for the driver's listings. */
-  ready: any = null
+  ready: DiscordGatewayReady | null = null
 
   constructor(private readonly identity: GatewayIdentity, private readonly options: GatewayOptions) {
     this.Socket = options.WebSocket ?? (globalThis as { WebSocket: new (url: string) => WebSocket }).WebSocket
@@ -89,7 +95,7 @@ export class DiscordGateway {
   }
 
   /** Resolves with READY, connecting first if needed. */
-  whenReady(timeoutMs = 20_000): Promise<any> {
+  whenReady(timeoutMs = 20_000): Promise<DiscordGatewayReady> {
     if (this.ready)
       return Promise.resolve(this.ready)
     if (this.stopped)
@@ -97,7 +103,7 @@ export class DiscordGateway {
     if (!this.socket && !this.stopped)
       this.connect()
     return new Promise((resolve, reject) => {
-      const waiter: { resolve: (data: any) => void, reject: (err: Error) => void, timer: ReturnType<typeof setTimeout> } = {
+      const waiter: { resolve: (data: DiscordGatewayReady) => void, reject: (err: Error) => void, timer: ReturnType<typeof setTimeout> } = {
         resolve,
         reject,
         timer: setTimeout(() => {
@@ -157,9 +163,9 @@ export class DiscordGateway {
   private onMessage(socket: WebSocket, raw: string): void {
     if (socket !== this.socket)
       return
-    let packet: { op: number, d?: any, s?: number | null, t?: string | null }
+    let packet: { op: number, d?: unknown, s?: number | null, t?: string | null }
     try {
-      packet = JSON.parse(raw)
+      packet = JSON.parse(raw) as { op: number, d?: unknown, s?: number | null, t?: string | null }
     }
     catch {
       return
@@ -167,13 +173,15 @@ export class DiscordGateway {
     if (packet.s != null)
       this.sequence = packet.s
     switch (packet.op) {
-      case OP.HELLO:
-        this.startHeartbeat(packet.d?.heartbeat_interval ?? 41_250)
+      case OP.HELLO: {
+        const hello = (packet.d && typeof packet.d === 'object' ? packet.d : {}) as { heartbeat_interval?: number }
+        this.startHeartbeat(hello.heartbeat_interval ?? 41_250)
         if (this.sessionId)
           this.send({ op: OP.RESUME, d: { token: this.identity.token, session_id: this.sessionId, seq: this.sequence } })
         else
           this.identify()
         break
+      }
       case OP.HEARTBEAT:
         this.send({ op: OP.HEARTBEAT, d: this.sequence })
         break
@@ -198,20 +206,22 @@ export class DiscordGateway {
         }, 1000 + Math.random() * 4000)
         this.reconnectTimer.unref?.()
         break
-      case OP.DISPATCH:
+      case OP.DISPATCH: {
         this.failures = 0
+        const dispatchData = (packet.d && typeof packet.d === 'object' ? packet.d : {}) as DiscordGatewayReady
         if (packet.t === 'READY') {
-          this.sessionId = packet.d?.session_id ?? null
-          this.resumeUrl = isTrustedDiscordGatewayUrl(packet.d?.resume_gateway_url) ? packet.d.resume_gateway_url : null
-          this.ready = packet.d
+          this.sessionId = dispatchData.session_id ?? null
+          this.resumeUrl = isTrustedDiscordGatewayUrl(dispatchData.resume_gateway_url) ? dispatchData.resume_gateway_url : null
+          this.ready = dispatchData
           for (const waiter of this.readyWaiters.splice(0)) {
             clearTimeout(waiter.timer)
-            waiter.resolve(packet.d)
+            waiter.resolve(dispatchData)
           }
         }
         if (packet.t)
-          this.options.onDispatch(packet.t, packet.d)
+          this.options.onDispatch(packet.t, dispatchData)
         break
+      }
     }
   }
 

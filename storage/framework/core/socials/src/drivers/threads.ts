@@ -144,15 +144,17 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
     })
 
     const text = await response.text()
-    let json: any = {}
+    let json: { error?: unknown, access_token?: string, user_id?: string | number, expires_in?: number } = {}
     try {
-      json = text ? JSON.parse(text) : {}
+      const parsed: unknown = text ? JSON.parse(text) : {}
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        json = parsed as { error?: unknown, access_token?: string, user_id?: string | number, expires_in?: number }
     }
     catch {
       json = {}
     }
 
-    if (!response.ok || json?.error || !json?.access_token) {
+    if (!response.ok || json.error || !json.access_token) {
       throw new ThreadsApiError(...apiFailure('Threads token exchange', response, text))
     }
 
@@ -399,15 +401,17 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
       signal: AbortSignal.timeout(30_000),
     })
     const text = await response.text()
-    let json: any = {}
+    let json: { error?: unknown, access_token?: string, expires_in?: number } = {}
     try {
-      json = text ? JSON.parse(text) : {}
+      const parsed: unknown = text ? JSON.parse(text) : {}
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        json = parsed as { error?: unknown, access_token?: string, expires_in?: number }
     }
     catch {
       json = {}
     }
 
-    if (!response.ok || json?.error || !json?.access_token) {
+    if (!response.ok || json.error || !json.access_token) {
       throw new ThreadsApiError(...apiFailure('Threads token request', response, text))
     }
 
@@ -471,15 +475,17 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
       signal: init.signal ?? AbortSignal.timeout(30_000),
     })
     const text = await response.text()
-    let json: any = {}
+    let json: Record<string, unknown> = {}
     try {
-      json = text ? JSON.parse(text) : {}
+      const parsed: unknown = text ? JSON.parse(text) : {}
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        json = parsed as Record<string, unknown>
     }
     catch {
       json = {}
     }
 
-    if (!response.ok || json?.error) {
+    if (!response.ok || json.error) {
       throw new ThreadsApiError(...apiFailure('Threads API', response, text))
     }
 

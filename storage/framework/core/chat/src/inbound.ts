@@ -412,7 +412,22 @@ export function createChatCommandRouter(): ChatCommandRouter {
         }
         if (!parsedPayload || typeof parsedPayload !== 'object' || Array.isArray(parsedPayload))
           return new Response('Invalid Slack interactive payload', { status: 400 })
-        const payload = parsedPayload as Record<string, any>
+        const payload = parsedPayload as {
+          actions?: Array<{
+            action_id?: string
+            value?: unknown
+            selected_option?: { value?: unknown }
+            selected_options?: Array<{ value?: unknown }>
+          }>
+          view?: { callback_id?: string }
+          callback_id?: string
+          user?: { id?: string, username?: string, name?: string }
+          channel?: { id?: string }
+          team?: { id?: string }
+          response_url?: string
+          trigger_id?: string
+          [key: string]: unknown
+        }
 
         const firstAction = Array.isArray(payload.actions) ? payload.actions[0] : undefined
         const actionId = String(
@@ -423,7 +438,7 @@ export function createChatCommandRouter(): ChatCommandRouter {
         )
         const value = firstAction?.value ?? firstAction?.selected_option?.value
         const values = Array.isArray(firstAction?.selected_options)
-          ? firstAction.selected_options.map((opt: any) => String(opt.value))
+          ? firstAction.selected_options.map(opt => String(opt.value))
           : undefined
 
         const ctx: ChatActionContext = {
@@ -493,7 +508,20 @@ export function createChatCommandRouter(): ChatCommandRouter {
       }
       if (!parsedInteraction || typeof parsedInteraction !== 'object' || Array.isArray(parsedInteraction))
         return new Response('Invalid JSON body', { status: 400 })
-      const interaction = parsedInteraction as Record<string, any>
+      const interaction = parsedInteraction as {
+        type?: number
+        member?: { user?: { id?: string, username?: string } }
+        user?: { id?: string, username?: string }
+        channel_id?: string
+        guild_id?: string
+        data?: {
+          name?: unknown
+          options?: unknown
+          custom_id?: unknown
+          values?: unknown[]
+        }
+        [key: string]: unknown
+      }
 
       // PING (type 1) -> PONG ({ type: 1 })
       if (interaction.type === 1)

@@ -28,7 +28,7 @@ export interface SocialProviderDescriptor {
   name: SocialProviderName
   /** Display name, as the provider's own brand guidelines write it. */
   label: string
-  driver: new (providerConfig: any) => ProviderInterface
+  driver: new (providerConfig: never) => ProviderInterface
   /**
    * `config.services[name]` keys that must be non-empty before sign-in can
    * succeed. Mirrors the driver's own `validateConfig()`.
@@ -105,8 +105,8 @@ export const SOCIAL_PROVIDERS: Readonly<Record<SocialProviderName, SocialProvide
   },
 })
 
-function settingsFor(name: SocialProviderName): Record<string, any> | undefined {
-  return (config)?.services?.[name]
+function settingsFor(name: SocialProviderName): Record<string, unknown> | undefined {
+  return (config)?.services?.[name] as Record<string, unknown> | undefined
 }
 
 /** Is `name` a provider this package can drive? */
@@ -168,5 +168,5 @@ export function socialProvider(name: unknown): ProviderInterface | null {
     ...settings,
     clientId: String(settings.clientId ?? ''),
     redirectUrl: String(settings.redirectUrl ?? ''),
-  })
+  } as never)
 }

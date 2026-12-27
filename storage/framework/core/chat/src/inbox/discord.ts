@@ -1,3 +1,4 @@
+import type { DiscordGatewayReady } from './discord-gateway'
 import type { ArchiveOutcome, ArchiveSupport, Fetch, InboxAttachment, InboxCapabilities, InboxConversation, InboxDriver, InboxEvent, InboxMessage, InboxStatus, MessageQuery, OutgoingMessage, SendOutcome } from './types'
 import { DiscordGateway } from './discord-gateway'
 import { canRead, channelPermissions } from './discord-permissions'
@@ -56,6 +57,54 @@ interface DiscordMessage {
 }
 
 interface ReadState { id: string, last_message_id?: string | null, mention_count?: number }
+
+interface DiscordGuildSettingsEntry {
+  guild_id?: string | null
+  muted?: boolean
+  channel_overrides?: Array<{ channel_id: string, muted?: boolean }>
+}
+
+interface DiscordReadyGuild {
+  id: string
+  name?: string | null
+  icon?: string | null
+  owner_id?: string | null
+  properties?: { name?: string | null, icon?: string | null, owner_id?: string | null }
+  members?: Array<{ user?: { id?: string }, roles?: string[] }>
+  channels?: DiscordChannel[]
+  threads?: DiscordChannel[]
+  roles?: Array<{ id: string, permissions: string }>
+}
+
+interface DiscordReadyPayload extends DiscordGatewayReady {
+  user?: DiscordUser
+  users?: DiscordUser[]
+  private_channels?: DiscordChannel[]
+  read_state?: ReadState[] | { entries?: ReadState[] }
+  user_guild_settings?: DiscordGuildSettingsEntry[] | { entries?: DiscordGuildSettingsEntry[] }
+  guilds?: DiscordReadyGuild[]
+  merged_members?: Array<Array<{ roles?: string[] }>>
+}
+
+interface DiscordMessageDispatch extends DiscordMessage {
+  channel_id: string
+  guild_id?: string
+  mentions?: DiscordUser[]
+}
+
+interface DiscordMessageAckDispatch {
+  channel_id: string
+  message_id?: string | null
+  mention_count?: number
+}
+
+interface DiscordChannelDispatch extends DiscordChannel {
+  id: string
+}
+
+interface DiscordChannelEventDispatch {
+  channel_id: string
+}
 
 /** Text and announcement channels, threads, and the two kinds of DM. */
 const TEXT_CHANNELS = new Set([0, 5])
@@ -229,7 +278,7 @@ export class DiscordInboxDriver implements InboxDriver {
   }
 
   /** Take in READY: who the person is, their DMs, servers, read states and mutes. */
-  private absorbReady(ready: any): void {
+  private absorbReady(ready: DiscordReadyPayload): void {
     if (ready.user) {
       this.userId = ready.user.id
       this.users.set(ready.user.id, ready.user)
@@ -244,7 +293,7 @@ export class DiscordInboxDriver implements InboxDriver {
     const states: ReadState[] = Array.isArray(ready.read_state) ? ready.read_state : (ready.read_state?.entries ?? [])
     for (const state of states)
       this.readStates.set(state.id, state)
-    const settings: any[] = Array.isArray(ready.user_guild_settings) ? ready.user_guild_settings : (ready.user_guild_settings?.entries ?? [])
+    const settings: DiscordGuildSettingsEntry[] = Array.isArray(ready.user_guild_settings) ? ready.user_guild_settings : (ready.user_guild_settings?.entries ?? [])
     for (const entry of settings) {
       if (entry.muted && entry.guild_id)
         this.muted.add(entry.guild_id)
@@ -253,14 +302,14 @@ export class DiscordInboxDriver implements InboxDriver {
           this.muted.add(override.channel_id)
       }
     }
-    const guilds: any[] = ready.guilds ?? []
+    const guilds: DiscordReadyGuild[] = ready.guilds ?? []
     guilds.forEach((guild, index) => {
       const name = guild.properties?.name ?? guild.name ?? 'Server'
       const icon = guild.properties?.icon ?? guild.icon ?? null
       this.guilds.set(guild.id, name)
       this.icons.set(guild.id, icon ? `https://cdn.discordapp.com/icons/${guild.id}/${icon}.png?size=128` : null)
       const memberRoles: string[] | null = ready.merged_members?.[index]?.[0]?.roles
-        ?? guild.members?.find((m: any) => m.user?.id === this.userId)?.roles
+        ?? guild.members?.find(m => m.user?.id === this.userId)?.roles
         ?? null
       const ownerId = guild.properties?.owner_id ?? guild.owner_id ?? null
       for (const channel of [...(guild.channels ?? []), ...(guild.threads ?? [])] as DiscordChannel[]) {
@@ -283,61 +332,70 @@ export class DiscordInboxDriver implements InboxDriver {
     })
   }
 
-  private onDispatch(type: string, data: any): void {
+  private onDispatch(type: string, data: Record<string, unknown>): void {
     switch (type) {
       case 'READY':
-        this.absorbReady(data)
+        this.absorbReady(data as DiscordReadyPayload)
         this.emit({ type: 'changed', conversationId: null })
         break
       case 'MESSAGE_CREATE': {
-        const channel = this.channels.get(data.channel_id)
+        const message = data as unknown as DiscordMessageDispatch
+        const channel = this.channels.get(message.channel_id)
         if (channel)
-          this.channels.set(data.channel_id, { ...channel, last_message_id: data.id })
-        if (data.author)
-          this.users.set(data.author.id, data.author)
-        this.previews.set(data.channel_id, {
-          id: data.id,
-          text: data.content || (data.attachments?.length ? 'Attachment' : null),
-          fromMe: data.author?.id === this.userId,
-          at: Date.parse(data.timestamp) || Date.now(),
+          this.channels.set(message.channel_id, { ...channel, last_message_id: message.id })
+        if (message.author)
+          this.users.set(message.author.id, message.author)
+        this.previews.set(message.channel_id, {
+          id: message.id,
+          text: message.content || (message.attachments?.length ? 'Attachment' : null),
+          fromMe: message.author?.id === this.userId,
+          at: Date.parse(message.timestamp) || Date.now(),
         })
         // Conversations the inbox lists, a DM (a new one has no server), and
         // anything that mentions the person - not every server's traffic.
-        const mentionsMe = (data.mentions ?? []).some((user: DiscordUser) => user.id === this.userId)
-        const muted = this.muted.has(data.channel_id) || (!!data.guild_id && this.muted.has(data.guild_id))
-        if (this.listed.has(data.channel_id) || channel?.type === DM || channel?.type === GROUP_DM || (!channel && !data.guild_id) || mentionsMe) {
+        const mentionsMe = (message.mentions ?? []).some((user: DiscordUser) => user.id === this.userId)
+        const muted = this.muted.has(message.channel_id) || (!!message.guild_id && this.muted.has(message.guild_id))
+        if (this.listed.has(message.channel_id) || channel?.type === DM || channel?.type === GROUP_DM || (!channel && !message.guild_id) || mentionsMe) {
           // A muted channel or server updates quietly unless the person is mentioned.
           if (muted && !mentionsMe)
-            this.emit({ type: 'changed', conversationId: data.channel_id })
+            this.emit({ type: 'changed', conversationId: message.channel_id })
           else
-            this.emit({ type: 'message', conversationId: data.channel_id, message: this.toMessage(data.channel_id, data)[0]! })
+            this.emit({ type: 'message', conversationId: message.channel_id, message: this.toMessage(message.channel_id, message)[0]! })
         }
         break
       }
-      case 'MESSAGE_ACK':
-        this.readStates.set(data.channel_id, { id: data.channel_id, last_message_id: data.message_id, mention_count: data.mention_count ?? 0 })
-        this.emit({ type: 'changed', conversationId: data.channel_id })
+      case 'MESSAGE_ACK': {
+        const ack = data as unknown as DiscordMessageAckDispatch
+        this.readStates.set(ack.channel_id, { id: ack.channel_id, last_message_id: ack.message_id, mention_count: ack.mention_count ?? 0 })
+        this.emit({ type: 'changed', conversationId: ack.channel_id })
         break
-      case 'CHANNEL_CREATE':
-        if (data.type === DM || data.type === GROUP_DM) {
-          for (const user of data.recipients ?? [])
+      }
+      case 'CHANNEL_CREATE': {
+        const channel = data as unknown as DiscordChannelDispatch
+        if (channel.type === DM || channel.type === GROUP_DM) {
+          for (const user of channel.recipients ?? [])
             this.users.set(user.id, user)
-          this.channels.set(data.id, data)
-          this.emit({ type: 'changed', conversationId: data.id })
+          this.channels.set(channel.id, channel)
+          this.emit({ type: 'changed', conversationId: channel.id })
         }
         break
-      case 'CHANNEL_DELETE':
-        if (data.type === DM || data.type === GROUP_DM)
-          this.channels.delete(data.id)
-        this.emit({ type: 'changed', conversationId: data.id })
+      }
+      case 'CHANNEL_DELETE': {
+        const channel = data as unknown as DiscordChannelDispatch
+        if (channel.type === DM || channel.type === GROUP_DM)
+          this.channels.delete(channel.id)
+        this.emit({ type: 'changed', conversationId: channel.id })
         break
+      }
       case 'MESSAGE_UPDATE':
       case 'MESSAGE_DELETE':
       case 'MESSAGE_REACTION_ADD':
-      case 'MESSAGE_REACTION_REMOVE':
-        if (this.listed.has(data.channel_id) || this.channels.get(data.channel_id)?.type === DM || this.channels.get(data.channel_id)?.type === GROUP_DM)
-          this.emit({ type: 'changed', conversationId: data.channel_id })
+      case 'MESSAGE_REACTION_REMOVE': {
+        const event = data as unknown as DiscordChannelEventDispatch
+        if (this.listed.has(event.channel_id) || this.channels.get(event.channel_id)?.type === DM || this.channels.get(event.channel_id)?.type === GROUP_DM)
+          this.emit({ type: 'changed', conversationId: event.channel_id })
         break
+      }
     }
   }
 

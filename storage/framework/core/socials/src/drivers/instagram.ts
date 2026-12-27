@@ -486,15 +486,17 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
       signal: init.signal ?? AbortSignal.timeout(30_000),
     })
     const text = await response.text()
-    let json: any = {}
+    let json: Record<string, unknown> = {}
     try {
-      json = text ? JSON.parse(text) : {}
+      const parsed: unknown = text ? JSON.parse(text) : {}
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        json = parsed as Record<string, unknown>
     }
     catch {
       json = {}
     }
 
-    if (!response.ok || json?.error) {
+    if (!response.ok || json.error) {
       throw new InstagramApiError(...apiFailure('Instagram API', response, text))
     }
 

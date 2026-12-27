@@ -27,22 +27,33 @@ export type SocialErrorKind
     | 'temporary'
     | 'unknown'
 
+interface SocialErrorPayload {
+  detail?: unknown
+  message?: unknown
+  error_description?: unknown
+  error_message?: unknown
+  error?: string | { error_user_msg?: unknown, message?: unknown }
+  errors?: Array<{ detail?: unknown, message?: unknown }>
+}
+
 /** The short sentence a network gives as its reason, when it gives one. */
 export function networkReason(body: unknown): string {
-  let parsed: any
+  let raw: unknown
   try {
-    parsed = typeof body === 'string' ? JSON.parse(body) : body
+    raw = typeof body === 'string' ? JSON.parse(body) : body
   }
   catch {
     return ''
   }
-  if (!parsed || typeof parsed !== 'object') return ''
+  if (!raw || typeof raw !== 'object') return ''
 
+  const parsed = raw as SocialErrorPayload
   const first = Array.isArray(parsed.errors) ? parsed.errors[0] : undefined
+  const nestedError = parsed.error && typeof parsed.error === 'object' ? parsed.error : undefined
   const candidates = [
     parsed.detail,
-    parsed.error?.error_user_msg,
-    parsed.error?.message,
+    nestedError?.error_user_msg,
+    nestedError?.message,
     parsed.message,
     parsed.error_description,
     // Threads' token endpoints.
