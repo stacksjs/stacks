@@ -21,11 +21,31 @@ import { TwilioDriver } from './drivers/twilio'
 import { VonageDriver } from './drivers/vonage'
 import { isMissingOptOutTable, isPhoneOptedOut } from './opt-out'
 
+/** Common IANA timezone identifiers with literal autocomplete for quiet-hours rules. */
+export type SmsTimezone =
+  | 'UTC'
+  | 'America/New_York'
+  | 'America/Chicago'
+  | 'America/Denver'
+  | 'America/Los_Angeles'
+  | 'America/Phoenix'
+  | 'America/Toronto'
+  | 'Europe/London'
+  | 'Europe/Paris'
+  | 'Europe/Berlin'
+  | 'Asia/Tokyo'
+  | 'Asia/Singapore'
+  | 'Australia/Sydney'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+export type SmsBlockedReason = 'opted-out' | 'quiet-hours'
+
 export interface SmsQuietHoursConfig {
   enabled?: boolean
   startHour: number
   endHour: number
-  timezone?: string
+  timezone?: SmsTimezone
 }
 
 export type SmsConfigurableOptions = Partial<SmsOptions> & {
@@ -49,7 +69,7 @@ export type SmsSendInput = SmsMessage & {
 
 export interface SmsComplianceSendResult extends SmsSendResult {
   blocked?: boolean
-  blockedReason?: 'opted-out' | 'quiet-hours'
+  blockedReason?: SmsBlockedReason
 }
 
 let defaultDriver: SmsDriver | null = null
@@ -284,7 +304,7 @@ export const sendSms: typeof send = send
  * Send multiple SMS messages (enforces opt-out & quiet hours per recipient unless `bypassCompliance: true`)
  */
 export async function sendBulk(
-  messages: SmsSendInput[],
+  messages: readonly SmsSendInput[],
   options: SmsSendComplianceOptions = {},
 ): Promise<SmsComplianceSendResult[]> {
   const snapshots = messages.map(snapshotMessage)
@@ -404,8 +424,8 @@ export class SmsBuilder {
   /**
    * Set the recipient(s)
    */
-  to(phoneNumber: string | string[]): this {
-    this.message.to = phoneNumber
+  to(phoneNumber: string | readonly string[]): this {
+    this.message.to = Array.isArray(phoneNumber) ? [...phoneNumber] : phoneNumber as string
     return this
   }
 
@@ -435,8 +455,8 @@ export class SmsBuilder {
   /**
    * Add media URLs (MMS)
    */
-  media(urls: string | string[]): this {
-    this.message.mediaUrls = Array.isArray(urls) ? urls : [urls]
+  media(urls: string | readonly string[]): this {
+    this.message.mediaUrls = Array.isArray(urls) ? [...urls] : [urls as string]
     return this
   }
 

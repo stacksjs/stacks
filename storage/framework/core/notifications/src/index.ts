@@ -39,6 +39,22 @@ export type { Alert, AlertDestinations, AlertResult, AlertState, SendAlertDeps }
 
 export type NotificationChannel = 'email' | 'sms' | 'chat' | 'database' | 'push' | 'broadcast'
 
+export type ChatNotificationDriver = 'slack' | 'discord' | 'teams'
+
+export type SmsNotificationDriver = 'twilio' | 'vonage'
+
+export type EmailNotificationDriver =
+  | 'ses'
+  | 'smtp'
+  | 'postmark'
+  | 'resend'
+  | 'mailgun'
+  | 'sendgrid'
+  | 'log'
+  | 'array'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 /** Optional flags accepted by {@link notify}. */
 export interface NotifyOptions {
   /**
@@ -193,12 +209,12 @@ export interface NotificationRecipient extends HasLocalePreference {
    * The channel or user a bot-token chat send posts to. Leave it out for a
    * webhook, whose URL already says where the message goes.
    */
-  chatRecipient?: string | string[]
+  chatRecipient?: string | readonly string[]
   /**
    * Which chat transport carries the `chat` channel. Defaults to
    * `config.notification.chat.default`, then Slack.
    */
-  chatDriver?: 'slack' | 'discord' | 'teams'
+  chatDriver?: ChatNotificationDriver
   userId?: number
   /**
    * Device token(s) for the push channel — Expo tokens
@@ -208,7 +224,7 @@ export interface NotificationRecipient extends HasLocalePreference {
    * receipts on Expo). Required when `'push'` is in the channel list,
    * same way `email` / `phone` are required for their channels.
    */
-  pushTokens?: string | string[]
+  pushTokens?: string | readonly string[]
   /** Match the token issuer; native Apple tokens require apns. Defaults to Expo. */
   pushDriver?: import('@stacksjs/push').PushDriver
   /**
@@ -258,16 +274,20 @@ export interface ChatTransport {
  * configured, and an app on Discord or Teams could not get a chat
  * notification at all.
  */
-export function configuredChatDriver(): string | undefined {
+export function configuredChatDriver(): ChatNotificationDriver | undefined {
   const configured = (appConfig as { notification?: NotificationOptions }).notification?.chat?.default
-  return configured === 'msTeams' ? 'teams' : configured || undefined
+  if (configured === 'msTeams')
+    return 'teams'
+  if (configured === 'slack' || configured === 'discord' || configured === 'teams')
+    return configured
+  return undefined
 }
 
-export function useChat(driver?: string): ChatTransport {
+export function useChat(driver?: ChatNotificationDriver): ChatTransport {
   const resolvedDriver = driver || 'slack'
   if (!['slack', 'discord', 'teams'].includes(resolvedDriver)) throw new Error(`Unsupported chat driver: ${resolvedDriver}`)
 
-  return chat[resolvedDriver as 'slack' | 'discord' | 'teams']
+  return chat[resolvedDriver as ChatNotificationDriver]
 }
 
 /**
@@ -283,7 +303,7 @@ export function useChat(driver?: string): ChatTransport {
  * guard in `notify()` was always false, so the email channel silently
  * no-op'd for every booking confirmation, host alert, etc.
  */
-export function useEmail(driver?: string): EmailTransport {
+export function useEmail(driver?: EmailNotificationDriver): EmailTransport {
   if (driver) {
     try {
       return mail.use(driver) as unknown as EmailTransport
@@ -300,7 +320,7 @@ export interface SmsTransport {
   send: (message: SmsMessage) => Promise<SmsSendResult>
 }
 
-export function useSMS(driver?: string): SmsTransport {
+export function useSMS(driver?: SmsNotificationDriver): SmsTransport {
   if (!driver) return sms
   if (driver !== 'twilio' && driver !== 'vonage') throw new Error(`Unsupported SMS driver: ${driver}`)
 
@@ -337,17 +357,23 @@ export function useBroadcast(): typeof BroadcastNotificationDriver {
   return BroadcastNotificationDriver
 }
 
-export function useNotification(typeParam?: string, driverParam?: string): ReturnType<typeof useEmail> | ReturnType<typeof useChat> | ReturnType<typeof useSMS> | typeof DatabaseNotificationDriver {
+export function useNotification(typeParam: 'email', driverParam?: EmailNotificationDriver): EmailTransport
+export function useNotification(typeParam: 'chat', driverParam?: ChatNotificationDriver): ChatTransport
+export function useNotification(typeParam: 'sms', driverParam?: SmsNotificationDriver): SmsTransport
+export function useNotification(typeParam: 'database'): typeof DatabaseNotificationDriver
+// eslint-disable-next-line ts/no-empty-object-type
+export function useNotification(typeParam?: 'email' | 'chat' | 'sms' | 'database' | (string & {}), driverParam?: string): EmailTransport | ChatTransport | SmsTransport | typeof DatabaseNotificationDriver
+export function useNotification(typeParam?: string, driverParam?: string): EmailTransport | ChatTransport | SmsTransport | typeof DatabaseNotificationDriver {
   const type = typeParam || config?.default || 'email'
   const driver = driverParam
 
   switch (type) {
     case 'email':
-      return useEmail(driver)
+      return useEmail(driver as EmailNotificationDriver | undefined)
     case 'chat':
-      return useChat(driver)
+      return useChat(driver as ChatNotificationDriver | undefined)
     case 'sms':
-      return useSMS(driver)
+      return useSMS(driver as SmsNotificationDriver | undefined)
     case 'database':
       return useDatabase()
     default:
@@ -389,7 +415,7 @@ export interface QueuedNotificationDispatch {
   payload: NotificationPayload
   channels: NotificationChannel[]
   queue: string
-  connection?: string
+  connection?: QueueConnectionName
   delay?: number
   options: NotifyOptions
 }
@@ -690,7 +716,9 @@ async function notifyImpl(
           // failures, runner pressure, feedback) never sent. A bot-token send
           // still refuses to go without a channel; the error says which field.
           const driver = useChat(recipient.chatDriver ?? configuredChatDriver())
-          const to = Array.isArray(recipient.chatRecipient) && !recipient.chatRecipient.length ? undefined : recipient.chatRecipient
+          const to = Array.isArray(recipient.chatRecipient)
+            ? (recipient.chatRecipient.length ? [...recipient.chatRecipient] : undefined)
+            : recipient.chatRecipient as string | undefined
           const result = await driver.send({ to, content: localizedPayload.body, subject: localizedPayload.subject, data: localizedPayload.data })
           if (!result.success && !to)
             throw new Error(`${result.message || 'Chat delivery failed'} (notify() sends recipient.chatRecipient as the channel)`)

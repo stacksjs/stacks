@@ -28,13 +28,13 @@ export function resolveDeliveryRecipient(recipient: NotificationRecipient, chann
     case 'sms':
       return recipient.phone || ''
     case 'push':
-      return Array.isArray(recipient.pushTokens) ? recipient.pushTokens.join(', ') : recipient.pushTokens || ''
+      return typeof recipient.pushTokens === 'string' ? recipient.pushTokens : (recipient.pushTokens ?? []).join(', ')
     case 'broadcast':
       return recipient.broadcastChannel || (recipient.userId ? `private-user.${recipient.userId}` : 'notifications')
     case 'database':
       return recipient.userId ? `User #${recipient.userId}` : ''
     case 'chat':
-      return Array.isArray(recipient.chatRecipient) ? recipient.chatRecipient.join(', ') : recipient.chatRecipient || ''
+      return typeof recipient.chatRecipient === 'string' ? recipient.chatRecipient : (recipient.chatRecipient ?? []).join(', ')
   }
 }
 

@@ -32,14 +32,26 @@ export type {
   WebPushSubscription,
 } from './drivers/web-push'
 
+export type PushPriority = 'high' | 'normal' | 'default'
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type PushSound = 'default' | (string & {}) | null
+
+export type WebPushUrgency = 'very-low' | 'low' | 'normal' | 'high'
+
+export type PushTarget =
+  | string
+  | readonly string[]
+  | WebPushSubscription
+  | readonly WebPushSubscription[]
+
 export interface PushNotification {
   title?: string
   body?: string
   data?: Record<string, unknown>
   badge?: number
-  // eslint-disable-next-line ts/ban-types -- `(string & {})` preserves `'default'` autocomplete
-  sound?: 'default' | (string & {}) | null
-  priority?: 'high' | 'normal' | 'default'
+  sound?: PushSound
+  priority?: PushPriority
   /** Coalesce retried Apple alerts / Web Push topics using the same notification identity. */
   collapseId?: string
   /** APNs silent background push (`aps['content-available'] = 1`). */
@@ -66,7 +78,7 @@ export interface WebPushConfig {
   privateKey?: string
   subject?: string
   ttl?: number
-  urgency?: 'very-low' | 'low' | 'normal' | 'high'
+  urgency?: WebPushUrgency
   topic?: string
   timeoutMs?: number
   allowUnsafeEndpoint?: boolean
@@ -257,7 +269,7 @@ function extractDeadReason(entry: unknown): string | undefined {
 
 async function notifyDeadTokens(
   driver: PushDriver,
-  tokens: Array<string | WebPushSubscription>,
+  tokens: ReadonlyArray<string | WebPushSubscription>,
   result: PushResult,
   onDeadToken?: (event: DeadPushTokenEvent) => Promise<void> | void,
 ): Promise<void> {
@@ -299,22 +311,22 @@ async function notifyDeadTokens(
  * Send a push notification using the specified driver (`'expo' | 'fcm' | 'apns' | 'web-push'`).
  */
 export async function send(
-  to: string | string[] | WebPushSubscription | WebPushSubscription[],
+  to: PushTarget,
   notification: PushNotification,
   options: SendOptions = {},
 ): Promise<PushResult> {
   const driver = options.driver ?? 'expo'
-  const tokenList = Array.isArray(to) ? to : [to]
+  const tokenList: Array<string | WebPushSubscription> = Array.isArray(to) ? [...to] : [to as string | WebPushSubscription]
 
   if (driver === 'apns') {
-    const result = await apns.send(to as string | string[], notification, options.apns)
+    const result = await apns.send(Array.isArray(to) ? [...(to as readonly string[])] : (to as string), notification, options.apns)
     await notifyDeadTokens('apns', tokenList, result, options.onDeadToken)
     return result
   }
 
   if (driver === 'expo') {
     const result = await expo.send({
-      to: to as string | string[],
+      to: Array.isArray(to) ? [...(to as readonly string[])] : (to as string),
       title: notification.title,
       body: notification.body ?? '',
       data: notification.data,
@@ -448,8 +460,12 @@ export function configureAPNS(config: apns.APNSConfig): void {
  * Update or end Live Activities while their app is suspended. `to` is an
  * activity's own push token; see `apns.sendLiveActivity`.
  */
-export function sendLiveActivity(to: string | string[], update: apns.APNSLiveActivityUpdate, credentials?: apns.APNSConfig): Promise<PushResult> {
-  return apns.sendLiveActivity(to, update, credentials)
+export function sendLiveActivity(
+  to: string | readonly string[],
+  update: apns.APNSLiveActivityUpdate,
+  credentials?: apns.APNSConfig,
+): Promise<PushResult<{ results: apns.APNSDeliveryResult[] }>> {
+  return apns.sendLiveActivity(Array.isArray(to) ? [...to] : to as string, update, credentials)
 }
 
 export {
