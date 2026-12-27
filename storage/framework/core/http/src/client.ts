@@ -34,6 +34,37 @@ export type HttpMethod =
 // eslint-disable-next-line ts/no-empty-object-type
 export type HttpTokenType = 'Bearer' | 'Basic' | 'Token' | (string & {})
 
+/** Common MIME media types for `Accept` and `Content-Type` headers with literal autocomplete. */
+export type HttpContentType =
+  | 'application/json'
+  | 'application/xml'
+  | 'application/x-www-form-urlencoded'
+  | 'multipart/form-data'
+  | 'application/octet-stream'
+  | 'application/pdf'
+  | 'text/plain'
+  | 'text/html'
+  | 'text/csv'
+  | 'text/event-stream'
+  | '*/*'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+/** Circuit breaker lifecycle states reported by `HttpCircuitBreakerOptions.onStateChange`. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type HttpCircuitBreakerState = 'closed' | 'open' | 'half-open' | (string & {})
+
+/** Standard HTTP status codes with numeric literal autocomplete while allowing any custom code. */
+export type HttpStatusCode =
+  | 100 | 101 | 102 | 103
+  | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 207 | 208 | 226
+  | 300 | 301 | 302 | 303 | 304 | 307 | 308
+  | 400 | 401 | 402 | 403 | 404 | 405 | 406 | 407 | 408 | 409 | 410
+  | 411 | 412 | 413 | 414 | 415 | 416 | 417 | 418 | 421 | 422 | 423 | 424 | 425 | 426 | 428 | 429 | 431 | 451
+  | 500 | 501 | 502 | 503 | 504 | 505 | 506 | 507 | 508 | 510 | 511
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (number & {})
+
 /** Common HTTP request header names with literal autocomplete. */
 export type KnownHttpRequestHeader =
   | 'Accept'
@@ -96,7 +127,7 @@ export interface HttpAttachment {
 
 export interface MutableRequestContext {
   url: string
-  method: string
+  method: HttpMethod
   headers: Record<string, string>
   body?: unknown
   query: Record<string, unknown>
@@ -143,7 +174,7 @@ export interface CircuitBreakerLike {
     fn: () => T | Promise<T>,
     fallback?: (error: unknown) => T | Promise<T>,
   ) => Promise<T>
-  state: () => string
+  state: () => HttpCircuitBreakerState
 }
 
 export interface HttpCircuitBreakerOptions {
@@ -166,7 +197,7 @@ export interface HttpCircuitBreakerOptions {
   /** Optional fallback producing a response when the circuit is open or a request fails. */
   fallback?: (error: unknown, request: HttpRequest) => HttpResponse | Promise<HttpResponse>
   /** Callback invoked on circuit state transitions. */
-  onStateChange?: (event: { name: string, from: string, to: string, reason: string, timestamp: number }) => void
+  onStateChange?: (event: { name: string, from: HttpCircuitBreakerState, to: HttpCircuitBreakerState, reason: string, timestamp: number }) => void
   /** Optional clock provider for deterministic tests. */
   now?: () => number
 }
@@ -499,7 +530,7 @@ function normalizeHeaders(headers: Headers | Record<string, string>): Record<str
  */
 export class HttpRequest {
   private readonly _url: string
-  private readonly _method: string
+  private readonly _method: HttpMethod
   private readonly _headers: Record<string, string>
   private readonly _body?: string | Uint8Array | FormData
   private readonly _data: Record<string, any>
@@ -508,7 +539,7 @@ export class HttpRequest {
 
   constructor(options: {
     url: string
-    method: string
+    method: HttpMethod
     headers: Headers | Record<string, string>
     body?: string | Uint8Array | FormData
     data?: Record<string, any>
@@ -569,7 +600,7 @@ export class HttpRequest {
     return this._url
   }
 
-  method(): string {
+  method(): HttpMethod {
     return this._method
   }
 
@@ -641,7 +672,7 @@ export class HttpRequest {
  * Rich Laravel-parity HTTP Response wrapper.
  */
 export class HttpResponse {
-  private readonly _status: number
+  private readonly _status: HttpStatusCode
   private readonly _headers: Headers
   private _bytes: Uint8Array
   private readonly _url: string
@@ -651,7 +682,7 @@ export class HttpResponse {
   private _sinkLoaded = false
 
   constructor(options: {
-    status: number
+    status: HttpStatusCode
     headers?: Headers | Record<string, string>
     body?: Uint8Array | string | null
     url?: string
@@ -698,7 +729,7 @@ export class HttpResponse {
     })
   }
 
-  static create(body?: unknown, status = 200, headers: Record<string, string> = {}): HttpResponse {
+  static create(body?: unknown, status: HttpStatusCode = 200, headers: Record<string, string> = {}): HttpResponse {
     const normalizedHeaders = new Headers(headers)
     let rawBody: Uint8Array | string | null = null
 
@@ -797,7 +828,7 @@ export class HttpResponse {
     return this._status === 429
   }
 
-  status(): number {
+  status(): HttpStatusCode {
     return this._status
   }
 
@@ -934,17 +965,17 @@ export class ResponseSequence {
   private readonly items: SequenceItem[] = []
   private emptyHandler?: () => HttpResponse | Promise<HttpResponse>
 
-  push(body?: unknown, status = 200, headers: Record<string, string> = {}): this {
+  push(body?: unknown, status: HttpStatusCode = 200, headers: Record<string, string> = {}): this {
     this.items.push({ kind: 'response', response: HttpResponse.create(body, status, headers) })
     return this
   }
 
-  pushString(body: string, status = 200, headers: Record<string, string> = {}): this {
+  pushString(body: string, status: HttpStatusCode = 200, headers: Record<string, string> = {}): this {
     this.items.push({ kind: 'response', response: HttpResponse.create(body, status, headers) })
     return this
   }
 
-  pushStatus(status: number, headers: Record<string, string> = {}): this {
+  pushStatus(status: HttpStatusCode, headers: Record<string, string> = {}): this {
     this.items.push({ kind: 'response', response: HttpResponse.create(null, status, headers) })
     return this
   }
@@ -1241,7 +1272,7 @@ export class PendingRequest {
     return this
   }
 
-  accept(contentType: string): this {
+  accept(contentType: HttpContentType): this {
     this._headers.accept = contentType
     return this
   }
@@ -1883,7 +1914,7 @@ export class Pool {
   delete(url: string, data?: unknown): Promise<HttpResponse> { return this.unnamed().delete(url, data) }
 
   /** @internal */
-  async resolve(promises: Array<Promise<HttpResponse>>): Promise<Record<string, HttpResponse | Error> | Array<HttpResponse | Error>> {
+  async resolve(promises: readonly Promise<HttpResponse>[]): Promise<Record<string, HttpResponse | Error> | Array<HttpResponse | Error>> {
     const settled = await Promise.allSettled(promises)
     const values = settled.map(result =>
       result.status === 'fulfilled'
@@ -1918,7 +1949,7 @@ export class Http {
   static withToken(token: string, type: HttpTokenType = 'Bearer'): PendingRequest { return new PendingRequest().withToken(token, type) }
   static withBasicAuth(username: string, password: string): PendingRequest { return new PendingRequest().withBasicAuth(username, password) }
   static withQueryParameters(params: Record<string, unknown>): PendingRequest { return new PendingRequest().withQueryParameters(params) }
-  static accept(contentType: string): PendingRequest { return new PendingRequest().accept(contentType) }
+  static accept(contentType: HttpContentType): PendingRequest { return new PendingRequest().accept(contentType) }
   static acceptJson(): PendingRequest { return new PendingRequest().acceptJson() }
   static asJson(): PendingRequest { return new PendingRequest().asJson() }
   static asForm(): PendingRequest { return new PendingRequest().asForm() }
@@ -1956,7 +1987,7 @@ export class Http {
 
   // --- Concurrency ---
   static async pool(
-    callback: (pool: Pool) => Array<Promise<HttpResponse>>,
+    callback: (pool: Pool) => readonly Promise<HttpResponse>[],
   ): Promise<Record<string, HttpResponse | Error> | Array<HttpResponse | Error>> {
     const pool = new Pool()
     const promises = callback(pool)
@@ -1964,7 +1995,7 @@ export class Http {
   }
 
   // --- Response factory ---
-  static response(body?: unknown, status = 200, headers: Record<string, string> = {}): HttpResponse {
+  static response(body?: unknown, status: HttpStatusCode = 200, headers: Record<string, string> = {}): HttpResponse {
     return HttpResponse.create(body, status, headers)
   }
 
