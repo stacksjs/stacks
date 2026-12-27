@@ -40,7 +40,7 @@ export interface ChainStepOptions extends BackoffSettings {
   tries?: number
   timeout?: number
   encrypted?: boolean
-  connection?: string
+  connection?: QueueConnectionName
 }
 
 type NamedChainJobStep = {

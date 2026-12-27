@@ -1,3 +1,4 @@
+import type { QueueConnectionName } from '@stacksjs/queue'
 import type { EmailAddress, EmailDriver, EmailMessage, EmailResult, EmailSent } from '@stacksjs/types'
 import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
@@ -40,14 +41,14 @@ interface MailConfig {
 /** Options for queued email dispatch */
 export interface MailQueueOptions {
   queue?: string
-  connection?: string
+  connection?: QueueConnectionName
 }
 
 /** Payload dispatched to `SendEmailJob` when queueing emails */
 export interface SendEmailPayload {
   message: EmailMessage
   driver?: EmailDriverName
-  connection?: string
+  connection?: QueueConnectionName
 }
 
 export class EmailDeliveryError extends Error {
@@ -539,7 +540,7 @@ export class Mail {
    * doesn't silently degrade to inline sends without anyone noticing
    * (stacksjs/stacks#1871 M-11).
    */
-  private buildSendEmailPayload(message: EmailMessage, connection?: string): SendEmailPayload {
+  private buildSendEmailPayload(message: EmailMessage, connection?: QueueConnectionName): SendEmailPayload {
     return {
       message,
       driver: this.defaultDriver,

@@ -1,3 +1,4 @@
+import type { QueueConnectionName } from '@stacksjs/queue'
 import type { EmailAddress, EmailMessage, EmailResult } from '@stacksjs/types'
 import { isAbsolute, relative, resolve } from 'node:path'
 import { config } from '@stacksjs/config'
@@ -47,8 +48,12 @@ export type EmailDriverName =
   | 'postmark'
   | 'resend'
   | 'smtp'
+  | 'commshq'
   | 'log'
   | 'memory'
+  | 'capture'
+  | 'failover'
+  | 'round-robin'
   // eslint-disable-next-line ts/no-empty-object-type
   | (string & {})
 
@@ -58,7 +63,7 @@ export interface MailableSendOptions {
   /** Bypass `shouldQueue` and send synchronously right now. */
   immediate?: boolean
   /** Optional queue connection override when dispatching queued mail. */
-  connection?: string
+  connection?: QueueConnectionName
 }
 
 /**
@@ -84,7 +89,7 @@ export interface MailableInspection<TProps extends Record<string, unknown> = Rec
   attachments: MimeAttachment[]
   shouldQueue?: boolean
   queue?: string
-  connection?: string
+  connection?: QueueConnectionName
   delay?: number
 }
 
@@ -161,7 +166,7 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
   protected _markdown?: { source: string, data?: Record<string, unknown>, options?: MarkdownEmailOptions }
   protected _attachments: MimeAttachment[] = []
   protected _queue?: string
-  protected _connection?: string
+  protected _connection?: QueueConnectionName
   protected _delay?: number
 
   /**
@@ -349,7 +354,7 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
   /**
    * Target a specific queue connection when this mailable is queued.
    */
-  onConnection(conn: string): this {
+  onConnection(conn: QueueConnectionName): this {
     this._connection = conn
     return this
   }
@@ -603,7 +608,7 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
     transport: typeof mail,
     message: EmailMessage,
     explicitQueue?: string,
-    explicitConnection?: string,
+    explicitConnection?: QueueConnectionName,
   ): Promise<void> {
     const targetQueue = explicitQueue ?? this._queue
     const targetConnection = explicitConnection ?? this._connection

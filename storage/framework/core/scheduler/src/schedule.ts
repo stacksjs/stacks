@@ -2,7 +2,9 @@ import type { CatchCallbackFn } from '@stacksjs/cron'
 import type { Job } from '@stacksjs/queue'
 import type { SchedulableActions, SchedulableJobs } from './index'
 import type {
+  DayOfWeek,
   ScheduledJob,
+  ScheduleEnvironment,
   ScheduleFailureHook,
   ScheduleHook,
   ScheduleMailer,
@@ -572,7 +574,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     return this.setDays('*', '*', '1-5')
   }
 
-  onDays(days: number[]): TimedSchedule<TContext> {
+  onDays(days: readonly DayOfWeek[]): TimedSchedule<TContext> {
     // Each day-of-week field in cron is 0-6 (Sun-Sat). A typo'd
     // `[32]` used to silently produce a pattern that never fires;
     // surface it at definition time instead.
@@ -773,7 +775,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
    * or `.environments(['production', 'staging'])`).
    */
   // eslint-disable-next-line ts/no-empty-object-type
-  environments(...envs: Array<'local' | 'development' | 'staging' | 'production' | 'testing' | (string & {}) | ReadonlyArray<'local' | 'development' | 'staging' | 'production' | 'testing' | (string & {})>>): this {
+  environments(...envs: Array<ScheduleEnvironment | readonly ScheduleEnvironment[]>): this {
     for (const entry of envs) {
       if (Array.isArray(entry)) {
         for (const e of entry) {

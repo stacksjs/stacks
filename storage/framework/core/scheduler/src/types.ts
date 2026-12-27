@@ -68,6 +68,11 @@ export type Timezone =
   | 'Pacific/Honolulu'
   | 'UTC'
 
+export type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type ScheduleEnvironment = 'local' | 'development' | 'staging' | 'production' | 'testing' | (string & {})
+
 export type SchedulePredicate = boolean | (() => boolean | Promise<boolean>)
 export type ScheduleHook = (output?: string) => void | Promise<void>
 export type ScheduleFailureHook = (error: Error, output?: string) => void | Promise<void>
@@ -127,7 +132,7 @@ export interface BaseSchedule<TContext = unknown> {
   /** Skip the task when `predicate` evaluates truthy. Combinable (logical OR). */
   skip: (predicate: SchedulePredicate) => this
   /** Restrict execution to specific application environments (e.g. `'production'`, `'staging'`). */
-  environments: (...envs: Array<string | string[]>) => this
+  environments: (...envs: Array<ScheduleEnvironment | readonly ScheduleEnvironment[]>) => this
   /** Allow this task to run even while the application is in maintenance mode. */
   evenInMaintenanceMode: () => this
   /** Lifecycle hook executed immediately before the task runs. */
@@ -203,7 +208,7 @@ export interface UntimedSchedule<TContext = unknown> extends BaseSchedule<TConte
   monthly: () => TimedSchedule<TContext>
   yearly: () => TimedSchedule<TContext>
   annually: () => TimedSchedule<TContext>
-  onDays: (days: number[]) => TimedSchedule<TContext>
+  onDays: (days: readonly DayOfWeek[]) => TimedSchedule<TContext>
   at: (time: string) => TimedSchedule<TContext>
   /** Every day at "HH:MM". */
   dailyAt: (time: string) => TimedSchedule<TContext>

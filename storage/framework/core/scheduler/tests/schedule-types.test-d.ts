@@ -24,4 +24,10 @@ export const callbackScheduleInfersContext = (): void => {
 
   // @ts-expect-error - context shape checked against callback parameter
   new Schedule((ctx?: { tenantId: number }) => void ctx).withContext({ tenantId: 'bad' }).hourly()
+
+  // onDays() narrows to valid weekday integers 0-6
+  schedule.job('SendEmail').onDays([1, 3, 5]).environments('production', ['staging'])
+
+  // @ts-expect-error - 7 is not a valid DayOfWeek (0-6)
+  schedule.job('SendEmail').onDays([7])
 }
