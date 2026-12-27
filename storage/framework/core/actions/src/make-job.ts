@@ -116,10 +116,10 @@ export default new Job({
   // rate: '* * * * *',
 
   /**
-   * Backoff configuration for advanced retry strategies (optional)
+   * A retry strategy to use instead of \`backoff\`, in milliseconds (optional)
    */
   // backoffConfig: {
-  //   strategy: 'exponential', // 'fixed' | 'exponential' | 'linear'
+  //   strategy: 'exponential', // 'fixed' | 'linear' | 'exponential' | 'random'
   //   initialDelay: 1000,
   //   factor: 2,
   //   maxDelay: 60000,

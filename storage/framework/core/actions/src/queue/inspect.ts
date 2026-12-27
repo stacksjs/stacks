@@ -15,7 +15,7 @@ interface StoredEnvelope {
   payload?: unknown
   encrypted?: boolean
   dispatchedAt?: string
-  options?: { tries?: number, timeout?: number, backoff?: number | number[] }
+  options?: { tries?: number, timeout?: number, backoff?: number | number[], backoffConfig?: Record<string, unknown> }
 }
 
 function printPayload(raw: string): void {
@@ -28,12 +28,14 @@ function printPayload(raw: string): void {
     return
   }
 
-  const { tries, timeout, backoff } = envelope.options ?? {}
+  const { tries, timeout, backoff, backoffConfig } = envelope.options ?? {}
   console.log(`│ Name:       ${(envelope.jobName ?? 'N/A').padEnd(50)} │`)
   console.log(`│ Dispatched: ${(envelope.dispatchedAt ?? 'N/A').padEnd(50)} │`)
   console.log(`│ Tries:      ${String(tries ?? 'default').padEnd(50)} │`)
   console.log(`│ Timeout:    ${(timeout === undefined ? 'default' : `${timeout}s`).padEnd(50)} │`)
-  if (backoff !== undefined)
+  if (backoffConfig !== undefined)
+    console.log(`│ Backoff:    ${JSON.stringify(backoffConfig).substring(0, 50).padEnd(50)} │`)
+  else if (backoff !== undefined)
     console.log(`│ Backoff:    ${JSON.stringify(backoff).substring(0, 50).padEnd(50)} │`)
   if (envelope.encrypted) {
     console.log(`│ ${'Parameters: encrypted'.padEnd(62)} │`)

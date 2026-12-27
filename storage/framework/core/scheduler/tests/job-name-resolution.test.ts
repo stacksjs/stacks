@@ -80,7 +80,7 @@ describe('resolving a job to a file', () => {
     const { jobDefaults, resolveJobFile } = await import('../../queue/src/job')
 
     expect(await resolveJobFile('Example Job')).toEndWith('/app/Jobs/ExampleJob.ts')
-    expect(await jobDefaults('Example Job')).toMatchObject({ tries: 3, backoff: 3 })
+    expect(await jobDefaults('Example Job')).toMatchObject({ tries: 3, backoffConfig: { strategy: 'linear', initialDelay: 5000, factor: 3 } })
   })
 
   it('still prefers a file of that name, and still finds nothing for a name nobody has', async () => {
