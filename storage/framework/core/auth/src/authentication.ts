@@ -279,19 +279,19 @@ export class Auth {
    * the model.
    */
   private static async findUserById(userId: number): Promise<UserModel | null | undefined> {
-    if (isInTransaction()) {
-      const definition: { table?: string, primaryKey?: string, traits?: { useSoftDeletes?: unknown } } = User.getDefinition()
-      let query = db.primary.selectFrom(definition.table || 'users')
-        .where(definition.primaryKey || 'id', '=', userId).selectAll()
-      if (definition.traits?.useSoftDeletes) query = query.whereNull('deleted_at')
-      const row = await query.executeTakeFirst()
-      return row && !isDisabledAccount(row) ? hydrateRow(User, row) as UserModel : null
-    }
-
-    if (await isUserDisabled(userId))
+    const definition: { table?: string, primaryKey?: string, traits?: { useSoftDeletes?: unknown } }
+      = typeof User.getDefinition === 'function' ? User.getDefinition() : {}
+    let query = db.primary.selectFrom(definition.table || 'users')
+      .where(definition.primaryKey || 'id', '=', userId)
+      .selectAll()
+    if (definition.traits?.useSoftDeletes)
+      query = query.whereNull('deleted_at')
+    const row = await query.executeTakeFirst() as Record<string, unknown> | undefined
+    if (!row || isDisabledAccount(row))
       return null
-
-    return await User.find(userId)
+    return isInTransaction()
+      ? hydrateRow(User, row) as UserModel
+      : await User.make(row) as UserModel
   }
 
   private static createApiGuard(): AuthGuard<UserModel> {
@@ -1315,22 +1315,26 @@ export class Auth {
     if (!accessToken.tokenable_id)
       return undefined
 
-    // Reject tokens issued before the user last changed their password
-    // (stacksjs/stacks#1957), and every token of a disabled account
-    // (stacksjs/stacks#3605). The previous code read
-    // `user.password_changed_at` off the ORM instance, but that
-    // column is undeclared (added by a defensive ALTER in auth-tables, not
-    // part of the model schema), so the ORM never exposes it as a bare
-    // property — the read was ALWAYS undefined and this backstop was inert
-    // on the primary `authMiddleware` / `Auth.user()` path while the
-    // `validateToken` path (query-backed) worked. Query the durable users
-    // row exactly like `validateToken`; the owner state degrades to
-    // legacy-allow on a missing column/table. See stacksjs/stacks#1985.
-    const owner = await getTokenOwnerCredentialState(accessToken.tokenable_id)
-    if (owner.disabled || isIssuedBeforePasswordChange(accessToken.created_at, owner.passwordChangedAt))
+    // Read the durable users row once on the primary so undeclared security
+    // columns (`disabled_at`, `password_changed_at`, stacksjs/stacks#1957 &
+    // #3605) are enforced without issuing a second `users` query for `User.find`.
+    const definition: { table?: string, primaryKey?: string, traits?: { useSoftDeletes?: unknown } }
+      = typeof User.getDefinition === 'function' ? User.getDefinition() : {}
+    let userQuery = db.primary.selectFrom(definition.table || 'users')
+      .where(definition.primaryKey || 'id', '=', accessToken.tokenable_id as number)
+      .selectAll()
+    if (definition.traits?.useSoftDeletes)
+      userQuery = userQuery.whereNull('deleted_at')
+    const userRow = await userQuery.executeTakeFirst() as Record<string, unknown> | undefined
+    if (!userRow || isDisabledAccount(userRow))
+      return undefined
+    const passwordChangedAt = userRow.password_changed_at === null || userRow.password_changed_at === undefined
+      ? null
+      : parseSqlDateTime(userRow.password_changed_at)
+    if (isIssuedBeforePasswordChange(accessToken.created_at, passwordChangedAt))
       return undefined
 
-    const user = await User.find(accessToken.tokenable_id as number)
+    const user = await User.make(userRow) as UserModel
     if (!user)
       return undefined
 
