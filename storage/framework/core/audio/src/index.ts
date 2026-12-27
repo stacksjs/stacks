@@ -7,11 +7,16 @@ export { prepareSpeechAudio } from './speech-input'
 export type { SpeechAudioOptions, PreparedSpeechAudio } from './speech-input'
 
 export type AudioFormat = 'opus' | 'aac' | 'mp3'
+export type AudioContainer = 'ogg' | 'aac' | 'mp3'
+export type AudioMimeType = 'audio/ogg; codecs=opus' | 'audio/aac' | 'audio/mpeg'
+export type AudioOutputAction = 'copy' | 'transcode'
+export type AudioProfileContainer = 'ogg' | 'aac' | 'mp3' | 'wav' | 'flac' | 'm4a' | 'mp4' | 'webm' | (string & {})
+export type AudioContentType = AudioMimeType | 'audio/ogg' | 'audio/wav' | 'audio/flac' | 'audio/mp4' | 'application/vnd.apple.mpegurl' | 'text/vtt' | (string & {})
 export type AudioContent = 'speech' | 'music' | 'general'
 export type AudioCodec = 'aac' | 'mp3' | 'opus' | 'vorbis' | 'flac' | 'alac' | 'pcm_s16le' | 'pcm_s24le' | 'pcm_s32le' | 'pcm_f32le' | 'pcm_f64le'
-export interface AudioProfile { codec: AudioCodec, container: string, duration: number, sampleRate: number, channels: number, bitrate?: number }
-export interface AudioCapabilities { encoder: boolean, codecs: AudioFormat[] }
-export interface AudioOutput { format: AudioFormat, container: 'ogg' | 'aac' | 'mp3', mimeType: 'audio/ogg; codecs=opus' | 'audio/aac' | 'audio/mpeg', extension: 'ogg' | 'aac' | 'mp3', bitrate: number, action: 'copy' | 'transcode', available: boolean, reason?: string }
+export interface AudioProfile { codec: AudioCodec, container: AudioProfileContainer, duration: number, sampleRate: number, channels: number, bitrate?: number }
+export interface AudioCapabilities { encoder: boolean, codecs: readonly AudioFormat[] }
+export interface AudioOutput { format: AudioFormat, container: AudioContainer, mimeType: AudioMimeType, extension: AudioContainer, bitrate: number, action: AudioOutputAction, available: boolean, reason?: string }
 export interface AudioPlan { source: string, profile: AudioProfile, outputs: AudioOutput[], loudness: number }
 export interface AudioProcessOptions { batchSize?: number, signal?: AbortSignal }
 export interface ProcessedAudioDerivative { output: AudioOutput, bytes: Uint8Array }
@@ -37,7 +42,7 @@ export class AudioBuilder {
   private inspected?: AudioProfile; private formats: AudioFormat[] = ['opus', 'aac', 'mp3']; private contentType: AudioContent = 'general'; private targetLoudness = -16; private capabilities: AudioCapabilities = { encoder: false, codecs: [] }
   constructor(private readonly source: string) {}
   profile(value: AudioProfile): this { validate(value); this.inspected = value; return this }
-  output(value: AudioFormat[]): this { if (!value.length) throw new TypeError('Audio formats are required'); this.formats = [...new Set(value)]; return this }
+  output(value: readonly AudioFormat[]): this { if (!value.length) throw new TypeError('Audio formats are required'); this.formats = [...new Set(value)]; return this }
   content(value: AudioContent): this { this.contentType = value; return this }
   loudness(value: number): this { if (!Number.isFinite(value) || value < -70 || value > 0) throw new TypeError('Audio loudness must be between -70 and 0 LUFS'); this.targetLoudness = value; return this }
   runtime(value: AudioCapabilities): this { this.capabilities = value; return this }
@@ -110,7 +115,7 @@ export function normalizeTranscript(language: string, input: readonly Transcript
   for (const item of segments) lines.push(String(item.id), `${time(item.startTime)} --> ${time(item.endTime)}`, item.speaker ? `<v ${item.speaker}>${item.text}` : item.text, '')
   return { language: language.trim().toLowerCase(), segments, vtt: lines.join('\n') }
 }
-export function audioResponseHeaders(bytes: number, etag: string, contentType: string): Record<string, string> {
+export function audioResponseHeaders(bytes: number, etag: string, contentType: AudioContentType): Record<string, string> {
   if (!Number.isSafeInteger(bytes) || bytes < 0 || /[\r\n"]/.test(etag) || /[\r\n]/.test(contentType))
     throw new TypeError('Invalid audio response header value')
   return { 'Accept-Ranges': 'bytes', 'Content-Length': String(bytes), 'Content-Type': contentType, 'Cache-Control': 'public, max-age=31536000, immutable', 'ETag': `"${etag}"`, 'Vary': 'Accept' }
@@ -132,7 +137,7 @@ export function verifyAudioAsset(path: string, expires: number, signature: strin
 
 export interface AudioSegment { uri: string, duration: number, data: Uint8Array }
 export interface AudioHlsProtection { key: Uint8Array, keyUri: string }
-export async function createProtectedAudioPlaylist(segments: AudioSegment[], protection?: AudioHlsProtection): Promise<{ playlist: string, files: Record<string, Uint8Array>, encrypted: boolean }> {
+export async function createProtectedAudioPlaylist(segments: readonly AudioSegment[], protection?: AudioHlsProtection): Promise<{ playlist: string, files: Record<string, Uint8Array>, encrypted: boolean }> {
   if (!segments.length) throw new TypeError('Audio playlist requires segments')
   if (protection && /[\r\n"]/.test(protection.keyUri)) throw new TypeError('Invalid audio key URI')
   const files: Record<string, Uint8Array> = Object.create(null); const lines = ['#EXTM3U', '#EXT-X-VERSION:7', `#EXT-X-TARGETDURATION:${Math.ceil(Math.max(...segments.map(item => item.duration)))}`, '#EXT-X-PLAYLIST-TYPE:VOD']

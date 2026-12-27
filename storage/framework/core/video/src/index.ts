@@ -5,10 +5,25 @@ export type VideoContainer = 'mp4' | 'webm'
 export type StreamingFormat = 'hls' | 'dash'
 export type VideoCodec = 'h264' | 'h265' | 'vp8' | 'vp9' | 'av1' | 'mpeg1' | 'mpeg2' | 'mpeg4' | 'theora' | 'mjpeg' | 'prores' | 'dnxhd' | 'unknown'
 export type VideoAudioCodec = 'aac' | 'mp3' | 'opus' | 'vorbis' | 'flac' | 'alac' | 'ac3' | 'eac3' | 'dts' | 'pcm_s16le' | 'pcm_s16be' | 'pcm_s24le' | 'pcm_s24be' | 'pcm_s32le' | 'pcm_s32be' | 'pcm_f32le' | 'pcm_f32be' | 'pcm_f64le' | 'pcm_f64be' | 'pcm_mulaw' | 'pcm_alaw' | 'unknown'
+// eslint-disable-next-line ts/no-empty-object-type
+export type VideoCodecName = VideoCodec | (string & {})
+// eslint-disable-next-line ts/no-empty-object-type
+export type VideoAudioCodecName = VideoAudioCodec | (string & {})
+export type VideoOutputAction = 'copy' | 'transcode'
+export type VideoContentType =
+  | 'video/mp4'
+  | 'video/webm'
+  | 'application/vnd.apple.mpegurl'
+  | 'application/dash+xml'
+  | 'video/mp2t'
+  | 'video/iso.segment'
+  | 'text/vtt'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
 export interface VideoProfile { width: number, height: number, duration: number, frameRate: number, container: VideoContainer, videoCodec: VideoCodec, audioCodec?: VideoAudioCodec, videoBitrate?: number, hasAudio?: boolean, hdr?: boolean }
 export interface VideoRendition { name: string, width: number, height: number, frameRate: number, videoBitrate: number, audioBitrate: number }
-export interface VideoCapabilities { videoEncoder: boolean, audioEncoder: boolean, videoCodecs: string[], audioCodecs: string[] }
-export interface VideoOutput { container: VideoContainer, videoCodec: VideoCodec, audioCodec?: VideoAudioCodec, action: 'copy' | 'transcode', available: boolean, reason?: string }
+export interface VideoCapabilities { videoEncoder: boolean, audioEncoder: boolean, videoCodecs: readonly VideoCodecName[], audioCodecs: readonly VideoAudioCodecName[] }
+export interface VideoOutput { container: VideoContainer, videoCodec: VideoCodec, audioCodec?: VideoAudioCodec, action: VideoOutputAction, available: boolean, reason?: string }
 export interface VideoPlan { source: string, profile: VideoProfile, renditions: VideoRendition[], outputs: VideoOutput[], streaming: StreamingFormat[], segmentDuration: number, keyframeInterval: number }
 export type VideoProcessOptions = import('ts-videos/delivery-pipeline').VideoDeliveryPipelineOptions
 export type ProcessedVideoDelivery = import('ts-videos/delivery-pipeline').VideoDeliveryPipelineResult
@@ -51,8 +66,8 @@ export class VideoBuilder {
   constructor(private readonly source: string) {}
   profile(value: VideoProfile): this { validate(value); this.inspected = value; return this }
   ladder(value: 'auto' | number): this { if (value !== 'auto' && (!Number.isInteger(value) || value <= 0)) throw new TypeError('Video ladder height must be positive'); this.maximum = value === 'auto' ? undefined : value; return this }
-  output(formats: VideoContainer[]): this { if (!formats.length) throw new TypeError('Video formats are required'); this.formats = [...new Set(formats)]; return this }
-  streaming(formats: StreamingFormat[]): this { this.streams = [...new Set(formats)]; return this }
+  output(formats: readonly VideoContainer[]): this { if (!formats.length) throw new TypeError('Video formats are required'); this.formats = [...new Set(formats)]; return this }
+  streaming(formats: readonly StreamingFormat[]): this { this.streams = [...new Set(formats)]; return this }
   runtime(value: VideoCapabilities): this { this.capabilities = value; return this }
   generate(): VideoPlan {
     if (!this.inspected) throw new Error('Video inspection is required; pass its profile with .profile()')
@@ -125,7 +140,7 @@ export function createPreviewVtt(cues: readonly PreviewCue[]): string {
   })
   return lines.join('\n')
 }
-export function videoResponseHeaders(bytes: number, etag: string, contentType: string): Record<string, string> {
+export function videoResponseHeaders(bytes: number, etag: string, contentType: VideoContentType): Record<string, string> {
   if (!Number.isSafeInteger(bytes) || bytes < 0 || /[\r\n"]/.test(etag) || /[\r\n]/.test(contentType))
     throw new TypeError('Invalid video response header value')
   return { 'Accept-Ranges': 'bytes', 'Content-Length': String(bytes), 'Content-Type': contentType, 'Cache-Control': 'public, max-age=31536000, immutable', 'ETag': `"${etag}"` }
@@ -156,7 +171,7 @@ async function encryptAesWithKey(data: Uint8Array, cryptoKey: CryptoKey, iv: Uin
   const ivBytes = Uint8Array.from(iv); const dataBytes = Uint8Array.from(data)
   return new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv: ivBytes.buffer }, cryptoKey, dataBytes.buffer))
 }
-export async function createProtectedVideoPlaylist(segments: VideoSegment[], protection?: VideoHlsProtection): Promise<ProtectedVideoPlaylist> {
+export async function createProtectedVideoPlaylist(segments: readonly VideoSegment[], protection?: VideoHlsProtection): Promise<ProtectedVideoPlaylist> {
   if (!segments.length) throw new TypeError('Video playlist requires segments')
   if (protection && /[\r\n"]/.test(protection.keyUri)) throw new TypeError('Invalid video key URI')
   const lines = ['#EXTM3U', '#EXT-X-VERSION:7', `#EXT-X-TARGETDURATION:${Math.ceil(Math.max(...segments.map(item => item.duration)))}`, '#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-INDEPENDENT-SEGMENTS']; const files: Record<string, Uint8Array> = Object.create(null)

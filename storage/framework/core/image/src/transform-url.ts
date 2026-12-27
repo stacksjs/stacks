@@ -1,5 +1,5 @@
 import type { ResizeFit } from 'ts-images'
-import type { ImageFormat } from './index'
+import type { ImageFormat, ImageMimeType } from './index'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { decode, encode, getMetadata, resize } from 'ts-images'
@@ -36,14 +36,15 @@ export interface VerifyImageTransformOptions {
   params?: ImageTransformParams
 }
 
-export interface VerifyImageTransformResult {
-  valid: boolean
-  reason?: 'missing' | 'invalid' | 'expired'
-}
+export type ImageVerifyFailureReason = 'missing' | 'invalid' | 'expired'
+
+export type VerifyImageTransformResult =
+  | { valid: true, reason?: undefined }
+  | { valid: false, reason: ImageVerifyFailureReason }
 
 export interface ImageTransformResult {
   bytes: Uint8Array
-  mimeType?: string
+  mimeType?: ImageMimeType
   format?: ImageFormat
   width?: number
   height?: number

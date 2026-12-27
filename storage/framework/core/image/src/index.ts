@@ -80,7 +80,9 @@ export function probeImageHeaderDimensions(bytes: Uint8Array): { width: number, 
 }
 
 export type ImageFormat = 'avif' | 'webp' | 'jpeg' | 'png'
-export interface ImageVariant { width: number, height: number, bytes: number, format: ImageFormat, mimeType: string, path: string, url: string, cacheKey: string }
+export type ImagePosition = 'center' | 'top' | 'bottom' | 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+export type ImageMimeType = 'image/avif' | 'image/webp' | 'image/jpeg' | 'image/png' | 'image/gif' | (string & {})
+export interface ImageVariant { width: number, height: number, bytes: number, format: ImageFormat, mimeType: ImageMimeType, path: string, url: string, cacheKey: string }
 export interface ImageManifest { source: { width: number, height: number, hash: string }, variants: ImageVariant[], placeholder: string }
 export type ImagePreset = 'avatar' | 'content' | 'hero' | 'thumbnail'
 export interface ImageStorageAdapter { fileExists: (_path: string) => Promise<boolean>, write: (_path: string, _contents: Uint8Array) => Promise<{ size: number }>, stat: (_path: string) => Promise<{ size: number }>, publicUrl: (_path: string) => Promise<string> }
@@ -150,7 +152,7 @@ export class ImageBuilder {
   private targetFit: ResizeFit = 'inside'
   private targetHeight?: number
   private targetAspectRatio?: number
-  private targetPosition: 'center' | 'top' | 'bottom' | 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' = 'center'
+  private targetPosition: ImagePosition = 'center'
   private includeOriginal = true
   private targetStorage?: { adapter: ImageStorageAdapter, prefix: string }
   private targetQuality = 82
@@ -167,12 +169,12 @@ export class ImageBuilder {
     this.options = { ...options, root, outputDir: options.outputDir ?? resolve(root, 'public/media/images'), publicPath: options.publicPath ?? '/media/images', concurrency: options.concurrency ?? 4, upscale: options.upscale ?? false }
   }
 
-  widths(widths: number[]): this { if (!widths.length) throw new TypeError('Image widths are required'); widths.forEach(value => integer('Image width', value, 1, 16_384)); this.targetWidths = [...new Set(widths)].sort((a, b) => a - b); return this }
-  formats(formats: ImageFormat[]): this { if (!formats.length) throw new TypeError('Image formats are required'); this.targetFormats = [...new Set(formats)]; return this }
+  widths(widths: readonly number[]): this { if (!widths.length) throw new TypeError('Image widths are required'); widths.forEach(value => integer('Image width', value, 1, 16_384)); this.targetWidths = [...new Set(widths)].sort((a, b) => a - b); return this }
+  formats(formats: readonly ImageFormat[]): this { if (!formats.length) throw new TypeError('Image formats are required'); this.targetFormats = [...new Set(formats)]; return this }
   fit(fit: ResizeFit): this { this.targetFit = fit; return this }
   height(value: number): this { integer('Image height', value, 1, 16_384); this.targetHeight = value; this.targetAspectRatio = undefined; return this }
   aspectRatio(value: number): this { if (!Number.isFinite(value) || value <= 0 || value > 100) throw new TypeError('Image aspect ratio must be between 0 and 100'); this.targetAspectRatio = value; this.targetHeight = undefined; return this }
-  position(value: typeof this.targetPosition): this { this.targetPosition = value; return this }
+  position(value: ImagePosition): this { this.targetPosition = value; return this }
   preset(value: ImagePreset): this {
     const presets = { avatar: { widths: [64, 128, 256, 512], ratio: 1, fit: 'cover' as const, original: false }, content: { widths: [320, 640, 960, 1280, 1920], fit: 'inside' as const, original: true }, hero: { widths: [640, 1280, 1920, 2560], ratio: 16 / 9, fit: 'cover' as const, original: true }, thumbnail: { widths: [160, 320, 640], ratio: 16 / 9, fit: 'cover' as const, original: false } } as const
     const preset = presets[value]
