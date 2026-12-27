@@ -756,11 +756,11 @@ const collectionDriver: SearchEngineDriver = {
     return writeDocuments(ensureIndexState(indexName), docs, false)
   },
 
-  async updateDocument(indexName: string, doc: any): Promise<EnqueuedTask> {
+  async updateDocument(indexName: string, doc: Record<string, unknown>): Promise<EnqueuedTask> {
     return collectionDriver.updateDocuments(indexName, [doc])
   },
 
-  async updateDocuments(indexName: string, docs: any[]): Promise<EnqueuedTask> {
+  async updateDocuments(indexName: string, docs: Record<string, unknown>[]): Promise<EnqueuedTask> {
     return writeDocuments(ensureIndexState(indexName), docs, true)
   },
 

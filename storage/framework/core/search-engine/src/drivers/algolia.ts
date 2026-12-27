@@ -66,7 +66,7 @@ export interface AlgoliaSearchParams {
 
 export interface AlgoliaHit {
   objectID: string
-  [key: string]: any
+  [key: string]: unknown
 }
 
 export interface AlgoliaSearchResponse {
@@ -175,7 +175,7 @@ function withDefaultTimeout(signal?: AbortSignal, timeoutMs = DEFAULT_REQUEST_TI
 async function request<T>(
   method: string,
   path: string,
-  body?: any,
+  body?: unknown,
   init: { signal?: AbortSignal } = {},
 ): Promise<T> {
   const response = await fetch(`${getBaseUrl()}${path}`, {
@@ -518,7 +518,7 @@ export async function searchSynonyms(
   type?: string,
   page = 0,
   hitsPerPage = 20,
-): Promise<{ hits: any[], nbHits: number }> {
+): Promise<{ hits: Record<string, unknown>[], nbHits: number }> {
   return request('POST', `${indexPath(indexName)}/synonyms/search`, {
     query,
     type,
@@ -553,10 +553,10 @@ export async function saveRule(
       context?: string
     }>
     consequence: {
-      params?: Record<string, any>
+      params?: Record<string, unknown>
       promote?: Array<{ objectID: string, position: number }>
       hide?: Array<{ objectID: string }>
-      userData?: Record<string, any>
+      userData?: Record<string, unknown>
     }
     description?: string
     enabled?: boolean
@@ -581,7 +581,7 @@ export async function searchRules(
   context?: string,
   page = 0,
   hitsPerPage = 20,
-): Promise<{ hits: any[], nbHits: number }> {
+): Promise<{ hits: Record<string, unknown>[], nbHits: number }> {
   return request('POST', `${indexPath(indexName)}/rules/search`, {
     query,
     anchoring,
@@ -1293,9 +1293,17 @@ async function updateDocuments(indexName: string, documents: DocumentOptions[]):
   return toTask(indexName, 'documentAdditionOrUpdate', await batch(indexName, requests))
 }
 
-async function getDocument(indexName: string, id: number | string, fields?: any): Promise<any> {
-  const list: string[] | undefined = Array.isArray(fields) ? fields : Array.isArray(fields?.fields) ? fields.fields : undefined
-  return await getObject(indexName, String(id), list)
+async function getDocument<T extends Record<string, unknown> = Record<string, unknown>>(
+  indexName: string,
+  id: number | string,
+  fields?: string[] | Record<string, unknown>,
+): Promise<T> {
+  const list: string[] | undefined = Array.isArray(fields)
+    ? fields
+    : Array.isArray(fields?.fields)
+      ? fields.fields as string[]
+      : undefined
+  return await getObject(indexName, String(id), list) as unknown as T
 }
 
 async function driverDeleteDocument(indexName: string, id: number): Promise<EnqueuedTask> {

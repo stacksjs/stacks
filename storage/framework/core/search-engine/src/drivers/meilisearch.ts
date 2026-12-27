@@ -258,7 +258,7 @@ async function revokeSearchKey(id: string): Promise<void> {
   await client().deleteKey(id)
 }
 
-async function addDocument(indexName: string, params: any): Promise<EnqueuedTask> {
+async function addDocument(indexName: string, params: Record<string, unknown>): Promise<EnqueuedTask> {
   return await client().index(indexName).addDocuments([params])
 }
 
@@ -270,7 +270,7 @@ async function addDocument(indexName: string, params: any): Promise<EnqueuedTask
  * task preserves the existing single-task return shape; callers wanting
  * full progress should switch to `addDocumentsInBatches` when ready.
  */
-async function addDocuments(indexName: string, params: any[]): Promise<EnqueuedTask> {
+async function addDocuments(indexName: string, params: Record<string, unknown>[]): Promise<EnqueuedTask> {
   const MAX_BATCH = 1000
   if (!Array.isArray(params)) {
     throw new TypeError('[search/meilisearch] addDocuments requires an array of documents')
@@ -289,7 +289,7 @@ async function addDocuments(indexName: string, params: any[]): Promise<EnqueuedT
   return firstTask!
 }
 
-async function getIndex(name: string): Promise<Index<Record<string, any>>> {
+async function getIndex(name: string): Promise<Index<Record<string, unknown>>> {
   return await client().getIndex(name)
 }
 
@@ -373,8 +373,13 @@ async function deleteAllDocuments(indexName: string): Promise<EnqueuedTask> {
   return await client().index(indexName).deleteAllDocuments()
 }
 
-async function getDocument<T extends Record<string, any> = Record<string, unknown>>(indexName: string, id: number | string, fields?: any): Promise<T> {
-  return await client().index(indexName).getDocument(id, fields) as T
+async function getDocument<T extends Record<string, unknown> = Record<string, unknown>>(
+  indexName: string,
+  id: number | string,
+  fields?: string[] | Record<string, unknown>,
+): Promise<T> {
+  const query = Array.isArray(fields) ? { fields } : fields
+  return await client().index(indexName).getDocument(id, query as never) as T
 }
 
 async function deleteIndex(indexName: string): Promise<EnqueuedTask> {

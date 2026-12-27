@@ -1,11 +1,12 @@
 import type {
   CreateIndexOptions,
-  SearchCuration,
-  SearchImportOptions,
-  SearchImportResult,
-  SearchImportSource,
-  SearchAlias,
+  EnqueuedTask,
+  Index,
+  IndexOptions,
+  IndexesResults,
   ScopedSearchKeyOptions,
+  SearchAlias,
+  SearchCuration,
   SearchEngineDriver,
   SearchEngineHealth,
   SearchEngineMetrics,
@@ -15,11 +16,22 @@ import type {
   SearchEngineSearchParams,
   SearchEngineSearchResponse,
   SearchFilter,
+  SearchImportOptions,
+  SearchImportResult,
+  SearchImportSource,
   SearchKey,
   SearchKeyInfo,
   SearchKeyOptions,
   SearchPreset,
 } from '@stacksjs/types'
+import type {
+  Dictionary,
+  Faceting,
+  PaginationSettings,
+  Settings,
+  Synonyms,
+  TypoTolerance,
+} from 'meilisearch'
 import { createHash, createHmac } from 'node:crypto'
 import { searchEngine } from '@stacksjs/config'
 import { unsupportedFeature } from '../errors'
@@ -103,7 +115,7 @@ function headers(extra?: Record<string, string>): Record<string, string> {
   return out
 }
 
-async function request<T = any>(
+async function request<T = unknown>(
   method: string,
   path: string,
   body?: unknown,
@@ -116,14 +128,17 @@ async function request<T = any>(
     signal: init?.signal,
   })
   const text = await res.text()
-  let parsed: any = text
+  let parsed: unknown = text
   if (text.length > 0) {
     try { parsed = JSON.parse(text) }
     catch { /* keep raw text */ }
   }
   if (!res.ok) {
-    const msg = typeof parsed === 'object' && parsed !== null
-      ? (parsed.error?.message ?? parsed.message ?? `HTTP ${res.status}`)
+    const record = typeof parsed === 'object' && parsed !== null
+      ? parsed as { error?: { message?: string }, message?: string }
+      : undefined
+    const msg = record
+      ? (record.error?.message ?? record.message ?? `HTTP ${res.status}`)
       : (text || `HTTP ${res.status}`)
     const err = new Error(`[search/zig-search] ${method} ${path} failed (${res.status}): ${msg}`) as Error & { status?: number }
     err.status = res.status
@@ -405,7 +420,7 @@ async function metrics(): Promise<SearchEngineMetrics> {
     }
   }
   const [m, cols] = await Promise.all([
-    request<any>('GET', '/metrics'),
+    request<Record<string, unknown>>('GET', '/metrics'),
     request<{ collections: Array<{ name: string, documents: number }> }>('GET', '/v1/collections'),
   ])
   const indexes = (cols.collections ?? []).map(c => ({ name: c.name, documents: Number(c.documents ?? 0) }))
@@ -416,13 +431,17 @@ async function metrics(): Promise<SearchEngineMetrics> {
   }
 }
 
-async function createIndex(name: string, options?: CreateIndexOptions): Promise<any> {
+function succeededTask(indexUid: string, extra?: { deleted?: number }): EnqueuedTask {
+  return { taskUid: 0, indexUid, status: 'succeeded', ...extra } as unknown as EnqueuedTask
+}
+
+async function createIndex(name: string, options?: CreateIndexOptions): Promise<EnqueuedTask> {
   const native = schemaToNative(name, options)
   if (isEmbedded()) {
     const engine = await embeddedEngine()
     engine.collection(name, native)
     if (options?.settings) _embeddedSettings.set(name, { ...options.settings })
-    return { taskUid: 0, indexUid: name, status: 'succeeded' }
+    return succeededTask(name)
   }
   try {
     await request('PUT', `/v1/collections/${encodeURIComponent(name)}`, native)
@@ -430,25 +449,25 @@ async function createIndex(name: string, options?: CreateIndexOptions): Promise<
   catch (err) {
     if ((err as { status?: number })?.status !== 409) throw err
   }
-  return { taskUid: 0, indexUid: name, status: 'succeeded' }
+  return succeededTask(name)
 }
 
-async function getIndex(name: string): Promise<any> {
+async function getIndex(name: string): Promise<Index> {
   if (isEmbedded()) {
     const engine = await embeddedEngine()
     if (!engine.hasCollection(name)) throw new Error(`[search/zig-search] Collection \`${name}\` not found (404)`)
     const st = engine.collection(name).stats()
-    return { uid: name, name, documents: st.documents }
+    return { uid: name, name, documents: st.documents } as unknown as Index
   }
-  return request('GET', `/v1/collections/${encodeURIComponent(name)}`)
+  return request<Index>('GET', `/v1/collections/${encodeURIComponent(name)}`)
 }
 
-async function deleteIndex(name: string): Promise<any> {
+async function deleteIndex(name: string): Promise<EnqueuedTask> {
   if (isEmbedded()) {
     const engine = await embeddedEngine()
     engine.dropCollection(name)
     _embeddedSettings.delete(name)
-    return { taskUid: 0, indexUid: name, status: 'succeeded' }
+    return succeededTask(name)
   }
   try {
     await request('DELETE', `/v1/collections/${encodeURIComponent(name)}`)
@@ -456,27 +475,27 @@ async function deleteIndex(name: string): Promise<any> {
   catch (err) {
     if ((err as { status?: number })?.status !== 404) throw err
   }
-  return { taskUid: 0, indexUid: name, status: 'succeeded' }
+  return succeededTask(name)
 }
 
-async function updateIndex(indexName: string, _params: any): Promise<any> {
-  return { taskUid: 0, indexUid: indexName, status: 'succeeded' }
+async function updateIndex(indexName: string, _params: IndexOptions): Promise<EnqueuedTask> {
+  return succeededTask(indexName)
 }
 
-async function listAllIndexes(): Promise<any> {
+async function listAllIndexes(): Promise<IndexesResults<Index[]>> {
   if (isEmbedded()) {
     const engine = await embeddedEngine()
-    const results = engine.listCollections().map(name => ({ uid: name, name, documents: engine.collection(name).stats().documents }))
+    const results = engine.listCollections().map(name => ({ uid: name, name, documents: engine.collection(name).stats().documents })) as unknown as Index[]
     return { results, total: results.length, offset: 0, limit: results.length }
   }
-  const res = await request<{ collections: any[] }>('GET', '/v1/collections')
+  const res = await request<{ collections: Index[] }>('GET', '/v1/collections')
   const results = res.collections ?? []
   return { results, total: results.length, offset: 0, limit: results.length }
 }
 
-async function addDocuments(indexName: string, docs: any[]): Promise<any> {
+async function addDocuments(indexName: string, docs: Record<string, unknown>[]): Promise<EnqueuedTask> {
   if (!Array.isArray(docs)) throw new TypeError('[search/zig-search] addDocuments requires an array')
-  if (docs.length === 0) return { taskUid: 0, indexUid: indexName, status: 'succeeded' }
+  if (docs.length === 0) return succeededTask(indexName)
 
   if (isEmbedded()) {
     const engine = await embeddedEngine()
@@ -486,7 +505,7 @@ async function addDocuments(indexName: string, docs: any[]): Promise<any> {
     const col = engine.collection(indexName)
     col.put(docs)
     col.commit()
-    return { taskUid: 0, indexUid: indexName, status: 'succeeded' }
+    return succeededTask(indexName)
   }
 
   const ndjson = `${docs.map(d => JSON.stringify(d)).join('\n')}\n`
@@ -494,10 +513,10 @@ async function addDocuments(indexName: string, docs: any[]): Promise<any> {
     rawBody: ndjson,
     contentType: 'application/x-ndjson',
   })
-  return { taskUid: 0, indexUid: indexName, status: 'succeeded' }
+  return succeededTask(indexName)
 }
 
-async function addDocument(indexName: string, doc: any): Promise<any> {
+async function addDocument(indexName: string, doc: Record<string, unknown>): Promise<EnqueuedTask> {
   return addDocuments(indexName, [doc])
 }
 
@@ -541,27 +560,27 @@ async function importDocuments(indexName: string, source: SearchImportSource, op
   return result
 }
 
-async function updateDocument(indexName: string, doc: any): Promise<any> {
+async function updateDocument(indexName: string, doc: Record<string, unknown>): Promise<EnqueuedTask> {
   return addDocuments(indexName, [doc])
 }
 
-async function updateDocuments(indexName: string, docs: any[]): Promise<any> {
+async function updateDocuments(indexName: string, docs: Record<string, unknown>[]): Promise<EnqueuedTask> {
   return addDocuments(indexName, docs)
 }
 
-async function deleteDocument(indexName: string, id: number | string): Promise<any> {
+async function deleteDocument(indexName: string, id: number | string): Promise<EnqueuedTask> {
   if (isEmbedded()) {
     const engine = await embeddedEngine()
     const col = engine.collection(indexName)
     col.delete(id)
     col.commit()
-    return { taskUid: 0, indexUid: indexName, status: 'succeeded' }
+    return succeededTask(indexName)
   }
   await request('DELETE', `/v1/collections/${encodeURIComponent(indexName)}/documents/${encodeURIComponent(String(id))}`)
-  return { taskUid: 0, indexUid: indexName, status: 'succeeded' }
+  return succeededTask(indexName)
 }
 
-async function deleteDocuments(indexName: string, filters: string | string[]): Promise<any> {
+async function deleteDocuments(indexName: string, filters: string | string[]): Promise<EnqueuedTask> {
   let deleted = 0
   for (let round = 0; round < 1000; round++) {
     const found = await search(indexName, { q: '', filter: filters, limit: 1000 })
@@ -573,10 +592,10 @@ async function deleteDocuments(indexName: string, filters: string | string[]): P
     }
     if (found.hits.length < 1000) break
   }
-  return { taskUid: 0, indexUid: indexName, status: 'succeeded', deleted }
+  return succeededTask(indexName, { deleted })
 }
 
-async function deleteAllDocuments(indexName: string): Promise<any> {
+async function deleteAllDocuments(indexName: string): Promise<EnqueuedTask> {
   let deleted = 0
   for (let round = 0; round < 1000; round++) {
     let found: SearchEngineSearchResponse
@@ -595,10 +614,10 @@ async function deleteAllDocuments(indexName: string): Promise<any> {
     }
     if (found.hits.length < 1000) break
   }
-  return { taskUid: 0, indexUid: indexName, status: 'succeeded', deleted }
+  return succeededTask(indexName, { deleted })
 }
 
-async function getDocument<T extends Record<string, any> = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
+async function getDocument<T extends Record<string, unknown> = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
   if (isEmbedded()) {
     const engine = await embeddedEngine()
     const doc = engine.collection(indexName).get<T>(id)
@@ -706,68 +725,68 @@ async function revokeSearchKey(id: string): Promise<void> {
 
 // ---- Settings, Synonyms, Curation & Presets ----
 
-async function getSettings(index: string): Promise<any> {
-  if (isEmbedded()) return _embeddedSettings.get(index) ?? {}
-  return request('GET', `/indexes/${encodeURIComponent(index)}/settings`)
+async function getSettings(index: string): Promise<Settings> {
+  if (isEmbedded()) return (_embeddedSettings.get(index) ?? {}) as Settings
+  return request<Settings>('GET', `/indexes/${encodeURIComponent(index)}/settings`)
 }
 
-async function updateSettings(index: string, settings: any): Promise<any> {
+async function updateSettings(index: string, settings: Settings): Promise<EnqueuedTask> {
   if (isEmbedded()) {
     _embeddedSettings.set(index, { ...(_embeddedSettings.get(index) ?? {}), ...settings })
-    return { taskUid: 0, indexUid: index, status: 'succeeded' }
+    return succeededTask(index)
   }
-  return request('PATCH', `/indexes/${encodeURIComponent(index)}/settings`, settings)
+  return request<EnqueuedTask>('PATCH', `/indexes/${encodeURIComponent(index)}/settings`, settings)
 }
 
-async function resetSettings(index: string): Promise<any> {
+async function resetSettings(index: string): Promise<EnqueuedTask> {
   if (isEmbedded()) {
     _embeddedSettings.delete(index)
-    return { taskUid: 0, indexUid: index, status: 'succeeded' }
+    return succeededTask(index)
   }
-  return request('DELETE', `/indexes/${encodeURIComponent(index)}/settings`)
+  return request<EnqueuedTask>('DELETE', `/indexes/${encodeURIComponent(index)}/settings`)
 }
 
-function subSetting(key: string, path: string, defaultValue: any) {
+function subSetting<TValue, TUpdate = TValue>(key: string, path: string, defaultValue: TValue) {
   return {
-    get: async (index: string) => {
-      if (isEmbedded()) return _embeddedSettings.get(index)?.[key] ?? defaultValue
-      return request('GET', `/indexes/${encodeURIComponent(index)}/settings/${path}`)
+    get: async (index: string): Promise<TValue> => {
+      if (isEmbedded()) return (_embeddedSettings.get(index)?.[key] ?? defaultValue) as TValue
+      return request<TValue>('GET', `/indexes/${encodeURIComponent(index)}/settings/${path}`)
     },
-    update: async (index: string, value: any) => {
+    update: async (index: string, value: TUpdate): Promise<EnqueuedTask> => {
       if (isEmbedded()) {
         _embeddedSettings.set(index, { ...(_embeddedSettings.get(index) ?? {}), [key]: value })
-        return { taskUid: 0, indexUid: index, status: 'succeeded' }
+        return succeededTask(index)
       }
-      return request('PUT', `/indexes/${encodeURIComponent(index)}/settings/${path}`, value)
+      return request<EnqueuedTask>('PUT', `/indexes/${encodeURIComponent(index)}/settings/${path}`, value)
     },
-    reset: async (index: string) => {
+    reset: async (index: string): Promise<EnqueuedTask> => {
       if (isEmbedded()) {
         const cur = { ...(_embeddedSettings.get(index) ?? {}) }
         delete cur[key]
         _embeddedSettings.set(index, cur)
-        return { taskUid: 0, indexUid: index, status: 'succeeded' }
+        return succeededTask(index)
       }
-      return request('DELETE', `/indexes/${encodeURIComponent(index)}/settings/${path}`)
+      return request<EnqueuedTask>('DELETE', `/indexes/${encodeURIComponent(index)}/settings/${path}`)
     },
   }
 }
 
-const filterable = subSetting('filterableAttributes', 'filterable-attributes', [])
-const displayed = subSetting('displayedAttributes', 'displayed-attributes', ['*'])
-const searchable = subSetting('searchableAttributes', 'searchable-attributes', ['*'])
-const sortable = subSetting('sortableAttributes', 'sortable-attributes', [])
-const pagination = subSetting('pagination', 'pagination', { maxTotalHits: 1000 })
-const synonyms = subSetting('synonyms', 'synonyms', {})
-const rankingRules = subSetting('rankingRules', 'ranking-rules', ['words', 'typo', 'proximity', 'attribute', 'sort', 'exactness'])
-const distinctAttribute = subSetting('distinctAttribute', 'distinct-attribute', null)
-const faceting = subSetting('faceting', 'faceting', { maxValuesPerFacet: 100 })
-const typoTolerance = subSetting('typoTolerance', 'typo-tolerance', { enabled: true })
-const dictionary = subSetting('dictionary', 'dictionary', [])
+const filterable = subSetting<string[], string[] | null>('filterableAttributes', 'filterable-attributes', [])
+const displayed = subSetting<string[], string[] | null>('displayedAttributes', 'displayed-attributes', ['*'])
+const searchable = subSetting<string[], string[] | null>('searchableAttributes', 'searchable-attributes', ['*'])
+const sortable = subSetting<string[], string[] | null>('sortableAttributes', 'sortable-attributes', [])
+const pagination = subSetting<PaginationSettings>('pagination', 'pagination', { maxTotalHits: 1000 })
+const synonyms = subSetting<Synonyms>('synonyms', 'synonyms', {})
+const rankingRules = subSetting<string[], string[] | null>('rankingRules', 'ranking-rules', ['words', 'typo', 'proximity', 'attribute', 'sort', 'exactness'])
+const distinctAttribute = subSetting<string | null>('distinctAttribute', 'distinct-attribute', null)
+const faceting = subSetting<Faceting>('faceting', 'faceting', { maxValuesPerFacet: 100 })
+const typoTolerance = subSetting<TypoTolerance, TypoTolerance | null>('typoTolerance', 'typo-tolerance', { enabled: true })
+const dictionary = subSetting<Dictionary, Dictionary | null>('dictionary', 'dictionary', [])
 
 async function listCurations(index: string): Promise<SearchCuration[]> {
   if (isEmbedded()) return []
-  const res = await request<{ items?: any[] }>('GET', `/curation_sets/${encodeURIComponent(index)}`)
-  return (res.items ?? []) as SearchCuration[]
+  const res = await request<{ items?: SearchCuration[] }>('GET', `/curation_sets/${encodeURIComponent(index)}`)
+  return res.items ?? []
 }
 
 async function upsertCuration(index: string, rule: SearchCuration): Promise<SearchCuration> {
