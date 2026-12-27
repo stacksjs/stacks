@@ -377,6 +377,16 @@ function getQueueDriver(): string {
   return resolveQueueDriver(workerConnection)
 }
 
+/** The worker `worker:started` was raised for, until `worker:stopped` is. */
+let announcedWorker: { workerId: string, queueName?: string } | undefined
+
+async function announceWorkerStopped(): Promise<void> {
+  const worker = announcedWorker
+  announcedWorker = undefined
+  if (worker)
+    await raiseQueueEvent('worker:stopped', worker)
+}
+
 async function monitorWorker(id: string): Promise<() => Promise<void>> {
   const { getWorkerTracker, getGlobalMetrics } = await import('./events')
   let writing: Promise<void> | undefined
@@ -446,7 +456,8 @@ export async function startProcessor(
     getWorkerTracker().register(workerId, queueName || '*')
     monitoredId = workerId
     stopMonitor = await monitorWorker(monitoredId)
-
+    announcedWorker = { workerId, queueName }
+    await raiseQueueEvent('worker:started', announcedWorker)
     if (queueDriver === 'redis') {
       log.info('Using Redis queue driver (bun-queue)')
       const named = namedWorkerQueues(queueName)
@@ -497,6 +508,7 @@ export async function startProcessor(
     const { getWorkerTracker } = await import('./events')
     if (monitoredId) getWorkerTracker().unregister(monitoredId)
     await stopMonitor?.()
+    await announceWorkerStopped()
     activeRestartOptions = undefined
     if (workerRestartDetected && options.exitOnRestart) {
       process.exit(0)
@@ -1941,6 +1953,9 @@ export async function stopProcessor(options: { graceMs?: number } = {}): Promise
     getWorkerTracker().unregister(workerId)
   }
 
+  // Here too: on a signal the process exits as soon as this returns, which may
+  // be before the polling loop gets to say it.
+  await announceWorkerStopped()
   // The queues opened for dispatching from this process (see
   // sharedRedisQueue), so their connections and pollers do not outlive it.
   if (getQueueDriver() === 'redis') {

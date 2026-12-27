@@ -44,6 +44,8 @@ export interface QueueEventPayload {
   duration?: number
   /** Seconds until the next try, on `job:retrying`. */
   delay?: number
+  /** The worker a `worker:` event is about. */
+  workerId?: string
 }
 
 /**
@@ -60,8 +62,8 @@ export interface QueueEventMap {
   'queue:paused': QueueEventPayload & { queueName?: string }
   'queue:resumed': QueueEventPayload & { queueName?: string }
   'queue:error': QueueEventPayload & { error?: Error }
-  'worker:started': QueueEventPayload
-  'worker:stopped': QueueEventPayload
+  'worker:started': QueueEventPayload & { workerId?: string }
+  'worker:stopped': QueueEventPayload & { workerId?: string }
   'batch:added': QueueEventPayload
   'batch:completed': QueueEventPayload
   'batch:failed': QueueEventPayload & { error?: Error }
