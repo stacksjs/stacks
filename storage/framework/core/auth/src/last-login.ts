@@ -28,12 +28,13 @@ export async function recordSignIn(userId: number | string, at: Date = new Date(
       warnedMissing = true
       log.warn('[auth] users.last_login_at is missing - run `buddy migrate`. Sign-ins are not recorded for access reviews until it exists.')
     }
+
     return false
   }
 
   await db.updateTable('users')
     .set({ last_login_at: sqlDateTime(at) } as never)
-    .where('id', '=', userId)
+    .where('id', '=', userId as number)
     .execute()
   return true
 }

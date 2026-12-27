@@ -71,14 +71,18 @@ export function selectActiveTeam(opts: {
   allowAnyTeam?: boolean
   rolePriority?: Record<string, number>
 }): { teamId: number | null, role: string | null } {
+
   // The configured roles' order (`config.auth.teams.roles`), owner first.
   const priority = opts.rolePriority ?? teamRolePriority()
+
   function rank(role?: string | null): number {
     return role && Object.hasOwn(priority, role) ? priority[role]! : Number.POSITIVE_INFINITY
   }
+
   const sorted = [...(opts.memberships ?? [])].sort((a, b) => rank(a.role) - rank(b.role))
 
   const active = opts.activeTeamId == null ? null : Number(opts.activeTeamId)
+
   if (active != null && Number.isFinite(active)) {
     const member = sorted.find(x => Number(x.team_id) === active)
     if (member)
@@ -96,6 +100,7 @@ export function getActiveTeamPreference(request: TeamAuthRequest): number | null
   const raw = request.cookies?.get(ACTIVE_TEAM_COOKIE)
   if (!raw)
     return null
+
   const n = Number(raw)
   return Number.isFinite(n) && n > 0 ? n : null
 }
@@ -200,14 +205,18 @@ export async function membershipInTeam(userId: number | string, teamId: number):
 export async function tenantNamesForUser(userId: number | string): Promise<Set<string> | null> {
   if (!await tableExists('team_members'))
     return null
+
   const ids = (await activeMemberships(userId)).map(member => member.team_id)
   const names = new Set(ids.map(String))
+
   if (ids.length > 0 && await tableHasColumn('teams', 'slug')) {
     const teams = await db.selectFrom('teams').where('id', 'in', ids).select(['slug' as 'name']).execute() as unknown as Array<{ slug?: unknown }>
+
     for (const { slug } of teams) {
       if (typeof slug === 'string' && slug) names.add(slug.toLowerCase())
     }
   }
+
   return names
 }
 
@@ -215,7 +224,7 @@ export async function tenantNamesForUser(userId: number | string): Promise<Set<s
 async function activeMemberships(userId: number | string): Promise<Array<{ team_id: number, role: string | null }>> {
   const rows = await db
     .selectFrom('team_members')
-    .where('user_id', '=', userId)
+    .where('user_id', '=', userId as number)
     .where('status', '=', 'active')
     .select(['team_id', 'role'])
     .execute()
@@ -272,6 +281,7 @@ export async function resolveTeamContext(
    * code already did with `Number()` and `String()` - now it is checked.
    */
   let teamRows: Array<Record<string, unknown>> = []
+
   if (allowAny) {
     teamRows = await db.selectFrom('teams').select(['id', 'name']).execute()
   }
@@ -279,6 +289,7 @@ export async function resolveTeamContext(
     const ids = [...roleByTeam.keys()]
     teamRows = ids.length ? await db.selectFrom('teams').whereIn('id', ids).select(['id', 'name']).execute() : []
   }
+
   const teams: SwitchableTeam[] = teamRows
     .map(t => ({ id: Number(t.id), name: String(t.name), role: roleByTeam.get(Number(t.id)) || 'viewer' }))
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -333,10 +344,12 @@ async function resolveTokenUser(request: TeamAuthRequest) {
   const bearerHeader = typeof request.bearerToken === 'function' ? request.bearerToken() : undefined
   const authCookie = request.cookies?.get(cookieName)
   const token = bearerHeader ?? authCookie
+
   if (token) {
     const user = await Auth.getUserFromToken(token)
     if (user)
       return user
+
     // An explicit Bearer header or auth cookie that fails validation must fail closed
     // rather than silently falling back to a separate session_id cookie.
     return undefined

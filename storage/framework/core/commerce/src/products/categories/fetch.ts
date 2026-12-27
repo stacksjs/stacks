@@ -3,6 +3,7 @@ import type { CategoryStats } from '../../types'
 import { db } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
 import { pageOfRows } from '../../utils/page'
+
 type CategoryJsonResponse = RowOf<'categories'>
 
 /**
@@ -66,10 +67,11 @@ export async function fetchRootCategories(): Promise<CategoryJsonResponse[]> {
 /**
  * Fetch child categories for a given parent category ID
  */
-export async function fetchChildCategories(parentId: string): Promise<CategoryJsonResponse[]> {
+export async function fetchChildCategories(parentId: number | string): Promise<CategoryJsonResponse[]> {
+  const numericParentId = typeof parentId === 'number' ? parentId : Number(parentId)
   const categories = await db
     .selectFrom('categories')
-    .where('parent_category_id', '=', parentId)
+    .where('parent_category_id', '=', numericParentId)
     .where('is_active', '=', true)
     .selectAll()
     .execute()
@@ -261,6 +263,7 @@ export async function fetchCategoryTree(): Promise<CategoryTreeNode[]> {
     if (category.parent_category_id) {
       // This is a child category
       const parent = categoryMap.get(Number(category.parent_category_id))
+
       if (parent) {
         parent.children.push(categoryWithChildren)
       }

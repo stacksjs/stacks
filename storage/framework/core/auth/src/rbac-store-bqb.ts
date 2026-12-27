@@ -55,6 +55,7 @@ export function swallowDuplicate(err: unknown): void {
 function timestamp(value: unknown): string | undefined {
   if (value == null)
     return undefined
+
   return parseSqlDateTime(value)?.toISOString() ?? String(value)
 }
 
@@ -66,6 +67,7 @@ function timestamp(value: unknown): string | undefined {
 export function toRecord<T extends RoleRecord | PermissionRecord>(row: Record<string, unknown> | undefined): T | null {
   if (!row)
     return null
+
   return {
     id: Number(row.id),
     name: String(row.name),
@@ -90,6 +92,7 @@ async function insertAndFetch(
 ): Promise<RoleRecord | PermissionRecord> {
   return withIdentityAudit(async (audit) => {
     let inserted = false
+
     try {
       await (db.insertInto(table))
         .values({ name, guard_name: guardName, description: description ?? null })
@@ -117,6 +120,7 @@ async function insertAndFetch(
       // it loudly instead of returning a fake record.
       throw new Error(`[rbac] insertAndFetch(${table}, ${name}, ${guardName}) succeeded but follow-up SELECT returned nothing`)
     }
+
     if (inserted && audit && row)
       await recordModelAudit(table === 'roles' ? 'Role' : 'Permission', rec.id, null, row)
     return rec
@@ -139,7 +143,7 @@ async function pivotAttach(
   // are seeded).
   let q = db.primary.selectFrom(table).select('user_id' in cols ? 'user_id' : 'role_id')
   for (const [k, v] of Object.entries(cols))
-    q = q.where(k, '=', v)
+    q = q.where(k as never, '=', v)
   const existing = await q.limit(1).executeTakeFirst()
   if (existing)
     return
@@ -158,7 +162,7 @@ async function pivotDetach(
 ): Promise<void> {
   let q = db.deleteFrom(table)
   for (const [k, v] of Object.entries(cols))
-    q = q.where(k, '=', v)
+    q = q.where(k as never, '=', v)
   await q.execute()
 }
 
@@ -201,6 +205,7 @@ async function pivotSync(
     if (unique.length === 0) return
 
     const rows = unique.map(id => ({ [ownerColumn]: ownerId, [targetColumn]: id }))
+
     try {
       await (trx.insertInto(table)).values(rows).execute()
     }
@@ -209,6 +214,7 @@ async function pivotSync(
       // inside the same transaction so a partial-success still rolls back
       // cleanly if a later iteration throws.
       swallowDuplicate(err)
+
       for (const id of unique) {
         try {
           await (trx.insertInto(table)).values({ [ownerColumn]: ownerId, [targetColumn]: id }).execute()
@@ -233,6 +239,7 @@ const rbacSchemaCacheByScope = new WeakMap<object, RbacSchemaCache>()
 function getRbacSchemaCache(): RbacSchemaCache {
   const scope = databaseConnectionScope()
   let cache = rbacSchemaCacheByScope.get(scope)
+
   if (!cache) {
     cache = {
       scopeColumnPromise: null,
@@ -242,6 +249,7 @@ function getRbacSchemaCache(): RbacSchemaCache {
     }
     rbacSchemaCacheByScope.set(scope, cache)
   }
+
   return cache
 }
 
@@ -252,6 +260,7 @@ export function createBqbRbacStore(): RbacStore {
   // when a new database connection (e.g. disposable test DB) is bound.
   const hasUserRolesScopeColumn = (): Promise<boolean> => {
     const cache = getRbacSchemaCache()
+
     if (!cache.scopeColumnPromise) {
       cache.scopeColumnPromise = probeUserRolesScopeColumn().then((exists) => {
         if (!exists)
@@ -269,14 +278,17 @@ export function createBqbRbacStore(): RbacStore {
     const cache = getRbacSchemaCache()
     if (cache.roleTablesReady)
       return true
+
     const [hasRoles, hasUserRoles] = await Promise.all([
       tableExists('roles', db.primary),
       tableExists('user_roles', db.primary),
     ])
+
     if (hasRoles && hasUserRoles) {
       cache.roleTablesReady = true
       return true
     }
+
     return false
   }
 
@@ -284,14 +296,17 @@ export function createBqbRbacStore(): RbacStore {
     const cache = getRbacSchemaCache()
     if (cache.permissionTablesReady)
       return true
+
     const [hasPerms, hasUserPerms] = await Promise.all([
       tableExists('permissions', db.primary),
       tableExists('user_permissions', db.primary),
     ])
+
     if (hasPerms && hasUserPerms) {
       cache.permissionTablesReady = true
       return true
     }
+
     return false
   }
 
@@ -299,15 +314,18 @@ export function createBqbRbacStore(): RbacStore {
     const cache = getRbacSchemaCache()
     if (cache.rolePermissionTablesReady)
       return true
+
     const [hasPerms, hasRolePerms, hasRolesAndUsers] = await Promise.all([
       tableExists('permissions', db.primary),
       tableExists('role_permissions', db.primary),
       hasRoleTables(),
     ])
+
     if (hasPerms && hasRolePerms && hasRolesAndUsers) {
       cache.rolePermissionTablesReady = true
       return true
     }
+
     return false
   }
 
@@ -323,6 +341,7 @@ export function createBqbRbacStore(): RbacStore {
     const uniqueIds = Array.from(new Set(ids))
     if (uniqueIds.length === 0)
       return []
+
     const rows: Array<Record<string, unknown>> = await (db.primary.selectFrom('roles'))
       .select(['id', 'name', 'guard_name', 'description', 'created_at', 'updated_at'])
       .where('id', 'in', uniqueIds)
@@ -429,6 +448,7 @@ export function createBqbRbacStore(): RbacStore {
     async getUserRoles(userId: number): Promise<RoleRecord[]> {
       if (!await hasRoleTables())
         return []
+
       // INNER JOIN so deleted-but-still-referenced roles don't surface
       // as half-empty rows. `selectAllRelations` or aliased `selectAll`
       // would also work, but the explicit column list keeps the result
@@ -470,6 +490,7 @@ export function createBqbRbacStore(): RbacStore {
       const hasScope = await hasUserRolesScopeColumn()
       if (!hasScope)
         return pivotAttach('user_roles', { user_id: userId, role_id: roleId })
+
       // Check both `scope_key = ''` and `scope_key IS NULL` for unscoped existence
       const existingRows: Array<Record<string, unknown>> = await db.primary.selectFrom('user_roles')
         .select(['user_id', 'scope_key'])
@@ -478,6 +499,7 @@ export function createBqbRbacStore(): RbacStore {
         .execute()
       if (existingRows.some(r => r.scope_key == null || String(r.scope_key) === ''))
         return
+
       try {
         await db.insertInto('user_roles').values({ user_id: userId, role_id: roleId, scope_key: '' } as Record<string, unknown>).execute()
       }
@@ -490,34 +512,40 @@ export function createBqbRbacStore(): RbacStore {
       const hasScope = await hasUserRolesScopeColumn()
       if (!hasScope)
         return pivotDetach('user_roles', { user_id: userId, role_id: roleId })
-      await db.deleteFrom('user_roles').where('user_id', '=', userId).where('role_id', '=', roleId).where('scope_key', '=', '').execute()
-      await db.deleteFrom('user_roles').where('user_id', '=', userId).where('role_id', '=', roleId).where('scope_key', 'is', null).execute()
+
+      await db.deleteFrom('user_roles').where('user_id', '=', userId).where('role_id', '=', roleId).where('scope_key' as never, '=', '').execute()
+      await db.deleteFrom('user_roles').where('user_id', '=', userId).where('role_id', '=', roleId).where('scope_key' as never, 'is', null).execute()
     },
 
     async removeAllRolesFromUser(userId: number): Promise<void> {
       const hasScope = await hasUserRolesScopeColumn()
       if (!hasScope)
         return pivotDetachAll('user_roles', 'user_id', userId)
-      await db.deleteFrom('user_roles').where('user_id', '=', userId).where('scope_key', '=', '').execute()
-      await db.deleteFrom('user_roles').where('user_id', '=', userId).where('scope_key', 'is', null).execute()
+
+      await db.deleteFrom('user_roles').where('user_id', '=', userId).where('scope_key' as never, '=', '').execute()
+      await db.deleteFrom('user_roles').where('user_id', '=', userId).where('scope_key' as never, 'is', null).execute()
     },
 
     async syncUserRoles(userId: number, roleIds: number[]): Promise<void> {
       const hasScope = await hasUserRolesScopeColumn()
       if (!hasScope)
         return pivotSync('user_roles', 'user_id', userId, 'role_id', roleIds)
+
       const unique = Array.from(new Set(roleIds))
       await db.transaction(async (rawTrx) => {
         const trx = rawTrx as unknown as typeof db
-        await trx.deleteFrom('user_roles').where('user_id', '=', userId).where('scope_key', '=', '').execute()
-        await trx.deleteFrom('user_roles').where('user_id', '=', userId).where('scope_key', 'is', null).execute()
+        await trx.deleteFrom('user_roles').where('user_id', '=', userId).where('scope_key' as never, '=', '').execute()
+        await trx.deleteFrom('user_roles').where('user_id', '=', userId).where('scope_key' as never, 'is', null).execute()
         if (unique.length === 0) return
+
         const rows = unique.map(id => ({ user_id: userId, role_id: id, scope_key: '' }))
+
         try {
           await trx.insertInto('user_roles').values(rows as unknown as Record<string, unknown>[]).execute()
         }
         catch (err) {
           swallowDuplicate(err)
+
           for (const id of unique) {
             try {
               await trx.insertInto('user_roles').values({ user_id: userId, role_id: id, scope_key: '' } as Record<string, unknown>).execute()
@@ -565,7 +593,7 @@ export function createBqbRbacStore(): RbacStore {
       await requireScopeColumn()
       await db.deleteFrom('user_roles')
         .where('user_id', '=', userId)
-        .where('scope_key', '=', scopeKey)
+        .where('scope_key' as never, '=', scopeKey)
         .execute()
     },
 
@@ -611,26 +639,33 @@ export function createBqbRbacStore(): RbacStore {
       ])
 
       const byId = new Map<number, PermissionRecord>()
+
       for (const row of directRows) {
         const record = toRecord<PermissionRecord>(row)
+
         if (record && !byId.has(record.id)) {
           byId.set(record.id, record)
         }
       }
+
       for (const row of roleRows) {
         if (hasScope && row.role_scope_key != null && String(row.role_scope_key) !== '')
           continue
+
         const record = toRecord<PermissionRecord>(row)
+
         if (record && !byId.has(record.id)) {
           byId.set(record.id, record)
         }
       }
+
       return Array.from(byId.values()).sort((a, b) => a.id - b.id)
     },
 
     async getUserDirectPermissions(userId: number): Promise<PermissionRecord[]> {
       if (!await hasPermissionTables())
         return []
+
       // See `getUserRoles` above for the bqb API contracts on
       // `innerJoin(..., '=', ...)` and array-form `.select([])`.
       const rows: Array<Record<string, unknown>> = await (db.primary.selectFrom('permissions'))
@@ -690,6 +725,7 @@ export function createBqbRbacStore(): RbacStore {
       const uniqueIds = Array.from(new Set(roleIds))
       if (uniqueIds.length === 0)
         return []
+
       const rows: Array<Record<string, unknown>> = await (db.primary.selectFrom('permissions'))
         .innerJoin('role_permissions', 'role_permissions.permission_id', '=', 'permissions.id')
         .select([
@@ -705,13 +741,16 @@ export function createBqbRbacStore(): RbacStore {
         .execute()
       const seen = new Set<number>()
       const out: PermissionRecord[] = []
+
       for (const row of rows) {
         const record = toRecord<PermissionRecord>(row)
+
         if (record && !seen.has(record.id)) {
           seen.add(record.id)
           out.push(record)
         }
       }
+
       return out
     },
 

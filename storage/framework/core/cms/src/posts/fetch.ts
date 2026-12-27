@@ -1,4 +1,5 @@
 import type { RowOf } from '@stacksjs/database/runtime'
+
 type PostJsonResponse = RowOf<'posts'>
 import { getDb } from '../database'
 import { cmsTableRef } from '../tables'
@@ -14,6 +15,7 @@ import { pageOfRows } from '../page'
 function asPost(row: unknown): PostJsonResponse | undefined {
   if (row === null || typeof row !== 'object')
     return undefined
+
   const post = { ...(row as Record<string, unknown>) }
   if (post.is_featured !== null && post.is_featured !== undefined)
     post.is_featured = post.is_featured === true || post.is_featured === 1 || post.is_featured === '1'
@@ -51,7 +53,7 @@ export async function fetchByStatus(status: 'published' | 'draft' | 'scheduled' 
   const db = await getDb()
   return asPosts(await db
     .selectFrom(cmsTableRef('posts'))
-    .where('status', '=', status)
+    .where('status', '=', status as never)
     .selectAll()
     .execute())
 }
@@ -63,7 +65,7 @@ export async function fetchByCategory(category: string): Promise<PostJsonRespons
   const db = await getDb()
   return asPosts(await db
     .selectFrom(cmsTableRef('posts'))
-    .where('category', '=', category)
+    .where('category' as never, '=', category)
     .selectAll()
     .execute())
 }
@@ -99,7 +101,7 @@ export async function fetchPublishedAfter(timestamp: number): Promise<PostJsonRe
   const db = await getDb()
   return asPosts(await db
     .selectFrom(cmsTableRef('posts'))
-    .where('published_at', '>', timestamp)
+    .where('published_at', '>', timestamp as never)
     .selectAll()
     .execute())
 }

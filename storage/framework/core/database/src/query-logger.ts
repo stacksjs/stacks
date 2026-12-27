@@ -19,6 +19,7 @@ export {
   runWithQueryDurationBudget,
   whenQueryingForLongerThan,
 } from './slow-query'
+
 export type {
   PulseQueryEntry,
   PulseQueryRecorder,
@@ -39,6 +40,7 @@ export type {
 type QueryTracker = (query: string, durationMs?: number, connection?: string) => void
 const QUERY_TRACKER_KEY = Symbol.for('stacks.database.queryTracker')
 let configuredQueryTracker: QueryTracker = () => { /* no-op until set */ }
+
 export function setQueryTracker(fn: QueryTracker): void {
   configuredQueryTracker = fn
 }
@@ -120,11 +122,14 @@ function resolveQueryLogQueue(): QueryLogQueue {
   const owner = activeSqliteTransactionOwner()
   if (!owner)
     return backgroundQueryLogQueue
+
   let queue = transactionQueryLogQueues.get(owner)
+
   if (!queue) {
     queue = { pending: [], scheduled: false, timer: null, inFlight: false }
     transactionQueryLogQueues.set(owner, queue)
   }
+
   return queue
 }
 
@@ -133,12 +138,14 @@ function clearScheduledFlush(queue: QueryLogQueue): void {
     clearTimeout(queue.timer)
     queue.timer = null
   }
+
   queue.scheduled = false
 }
 
 function scheduleQueueFlush(queue: QueryLogQueue): void {
   if (queue.scheduled)
     return
+
   queue.scheduled = true
   queue.timer = setTimeout(() => {
     queue.timer = null
@@ -170,6 +177,7 @@ async function flushQueuedQueryLogs(queue: QueryLogQueue): Promise<void> {
     return
 
   queue.inFlight = true
+
   try {
     while (queue.pending.length > 0) {
       const batch = queue.pending.splice(0, QUERY_LOG_BATCH_SIZE)
@@ -179,10 +187,13 @@ async function flushQueuedQueryLogs(queue: QueryLogQueue): Promise<void> {
       )
       if (queryLogTableMissing)
         queryLogTableMissing = !await queryLogContext.run(true, queryLogTableExists)
+
       for (const records of recordsByShape.values()) {
         if (queryLogTableMissing)
           break
+
         const stored = await queryLogContext.run(true, () => storeQueryLogs(records, records.length === 1))
+
         if (stored === 'failed') {
           for (const record of records) {
             if (await queryLogContext.run(true, () => storeQueryLogs([record])) === 'missing')
@@ -190,6 +201,7 @@ async function flushQueuedQueryLogs(queue: QueryLogQueue): Promise<void> {
           }
         }
       }
+
       for (const item of batch)
         item.resolve()
       if (!queryLogTableMissing && queue === backgroundQueryLogQueue)
@@ -219,6 +231,7 @@ export async function logQuery(event: LogEvent): Promise<void> {
     // is worse than one fewer entry, and it would poison N+1 shape counting.
     if (query) {
       const connectionName = config.database?.default || 'unknown'
+
       if (!event.__observedBySlowQuery) {
         recordQueryExecution({
           sql: query,
@@ -228,6 +241,7 @@ export async function logQuery(event: LogEvent): Promise<void> {
           slowThresholdMs: config.database?.queryLogging?.slowThreshold || 100,
         })
       }
+
       try {
         trackQuery(query, durationMs, connectionName)
       }
@@ -387,17 +401,22 @@ const warnedCaptureBindings = new Set<string>()
 function capturesBindingValues(): boolean {
   const setting = config.database?.queryLogging?.captureBindings ?? envVars.DB_QUERY_LOGGING_CAPTURE_BINDINGS
   const capture = parseCaptureBindings(setting)
+
   if (capture === null) {
     const shown = String(setting)
+
     if (!warnedCaptureBindings.has(shown)) {
       warnedCaptureBindings.add(shown)
       // eslint-disable-next-line no-console
       console.warn(`[database] queryLogging.captureBindings (DB_QUERY_LOGGING_CAPTURE_BINDINGS) is "${shown}", which is not true, false, 1, 0, yes, no, on or off; query logs keep only the type of each binding.`)
     }
+
     return false
   }
+
   if (capture !== undefined)
     return capture
+
   const appEnv = config.app?.env
   return appEnv !== 'production' && appEnv !== 'prod'
 }
@@ -415,15 +434,19 @@ function sensitiveColumns(): readonly unknown[] {
   const setting: unknown = config.database?.queryLogging?.sensitiveColumns
   if (setting === undefined || setting === null)
     return []
+
   const entries = Array.isArray(setting) ? setting : [setting]
+
   for (const entry of entries) {
     const shown = String(entry)
+
     if (parseSensitiveColumn(entry) === undefined && !warnedSensitiveColumns.has(shown)) {
       warnedSensitiveColumns.add(shown)
       // eslint-disable-next-line no-console
       console.warn(`[database] queryLogging.sensitiveColumns has "${shown}", which is not a column or table.column; it marks nothing as sensitive.`)
     }
   }
+
   return entries
 }
 
@@ -596,9 +619,11 @@ async function enhanceWithQueryAnalysis(logRecord: QueryLogRecord, parameters?: 
 
     // Add tags based on query type and tables
     const tags = [type]
+
     if (tables && tables.length > 0) {
       tags.push(...tables.map(table => `table:${table}`))
     }
+
     logRecord.tags = JSON.stringify(tags)
   }
   catch (error) {
@@ -637,6 +662,7 @@ async function getExplainPlan(query: string, parameters?: any[]): Promise<Explai
     // Turso runs SQLite, so it explains like SQLite.
     const driver = typeof rawDriver === 'string' ? (isLibsqlDriver(rawDriver) ? 'sqlite' : rawDriver) : 'sqlite'
     if (!EXPLAIN_DIALECTS.has(driver)) return null
+
     let sqlText: string
     if (driver === 'mysql') sqlText = `EXPLAIN FORMAT=JSON ${query}`
     else if (driver === 'postgres') sqlText = `EXPLAIN (FORMAT JSON) ${query}`
@@ -661,6 +687,7 @@ async function getExplainPlan(query: string, parameters?: any[]): Promise<Explai
       for (const row of rows as Array<{ detail?: string }>) {
         const detail = row?.detail || ''
         const idxMatch = detail.match(/USING (?:COVERING )?INDEX (\w+)/i)
+
         if (idxMatch && idxMatch[1]) {
           indexesUsed.push(idxMatch[1])
         }
@@ -675,9 +702,11 @@ async function getExplainPlan(query: string, parameters?: any[]): Promise<Explai
       // the "no index" signal. We do a flat scan of the JSON for `key` (used)
       // and `access_type: ALL` (full scan).
       const text = planText
+
       for (const m of text.matchAll(/"key"\s*:\s*"([^"]+)"/g)) {
         if (m[1]) indexesUsed.push(m[1])
       }
+
       for (const m of text.matchAll(/"table_name"\s*:\s*"([^"]+)"[^}]*"access_type"\s*:\s*"ALL"/g)) {
         if (m[1]) missingIndexes.push(m[1])
       }
@@ -686,9 +715,11 @@ async function getExplainPlan(query: string, parameters?: any[]): Promise<Explai
       // PG `EXPLAIN (FORMAT JSON)` returns one row with a Plan tree. The
       // signal we want is `Node Type: Seq Scan` on a relation.
       const text = planText
+
       for (const m of text.matchAll(/"Index Name"\s*:\s*"([^"]+)"/g)) {
         if (m[1]) indexesUsed.push(m[1])
       }
+
       for (const m of text.matchAll(/"Node Type"\s*:\s*"Seq Scan"[^}]*"Relation Name"\s*:\s*"([^"]+)"/g)) {
         if (m[1]) missingIndexes.push(m[1])
       }
@@ -780,6 +811,7 @@ export function queryLogRetentionCutoff(retentionDays: unknown, now: number = Da
   const days = Number(retentionDays ?? 7)
   if (!Number.isFinite(days) || days <= 0)
     return null
+
   return sqlDateTime(new Date(now - days * 86_400_000))
 }
 
@@ -788,10 +820,12 @@ function maybePruneQueryLogs(now: number = Date.now()): void {
   const cutoff = queryLogRetentionCutoff(logging?.retention, now)
   if (!cutoff || queryLogPruneInFlight)
     return
+
   const hours = Number(logging?.pruneFrequency ?? 24)
   const interval = (Number.isFinite(hours) && hours > 0 ? hours : 24) * 3_600_000
   if (lastQueryLogPrune && now - lastQueryLogPrune < interval)
     return
+
   lastQueryLogPrune = now
   queryLogPruneInFlight = queryLogContext.run(true, () => pruneExpiredQueryLogs(cutoff))
     .catch((error) => {
@@ -817,19 +851,22 @@ export function queryLogPruneSettled(): Promise<number> {
  */
 export async function pruneExpiredQueryLogs(cutoff: string, batch: number = QUERY_LOG_PRUNE_BATCH): Promise<number> {
   let pruned = 0
+
   for (;;) {
     const rows = await db
       .selectFrom('query_logs')
       .select(['id'])
       .where('executed_at', '<', cutoff)
       .limit(batch)
-      .execute() as Array<{ id: number | string }>
+      .execute()
     if (rows.length === 0)
       return pruned
+
     await db.deleteFrom('query_logs').where('id', 'in', rows.map(row => row.id)).execute()
     pruned += rows.length
     if (rows.length < batch)
       return pruned
+
     await new Promise(resolve => setTimeout(resolve, QUERY_LOG_PRUNE_PAUSE_MS))
   }
 }
@@ -842,6 +879,7 @@ async function storeQueryLogs(logRecords: QueryLogRecord[], reportFailure = true
     const values = logRecords as unknown as Record<string, unknown>[]
     const libsql = isLibsqlDriver(config.database?.default)
     const batch = libsql ? (db as unknown as { sql?: { batch?: (statements: Array<{ sql: string, args: unknown[] }>) => Promise<unknown> } }).sql?.batch : undefined
+
     if (values.length > 1 && getDatabaseDialect() === 'sqlite' && batch) {
       // Turso / libSQL: an atomic batch on its own server stream. Nothing
       // else can join it, and a failure (including a partial RAISE(FAIL)
@@ -865,6 +903,7 @@ async function storeQueryLogs(logRecords: QueryLogRecord[], reportFailure = true
       const bindings = values.flatMap(value => columns.map(column => value[column] ?? null))
       await serializeSqliteWrite(() => {
         db.unsafe('SAVEPOINT stacks_query_log_batch').executeSync()
+
         try {
           db.unsafe(statement, bindings).executeSync()
           db.unsafe('RELEASE SAVEPOINT stacks_query_log_batch').executeSync()
@@ -882,6 +921,7 @@ async function storeQueryLogs(logRecords: QueryLogRecord[], reportFailure = true
               // the connection so the WAL snapshot is not left pinned.
             }
           }
+
           throw error
         }
       })
@@ -899,16 +939,19 @@ async function storeQueryLogs(logRecords: QueryLogRecord[], reportFailure = true
       // per-row retry store those rows again.
       await db.insertInto('query_logs').values(values).execute()
     }
+
     return 'stored'
   }
   catch (error) {
     const message = error instanceof Error ? error.message : String(error)
+
     if (/no such table|does not exist|doesn't exist/i.test(message) && /query_logs/i.test(message)) {
       if (!queryLogTableMissing)
         log.debug('Query logging will start after the query_logs table is migrated.')
       queryLogTableMissing = true
       return 'missing'
     }
+
     if (reportFailure)
       log.error('Failed to store query log:', error)
     return 'failed'

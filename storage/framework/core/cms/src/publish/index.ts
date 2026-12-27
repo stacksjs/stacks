@@ -56,19 +56,20 @@ export async function publishDuePosts(now: Date = new Date()): Promise<number> {
   const cutoff = formatDate(now)
 
   let due: { id: number }[] = []
+
   try {
     const byScheduledAt = await db
       .selectFrom(cmsTableRef('posts'))
-      .where('status', '=', 'scheduled')
-      .where('scheduled_at', 'is not', null)
-      .where('scheduled_at', '<=', cutoff)
+      .where('status', '=', 'scheduled' as never)
+      .where('scheduled_at' as never, 'is not', null)
+      .where('scheduled_at' as never, '<=', cutoff)
       .select(['id'])
       .execute() as { id: number }[]
 
     const byPublishedAt = await db
       .selectFrom(cmsTableRef('posts'))
-      .where('status', '=', 'scheduled')
-      .where('scheduled_at', 'is', null)
+      .where('status', '=', 'scheduled' as never)
+      .where('scheduled_at' as never, 'is', null)
       .where('published_at', 'is not', null)
       .where('published_at', '<=', cutoff)
       .select(['id'])
@@ -87,7 +88,7 @@ export async function publishDuePosts(now: Date = new Date()): Promise<number> {
     try {
       due = await db
         .selectFrom(cmsTableRef('posts'))
-        .where('status', '=', 'scheduled')
+        .where('status', '=', 'scheduled' as never)
         .where('published_at', 'is not', null)
         .where('published_at', '<=', cutoff)
         .select(['id'])
@@ -96,6 +97,7 @@ export async function publishDuePosts(now: Date = new Date()): Promise<number> {
     catch (fallbackErr) {
       if (isMissingColumnOrTableError(fallbackErr))
         return 0
+
       throw fallbackErr
     }
   }

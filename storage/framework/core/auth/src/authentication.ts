@@ -96,11 +96,14 @@ const REQUEST_AUTH_STATE_KEY = Symbol.for('stacks.requestAuthState')
 function authStateOrNull(): RequestAuthState | null {
   const req = getCurrentRequest() as (EnhancedRequest & { [k: symbol]: unknown }) | undefined
   if (!req) return null
+
   let state = req[REQUEST_AUTH_STATE_KEY] as RequestAuthState | undefined
+
   if (!state) {
     state = {}
     ;(req as Record<symbol, unknown>)[REQUEST_AUTH_STATE_KEY] = state
   }
+
   return state
 }
 
@@ -138,14 +141,14 @@ function errorText(error: unknown): string {
 async function revokeObservedIdleAccessToken(accessToken: AccessTokenActivity): Promise<void> {
   let revoke = db.updateTable('oauth_access_tokens')
     .set({ revoked: true })
-    .where('id', '=', accessToken.id)
+    .where('id', '=', accessToken.id as number)
     .where('revoked', '=', false)
 
   // `== null`: a row read without the column is as unseen as one holding NULL,
   // and `updated_at = undefined` would match nothing.
   revoke = accessToken.updated_at == null
     ? revoke.whereNull('updated_at')
-    : revoke.where('updated_at', '=', accessToken.updated_at)
+    : revoke.where('updated_at', '=', accessToken.updated_at as string | Date)
 
   try {
     await revoke.execute()
@@ -172,7 +175,7 @@ async function touchAccessToken(id: unknown, at: string): Promise<boolean> {
   try {
     await db.updateTable('oauth_access_tokens')
       .set({ updated_at: at })
-      .where('id', '=', id)
+      .where('id', '=', id as number)
       .execute()
     return true
   }
@@ -248,6 +251,7 @@ async function recordTokenUse(row: BearerRow): Promise<unknown> {
   const now = new Date()
   if (last && now.getTime() - last.getTime() < every)
     return row.updated_at
+
   const at = formatDate(now)
   return await touchAccessToken(row.id, at) ? at : row.updated_at
 }
@@ -283,8 +287,10 @@ export class Auth {
       const row = await query.executeTakeFirst()
       return row && !isDisabledAccount(row) ? hydrateRow(User, row) as UserModel : null
     }
+
     if (await isUserDisabled(userId))
       return null
+
     return await User.find(userId)
   }
 
@@ -314,6 +320,7 @@ export class Auth {
           const numericId = Number(id)
           if (!Number.isFinite(numericId))
             return null
+
           return (await this.findUserById(numericId)) ?? null
         },
         retrieveByCredentials: async (credentials: AuthCredentials) => {
@@ -321,6 +328,7 @@ export class Auth {
           const rawEmail = credentials[username]
           if (!rawEmail)
             return null
+
           return (await findAuthUserByEmail(normalizeAuthEmail(rawEmail))) ?? null
         },
         validateCredentials: async (user: UserModel, credentials: AuthCredentials) => {
@@ -333,6 +341,7 @@ export class Auth {
           const verified = await this.verifyCredentials(credentials)
           if (!verified)
             return null
+
           schedulePasswordRehash(verified.user.id!, verified.plaintext, verified.hash)
           return verified.user
         },
@@ -342,6 +351,7 @@ export class Auth {
         const sessionId = req.cookie?.('session_id')
         if (!sessionId)
           return undefined
+
         return await sessionUser(sessionId)
       },
       // The API guard announces these where it issues and revokes its
@@ -351,6 +361,7 @@ export class Auth {
       onLogin: (user, options) => {
         if ((options as { recordSignIn?: boolean } | undefined)?.recordSignIn === false || user.id == null)
           return
+
         announceSecurityEvent('user:logged-in', { id: user.id, email: typeof user.email === 'string' ? user.email : '' })
       },
       onLogout: async (user) => {
@@ -494,6 +505,7 @@ export class Auth {
     // and cannot be used as a client-ID enumeration oracle. See #1861 L-2.
     const dummyClientHash = DUMMY_BCRYPT_HASH
     const provided = Buffer.from(clientSecret)
+
     if (!client?.secret) {
       await verifyHash(clientSecret.slice(0, 72), dummyClientHash).catch(() => false)
       return null
@@ -511,14 +523,17 @@ export class Auth {
         await verifyHash(clientSecret.slice(0, 32), dummyClientHash).catch(() => false)
         return null
       }
+
       return await verifyHash(clientSecret, stored) ? client as unknown as OAuthClientRow : null
     }
 
     const storedBuf = Buffer.from(stored)
+
     if (storedBuf.length !== provided.length) {
       timingSafeEqual(storedBuf, storedBuf)
       return null
     }
+
     return timingSafeEqual(storedBuf, provided) ? client as unknown as OAuthClientRow : null
   }
 
@@ -561,21 +576,26 @@ export class Auth {
       const guard = this.guard()
       if (typeof guard.attempt === 'function')
         return await guard.attempt(credentials)
+
       return Boolean(await guard.login(credentials))
     }
+
     return this.apiAttempt(credentials)
   }
 
   private static async apiAttempt(credentials: AuthCredentials): Promise<boolean> {
     const verified = await this.verifyCredentials(credentials)
     if (!verified) return false
+
     schedulePasswordRehash(verified.user.id!, verified.plaintext, verified.hash)
     const state = authStateOrNull()
+
     if (state) {
       state.authUser = verified.user
       state.viaRemember = false
       state.rotatedRememberCookie = undefined
     }
+
     return true
   }
 
@@ -589,6 +609,7 @@ export class Auth {
     // Validate email first to avoid unnecessary work and prevent timing leaks
     if (!rawEmail)
       return null
+
     const email = normalizeAuthEmail(rawEmail)
 
     // Per-email lockout enforcement. Without this check the framework
@@ -623,6 +644,7 @@ export class Auth {
     // check, and each has to count against the limit before it is answered.
     const matches = hashCheck && user !== undefined
     const locked = isRateLimited || (matches ? await RateLimiter.isRateLimited(email) : !await RateLimiter.recordFailedAttempt(email))
+
     if (locked) {
       announceSecurityEvent('user:login-failed', { id: user?.id ?? null, email, reason: 'locked' })
       return null
@@ -637,6 +659,7 @@ export class Auth {
         announceSecurityEvent('user:login-failed', { id: user.id ?? null, email, reason: 'disabled' })
         return null
       }
+
       await RateLimiter.resetAttempts(email)
       return { user, plaintext: authPass, hash: hashToVerify }
     }
@@ -652,6 +675,7 @@ export class Auth {
   public static async validate(credentials: AuthCredentials): Promise<boolean> {
     if (!this.isDefaultApiGuard())
       return this.guard().validate(credentials)
+
     return this.apiValidate(credentials)
   }
 
@@ -773,6 +797,7 @@ export class Auth {
   public static async logout(): Promise<void> {
     if (!this.isDefaultApiGuard())
       return this.guard().logout()
+
     return this.apiLogout()
   }
 
@@ -795,6 +820,7 @@ export class Auth {
       }
       else if (currentRequest) {
         const rememberCookie = extractRememberCookie(currentRequest)
+
         if (rememberCookie) {
           const verified = await verifyRememberCookie(rememberCookie, this.getRememberTokenStore(), { rotate: false, ownerType: 'users' })
           if (verified.valid && verified.userId !== undefined)
@@ -828,6 +854,7 @@ export class Auth {
       state.viaRemember = false
       state.rotatedRememberCookie = undefined
     }
+
     // Middleware and request macros keep their own cached user/token markers.
     // Clear them only after revocation succeeds, just like the Auth state.
     if (currentRequest) {
@@ -865,6 +892,7 @@ export class Auth {
         .where('id', '=', user.id)
         .select('password')
         .executeTakeFirst()
+
       if (row && typeof (row as { password?: unknown }).password === 'string') {
         storedHash = (row as { password: string }).password
       }
@@ -899,6 +927,7 @@ export class Auth {
   public static async user(): Promise<UserModel | undefined> {
     if (!this.isDefaultApiGuard())
       return this.guard().user()
+
     return this.apiUser()
   }
 
@@ -908,17 +937,20 @@ export class Auth {
     const impersonating = currentRequest?.headers.has(IMPERSONATION_HEADER) ?? false
     if (state?.authUser && !impersonating)
       return state.authUser
+
     if (impersonating) {
       if (state) {
         state.authUser = undefined
         state.viaRemember = false
         state.rotatedRememberCookie = undefined
       }
+
       clearRequestImpersonation()
     }
 
     const bearerToken = this.getBearerToken()
     if (impersonating && !bearerToken) return undefined
+
     // Public pages have no middleware to prime this state. Resolve the same
     // credentials as guarded pages, without falling back from an invalid
     // explicit token to a different user's session.
@@ -932,17 +964,21 @@ export class Auth {
         state.authUser = user
         state.viaRemember = false
       }
+
       return user
     }
 
     // Fallback to remember-me cookie when no explicit bearer token or session matched.
     if (!bearerToken && !impersonating && currentRequest) {
       const rememberCookie = extractRememberCookie(currentRequest)
+
       if (rememberCookie) {
         const verified = await verifyRememberCookie(rememberCookie, this.getRememberTokenStore(), { graceSeconds: REMEMBER_ROTATION_GRACE_SECONDS, ownerType: 'users' })
+
         if (verified.valid && verified.userId !== undefined) {
           const numericId = Number(verified.userId)
           user = Number.isFinite(numericId) ? (await this.findUserById(numericId)) ?? undefined : undefined
+
           if (user && state) {
             state.authUser = user
             state.viaRemember = true
@@ -962,6 +998,7 @@ export class Auth {
   public static async check(): Promise<boolean> {
     if (!this.isDefaultApiGuard())
       return this.guard().check()
+
     return this.apiCheck()
   }
 
@@ -987,6 +1024,7 @@ export class Auth {
       const uid = await this.guard().id()
       return uid !== undefined ? Number(uid) : undefined
     }
+
     const user = await this.apiUser()
     return user?.id
   }
@@ -1000,11 +1038,13 @@ export class Auth {
       this.guard().setUser(user)
       return
     }
+
     this.apiSetUser(user)
   }
 
   private static apiSetUser(user: UserModel | undefined): void {
     const state = authStateOrNull()
+
     if (state) {
       state.authUser = user
       state.viaRemember = false
@@ -1127,6 +1167,7 @@ export class Auth {
       const current = await currentQuery.executeTakeFirst()
       if (!current || current.revoked || current.secret !== client.secret)
         throw new HttpError(401, 'Invalid client credentials')
+
       const issued = await this.createTokenForUser(user, signInTokenOptions({ name: 'user-auth-token', clientId: client.id }))
       await signedIn({ id: user.id as number, email: user.email })
       return { user, token: issued.plainTextToken }
@@ -1218,22 +1259,27 @@ export class Auth {
     // outlive the credential's own expiry, the same rule `currentAccessToken`
     // applies to its cached row.
     const state = authStateOrNull()
+
     if (state && impersonating) {
       state.authUser = undefined
       state.currentToken = undefined
       state.resolvedToken = undefined
     }
+
     const resolved = state?.resolvedToken
+
     if (!impersonating && resolved && resolved.token === token && !resolved.accessToken.revoked
       && (resolved.accessToken.expiresAt == null || resolved.accessToken.expiresAt.getTime() > Date.now()))
       return resolved.user
 
     const user = await this.resolveUserFromToken(token)
+
     if (state) {
       state.resolvedToken = !impersonating && user && state.currentToken
         ? { token, user, accessToken: state.currentToken }
         : undefined
     }
+
     return user
   }
 
@@ -1292,6 +1338,7 @@ export class Auth {
 
     const currentRequest = getCurrentRequest()
     const stateForToken = authStateOrNull()
+
     if (currentRequest?.headers.has(IMPERSONATION_HEADER)) {
       // Never populate or retain the actor's wildcard `['*']` token on an
       // impersonation request — neither when rejected nor while viewing a subject.
@@ -1301,8 +1348,10 @@ export class Auth {
       // Bind the support context to the same credential the request actually
       // supplied. An arbitrary token passed by application code cannot switch it.
       if (requestToken(currentRequest) !== token) return undefined
+
       const session = await resolveRequestImpersonation(Number(user.id), String(accessToken.id))
       if (!session) return undefined
+
       return await User.find(session.subjectId) ?? undefined
     }
 
@@ -1317,11 +1366,13 @@ export class Auth {
     const currentRequest = getCurrentRequest()
     if (!currentRequest || currentRequest.headers.has(IMPERSONATION_HEADER))
       throw new HttpError(403, 'Impersonation is not authorized.')
+
     const bearer = requestToken(currentRequest)
     const actor = bearer ? await this.getUserFromToken(bearer) : undefined
     const token = await this.currentAccessToken()
     if (!actor || !token) throw new HttpError(401, 'Unauthenticated.')
     if (!token.abilities.includes('*')) throw new HttpError(403, 'A full administrator session is required.')
+
     return authenticatedImpersonationService(Number(actor.id), String(token.id)).start(subjectId, reason)
   }
 
@@ -1329,10 +1380,12 @@ export class Auth {
     const currentRequest = getCurrentRequest()
     if (!currentRequest || currentRequest.headers.has(IMPERSONATION_HEADER))
       throw new HttpError(403, 'Use the original administrator session to exit support viewing.')
+
     const bearer = requestToken(currentRequest)
     const actor = bearer ? await this.getUserFromToken(bearer) : undefined
     const token = await this.currentAccessToken()
     if (!actor || !token) throw new HttpError(401, 'Unauthenticated.')
+
     await authenticatedImpersonationService(Number(actor.id), String(token.id)).end(credential)
   }
 
@@ -1346,11 +1399,13 @@ export class Auth {
       return undefined
 
     const state = authStateOrNull()
+
     if (state?.currentToken) {
       // Request-local caching must not extend a credential's lifetime.
       const cached = state.currentToken
       if (cached.revoked || (cached.expiresAt != null && !(cached.expiresAt.getTime() > Date.now())))
         return undefined
+
       return cached
     }
 
@@ -1421,6 +1476,7 @@ export class Auth {
     const token = await this.currentAccessToken()
     if (!token) return false
     if (token.abilities.includes('*')) return true
+
     return abilities.every(a => token.abilities.includes(a))
   }
 
@@ -1432,6 +1488,7 @@ export class Auth {
     const token = await this.currentAccessToken()
     if (!token) return false
     if (token.abilities.includes('*')) return true
+
     return abilities.some(a => token.abilities.includes(a))
   }
 
@@ -1586,11 +1643,13 @@ export class Auth {
       const deadline = parseSqlDateTime(owner.expires_at)
       if (owner.expires_at != null && (!deadline || deadline.getTime() <= Date.now()))
         return null
+
       const existing = await findRawToken(oldToken)
       if (!existing || existing.grantId != null || Number(existing.id) !== Number(owner.id)) return null
 
       const user = await User.find(Number(owner.tokenable_id))
       if (!user) return null
+
       await revokeRawToken(oldToken)
 
       const result = await this.createTokenForUser(user, {
@@ -1623,6 +1682,7 @@ export class Auth {
   public static async once(credentials: AuthCredentials): Promise<boolean> {
     if (!this.isDefaultApiGuard())
       return this.guard().once(credentials)
+
     return this.apiOnce(credentials)
   }
 
@@ -1632,11 +1692,13 @@ export class Auth {
       return false
 
     const state = authStateOrNull()
+
     if (state) {
       state.authUser = verified.user
       state.viaRemember = false
       state.rotatedRememberCookie = undefined
     }
+
     return true
   }
 
@@ -1647,6 +1709,7 @@ export class Auth {
   public static async onceUsingId(id: number | string): Promise<UserModel | false> {
     if (!this.isDefaultApiGuard())
       return this.guard().onceUsingId(id)
+
     return this.apiOnceUsingId(id)
   }
 
@@ -1660,11 +1723,13 @@ export class Auth {
       return false
 
     const state = authStateOrNull()
+
     if (state) {
       state.authUser = user
       state.viaRemember = false
       state.rotatedRememberCookie = undefined
     }
+
     return user
   }
 
@@ -1733,6 +1798,7 @@ export class Auth {
       return cached as AuthGuard<TUser>
 
     const custom = this.customGuards.get(target)
+
     if (custom) {
       const instance = typeof custom === 'function' ? custom(target) : custom
       this.resolvedGuards.set(target, instance)
@@ -1794,6 +1860,7 @@ export class Auth {
   public static viaRemember(): boolean {
     if (!this.isDefaultApiGuard())
       return this.guard().viaRemember()
+
     return this.apiViaRemember()
   }
 
@@ -1808,6 +1875,7 @@ export class Auth {
    */
   public static clearState(): void {
     const state = authStateOrNull()
+
     if (state) {
       state.authUser = undefined
       state.currentToken = undefined

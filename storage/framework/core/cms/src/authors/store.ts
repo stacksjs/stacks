@@ -1,4 +1,5 @@
 import type { RowOf } from '@stacksjs/database/runtime'
+
 type AuthorJsonResponse = RowOf<'authors'>
 type NewAuthor = Partial<AuthorJsonResponse>
 import { randomUUIDv7 } from 'bun'
@@ -13,6 +14,7 @@ interface AuthorData {
   name: string
   email: string
 }
+
 /**
  * Find an existing author by email, or create a new one if not found
  *
@@ -21,14 +23,17 @@ interface AuthorData {
  */
 export async function findOrCreate(data: AuthorData): Promise<AuthorJsonResponse> {
   const db = await getDb()
+
   try {
     // By email only. Two people can share a name, and matching on it gave the
     // second one the first one's author record, and their posts with it.
-    const existingAuthor = await db
-      .selectFrom(cmsTableRef('authors'))
-      .where('email', '=', data.email)
-      .selectAll()
-      .executeTakeFirst()
+    const existingAuthor = data.email
+      ? await db
+          .selectFrom(cmsTableRef('authors'))
+          .where('email', '=', data.email)
+          .selectAll()
+          .executeTakeFirst()
+      : undefined
 
     // If author exists, return it
     if (existingAuthor)
@@ -106,14 +111,17 @@ export async function findOrCreate(data: AuthorData): Promise<AuthorJsonResponse
  */
 export async function store(data: NewAuthor): Promise<AuthorJsonResponse> {
   const db = await getDb()
+
   try {
     // By email only. Two people can share a name, and matching on it gave the
     // second one the first one's author record, and their posts with it.
-    const existingAuthor = await db
-      .selectFrom(cmsTableRef('authors'))
-      .where('email', '=', data.email)
-      .selectAll()
-      .executeTakeFirst()
+    const existingAuthor = data.email
+      ? await db
+          .selectFrom(cmsTableRef('authors'))
+          .where('email', '=', data.email)
+          .selectAll()
+          .executeTakeFirst()
+      : undefined
 
     // If author exists, return it
     if (existingAuthor)

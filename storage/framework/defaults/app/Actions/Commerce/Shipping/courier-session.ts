@@ -16,12 +16,16 @@ export type CourierSessionResult =
  */
 export async function courierFromSession(request: RequestInstance): Promise<CourierSessionResult> {
   const user = await request.user()
-  if (!user)
+  if (!user || user.id == null)
     return { error: response.unauthorized('Authentication required') }
+
+  const userId = Number(user.id)
+  if (!Number.isFinite(userId))
+    return { error: response.forbidden('This account is not a courier') }
 
   const courier = await db
     .selectFrom('couriers')
-    .where('user_id', '=', user.id)
+    .where('user_id', '=', userId)
     .select(['id'])
     .executeTakeFirst() as { id: number } | undefined
 

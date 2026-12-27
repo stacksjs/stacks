@@ -3,6 +3,7 @@ import { db, matchedRows } from '@stacksjs/database/runtime'
 import { asModelRow } from '../../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import type { ProductUnitWriteData } from './types'
+
 type ProductUnitJsonResponse = ModelRow<typeof ProductUnit>
 type ProductUnitUpdate = UpdateModelData<typeof ProductUnit>
 
@@ -30,6 +31,7 @@ export async function update(id: number, data: ProductUnitWriteData): Promise<Pr
 
       const unitType = data.type ?? current.type
       const isDefault = data.is_default ?? Boolean(current.is_default)
+
       if (isDefault && unitType) {
         await trx
           .updateTable('product_units')
@@ -88,6 +90,14 @@ export async function bulkUpdate(data: ProductUnitUpdate[]): Promise<number> {
         : { ...unitRecord }
       delete (updateFields as Record<string, unknown>).id
 
+      const rawId = unitRecord.id
+      if (typeof rawId !== 'number' && typeof rawId !== 'string')
+        continue
+
+      const unitId = typeof rawId === 'number' ? rawId : Number(rawId)
+      if (!Number.isFinite(unitId))
+        continue
+
       // See carts bulkUpdate: on MySQL a unit re-saved as it already stands
       // changes nothing and was left out of the count (stacksjs/stacks#2639).
       const matched = await matchedRows(db
@@ -96,16 +106,17 @@ export async function bulkUpdate(data: ProductUnitUpdate[]): Promise<number> {
           ...updateFields,
           updated_at: formatDate(new Date()),
         })
-        .where('id', '=', unitRecord.id))
+        .where('id', '=', unitId))
 
       // If this unit is set as default, update all other units of the same type
       const fields = updateFields as Record<string, unknown>
+
       if (fields.is_default === true && fields.type) {
         await db
           .updateTable('product_units')
           .set({ is_default: false })
           .where('type', '=', fields.type as string)
-          .where('id', '!=', unitRecord.id)
+          .where('id', '!=', unitId)
           .execute()
       }
 

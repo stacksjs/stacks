@@ -29,15 +29,17 @@ export async function sealTwoFactorSecrets(): Promise<SealTwoFactorSecretsResult
   const rows = await db.primary.selectFrom('users')
     .select(['id', 'two_factor_secret'])
     .whereNotNull('two_factor_secret')
-    .execute() as Array<{ id: unknown, two_factor_secret: unknown }>
+    .execute()
   const plaintext = rows.filter(row => typeof row.two_factor_secret === 'string' && row.two_factor_secret !== '' && !isSealed(row.two_factor_secret))
   if (plaintext.length === 0)
     return { sealed: 0, remaining: 0 }
 
   let sealed = 0
+
   for (const row of plaintext) {
     const stored = row.two_factor_secret as string
     let value: string
+
     try {
       value = await seal(stored)
     }
@@ -45,6 +47,7 @@ export async function sealTwoFactorSecrets(): Promise<SealTwoFactorSecretsResult
       log.warn(`[auth] ${plaintext.length - sealed} two-factor secret(s) are stored in plaintext and could not be sealed: ${(error as Error).message}. Set APP_KEY and run migrate again.`)
       break
     }
+
     // Only the value read: a secret replaced meanwhile is already sealed.
     const result = await db.updateTable('users')
       .set({ two_factor_secret: value })

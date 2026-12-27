@@ -2,6 +2,7 @@ import type { Cart, ModelRow, UpdateModelData } from '@stacksjs/orm'
 import { db, matchedRows } from '@stacksjs/database/runtime'
 import { asModelRow } from '../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
+
 type CartJsonResponse = ModelRow<typeof Cart>
 type CartUpdate = UpdateModelData<typeof Cart>
 
@@ -52,7 +53,12 @@ export async function bulkUpdate(data: CartUpdate[]): Promise<number> {
   try {
     await db.transaction(async (trx) => {
       for (const cart of data) {
-        if (!(cart as Record<string, unknown>).id)
+        const rawId = (cart as Record<string, unknown>).id
+        if (typeof rawId !== 'number' && typeof rawId !== 'string')
+          continue
+
+        const cartId = typeof rawId === 'number' ? rawId : Number(rawId)
+        if (!Number.isFinite(cartId))
           continue
 
         // MySQL counts rows CHANGED, so a cart re-saved with the values it
@@ -64,7 +70,7 @@ export async function bulkUpdate(data: CartUpdate[]): Promise<number> {
             ...cart,
             updated_at: formatDate(new Date()),
           })
-          .where('id', '=', (cart as Record<string, unknown>).id))
+          .where('id', '=', cartId))
 
         if (matched.length > 0)
           updatedCount++

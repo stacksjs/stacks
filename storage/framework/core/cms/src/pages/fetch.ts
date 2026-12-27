@@ -1,4 +1,5 @@
 import type { RowOf } from '@stacksjs/database/runtime'
+
 type PageJsonResponse = RowOf<'pages'>
 import { getDb } from '../database'
 import { cmsTableRef } from '../tables'
@@ -82,7 +83,7 @@ export async function fetchPublishedAfter(timestamp: number): Promise<PageJsonRe
   const db = await getDb()
   return await db
     .selectFrom(cmsTableRef('pages'))
-    .where('published_at', '>', timestamp)
+    .where('published_at', '>', timestamp as never)
     .selectAll()
     .execute()
 }

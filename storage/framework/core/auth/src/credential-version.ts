@@ -14,12 +14,14 @@ export async function withVerifiedPassword<T>(
   issue: () => Promise<T>,
 ): Promise<T | null> {
   if (typeof verifiedHash !== 'string' || verifiedHash.length === 0) return null
+
   const dialect = getDatabaseDialect()
   return db.transaction(async () => {
-    let query = db.primary.selectFrom('users').where('id', '=', userId).selectAll()
+    let query = db.primary.selectFrom('users').where('id', '=', userId as number).selectAll()
     if (dialect !== 'sqlite') query = query.lockForUpdate()
     const current = await query.executeTakeFirst() as Record<string, unknown> | undefined
     if (!current || current.password !== verifiedHash || isDisabledAccount(current)) return null
+
     return issue()
   }, sqliteWriteOptions(dialect))
 }

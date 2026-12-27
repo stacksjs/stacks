@@ -1864,7 +1864,19 @@ export type FirstOf<TRow, TKind extends ChainKind> = TKind extends 'select' | 'r
       ? { numUpdatedRows: number }
       : { numDeletedRows: number }
 
-type ChainColumn<TRow> = [KnownKeys<TRow>] extends [never] ? string : (KnownKeys<TRow> & string) | `${string}.${string}`
+type KeysOfRow<TRow> = TRow extends any ? KnownKeys<TRow> & string : never
+type ColumnValueOf<TRow, K extends string> = TRow extends any ? (K extends keyof TRow ? TRow[K] : never) : never
+type ChainColumn<TRow> = [KeysOfRow<TRow>] extends [never] ? string : KeysOfRow<TRow> | `${string}.${string}`
+
+type WhereOperator = import('./types').ExpressionOperator | 'IN' | 'NOT IN' | 'IS' | 'IS NOT' | 'LIKE' | 'NOT LIKE' | 'ILIKE' | 'NOT ILIKE'
+type WhereRawValue = import('./types').Sql | import('./types').ColumnRef | { raw: string } | { toSQL: unknown } | { readonly sql: unknown }
+type WhereValueOf<TVal> = TVal | (TVal extends number | null ? boolean : never) | Date | WhereRawValue | null
+type WhereConditionObject<TRow> = [KeysOfRow<TRow>] extends [never]
+  ? Record<string, unknown>
+  : Partial<{ [K in KeysOfRow<TRow>]: WhereValueOf<ColumnValueOf<TRow, K>> }>
+type QualifiedOrRawColumn<TRow> = [KeysOfRow<TRow>] extends [never]
+  ? string | WhereRawValue
+  : `${string}.${string}` | WhereRawValue
 
 type NarrowNotNullRow<TRow, K extends string> =
   [KnownKeys<TRow>] extends [never]
@@ -1880,37 +1892,89 @@ export interface BaseFluentChain<
   TTableRow = TRow,
 > {
   where(callback: (eb: import('./types').StacksExpressionBuilder) => unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
-  where(...args: unknown[]): FluentChain<TRow, TKind, TWrite, TTableRow>
+  where(conditions: WhereConditionObject<TTableRow>): FluentChain<TRow, TKind, TWrite, TTableRow>
+  where<K extends KeysOfRow<TTableRow>>(column: K, op: 'in' | 'not in' | 'IN' | 'NOT IN', values: ReadonlyArray<WhereValueOf<ColumnValueOf<TTableRow, K>>> | FluentChain<any, any, any, any>): FluentChain<TRow, TKind, TWrite, TTableRow>
+  where<K extends KeysOfRow<TTableRow>>(column: K, op: Exclude<WhereOperator, 'in' | 'not in' | 'IN' | 'NOT IN'>, value: WhereValueOf<ColumnValueOf<TTableRow, K>>): FluentChain<TRow, TKind, TWrite, TTableRow>
+  where<K extends KeysOfRow<TTableRow>>(column: K, value: WhereValueOf<ColumnValueOf<TTableRow, K>>): FluentChain<TRow, TKind, TWrite, TTableRow>
+  where(column: QualifiedOrRawColumn<TTableRow>, op: WhereOperator, value: unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
+  where(column: QualifiedOrRawColumn<TTableRow>, value: unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
   whereNull: (column: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
   whereNotNull: <K extends ChainColumn<TTableRow>>(column: K) => FluentChain<NarrowNotNullRow<TRow, K>, TKind, TWrite, TTableRow>
-  whereIn: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
-  whereNotIn: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereIn: {
+    <K extends KeysOfRow<TTableRow>>(column: K, values: ReadonlyArray<WhereValueOf<ColumnValueOf<TTableRow, K>>> | FluentChain<any, any, any, any>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (column: QualifiedOrRawColumn<TTableRow>, values: ReadonlyArray<unknown> | FluentChain<any, any, any, any>): FluentChain<TRow, TKind, TWrite, TTableRow>
+  }
+  whereNotIn: {
+    <K extends KeysOfRow<TTableRow>>(column: K, values: ReadonlyArray<WhereValueOf<ColumnValueOf<TTableRow, K>>> | FluentChain<any, any, any, any>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (column: QualifiedOrRawColumn<TTableRow>, values: ReadonlyArray<unknown> | FluentChain<any, any, any, any>): FluentChain<TRow, TKind, TWrite, TTableRow>
+  }
   whereLike: (column: ChainColumn<TTableRow>, pattern: string, caseSensitive?: boolean) => FluentChain<TRow, TKind, TWrite, TTableRow>
   whereNotLike: (column: ChainColumn<TTableRow>, pattern: string, caseSensitive?: boolean) => FluentChain<TRow, TKind, TWrite, TTableRow>
   whereILike: (column: ChainColumn<TTableRow>, pattern: string) => FluentChain<TRow, TKind, TWrite, TTableRow>
   whereNotILike: (column: ChainColumn<TTableRow>, pattern: string) => FluentChain<TRow, TKind, TWrite, TTableRow>
-  whereBetween: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
-  whereNotBetween: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  whereBetween: {
+    <K extends KeysOfRow<TTableRow>>(column: K, range: readonly [WhereValueOf<ColumnValueOf<TTableRow, K>>, WhereValueOf<ColumnValueOf<TTableRow, K>>]): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (column: QualifiedOrRawColumn<TTableRow>, range: readonly [unknown, unknown]): FluentChain<TRow, TKind, TWrite, TTableRow>
+  }
+  whereNotBetween: {
+    <K extends KeysOfRow<TTableRow>>(column: K, range: readonly [WhereValueOf<ColumnValueOf<TTableRow, K>>, WhereValueOf<ColumnValueOf<TTableRow, K>>]): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (column: QualifiedOrRawColumn<TTableRow>, range: readonly [unknown, unknown]): FluentChain<TRow, TKind, TWrite, TTableRow>
+  }
   whereRaw: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
   whereColumn: (left: ChainColumn<TTableRow>, op: import('./types').ExpressionOperator, right: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
-  orWhere: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhere: {
+    (callback: (eb: import('./types').StacksExpressionBuilder) => unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (conditions: WhereConditionObject<TTableRow>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    <K extends KeysOfRow<TTableRow>>(column: K, op: 'in' | 'not in' | 'IN' | 'NOT IN', values: ReadonlyArray<WhereValueOf<ColumnValueOf<TTableRow, K>>> | FluentChain<any, any, any, any>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    <K extends KeysOfRow<TTableRow>>(column: K, op: Exclude<WhereOperator, 'in' | 'not in' | 'IN' | 'NOT IN'>, value: WhereValueOf<ColumnValueOf<TTableRow, K>>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    <K extends KeysOfRow<TTableRow>>(column: K, value: WhereValueOf<ColumnValueOf<TTableRow, K>>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (column: QualifiedOrRawColumn<TTableRow>, op: WhereOperator, value: unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (column: QualifiedOrRawColumn<TTableRow>, value: unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
+  }
   orWhereNull: (column: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
   orWhereNotNull: (column: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
-  orWhereIn: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
-  orWhereNotIn: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereIn: {
+    <K extends KeysOfRow<TTableRow>>(column: K, values: ReadonlyArray<WhereValueOf<ColumnValueOf<TTableRow, K>>> | FluentChain<any, any, any, any>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (column: QualifiedOrRawColumn<TTableRow>, values: ReadonlyArray<unknown> | FluentChain<any, any, any, any>): FluentChain<TRow, TKind, TWrite, TTableRow>
+  }
+  orWhereNotIn: {
+    <K extends KeysOfRow<TTableRow>>(column: K, values: ReadonlyArray<WhereValueOf<ColumnValueOf<TTableRow, K>>> | FluentChain<any, any, any, any>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (column: QualifiedOrRawColumn<TTableRow>, values: ReadonlyArray<unknown> | FluentChain<any, any, any, any>): FluentChain<TRow, TKind, TWrite, TTableRow>
+  }
   orWhereLike: (column: ChainColumn<TTableRow>, pattern: string, caseSensitive?: boolean) => FluentChain<TRow, TKind, TWrite, TTableRow>
   orWhereNotLike: (column: ChainColumn<TTableRow>, pattern: string, caseSensitive?: boolean) => FluentChain<TRow, TKind, TWrite, TTableRow>
   orWhereILike: (column: ChainColumn<TTableRow>, pattern: string) => FluentChain<TRow, TKind, TWrite, TTableRow>
   orWhereColumn: (left: ChainColumn<TTableRow>, op: import('./types').ExpressionOperator, right: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
-  andWhere: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
-  whereAny: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
-  whereAll: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
-  whereNone: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  andWhere: {
+    (callback: (eb: import('./types').StacksExpressionBuilder) => unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (conditions: WhereConditionObject<TTableRow>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    <K extends KeysOfRow<TTableRow>>(column: K, op: 'in' | 'not in' | 'IN' | 'NOT IN', values: ReadonlyArray<WhereValueOf<ColumnValueOf<TTableRow, K>>> | FluentChain<any, any, any, any>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    <K extends KeysOfRow<TTableRow>>(column: K, op: Exclude<WhereOperator, 'in' | 'not in' | 'IN' | 'NOT IN'>, value: WhereValueOf<ColumnValueOf<TTableRow, K>>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    <K extends KeysOfRow<TTableRow>>(column: K, value: WhereValueOf<ColumnValueOf<TTableRow, K>>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (column: QualifiedOrRawColumn<TTableRow>, op: WhereOperator, value: unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (column: QualifiedOrRawColumn<TTableRow>, value: unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
+  }
+  whereAny: {
+    <K extends KeysOfRow<TTableRow>>(columns: readonly K[], op: WhereOperator, value: WhereValueOf<ColumnValueOf<TTableRow, K>> | ReadonlyArray<WhereValueOf<ColumnValueOf<TTableRow, K>>>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    <K extends KeysOfRow<TTableRow>>(columns: readonly K[], value: WhereValueOf<ColumnValueOf<TTableRow, K>>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (columns: ReadonlyArray<QualifiedOrRawColumn<TTableRow>>, opOrValue: unknown, value?: unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
+  }
+  whereAll: {
+    <K extends KeysOfRow<TTableRow>>(columns: readonly K[], op: WhereOperator, value: WhereValueOf<ColumnValueOf<TTableRow, K>> | ReadonlyArray<WhereValueOf<ColumnValueOf<TTableRow, K>>>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    <K extends KeysOfRow<TTableRow>>(columns: readonly K[], value: WhereValueOf<ColumnValueOf<TTableRow, K>>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (columns: ReadonlyArray<QualifiedOrRawColumn<TTableRow>>, opOrValue: unknown, value?: unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
+  }
+  whereNone: {
+    <K extends KeysOfRow<TTableRow>>(columns: readonly K[], op: WhereOperator, value: WhereValueOf<ColumnValueOf<TTableRow, K>> | ReadonlyArray<WhereValueOf<ColumnValueOf<TTableRow, K>>>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    <K extends KeysOfRow<TTableRow>>(columns: readonly K[], value: WhereValueOf<ColumnValueOf<TTableRow, K>>): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (columns: ReadonlyArray<QualifiedOrRawColumn<TTableRow>>, opOrValue: unknown, value?: unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
+  }
   having: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
   groupBy: (...columns: Array<ChainColumn<TTableRow> | import('./types').Sql | import('./types').ColumnRef>) => FluentChain<TRow, TKind, TWrite, TTableRow>
   orderBy: (column: ChainColumn<TTableRow> | import('./types').Sql | import('./types').ColumnRef, direction?: 'asc' | 'desc') => FluentChain<TRow, TKind, TWrite, TTableRow>
   limit: (n: number) => FluentChain<TRow, TKind, TWrite, TTableRow>
   offset: (n: number) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  select<K extends KnownKeys<TRow> & string>(column: K): FluentChain<Pick<TRow, K>, TKind, TWrite, TTableRow>
   select<K extends KnownKeys<TRow> & string>(columns: readonly K[]): FluentChain<Pick<TRow, K>, TKind, TWrite, TTableRow>
   select(selection: ((eb: import('./types').StacksExpressionBuilder) => unknown) | ReadonlyArray<string | ((eb: import('./types').StacksExpressionBuilder) => unknown) | unknown>): FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
   select(...args: unknown[]): FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
@@ -1919,16 +1983,17 @@ export interface BaseFluentChain<
   selectRaw: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
   distinct: () => FluentChain<TRow, TKind, TWrite, TTableRow>
   distinctOn: (...columns: ChainColumn<TTableRow>[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
-  innerJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
-  leftJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
-  rightJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
-  fullJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
-  crossJoin: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  innerJoin: (table: TableName, ...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  leftJoin: (table: TableName, ...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  rightJoin: (table: TableName, ...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  fullJoin: (table: TableName, ...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
+  crossJoin: (table: TableName, ...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
   with: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, TTableRow>
   union: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
   unionAll: (...args: unknown[]) => FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
   values: (values: TWrite | ReadonlyArray<TWrite>) => FluentChain<TRow, TKind, TWrite, TTableRow>
   set: (values: TWrite) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  returning<K extends KnownKeys<TRow> & string>(column: K): FluentChain<Pick<TRow, K>, 'returning', TWrite, TTableRow>
   returning<K extends KnownKeys<TRow> & string>(columns: readonly K[]): FluentChain<Pick<TRow, K>, 'returning', TWrite, TTableRow>
   returning(...args: unknown[]): FluentChain<Record<string, unknown>, 'returning', TWrite, TTableRow>
   returningAll: () => FluentChain<TRow, 'returning', TWrite, TTableRow>
@@ -1981,14 +2046,17 @@ export interface BaseFluentChain<
   has: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
   havingRaw: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
   inRandomOrder: () => FluentChain<TRow, TKind, TWrite, TTableRow>
-  join: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, Record<string, unknown>>
+  join: (table: TableName, ...args: unknown[]) => FluentChain<TRow, TKind, TWrite, Record<string, unknown>>
   joinSub: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, Record<string, unknown>>
   latest: (column?: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
   leftJoinSub: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, Record<string, unknown>>
   lockForUpdate: () => FluentChain<TRow, TKind, TWrite, TTableRow>
   oldest: (column?: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
   onlyTrashed: () => FluentChain<TRow, TKind, TWrite, TTableRow>
-  orWhereBetween: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orWhereBetween: {
+    <K extends KeysOfRow<TTableRow>>(column: K, range: readonly [WhereValueOf<ColumnValueOf<TTableRow, K>>, WhereValueOf<ColumnValueOf<TTableRow, K>>]): FluentChain<TRow, TKind, TWrite, TTableRow>
+    (column: QualifiedOrRawColumn<TTableRow>, range: readonly [unknown, unknown]): FluentChain<TRow, TKind, TWrite, TTableRow>
+  }
   orWhereExists: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
   orWhereGroup: (callback: (qb: FluentChain<TRow, TKind, TWrite, TTableRow>) => unknown) => FluentChain<TRow, TKind, TWrite, TTableRow>
   orWhereNested: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>

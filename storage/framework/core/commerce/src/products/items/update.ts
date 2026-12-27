@@ -4,6 +4,7 @@ import { asModelRow } from '../../utils/model-row'
 import { parseNumberInput, parsePositiveId } from '@stacksjs/validation/input'
 import { restockedQuantity } from '../../inventory'
 import { formatDate, withLockedRow } from '@stacksjs/orm'
+
 type ProductJsonResponse = ModelRow<typeof Product>
 type ProductUpdate = UpdateModelData<typeof Product>
 import { adjustInventoryOnConnection } from '../../utils/inventory-adjustment'
@@ -60,7 +61,12 @@ export async function bulkUpdate(data: ProductUpdate[]): Promise<number> {
   try {
     await db.transaction(async (trx) => {
       for (const item of data) {
-        if (!(item as Record<string, unknown>).id)
+        const rawId = (item as Record<string, unknown>).id
+        if (typeof rawId !== 'number' && typeof rawId !== 'string')
+          continue
+
+        const itemId = typeof rawId === 'number' ? rawId : Number(rawId)
+        if (!Number.isFinite(itemId))
           continue
 
         // See carts bulkUpdate: on MySQL a product re-saved as it already
@@ -72,7 +78,7 @@ export async function bulkUpdate(data: ProductUpdate[]): Promise<number> {
             ...item,
             updated_at: formatDate(new Date()),
           })
-          .where('id', '=', (item as Record<string, unknown>).id))
+          .where('id', '=', itemId))
 
         if (matched.length > 0)
           updatedCount++
@@ -153,6 +159,7 @@ export async function adjustInventory(
   const affected = await adjustInventoryOnConnection(db, id, delta, formatDate(new Date()))
 
   if (!affected) return null
+
   return (await fetchById(id)) ?? null
 }
 
@@ -204,6 +211,7 @@ export async function adjustInventoryMany(
       // Opposite cart item orders must acquire their shared stock locks in the same order.
       await lockRows(trx, 'products', updates.map(update => update.id))
       const out: ProductJsonResponse[] = []
+
       for (let i = 0; i < updates.length; i++) {
         const { id, delta } = updates[i]!
         if (!Number.isSafeInteger(delta) || delta === 0)
@@ -230,6 +238,7 @@ export async function adjustInventoryMany(
         const refreshed = await trx.selectFrom('products').where('id', '=', id).selectAll().executeTakeFirst()
         if (refreshed) out.push(refreshed as ProductJsonResponse)
       }
+
       return out
     })
     return { ok: true, products }
@@ -243,6 +252,7 @@ export async function adjustInventoryMany(
         reason: err.reason as 'out-of-stock' | 'not-found',
       }
     }
+
     // Real error (network, schema, etc.) — surface to caller.
     throw err
   }
@@ -263,12 +273,15 @@ export async function updateInventory(
   const quantity = inventoryCount === undefined ? undefined : parseNumberInput(inventoryCount, 'inventoryCount', 0, 2_147_483_647, true)
   const product = await withLockedRow('products', { id: productId }, async (row, tx) => {
     if (quantity === undefined) return asModelRow<ProductJsonResponse>(row)
+
     await tx.updateTable('products').set({ inventory_count: quantity, updated_at: formatDate(new Date()) }).where('id', '=', productId).execute()
     const updated = await tx.selectFrom('products').selectAll().where('id', '=', productId).executeTakeFirst()
     if (!updated) throw new Error('Updated product disappeared')
+
     return asModelRow<ProductJsonResponse>(updated)
   })
   if (!product) throw new Error(`Product item with ID ${id} not found`)
+
   return product
 }
 
@@ -280,6 +293,7 @@ export async function restock(id: number, units: number): Promise<ProductJsonRes
     await tx.updateTable('products').set({ inventory_count: quantity, updated_at: formatDate(new Date()) }).where('id', '=', productId).execute()
     const updated = await tx.selectFrom('products').selectAll().where('id', '=', productId).executeTakeFirst()
     if (!updated) throw new Error('Restocked product disappeared')
+
     return asModelRow<ProductJsonResponse>(updated)
   })
   return product ?? undefined

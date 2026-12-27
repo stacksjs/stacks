@@ -52,7 +52,7 @@ function accountId(account: PasswordChangeAccount): number | string {
 
 /** The account's row with every column, so a schema without the mark is seen here and not by a failed query. */
 async function accountRow(account: PasswordChangeAccount): Promise<Record<string, unknown> | undefined> {
-  return await db.primary.selectFrom('users').where('id', '=', accountId(account)).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
+  return await db.primary.selectFrom('users').where('id', '=', accountId(account) as number).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
 }
 
 /** Whether a `users` row, read with every column, carries the mark. */
@@ -81,9 +81,10 @@ export async function requirePasswordChange(account: PasswordChangeAccount): Pro
     throw new PasswordChangeColumnMissingError()
   if (mustChangePassword(row))
     return true
+
   const updated = await db.updateTable('users')
     .set({ [PASSWORD_CHANGE_COLUMN]: sqlDateTime() } as never)
-    .where('id', '=', accountId(account))
+    .where('id', '=', accountId(account) as number)
     .execute()
   return mutationCount(updated) === 1
 }

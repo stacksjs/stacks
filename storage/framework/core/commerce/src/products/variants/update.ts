@@ -2,6 +2,7 @@ import type { ModelRow, ProductVariant, UpdateModelData } from '@stacksjs/orm'
 import { db, matchedRows } from '@stacksjs/database/runtime'
 import { asModelRow } from '../../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
+
 type ProductVariantJsonResponse = ModelRow<typeof ProductVariant>
 type ProductVariantUpdate = UpdateModelData<typeof ProductVariant>
 
@@ -51,7 +52,12 @@ export async function bulkUpdate(data: ProductVariantUpdate[]): Promise<number> 
 
   try {
     for (const variant of data) {
-      if (!(variant as Record<string, unknown>).id)
+      const rawId = (variant as Record<string, unknown>).id
+      if (typeof rawId !== 'number' && typeof rawId !== 'string')
+        continue
+
+      const variantId = typeof rawId === 'number' ? rawId : Number(rawId)
+      if (!Number.isFinite(variantId))
         continue
 
       // MySQL counts rows CHANGED, and `formatDate` has second precision, so a
@@ -63,7 +69,7 @@ export async function bulkUpdate(data: ProductVariantUpdate[]): Promise<number> 
           ...variant,
           updated_at: formatDate(new Date()),
         })
-        .where('id', '=', (variant as Record<string, unknown>).id))
+        .where('id', '=', variantId))
 
       if (matched.length > 0)
         updatedCount++

@@ -64,20 +64,24 @@ function isMissing(error: unknown, name: string): boolean {
 export async function secondFactors(account: MfaAccount): Promise<{ totp: boolean, passkeys: number }> {
   const id = accountId(account)
   let totp = false
+
   try {
-    const row = await db.primary.selectFrom('users').where('id', '=', id).select(['two_factor_enabled'] as never).executeTakeFirst() as { two_factor_enabled?: unknown } | undefined
+    const row = await db.primary.selectFrom('users').where('id', '=', id as number).select(['two_factor_enabled'] as never).executeTakeFirst() as { two_factor_enabled?: unknown } | undefined
     totp = flag(row?.two_factor_enabled)
   }
   catch (error) {
     if (!isMissing(error, 'two_factor_enabled')) throw error
   }
+
   let passkeys = 0
+
   try {
     passkeys = (await db.primary.selectFrom('passkeys').where('user_id', '=', id).select(['id'] as never).execute() as unknown[]).length
   }
   catch (error) {
     if (!isMissing(error, 'passkeys')) throw error
   }
+
   return { totp, passkeys }
 }
 
@@ -92,10 +96,12 @@ export async function mfaRequiredFor(account: MfaAccount): Promise<boolean> {
     return requirement
   if (requirement.roles.length === 0)
     return false
+
   const wanted = new Set(requirement.roles)
   const id = accountId(account)
   if (typeof id !== 'number')
     return false
+
   return (await getUserRoles(id)).some(role => wanted.has(String(role.name)))
 }
 
@@ -121,8 +127,10 @@ export async function mfaStatuses(accounts: MfaAccount[]): Promise<Map<string, M
   const statuses = new Map<string, MfaStatus>(ids.map(id => [String(id), { totp: false, passkeys: 0, required: false }]))
   if (ids.length === 0)
     return statuses
+
   try {
-    const rows = await db.primary.selectFrom('users').where('id', 'in', ids).select(['id', 'two_factor_enabled'] as never).execute() as Array<{ id: unknown, two_factor_enabled?: unknown }>
+    const rows = await db.primary.selectFrom('users').where('id', 'in', ids as number[]).select(['id', 'two_factor_enabled'] as never).execute() as Array<{ id: unknown, two_factor_enabled?: unknown }>
+
     for (const row of rows) {
       const status = statuses.get(String(row.id))
       if (status)
@@ -132,8 +140,10 @@ export async function mfaStatuses(accounts: MfaAccount[]): Promise<Map<string, M
   catch (error) {
     if (!isMissing(error, 'two_factor_enabled')) throw error
   }
+
   try {
     const rows = await db.primary.selectFrom('passkeys').where('user_id', 'in', ids).select(['user_id'] as never).execute() as Array<{ user_id: unknown }>
+
     for (const row of rows) {
       const status = statuses.get(String(row.user_id))
       if (status)
@@ -143,6 +153,7 @@ export async function mfaStatuses(accounts: MfaAccount[]): Promise<Map<string, M
   catch (error) {
     if (!isMissing(error, 'passkeys')) throw error
   }
+
   const requirement = mfaRequirement()
   for (const [id, status] of statuses)
     status.required = typeof requirement === 'boolean' ? requirement : await mfaRequiredFor(id)
@@ -162,6 +173,7 @@ export async function mfaEnrollmentPending(account: MfaAccount): Promise<boolean
     return false
   if (!await mfaRequiredFor(account))
     return false
+
   const factors = await secondFactors(account)
   return !factors.totp && factors.passkeys === 0
 }
@@ -202,6 +214,7 @@ export async function refuseUntilEnrolled(request: { _middlewareParams?: Record<
 export async function passkeySignInRequired(account: MfaAccount): Promise<boolean> {
   if (mfaRequirement() === false || !await mfaRequiredFor(account))
     return false
+
   const factors = await secondFactors(account)
   return !factors.totp && factors.passkeys > 0
 }

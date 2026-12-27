@@ -41,11 +41,12 @@ export async function bulkRemove(ids: number[]): Promise<number> {
  * @param parentId The ID of the parent category
  * @returns Number of categories deleted
  */
-export async function removeChildCategories(parentId: string): Promise<number> {
+export async function removeChildCategories(parentId: number | string): Promise<number> {
+  const numericParentId = typeof parentId === 'number' ? parentId : Number(parentId)
   // Delete categories with the specified parent_category_id
   const result = await db
     .deleteFrom('categories')
-    .where('parent_category_id', '=', parentId)
+    .where('parent_category_id', '=', numericParentId)
     .executeTakeFirst()
 
   return mutationCount(result)
@@ -91,7 +92,8 @@ export async function deactivate(id: number): Promise<boolean> {
  * @param parentId The ID of the parent category
  * @returns Number of categories deactivated
  */
-export async function deactivateChildCategories(parentId: string): Promise<number> {
+export async function deactivateChildCategories(parentId: number | string): Promise<number> {
+  const numericParentId = typeof parentId === 'number' ? parentId : Number(parentId)
   // Update categories with the specified parent_category_id.
   //
   // The count is what the predicate matched. MySQL reports rows CHANGED, so
@@ -104,7 +106,7 @@ export async function deactivateChildCategories(parentId: string): Promise<numbe
       is_active: false,
       updated_at: formatDate(new Date()),
     })
-    .where('parent_category_id', '=', parentId))
+    .where('parent_category_id', '=', numericParentId))
 
   return matched.length
 }
