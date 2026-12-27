@@ -186,28 +186,50 @@ export class ScopedFeatureFlags<Scope = FeatureScope> {
     return this.manager.forget(name, this.scope)
   }
 
-  load(names: readonly string[]): Promise<void> {
+  load(names: readonly KnownFeatureName[]): Promise<void> {
     return this.manager.load(names, this.scope)
   }
 
-  loadMissing(names: readonly string[]): Promise<void> {
+  loadMissing(names: readonly KnownFeatureName[]): Promise<void> {
     return this.manager.loadMissing(names, this.scope)
   }
 
-  when<Active, Inactive = undefined>(
-    name: string,
-    onActive: (value: FeatureValue) => Active | Promise<Active>,
-    onInactive?: (value: FeatureValue) => Inactive | Promise<Inactive>,
+  when<N extends KnownFeatureName, Active, Inactive>(
+    name: N,
+    onActive: (value: FeatureValueFor<N>) => Active | Promise<Active>,
+    onInactive: (value: FeatureValueFor<N>) => Inactive | Promise<Inactive>,
+  ): Promise<Active | Inactive>
+  when<N extends KnownFeatureName, Active>(
+    name: N,
+    onActive: (value: FeatureValueFor<N>) => Active | Promise<Active>,
+  ): Promise<Active | undefined>
+  when<N extends KnownFeatureName, Active, Inactive = undefined>(
+    name: N,
+    onActive: (value: FeatureValueFor<N>) => Active | Promise<Active>,
+    onInactive?: (value: FeatureValueFor<N>) => Inactive | Promise<Inactive>,
   ): Promise<Active | Inactive | undefined> {
-    return this.manager.when(name, onActive, onInactive, this.scope)
+    if (onInactive)
+      return this.manager.when(name, onActive, onInactive, this.scope)
+    return this.manager.when(name, onActive, undefined, this.scope)
   }
 
-  unless<Inactive, Active = undefined>(
-    name: string,
-    onInactive: (value: FeatureValue) => Inactive | Promise<Inactive>,
-    onActive?: (value: FeatureValue) => Active | Promise<Active>,
+  unless<N extends KnownFeatureName, Inactive, Active>(
+    name: N,
+    onInactive: (value: FeatureValueFor<N>) => Inactive | Promise<Inactive>,
+    onActive: (value: FeatureValueFor<N>) => Active | Promise<Active>,
+  ): Promise<Inactive | Active>
+  unless<N extends KnownFeatureName, Inactive>(
+    name: N,
+    onInactive: (value: FeatureValueFor<N>) => Inactive | Promise<Inactive>,
+  ): Promise<Inactive | undefined>
+  unless<N extends KnownFeatureName, Inactive, Active = undefined>(
+    name: N,
+    onInactive: (value: FeatureValueFor<N>) => Inactive | Promise<Inactive>,
+    onActive?: (value: FeatureValueFor<N>) => Active | Promise<Active>,
   ): Promise<Inactive | Active | undefined> {
-    return this.manager.unless(name, onInactive, onActive, this.scope)
+    if (onActive)
+      return this.manager.unless(name, onInactive, onActive, this.scope)
+    return this.manager.unless(name, onInactive, undefined, this.scope)
   }
 }
 
@@ -307,7 +329,7 @@ export class FeatureFlagManager {
     return this
   }
 
-  define<Scope = FeatureScope>(name: string, definition: FeatureDefinition<Scope>, options?: FeatureDefinitionOptions): this
+  define<Scope = FeatureScope>(name: KnownFeatureName, definition: FeatureDefinition<Scope>, options?: FeatureDefinitionOptions): this
   define(definitions: Record<string, FeatureDefinition>): this
   define<Scope = FeatureScope>(
     nameOrDefinitions: string | Record<string, FeatureDefinition>,
@@ -332,7 +354,7 @@ export class FeatureFlagManager {
   }
 
   /** A defined flag's name, description and whether it may be rolled out; undefined when not defined. */
-  info(name: string): FeatureInfo | undefined {
+  info(name: KnownFeatureName): FeatureInfo | undefined {
     const normalized = featureName(name)
     if (!this.definitions.has(normalized)) return undefined
     const details = this.details.get(normalized) ?? {}
@@ -345,7 +367,7 @@ export class FeatureFlagManager {
     return this.definedNames().sort().map(name => this.info(name)!)
   }
 
-  defined(name: string): boolean {
+  defined(name: KnownFeatureName): boolean {
     return this.definitions.has(featureName(name))
   }
 
@@ -363,7 +385,7 @@ export class FeatureFlagManager {
    * Non-destructive global kill-switch: immediately forces `name` to `false`
    * across every scope without mutating or purging stored per-scope cohort rows.
    */
-  forceOff(name: string): this {
+  forceOff(name: KnownFeatureName): this {
     this.overrides.set(featureName(name), false)
     return this
   }
@@ -372,22 +394,22 @@ export class FeatureFlagManager {
    * Non-destructive global force-on override: immediately forces `name` to
    * `value` (default `true`) across every scope without mutating stored rows.
    */
-  forceOn(name: string, value: FeatureValue = true): this {
+  forceOn<N extends KnownFeatureName>(name: N, value: FeatureValueFor<N> = true as FeatureValueFor<N>): this {
     this.overrides.set(featureName(name), normalizeFeatureValue(value))
     return this
   }
 
   /** Remove a global kill-switch/force-on override so normal evaluation & stored cohorts resume. */
-  clearOverride(name: string): this {
+  clearOverride(name: KnownFeatureName): this {
     this.overrides.delete(featureName(name))
     return this
   }
 
   /** Inspect the active global override for `name`, if any. */
-  getOverride(name: string): FeatureValue | undefined {
+  getOverride<N extends KnownFeatureName>(name: N): FeatureValueFor<N> | undefined {
     const normalized = featureName(name)
     if (!this.overrides.has(normalized)) return undefined
-    return normalizeFeatureValue(this.overrides.get(normalized)!)
+    return normalizeFeatureValue(this.overrides.get(normalized)!) as FeatureValueFor<N>
   }
 
   /** Clear all active global overrides. */
@@ -813,12 +835,12 @@ export class FeatureFlagManager {
     this.activeCache().set(evaluationKey(normalizedName, scopeKey), stored)
   }
 
-  deactivate(name: string, scope: FeatureScope = null, options: FeatureAssignmentOptions = {}): Promise<void> {
-    return this.activate(name, false, scope, options)
+  deactivate(name: KnownFeatureName, scope: FeatureScope = null, options: FeatureAssignmentOptions = {}): Promise<void> {
+    return this.activate(name, false as FeatureValueFor<typeof name>, scope, options)
   }
 
   /** The decision stored for `scope`, read from the driver; null when none is in force. */
-  async assignment(name: string, scope: FeatureScope = null): Promise<FeatureAssignment | null> {
+  async assignment(name: KnownFeatureName, scope: FeatureScope = null): Promise<FeatureAssignment | null> {
     const normalizedName = featureName(name)
     const scopeKey = this.scopeKeyOf(scope)
     const raw = await (await this.driver()).get(normalizedName, scopeKey)
@@ -831,7 +853,7 @@ export class FeatureFlagManager {
    * Every scope with a decision in force for `name`, by scope key. Needs a
    * driver with `scopes()`; the memory and database drivers have it.
    */
-  async assignments(name: string): Promise<FeatureAssignment[]> {
+  async assignments(name: KnownFeatureName): Promise<FeatureAssignment[]> {
     const normalizedName = featureName(name)
     const driver = await this.driver()
     if (!driver.scopes)
@@ -854,7 +876,7 @@ export class FeatureFlagManager {
    * the share keeps every scope already in. Nothing is stored per scope, so
    * lowering it or clearing it takes scopes out again.
    */
-  async rollout(name: string, percentage: number, options: FeatureRolloutOptions = {}): Promise<void> {
+  async rollout<N extends KnownFeatureName>(name: N, percentage: number, options: FeatureRolloutOptions<FeatureValueFor<N>> = {}): Promise<void> {
     const normalizedName = featureName(name)
     const source = this.driverSource
     await this.ready()
@@ -877,7 +899,7 @@ export class FeatureFlagManager {
   }
 
   /** The rollout running for `name`, read from the driver; null when none is. */
-  async rolloutOf(name: string): Promise<FeatureRollout | null> {
+  async rolloutOf(name: KnownFeatureName): Promise<FeatureRollout | null> {
     const normalizedName = featureName(name)
     const raw = await (await this.driver()).get(normalizedName, ROLLOUT_SCOPE)
     if (raw === undefined) return null
@@ -887,7 +909,7 @@ export class FeatureFlagManager {
   }
 
   /** Stop the rollout of `name`; scopes outside a decision go back to the definition. */
-  async clearRollout(name: string): Promise<void> {
+  async clearRollout(name: KnownFeatureName): Promise<void> {
     const normalizedName = featureName(name)
     const driver = this.driver()
     await (await driver).delete(normalizedName, ROLLOUT_SCOPE)
@@ -896,7 +918,7 @@ export class FeatureFlagManager {
     this.activeCache().set(evaluationKey(normalizedName, ROLLOUT_SCOPE), null)
   }
 
-  async forget(name: string, scope: FeatureScope = null): Promise<void> {
+  async forget(name: KnownFeatureName, scope: FeatureScope = null): Promise<void> {
     const normalizedName = featureName(name)
     const scopeKey = this.scopeKeyOf(scope)
     const driver = this.driver()
@@ -906,7 +928,7 @@ export class FeatureFlagManager {
     this.cacheEpoch++
   }
 
-  async purge(names?: string | readonly string[]): Promise<void> {
+  async purge(names?: KnownFeatureName | readonly KnownFeatureName[]): Promise<void> {
     const normalized = names === undefined
       ? undefined
       : (Array.isArray(names) ? names : [names]).map(featureName)
@@ -923,20 +945,44 @@ export class FeatureFlagManager {
     if (driver === this.driverPromise) this.cacheEpoch++
   }
 
-  async when<Active, Inactive = undefined>(
-    name: string,
-    onActive: (value: FeatureValue) => Active | Promise<Active>,
-    onInactive?: (value: FeatureValue) => Inactive | Promise<Inactive>,
+  when<N extends KnownFeatureName, Active, Inactive>(
+    name: N,
+    onActive: (value: FeatureValueFor<N>) => Active | Promise<Active>,
+    onInactive: (value: FeatureValueFor<N>) => Inactive | Promise<Inactive>,
+    scope?: FeatureScope,
+  ): Promise<Active | Inactive>
+  when<N extends KnownFeatureName, Active>(
+    name: N,
+    onActive: (value: FeatureValueFor<N>) => Active | Promise<Active>,
+    onInactive?: undefined,
+    scope?: FeatureScope,
+  ): Promise<Active | undefined>
+  async when<N extends KnownFeatureName, Active, Inactive = undefined>(
+    name: N,
+    onActive: (value: FeatureValueFor<N>) => Active | Promise<Active>,
+    onInactive?: (value: FeatureValueFor<N>) => Inactive | Promise<Inactive>,
     scope: FeatureScope = null,
   ): Promise<Active | Inactive | undefined> {
     const value = await this.value(name, scope)
     return Boolean(value) ? onActive(value) : onInactive?.(value)
   }
 
-  async unless<Inactive, Active = undefined>(
-    name: string,
-    onInactive: (value: FeatureValue) => Inactive | Promise<Inactive>,
-    onActive?: (value: FeatureValue) => Active | Promise<Active>,
+  unless<N extends KnownFeatureName, Inactive, Active>(
+    name: N,
+    onInactive: (value: FeatureValueFor<N>) => Inactive | Promise<Inactive>,
+    onActive: (value: FeatureValueFor<N>) => Active | Promise<Active>,
+    scope?: FeatureScope,
+  ): Promise<Inactive | Active>
+  unless<N extends KnownFeatureName, Inactive>(
+    name: N,
+    onInactive: (value: FeatureValueFor<N>) => Inactive | Promise<Inactive>,
+    onActive?: undefined,
+    scope?: FeatureScope,
+  ): Promise<Inactive | undefined>
+  async unless<N extends KnownFeatureName, Inactive, Active = undefined>(
+    name: N,
+    onInactive: (value: FeatureValueFor<N>) => Inactive | Promise<Inactive>,
+    onActive?: (value: FeatureValueFor<N>) => Active | Promise<Active>,
     scope: FeatureScope = null,
   ): Promise<Inactive | Active | undefined> {
     const value = await this.value(name, scope)

@@ -40,9 +40,9 @@ export interface FeatureAssignmentOptions {
   expiresAt?: Date | string | number | null
 }
 
-export interface FeatureRolloutOptions extends FeatureAssignmentOptions {
+export interface FeatureRolloutOptions<TValue extends FeatureValue = FeatureValue> extends FeatureAssignmentOptions {
   /** The value scopes inside the rollout get (default `true`). */
-  value?: FeatureValue
+  value?: TValue
 }
 
 /** An operator's decision for one scope, as `activate`/`deactivate` stored it. */
@@ -118,8 +118,8 @@ export interface FeatureLookupResult {
 }
 
 export type FeatureLoadInput =
-  | readonly string[]
-  | Record<string, FeatureScope | readonly FeatureScope[]>
+  | readonly KnownFeatureName[]
+  | Partial<Record<KnownFeatureName, FeatureScope | readonly FeatureScope[]>>
 
 export interface DiscoverableFeature<Scope = FeatureScope, TValue extends FeatureValue = FeatureValue> extends FeatureDefinitionOptions {
   name?: string
