@@ -37,10 +37,15 @@ describe('published declarations', () => {
     expect(declarations).toContain('readonly diagnostics: ChromeLaunchDiagnostics;')
     expect(declarations).toContain('intercept(patterns: FetchPattern[], handler: FetchHandler): Promise<() => Promise<void>>;')
     expect(declarations).toContain('export declare function reportable<E extends Error>(error: E): E;')
-    // Both the guard and the launch error accept arbitrary thrown values.
-    // Keep the narrowing predicate and reject any other inferred unknowns.
+    // Both the guard and the launch error accept arbitrary thrown values, and
+    // what a page logs or evaluates to, or a protocol field nobody typed, can be
+    // anything. The source says `unknown` for each of these; reject any other,
+    // which the emitter would have put there itself.
     expect(unknowns(declarations)).toEqual([
       'export declare function isReportable(error: unknown): error is Error;',
+      "  'Runtime.consoleAPICalled': { type: string, args?: Array<{ value?: unknown, description?: string }> }",
+      '    result?: { type?: string, value?: unknown, description?: string }',
+      '  [key: string]: unknown',
       '  constructor(cause: unknown, diagnostics: ChromeLaunchDiagnostics);',
     ])
   })
