@@ -1,11 +1,29 @@
 import { onUnmounted } from '@stacksjs/stx'
 
+/**
+ * Typed symbol key carrying a phantom payload type `T` so `useEventBus(key)`
+ * infers `T` automatically without repeating the generic at every call site.
+ */
+export interface EventBusKey<T> extends Symbol {
+  readonly __eventBusPayload?: T
+}
+
 export type EventBusListener<T = unknown> = (_event: T) => void
+
+export type EventBusEmitArgs<T> =
+  [T] extends [never]
+    ? [event: never]
+    : [T] extends [void]
+      ? [event?: void]
+      : [undefined] extends [T]
+        ? [event?: T]
+        : [event: T]
 
 export interface UseEventBusReturn<T = unknown> {
   on: (listener: EventBusListener<T>) => () => void
   once: (listener: EventBusListener<T>) => () => void
-  emit: (event: T) => void
+  emit(event: T): void
+  emit(...args: EventBusEmitArgs<T>): void
   off: (listener: EventBusListener<T>) => void
   reset: () => void
 }
@@ -15,13 +33,16 @@ const buses = new Map<string | symbol, Set<EventBusListener<any>>>()
 /**
  * A reactive event bus for cross-component communication.
  *
- * @param key - A unique key identifying the event bus channel
+ * @param key - A unique key identifying the event bus channel (or a typed {@link EventBusKey})
  */
-export function useEventBus<T = unknown>(key: string | symbol): UseEventBusReturn<T> {
-  if (!buses.has(key))
-    buses.set(key, new Set())
+export function useEventBus<T>(key: EventBusKey<T>): UseEventBusReturn<T>
+export function useEventBus<T = unknown>(key: string | symbol): UseEventBusReturn<T>
+export function useEventBus<T = unknown>(key: string | symbol | EventBusKey<T>): UseEventBusReturn<T> {
+  const mapKey = key as string | symbol
+  if (!buses.has(mapKey))
+    buses.set(mapKey, new Set())
 
-  const listeners = buses.get(key)!
+  const listeners = buses.get(mapKey)!
   const localListeners: EventBusListener<T>[] = []
 
   function on(listener: EventBusListener<T>): () => void {
@@ -38,7 +59,10 @@ export function useEventBus<T = unknown>(key: string | symbol): UseEventBusRetur
     return on(wrapper)
   }
 
-  function emit(event: T): void {
+  function emit(event: T): void
+  function emit(...args: EventBusEmitArgs<T>): void
+  function emit(...args: unknown[]): void {
+    const event = args[0] as T
     for (const listener of [...listeners]) {
       if (listeners.has(listener))
         listener(event)

@@ -15,8 +15,31 @@ export interface OnKeyStrokeOptions {
   target?: MaybeRef<EventTarget | null>
 }
 
+/** Common `KeyboardEvent.key` values with an open string branch for any key. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type KeyboardKeyName =
+  | 'Enter'
+  | 'Escape'
+  | 'Tab'
+  | 'Backspace'
+  | 'Delete'
+  | ' '
+  | 'ArrowUp'
+  | 'ArrowDown'
+  | 'ArrowLeft'
+  | 'ArrowRight'
+  | 'Home'
+  | 'End'
+  | 'PageUp'
+  | 'PageDown'
+  | 'Shift'
+  | 'Control'
+  | 'Alt'
+  | 'Meta'
+  | (string & {})
+
 // eslint-disable-next-line no-unused-vars
-type KeyFilter = string | string[] | ((event: KeyboardEvent) => boolean)
+export type KeyFilter = KeyboardKeyName | readonly KeyboardKeyName[] | ((event: KeyboardEvent) => boolean)
 
 /**
  * Listen for specific key strokes.

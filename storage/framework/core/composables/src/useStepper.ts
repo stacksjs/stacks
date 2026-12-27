@@ -23,7 +23,7 @@ export interface UseStepperReturn<T> {
  * @param steps - Array of step values
  * @param initialStep - Optional initial step (defaults to first step)
  */
-export function useStepper<T>(steps: T[], initialStep?: T): UseStepperReturn<T> {
+export function useStepper<const T>(steps: readonly T[], initialStep?: NoInfer<T>): UseStepperReturn<T> {
   const stepsRef = ref<T[]>([...steps]) as Ref<T[]>
 
   const initialIndex = initialStep !== undefined ? steps.indexOf(initialStep) : 0

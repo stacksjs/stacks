@@ -1,7 +1,17 @@
+export type EventHookTriggerArgs<T> =
+  [T] extends [never]
+    ? [param: never]
+    : [T] extends [void]
+      ? [param?: void]
+      : [undefined] extends [T]
+        ? [param?: T]
+        : [param: T]
+
 export interface EventHookOn<T = unknown> {
   on: (fn: (param: T) => void) => { off: () => void }
   off: (fn: (param: T) => void) => void
-  trigger: (param: T) => void
+  trigger(param: T): void
+  trigger(...args: EventHookTriggerArgs<T>): void
 }
 
 /**
@@ -26,7 +36,10 @@ export function createEventHook<T = unknown>(): EventHookOn<T> {
     fns.delete(fn)
   }
 
-  function trigger(param: T): void {
+  function trigger(param: T): void
+  function trigger(...args: EventHookTriggerArgs<T>): void
+  function trigger(...args: unknown[]): void {
+    const param = args[0] as T
     for (const fn of fns)
       fn(param)
   }

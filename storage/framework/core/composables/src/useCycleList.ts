@@ -19,7 +19,7 @@ export interface UseCycleListReturn<T> {
  * @param list - Array of values to cycle through
  * @param options - Optional initial value
  */
-export function useCycleList<T>(list: T[], options: UseCycleListOptions<T> = {}): UseCycleListReturn<T> {
+export function useCycleList<const T>(list: readonly T[], options: UseCycleListOptions<NoInfer<T>> = {}): UseCycleListReturn<T> {
   const length = list.length
   if (length === 0) {
     throw new Error('useCycleList requires a non-empty list')

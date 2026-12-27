@@ -5,7 +5,7 @@ import { defaultWindow } from './_shared'
 /**
  * Breakpoints map type: key names to pixel widths.
  */
-export type Breakpoints<K extends string = string> = Record<K, number>
+export type Breakpoints<K extends string = string> = Readonly<Record<K, number>>
 
 export interface UseBreakpointsReturn<K extends string> {
   /** True when viewport width >= breakpoint value. */
