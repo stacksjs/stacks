@@ -1,6 +1,7 @@
 import { afterEach, beforeEach } from 'bun:test'
 import { Database as SqliteDatabase } from 'bun:sqlite'
 import { config } from '@stacksjs/config'
+import type { RowOf, TableName } from '@stacksjs/database'
 import {
   copyModelFiles,
   db,
@@ -587,6 +588,17 @@ export function useTransactionalTests(): {
 /** Column/value pairs a row must match. Every pair is ANDed. */
 export type RowCriteria = Record<string, unknown>
 
+type CriteriaValue<V> = V extends Date ? Date | string : V
+
+/**
+ * Column/value pairs narrowed to the columns and value types of `T` when `T`
+ * is a registered table in `ModelSchema`, `DatabaseSchema`, or `FrameworkSchema`,
+ * falling back to `RowCriteria` for ad-hoc test tables.
+ */
+export type TableCriteria<T extends TableName> = {
+  [K in keyof RowOf<T>]?: CriteriaValue<RowOf<T>[K]>
+}
+
 function describeCriteria(criteria: RowCriteria): string {
   const pairs = Object.entries(criteria).map(([column, value]) => `${column}=${JSON.stringify(value)}`)
   return pairs.length > 0 ? pairs.join(', ') : '(no criteria)'
@@ -609,8 +621,8 @@ async function matching(table: string, criteria: RowCriteria): Promise<Record<st
  * await assertDatabaseHas('users', { email: 'john@example.com' })
  * ```
  */
-export async function assertDatabaseHas(table: string, criteria: RowCriteria): Promise<void> {
-  const rows = await matching(table, criteria)
+export async function assertDatabaseHas<T extends TableName>(table: T, criteria: TableCriteria<T>): Promise<void> {
+  const rows = await matching(table, criteria as RowCriteria)
   if (rows.length > 0)
     return
 
@@ -618,7 +630,7 @@ export async function assertDatabaseHas(table: string, criteria: RowCriteria): P
   // write never happened, and non-zero means it happened differently.
   const total = await matching(table, {})
   throw new Error(
-    `Expected ${table} to have a row matching ${describeCriteria(criteria)}, but none did `
+    `Expected ${table} to have a row matching ${describeCriteria(criteria as RowCriteria)}, but none did `
     + `(${total.length} row(s) in the table).`,
   )
 }
@@ -631,13 +643,13 @@ export async function assertDatabaseHas(table: string, criteria: RowCriteria): P
  * await assertDatabaseMissing('users', { id: user.id })
  * ```
  */
-export async function assertDatabaseMissing(table: string, criteria: RowCriteria): Promise<void> {
-  const rows = await matching(table, criteria)
+export async function assertDatabaseMissing<T extends TableName>(table: T, criteria: TableCriteria<T>): Promise<void> {
+  const rows = await matching(table, criteria as RowCriteria)
   if (rows.length === 0)
     return
 
   throw new Error(
-    `Expected ${table} to have no row matching ${describeCriteria(criteria)}, but found ${rows.length}: `
+    `Expected ${table} to have no row matching ${describeCriteria(criteria as RowCriteria)}, but found ${rows.length}: `
     + `${JSON.stringify(rows.slice(0, 3))}${rows.length > 3 ? ' …' : ''}`,
   )
 }
@@ -653,16 +665,16 @@ export async function assertDatabaseMissing(table: string, criteria: RowCriteria
  * await assertDatabaseCount('orders', 2, { product_id: 1 })
  * ```
  */
-export async function assertDatabaseCount(table: string, count: number, criteria: RowCriteria = {}): Promise<void> {
+export async function assertDatabaseCount<T extends TableName>(table: T, count: number, criteria: TableCriteria<T> = {}): Promise<void> {
   if (!Number.isInteger(count) || count < 0)
     throw new TypeError(`assertDatabaseCount expects a non-negative integer, got ${count}`)
 
-  const rows = await matching(table, criteria)
+  const rows = await matching(table, criteria as RowCriteria)
   if (rows.length === count)
     return
 
   throw new Error(
-    `Expected ${count} row(s) in ${table} matching ${describeCriteria(criteria)}, found ${rows.length}.`,
+    `Expected ${count} row(s) in ${table} matching ${describeCriteria(criteria as RowCriteria)}, found ${rows.length}.`,
   )
 }
 
@@ -679,11 +691,11 @@ export async function assertDatabaseCount(table: string, count: number, criteria
  * await assertSoftDeleted('users', { id: user.id })
  * ```
  */
-export async function assertSoftDeleted(table: string, criteria: RowCriteria): Promise<void> {
-  const rows = await matching(table, criteria)
+export async function assertSoftDeleted<T extends TableName>(table: T, criteria: TableCriteria<T>): Promise<void> {
+  const rows = await matching(table, criteria as RowCriteria)
   if (rows.length === 0) {
     throw new Error(
-      `Expected ${table} to have a soft-deleted row matching ${describeCriteria(criteria)}, but no row matched at all `
+      `Expected ${table} to have a soft-deleted row matching ${describeCriteria(criteria as RowCriteria)}, but no row matched at all `
       + '- a hard delete removes the row rather than setting deleted_at.',
     )
   }
@@ -693,7 +705,7 @@ export async function assertSoftDeleted(table: string, criteria: RowCriteria): P
     return
 
   throw new Error(
-    `Expected every ${table} row matching ${describeCriteria(criteria)} to be soft-deleted, `
+    `Expected every ${table} row matching ${describeCriteria(criteria as RowCriteria)} to be soft-deleted, `
     + `but ${live.length} of ${rows.length} still has a null deleted_at.`,
   )
 }
@@ -706,17 +718,17 @@ export async function assertSoftDeleted(table: string, criteria: RowCriteria): P
  * await assertNotSoftDeleted('users', { id: user.id })
  * ```
  */
-export async function assertNotSoftDeleted(table: string, criteria: RowCriteria): Promise<void> {
-  const rows = await matching(table, criteria)
+export async function assertNotSoftDeleted<T extends TableName>(table: T, criteria: TableCriteria<T>): Promise<void> {
+  const rows = await matching(table, criteria as RowCriteria)
   if (rows.length === 0)
-    throw new Error(`Expected ${table} to have a row matching ${describeCriteria(criteria)}, but none did.`)
+    throw new Error(`Expected ${table} to have a row matching ${describeCriteria(criteria as RowCriteria)}, but none did.`)
 
   const deleted = rows.filter(row => row.deleted_at !== null && row.deleted_at !== undefined)
   if (deleted.length === 0)
     return
 
   throw new Error(
-    `Expected no ${table} row matching ${describeCriteria(criteria)} to be soft-deleted, `
+    `Expected no ${table} row matching ${describeCriteria(criteria as RowCriteria)} to be soft-deleted, `
     + `but ${deleted.length} of ${rows.length} has a deleted_at set.`,
   )
 }

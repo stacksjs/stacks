@@ -1,6 +1,13 @@
 import type { KnownDisks } from '@stacksjs/storage'
 import { Storage } from '@stacksjs/storage'
-import { assertEventDispatched, factory, getDispatchedEvents } from '@stacksjs/testing'
+import { assertEventDispatched, defineFactoryState, factory, getDispatchedEvents } from '@stacksjs/testing'
+import {
+  assertDatabaseCount,
+  assertDatabaseHas,
+  assertDatabaseMissing,
+  assertNotSoftDeleted,
+  assertSoftDeleted,
+} from '@stacksjs/testing/database'
 
 type Assert<T extends true> = T
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
@@ -10,6 +17,30 @@ export async function typedTestingAndStorage(): Promise<void> {
   const email: string = user.email
   // @ts-expect-error User row has no `emial` column
   void user.emial
+
+  defineFactoryState('User', 'verified', (attrs) => {
+    const attrEmail: string = attrs.email
+    // @ts-expect-error User row has no `emial` column
+    void attrs.emial
+    return { email: attrEmail }
+  })
+  // @ts-expect-error User row has no `emial` column in state overrides
+  defineFactoryState('User', 'bad', { emial: 'x@y.com' })
+
+  await assertDatabaseHas('users', { email: 'a@b.com', id: 1 })
+  await assertDatabaseMissing('users', { email: 'missing@b.com' })
+  await assertDatabaseCount('users', 2, { email: 'a@b.com' })
+  await assertSoftDeleted('users', { id: 1 })
+  await assertNotSoftDeleted('users', { id: 2 })
+  // Ad-hoc test tables not in schema still accept arbitrary criteria
+  await assertDatabaseHas('ad_hoc_widgets', { name: 'anvil' })
+
+  // @ts-expect-error `users` has no `emial` column
+  await assertDatabaseHas('users', { emial: 'typo@b.com' })
+  // @ts-expect-error `users.id` is number, not string
+  await assertDatabaseMissing('users', { id: 'not-a-number' })
+  // @ts-expect-error `users` has no `ghost` column
+  await assertDatabaseCount('users', 1, { ghost: true })
 
   assertEventDispatched('user:created', (payload) => {
     const createdEmail: string = payload.email

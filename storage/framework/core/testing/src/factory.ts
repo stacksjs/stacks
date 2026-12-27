@@ -191,7 +191,17 @@ function assertPositiveCount(count: number): void {
  * const admin = await factory('User').state('admin').create()
  * ```
  */
-export function defineFactoryState<T extends RowAttributes = RowAttributes>(
+export function defineFactoryState<K extends keyof FactoryModels & string>(
+  modelName: K,
+  stateName: string,
+  state: Partial<FactoryModels[K]> | FactoryStateFn<FactoryModels[K]>,
+): void
+export function defineFactoryState<T extends object = RowAttributes, K extends string = string>(
+  modelName: K extends keyof FactoryModels ? never : K,
+  stateName: string,
+  state: Partial<T> | FactoryStateFn<T>,
+): void
+export function defineFactoryState<T extends object = RowAttributes>(
   modelName: string,
   stateName: string,
   state: Partial<T> | FactoryStateFn<T>,
@@ -201,14 +211,24 @@ export function defineFactoryState<T extends RowAttributes = RowAttributes>(
     map = new Map()
     namedStates.set(modelName, map)
   }
-  map.set(stateName, state)
+  map.set(stateName, state as Partial<RowAttributes> | FactoryStateFn<any>)
 }
 
 /**
  * Register a custom factory definition for `modelName` alongside (or
  * overriding) ORM model attribute factories.
  */
-export function defineFactory<T extends RowAttributes = RowAttributes>(
+export function defineFactory<K extends keyof FactoryModels & string>(
+  modelName: K,
+  definition: FactoryDefinitionFn<FactoryModels[K]>,
+  options?: FactoryDefinitionOptions<FactoryModels[K]>,
+): void
+export function defineFactory<T extends object = RowAttributes, K extends string = string>(
+  modelName: K extends keyof FactoryModels ? never : K,
+  definition: FactoryDefinitionFn<T>,
+  options?: FactoryDefinitionOptions<T>,
+): void
+export function defineFactory<T extends object = RowAttributes>(
   modelName: string,
   definition: FactoryDefinitionFn<T>,
   options: FactoryDefinitionOptions<T> = {},

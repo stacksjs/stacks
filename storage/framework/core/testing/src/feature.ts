@@ -195,6 +195,45 @@ export type ValidationErrorExpectation =
   | readonly string[]
   | Record<string, string | RegExp | readonly (string | RegExp)[]>
 
+/** HTTP methods accepted by feature test clients with literal autocomplete. */
+export type TestHttpMethod =
+  | 'GET'
+  | 'POST'
+  | 'PUT'
+  | 'PATCH'
+  | 'DELETE'
+  | 'HEAD'
+  | 'OPTIONS'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+/** Common HTTP response header names for `assertHeader()` autocomplete. */
+export type KnownTestHeaderName =
+  | 'Accept'
+  | 'Authorization'
+  | 'Cache-Control'
+  | 'Content-Disposition'
+  | 'Content-Encoding'
+  | 'Content-Length'
+  | 'Content-Type'
+  | 'Cookie'
+  | 'ETag'
+  | 'Expires'
+  | 'Last-Modified'
+  | 'Location'
+  | 'Set-Cookie'
+  | 'Vary'
+  | 'X-CSRF-Token'
+  | 'X-Content-Type-Options'
+  | 'X-Frame-Options'
+  | 'X-Powered-By'
+  | 'X-RateLimit-Limit'
+  | 'X-RateLimit-Remaining'
+  | 'X-Request-Id'
+  | 'X-Requested-With'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 export interface FeatureTestResponse {
   status: number
   /** `true` for a 2xx status, matching `Response.ok`. */
@@ -212,7 +251,7 @@ export interface FeatureTestResponse {
   assertNotFound: () => FeatureTestResponse
   assertUnprocessable: () => FeatureTestResponse
   assertRedirect: (uri?: string) => FeatureTestResponse
-  assertHeader: (name: string, expected?: string | RegExp) => FeatureTestResponse
+  assertHeader: (name: KnownTestHeaderName, expected?: string | RegExp) => FeatureTestResponse
   assertCookie: (name: string, value?: string) => FeatureTestResponse
   assertCookieMissing: (name: string) => FeatureTestResponse
   assertSee: (text: string, escape?: boolean) => Promise<FeatureTestResponse>
@@ -228,7 +267,7 @@ export interface FeatureTestResponse {
   assertJsonMissing: (fragment: Record<string, unknown>) => Promise<FeatureTestResponse>
   assertJsonValidationErrors: (keys: ValidationErrorExpectation, responseKey?: string | null) => Promise<FeatureTestResponse>
   assertJsonMissingValidationErrors: (keys?: string | readonly string[], responseKey?: string | null) => Promise<FeatureTestResponse>
-  assertMatchesOpenApi: (spec: OpenApiSpecLike, method: string, path: string) => Promise<FeatureTestResponse>
+  assertMatchesOpenApi: (spec: OpenApiSpecLike, method: TestHttpMethod, path: string) => Promise<FeatureTestResponse>
 }
 
 export interface FeatureTestClient {
@@ -238,7 +277,7 @@ export interface FeatureTestClient {
    * The full request, for anything the verb shorthands cannot express -
    * a query string, a multipart body, or a method they do not cover.
    */
-  request: (method: string, path: string, spec?: Omit<RequestOptions, 'actingAs'>) => Promise<FeatureTestResponse>
+  request: (method: TestHttpMethod, path: string, spec?: Omit<RequestOptions, 'actingAs'>) => Promise<FeatureTestResponse>
   get: (path: string) => Promise<FeatureTestResponse>
   post: (path: string, body?: unknown) => Promise<FeatureTestResponse>
   put: (path: string, body?: unknown) => Promise<FeatureTestResponse>
