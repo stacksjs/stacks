@@ -251,11 +251,16 @@ describe('auth correctness sweep source-shape (#1985)', () => {
     const s = src('authentication.ts')
     const resolve = s.slice(s.indexOf('private static async resolveUserFromToken'), s.indexOf('const lastTouched', s.indexOf('private static async resolveUserFromToken')))
     // `tokenable_id` since the token table went polymorphic: the owner column
-    // is the pair, and `user_id` is a legacy copy nothing reads. The owner
-    // state is the durable row, which also says whether the account is
-    // disabled (stacksjs/stacks#3605).
-    expect(resolve).toContain('const owner = await getTokenOwnerCredentialState(accessToken.tokenable_id)')
-    expect(resolve).toContain('if (owner.disabled || isIssuedBeforePasswordChange(accessToken.created_at, owner.passwordChangedAt))')
+    // is the pair, and `user_id` is a legacy copy nothing reads. The owner is
+    // read once, from the primary, and that durable row also says whether the
+    // account is disabled (stacksjs/stacks#3605).
+    expect(resolve).toContain('db.primary.selectFrom(definition.table || \'users\')')
+    expect(resolve).toContain('.where(definition.primaryKey || \'id\', \'=\', accessToken.tokenable_id as number)')
+    expect(resolve).toMatch(/if \(!userRow \|\| isDisabledAccount\(userRow\)\)\s+return undefined/)
+    expect(resolve).toContain('parseSqlDateTime(userRow.password_changed_at)')
+    expect(resolve).toMatch(/if \(isIssuedBeforePasswordChange\(accessToken\.created_at, passwordChangedAt\)\)\s+return undefined/)
+    // Both refusals come before the user is built.
+    expect(resolve.indexOf('isIssuedBeforePasswordChange(')).toBeLessThan(resolve.indexOf('User.make(userRow)'))
     // the always-undefined bare-property read is gone from getUserFromToken
     expect(s).not.toContain('(user as any)?.password_changed_at')
   })

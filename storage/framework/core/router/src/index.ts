@@ -147,7 +147,7 @@ export type { IdempotencyClaimOptions, IdempotencyEntry, IdempotencyEntryStore }
 
 // Export Middleware class for defining route middleware
 export { defineMiddleware, Middleware } from './middleware'
-export type { MiddlewareAliases, MiddlewareClassName, MiddlewareConfig, Request } from './middleware'
+export type { MiddlewareAliases, MiddlewareClassName, MiddlewareConfig, Request, StacksRequest } from './middleware'
 
 // Export route loader
 export type { RootMountedAppRoute } from './route-loader'

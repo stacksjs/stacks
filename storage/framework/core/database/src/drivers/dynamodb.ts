@@ -1247,5 +1247,8 @@ export function createDynamo(): DynamoClient {
   return new DynamoClient()
 }
 
+// The type `dynamo` and `createDynamo()` hand back, so callers can name it.
+export type { DynamoClient }
+
 // Export marshall/unmarshall utilities
 export { marshall, unmarshall }

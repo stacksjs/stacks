@@ -22,9 +22,17 @@ type _LedgerRunner = Expect<Equal<ReturnType<SqlRunner>, Promise<unknown[]>>>
 type _AlignRunner = Expect<Equal<ReturnType<AlignSqlRunner>, Promise<unknown[]>>>
 
 // DynamoDB entity() and get() default to Record<string, unknown> instead of any
-type _DynamoEntityDefault = Expect<Equal<ReturnType<ReturnType<DynamoClient['entity']>['get']>, Promise<Record<string, unknown>[]>>>
-type _DynamoGetDefault = Expect<Equal<ReturnType<DynamoClient['get']>, Promise<Record<string, unknown> | undefined>>>
-type _DynamoGetNotAny = Expect<Equal<IsAny<Awaited<ReturnType<DynamoClient['get']>>>, false>>
+// Called rather than read through ReturnType, which skips the default type argument.
+const checkDynamoDefaults = (client: DynamoClient) => {
+  const rows = client.entity('User').get()
+  const row = client.get('USER#1')
+  type _DynamoEntityDefault = Expect<Equal<typeof rows, Promise<Record<string, unknown>[]>>>
+  type _DynamoGetDefault = Expect<Equal<typeof row, Promise<Record<string, unknown> | undefined>>>
+  type _DynamoGetNotAny = Expect<Equal<IsAny<Awaited<typeof row>>, false>>
+  const _checks: [_DynamoEntityDefault, _DynamoGetDefault, _DynamoGetNotAny] = [true, true, true]
+  return _checks
+}
+void checkDynamoDefaults
 
 type _All = [
   _DefaultsDriver,
@@ -35,8 +43,5 @@ type _All = [
   _RenameRunner,
   _LedgerRunner,
   _AlignRunner,
-  _DynamoEntityDefault,
-  _DynamoGetDefault,
-  _DynamoGetNotAny,
 ]
 export type { _All }

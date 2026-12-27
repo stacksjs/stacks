@@ -14,19 +14,21 @@ type _GuardLoginDefault = Expect<Equal<ReturnType<AuthGuard['login']>, Promise<u
 type _GuardUserDefault = Expect<Equal<ReturnType<AuthGuard['user']>, Promise<AuthenticatedUser | undefined>>>
 
 // Auth.guard('web') and Auth.guard('api') infer exact guard and login return types
-type WebGuard = ReturnType<typeof Auth.guard<'web'>>
-declare const webGuard: ReturnType<typeof Auth.guard>
-type _WebGuardType = Expect<Equal<ReturnType<typeof Auth.guard>, AuthGuard<NonNullable<Awaited<ReturnType<typeof webGuard.user>>>>>>
+type SignedInUser = NonNullable<Awaited<ReturnType<typeof Auth.user>>>
 const checkNamedGuards = () => {
+  // Called rather than read through ReturnType, which widens TUser to unknown.
+  const d = (null as unknown as typeof Auth).guard()
+  type _DefaultGuard = Expect<Equal<typeof d, AuthGuard<SignedInUser>>>
+  type _DefaultGuardUserNotAny = Expect<Equal<IsAny<Awaited<ReturnType<typeof d.user>>>, false>>
+  const _dCheck: [_DefaultGuard, _DefaultGuardUserNotAny] = [true, true]
   const w = (null as unknown as typeof Auth).guard('web')
   const a = (null as unknown as typeof Auth).guard('api')
   const _wCheck: StatefulAuthGuard<NonNullable<Awaited<ReturnType<typeof w.user>>>> = w
   const _wLogin: Promise<StatefulGuardLoginResult<NonNullable<Awaited<ReturnType<typeof w.user>>>> | null> = w.login({ email: 'a@b.com', password: 'x' })
   const _aLogin: Promise<{ user: NonNullable<Awaited<ReturnType<typeof a.user>>>, token: AuthToken, refreshToken?: string, expiresIn?: number } | null> = a.login({ email: 'a@b.com', password: 'x' }, {} satisfies TokenCreateOptions)
-  return [_wCheck, _wLogin, _aLogin]
+  return [_dCheck, _wCheck, _wLogin, _aLogin]
 }
 void checkNamedGuards
-type _KeepWebGuard = WebGuard
 
 // createGuard defaults TUser to AuthenticatedUser, never any
 const defaultGuard = createGuard('custom', {
@@ -44,8 +46,6 @@ type _UnknownAbilityArgs = Expect<Equal<AbilityArgs<'dynamic-ability'>, unknown[
 type _All = [
   _GuardLoginDefault,
   _GuardUserDefault,
-  _WebGuardType,
-  _KeepWebGuard,
   _CreateGuardNotAny,
   _PolicyViewParam,
   _BasePolicyViewParam,
