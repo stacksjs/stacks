@@ -5,8 +5,9 @@
  * and directly at runtime (`await Schema.create('posts', (table) => { ... })`).
  */
 
-import type { SchemaDialect } from './blueprint'
+import type { BlueprintColumnName, SchemaDialect } from './blueprint'
 import type { DatabaseConnectionName } from './index'
+import type { TableName } from './utils'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { toDialectPlaceholders } from '@stacksjs/query-builder'
 import { Blueprint, compileBlueprint, quoteSchemaIdentifier } from './blueprint'
@@ -168,43 +169,43 @@ export class SchemaBuilder {
   }
 
   /** Create a new database table. */
-  public create(table: string, callback: BlueprintCallback): Promise<void> {
+  public create(table: TableName, callback: BlueprintCallback): Promise<void> {
     const blueprint = new Blueprint(table, 'create')
     callback(blueprint)
     return this.dispatch(dialect => compileBlueprint(blueprint, dialect))
   }
 
   /** Create a new database table only if it does not already exist. */
-  public createIfNotExists(table: string, callback: BlueprintCallback): Promise<void> {
+  public createIfNotExists(table: TableName, callback: BlueprintCallback): Promise<void> {
     const blueprint = new Blueprint(table, 'createIfNotExists')
     callback(blueprint)
     return this.dispatch(dialect => compileBlueprint(blueprint, dialect))
   }
 
   /** Backwards-compatible alias for `Schema.create(...)`. */
-  public createTable(table: string, callback: BlueprintCallback): Promise<void> {
+  public createTable(table: TableName, callback: BlueprintCallback): Promise<void> {
     return this.create(table, callback)
   }
 
   /** Modify an existing database table. */
-  public table(table: string, callback: BlueprintCallback): Promise<void> {
+  public table(table: TableName, callback: BlueprintCallback): Promise<void> {
     const blueprint = new Blueprint(table, 'alter')
     callback(blueprint)
     return this.dispatch(dialect => compileBlueprint(blueprint, dialect))
   }
 
   /** Drop a database table. */
-  public drop(table: string): Promise<void> {
+  public drop(table: TableName): Promise<void> {
     return this.dispatch(dialect => [`DROP TABLE ${quoteSchemaIdentifier(table, dialect)}`])
   }
 
   /** Drop a database table if it exists. */
-  public dropIfExists(table: string): Promise<void> {
+  public dropIfExists(table: TableName): Promise<void> {
     return this.dispatch(dialect => [`DROP TABLE IF EXISTS ${quoteSchemaIdentifier(table, dialect)}`])
   }
 
   /** Rename a database table. */
-  public rename(from: string, to: string): Promise<void> {
+  public rename(from: TableName, to: string): Promise<void> {
     return this.dispatch(dialect => [
       `ALTER TABLE ${quoteSchemaIdentifier(from, dialect)} RENAME TO ${quoteSchemaIdentifier(to, dialect)}`,
     ])
@@ -247,7 +248,7 @@ export class SchemaBuilder {
   }
 
   /** Check whether a table exists in the database. */
-  public async hasTable(table: string): Promise<boolean> {
+  public async hasTable(table: TableName): Promise<boolean> {
     const ctx = activeSchemaContext()
     if (ctx?.mode === 'capture')
       return ctx.snapshot?.tables.has(table.toLowerCase()) ?? false
@@ -258,7 +259,7 @@ export class SchemaBuilder {
   }
 
   /** Check whether a column exists on `table`. */
-  public async hasColumn(table: string, column: string): Promise<boolean> {
+  public async hasColumn<T extends TableName>(table: T, column: BlueprintColumnName<T>): Promise<boolean> {
     const ctx = activeSchemaContext()
     if (ctx?.mode === 'capture')
       return ctx.snapshot?.columns.get(table.toLowerCase())?.has(column.toLowerCase()) ?? false
@@ -269,7 +270,7 @@ export class SchemaBuilder {
   }
 
   /** Check whether every listed column exists on `table`. */
-  public async hasColumns(table: string, columns: readonly string[]): Promise<boolean> {
+  public async hasColumns<T extends TableName>(table: T, columns: readonly BlueprintColumnName<T>[]): Promise<boolean> {
     for (const col of columns) {
       if (!(await this.hasColumn(table, col)))
         return false
@@ -279,7 +280,7 @@ export class SchemaBuilder {
   }
 
   /** List column names for `table`. */
-  public async getColumnListing(table: string): Promise<string[]> {
+  public async getColumnListing(table: TableName): Promise<string[]> {
     const ctx = activeSchemaContext()
     if (ctx?.mode === 'capture')
       return Array.from(ctx.snapshot?.columns.get(table.toLowerCase()) ?? [])

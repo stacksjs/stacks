@@ -5,12 +5,20 @@
  * SQLite, PostgreSQL, and MySQL.
  */
 
+import type { RowOf, TableName } from './utils'
 import { plural } from '@stacksjs/strings'
 import { sqlHelpers } from './sql-helpers'
 
 export type SchemaDialect = 'sqlite' | 'postgres' | 'mysql'
 
 export type ForeignKeyAction = 'CASCADE' | 'SET NULL' | 'RESTRICT' | 'NO ACTION' | 'SET DEFAULT'
+
+/** Case-insensitive foreign key referential action accepted by `onDelete()` / `onUpdate()`. */
+export type ForeignKeyActionInput = ForeignKeyAction | Lowercase<ForeignKeyAction>
+
+/** Column name with autocomplete from `RowOf<T>` while remaining open for new migration columns. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type BlueprintColumnName<T extends TableName = TableName> = (keyof RowOf<T> & string) | (string & {})
 
 export type ColumnType
   = | 'id'
@@ -248,22 +256,22 @@ export class ForeignKeyDefinition {
     }
   }
 
-  public references(columns: string | string[]): this {
-    this.spec.references = Array.isArray(columns) ? columns : [columns]
+  public references(columns: string | readonly string[]): this {
+    this.spec.references = Array.isArray(columns) ? [...columns] : [columns as string]
     return this
   }
 
-  public on(table: string): this {
+  public on(table: TableName): this {
     this.spec.on = table
     return this
   }
 
-  public onDelete(action: ForeignKeyAction | string): this {
+  public onDelete(action: ForeignKeyActionInput): this {
     this.spec.onDelete = normalizeFkAction(action)
     return this
   }
 
-  public onUpdate(action: ForeignKeyAction | string): this {
+  public onUpdate(action: ForeignKeyActionInput): this {
     this.spec.onUpdate = normalizeFkAction(action)
     return this
   }
@@ -312,7 +320,11 @@ export class ForeignIdColumnDefinition extends ColumnDefinition {
    * When `table` is omitted, infers the plural table name from the column name
    * (e.g. `user_id` -> `users`, `category_id` -> `categories`).
    */
-  public constrained(table?: string, column = 'id', indexName?: string): this {
+  public constrained<T extends TableName = TableName>(
+    table?: T,
+    column: BlueprintColumnName<T> = 'id' as BlueprintColumnName<T>,
+    indexName?: string,
+  ): this {
     const targetTable = table ?? inferReferencedTable(this.spec.name)
     this.foreignKey = this.blueprint.foreign(this.spec.name, indexName).references(column).on(targetTable)
     return this
@@ -323,17 +335,17 @@ export class ForeignIdColumnDefinition extends ColumnDefinition {
     return this
   }
 
-  public on(table: string): this {
+  public on(table: TableName): this {
     this.ensureForeignKey().on(table)
     return this
   }
 
-  public onDelete(action: ForeignKeyAction | string): this {
+  public onDelete(action: ForeignKeyActionInput): this {
     this.ensureForeignKey().onDelete(action)
     return this
   }
 
-  public onUpdate(action: ForeignKeyAction | string): this {
+  public onUpdate(action: ForeignKeyActionInput): this {
     this.ensureForeignKey().onUpdate(action)
     return this
   }
@@ -609,8 +621,8 @@ export class Blueprint {
     return def
   }
 
-  public foreign(columns: string | string[], name?: string): ForeignKeyDefinition {
-    const cols = Array.isArray(columns) ? columns : [columns]
+  public foreign(columns: string | readonly string[], name?: string): ForeignKeyDefinition {
+    const cols = Array.isArray(columns) ? [...columns] : [columns as string]
     const fk = new ForeignKeyDefinition(cols, name)
     this.commands.push({ kind: 'foreign', spec: fk.spec })
     return fk
@@ -644,24 +656,24 @@ export class Blueprint {
   // Indexes & Table-level Constraints
   // -------------------------------------------------------------------------
 
-  public primary(columns: string | string[], name?: string): this {
+  public primary(columns: string | readonly string[], name?: string): this {
     this.commands.push({ kind: 'primary', columns: toList(columns), name })
     return this
   }
 
   /** The optional predicate is trusted SQL for a partial index. */
-  public unique(columns: string | string[], name?: string, where?: string): this {
+  public unique(columns: string | readonly string[], name?: string, where?: string): this {
     this.commands.push({ kind: 'unique', columns: toList(columns), name, where })
     return this
   }
 
   /** The optional predicate is trusted SQL for a partial index. */
-  public index(columns: string | string[], name?: string, where?: string): this {
+  public index(columns: string | readonly string[], name?: string, where?: string): this {
     this.commands.push({ kind: 'index', columns: toList(columns), name, where })
     return this
   }
 
-  public fullText(columns: string | string[], name?: string): this {
+  public fullText(columns: string | readonly string[], name?: string): this {
     this.commands.push({ kind: 'fullText', columns: toList(columns), name })
     return this
   }
@@ -670,7 +682,7 @@ export class Blueprint {
   // Alter-table operations
   // -------------------------------------------------------------------------
 
-  public dropColumn(columns: string | string[]): this {
+  public dropColumn(columns: string | readonly string[]): this {
     this.commands.push({ kind: 'dropColumn', columns: toList(columns) })
     return this
   }
@@ -680,18 +692,18 @@ export class Blueprint {
     return this
   }
 
-  public dropIndex(indexNameOrColumns: string | string[]): this {
+  public dropIndex(indexNameOrColumns: string | readonly string[]): this {
     const name = Array.isArray(indexNameOrColumns)
       ? defaultIndexName(this.tableName, indexNameOrColumns, 'index')
-      : indexNameOrColumns
+      : indexNameOrColumns as string
     this.commands.push({ kind: 'dropIndex', name })
     return this
   }
 
-  public dropUnique(indexNameOrColumns: string | string[]): this {
+  public dropUnique(indexNameOrColumns: string | readonly string[]): this {
     const name = Array.isArray(indexNameOrColumns)
       ? defaultIndexName(this.tableName, indexNameOrColumns, 'unique')
-      : indexNameOrColumns
+      : indexNameOrColumns as string
     this.commands.push({ kind: 'dropUnique', name })
     return this
   }
@@ -701,10 +713,10 @@ export class Blueprint {
     return this
   }
 
-  public dropForeign(indexNameOrColumns: string | string[]): this {
+  public dropForeign(indexNameOrColumns: string | readonly string[]): this {
     const name = Array.isArray(indexNameOrColumns)
       ? defaultIndexName(this.tableName, indexNameOrColumns, 'foreign')
-      : indexNameOrColumns
+      : indexNameOrColumns as string
     this.commands.push({ kind: 'dropForeign', name })
     return this
   }
@@ -779,8 +791,8 @@ function normalizeFkAction(action: string): ForeignKeyAction {
   }
 }
 
-function toList(value: string | string[]): string[] {
-  return Array.isArray(value) ? value : [value]
+function toList(value: string | readonly string[]): string[] {
+  return Array.isArray(value) ? [...value] : [value as string]
 }
 
 function compileColumnType(spec: ColumnSpec, dialect: SchemaDialect): string {
