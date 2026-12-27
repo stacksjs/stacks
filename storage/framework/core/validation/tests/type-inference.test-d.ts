@@ -1,5 +1,5 @@
 import type { Infer, IsRequired } from '@stacksjs/ts-validation'
-import { defineFormRequest, FormRequest, parseTextInput, schema, validate, validateWithBag } from '../src'
+import { defineFormRequest, FormRequest, parseTextInput, Rule, schema, validate, validateWithBag } from '../src'
 
 type Equal<TLeft, TRight> =
   (<T>() => T extends TLeft ? 1 : 2) extends
@@ -114,5 +114,30 @@ export async function typedFormRequests(req: Record<string, unknown>): Promise<v
 
   const reqText: string = parseTextInput('hello', 'title', true)
   const optText: string | null = parseTextInput('hello', 'title')
-  void [title, views, badTitle, slug, draft, badSlug, reqText, optText]
+
+  const quickInstance = new QuickArticleRequest(req)
+  const guaranteedDraft: boolean = quickInstance.validated('draft', false)
+
+  // Rule.unique / Rule.exists narrow columns and values from ModelSchema / DatabaseSchema
+  const uniqueEmail = Rule.unique('users', 'email')
+    .where('name', 'Ada')
+    .whereNot('id', 1)
+    .whereNull('disabled_at')
+    .ignore(42, 'id')
+  const existsTeam = Rule.exists('users', 'id').where((q) => {
+    q.where('email', 'ada@example.com').whereNotNull('created_at')
+  })
+  // Ad-hoc tables not in schema still accept arbitrary columns
+  const customRule = Rule.unique('custom_widgets', 'sku').where('active', true)
+
+  // @ts-expect-error `users` has no `emial` column
+  Rule.unique('users', 'emial')
+  // @ts-expect-error `users` has no `ghost` column in where()
+  Rule.unique('users', 'email').where('ghost', true)
+  // @ts-expect-error `users.id` is number, not boolean
+  Rule.exists('users', 'id').where('id', true)
+  // @ts-expect-error `users` has no `uid` column in ignore()
+  Rule.unique('users', 'email').ignore(1, 'uid')
+
+  void [title, views, badTitle, slug, draft, badSlug, reqText, optText, guaranteedDraft, uniqueEmail, existsTeam, customRule]
 }

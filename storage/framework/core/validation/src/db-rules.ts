@@ -9,7 +9,26 @@
  * for deterministic unit testing and defaults to `@stacksjs/database/runtime`.
  */
 
+import type { RowOf, TableName } from '@stacksjs/database'
 import type { RequiredMarker, ValidationNames, ValidationResult, ValidationRule, Validator } from '@stacksjs/ts-validation'
+
+/**
+ * Column name narrowed to `TTable`'s columns when `TTable` is registered in
+ * `ModelSchema`, `DatabaseSchema`, or `FrameworkSchema`, falling back to
+ * `string` for unregistered/ad-hoc tables.
+ */
+export type DbRuleColumn<TTable extends TableName> =
+  string extends keyof RowOf<TTable>
+    ? string
+    : keyof RowOf<TTable> & string
+
+/** Column value type accepted by `Rule.where()` / `Rule.whereNot()`. */
+export type DbRuleColumnValue<TTable extends TableName, TCol extends string> =
+  string extends keyof RowOf<TTable>
+    ? unknown
+    : TCol extends keyof RowOf<TTable>
+      ? (RowOf<TTable>[TCol] extends Date ? Date | string : RowOf<TTable>[TCol]) | null
+      : unknown
 
 export type DbRuleCondition =
   | { type: 'eq', column: string, value: unknown }
@@ -28,12 +47,12 @@ export interface DbRuleQuerySpec {
 
 export type DbRuleQueryRunner = (spec: DbRuleQuerySpec) => Promise<boolean>
 
-export interface DbRuleQueryScope {
-  where: (column: string, value: unknown) => DbRuleQueryScope
-  whereNot: (column: string, value: unknown) => DbRuleQueryScope
-  whereNull: (column: string) => DbRuleQueryScope
-  whereNotNull: (column: string) => DbRuleQueryScope
-  withoutTrashed: (deletedAtColumn?: string) => DbRuleQueryScope
+export interface DbRuleQueryScope<TTable extends TableName = TableName> {
+  where: <TCol extends DbRuleColumn<TTable>>(column: TCol, value: DbRuleColumnValue<TTable, TCol>) => DbRuleQueryScope<TTable>
+  whereNot: <TCol extends DbRuleColumn<TTable>>(column: TCol, value: DbRuleColumnValue<TTable, TCol>) => DbRuleQueryScope<TTable>
+  whereNull: (column: DbRuleColumn<TTable>) => DbRuleQueryScope<TTable>
+  whereNotNull: (column: DbRuleColumn<TTable>) => DbRuleQueryScope<TTable>
+  withoutTrashed: (deletedAtColumn?: DbRuleColumn<TTable>) => DbRuleQueryScope<TTable>
 }
 
 const SAFE_IDENTIFIER_RE = /^[A-Z_][A-Z0-9_]*$/i
@@ -96,18 +115,18 @@ async function defaultDatabaseRunner(spec: DbRuleQuerySpec): Promise<boolean> {
   return Boolean(existing)
 }
 
-abstract class BaseDbRule<TValue = unknown> implements Validator<TValue> {
+abstract class BaseDbRule<TValue = unknown, TTable extends TableName = TableName> implements Validator<TValue> {
   readonly name: ValidationNames = 'custom'
   readonly ruleKind: 'unique' | 'exists'
   isRequired: boolean = false
-  protected readonly table: string
+  protected readonly table: TTable
   protected readonly column?: string
   protected readonly conditions: DbRuleCondition[] = []
   protected customMessage?: string
   protected localRunner?: DbRuleQueryRunner
   protected readonly rules: ValidationRule<TValue>[] = []
 
-  constructor(kind: 'unique' | 'exists', table: string, column?: string) {
+  constructor(kind: 'unique' | 'exists', table: TTable, column?: DbRuleColumn<TTable>) {
     assertSafeIdentifier(table, `Rule.${kind} table`)
     if (column !== undefined)
       assertSafeIdentifier(column, `Rule.${kind} column`)
@@ -116,16 +135,16 @@ abstract class BaseDbRule<TValue = unknown> implements Validator<TValue> {
     this.column = column
   }
 
-  where(column: string, value: unknown): this
-  where(callback: (scope: DbRuleQueryScope) => void): this
-  where(columnOrCallback: string | ((scope: DbRuleQueryScope) => void), value?: unknown): this {
+  where<TCol extends DbRuleColumn<TTable>>(column: TCol, value: DbRuleColumnValue<TTable, TCol>): this
+  where(callback: (scope: DbRuleQueryScope<TTable>) => void): this
+  where(columnOrCallback: string | ((scope: DbRuleQueryScope<TTable>) => void), value?: unknown): this {
     if (typeof columnOrCallback === 'function') {
-      const scope: DbRuleQueryScope = {
+      const scope: DbRuleQueryScope<TTable> = {
         where: (col, val) => { assertSafeIdentifier(col, 'Rule.where column'); this.conditions.push({ type: 'eq', column: col, value: val }); return scope },
         whereNot: (col, val) => { assertSafeIdentifier(col, 'Rule.whereNot column'); this.conditions.push({ type: 'neq', column: col, value: val }); return scope },
         whereNull: (col) => { assertSafeIdentifier(col, 'Rule.whereNull column'); this.conditions.push({ type: 'null', column: col }); return scope },
         whereNotNull: (col) => { assertSafeIdentifier(col, 'Rule.whereNotNull column'); this.conditions.push({ type: 'notNull', column: col }); return scope },
-        withoutTrashed: (col = 'deleted_at') => { assertSafeIdentifier(col, 'Rule.withoutTrashed column'); this.conditions.push({ type: 'null', column: col }); return scope },
+        withoutTrashed: (col = 'deleted_at' as DbRuleColumn<TTable>) => { assertSafeIdentifier(col, 'Rule.withoutTrashed column'); this.conditions.push({ type: 'null', column: col }); return scope },
       }
       columnOrCallback(scope)
       return this
@@ -135,25 +154,25 @@ abstract class BaseDbRule<TValue = unknown> implements Validator<TValue> {
     return this
   }
 
-  whereNot(column: string, value: unknown): this {
+  whereNot<TCol extends DbRuleColumn<TTable>>(column: TCol, value: DbRuleColumnValue<TTable, TCol>): this {
     assertSafeIdentifier(column, 'Rule.whereNot column')
     this.conditions.push({ type: 'neq', column, value })
     return this
   }
 
-  whereNull(column: string): this {
+  whereNull(column: DbRuleColumn<TTable>): this {
     assertSafeIdentifier(column, 'Rule.whereNull column')
     this.conditions.push({ type: 'null', column })
     return this
   }
 
-  whereNotNull(column: string): this {
+  whereNotNull(column: DbRuleColumn<TTable>): this {
     assertSafeIdentifier(column, 'Rule.whereNotNull column')
     this.conditions.push({ type: 'notNull', column })
     return this
   }
 
-  withoutTrashed(deletedAtColumn = 'deleted_at'): this {
+  withoutTrashed(deletedAtColumn: DbRuleColumn<TTable> = 'deleted_at' as DbRuleColumn<TTable>): this {
     return this.whereNull(deletedAtColumn)
   }
 
@@ -208,14 +227,14 @@ abstract class BaseDbRule<TValue = unknown> implements Validator<TValue> {
   }
 }
 
-export class UniqueRule<TValue = unknown> extends BaseDbRule<TValue> {
+export class UniqueRule<TValue = unknown, TTable extends TableName = TableName> extends BaseDbRule<TValue, TTable> {
   private ignoreSpec?: { id: unknown, idColumn: string }
 
-  constructor(table: string, column?: string) {
+  constructor(table: TTable, column?: DbRuleColumn<TTable>) {
     super('unique', table, column)
   }
 
-  ignore(id: unknown, idColumn = 'id'): this {
+  ignore(id: unknown, idColumn: DbRuleColumn<TTable> = 'id' as DbRuleColumn<TTable>): this {
     assertSafeIdentifier(idColumn, 'Rule.unique ignore idColumn')
     if (id === undefined || id === null) {
       this.ignoreSpec = undefined
@@ -265,8 +284,8 @@ export class UniqueRule<TValue = unknown> extends BaseDbRule<TValue> {
   }
 }
 
-export class ExistsRule<TValue = unknown> extends BaseDbRule<TValue> {
-  constructor(table: string, column?: string) {
+export class ExistsRule<TValue = unknown, TTable extends TableName = TableName> extends BaseDbRule<TValue, TTable> {
+  constructor(table: TTable, column?: DbRuleColumn<TTable>) {
     super('exists', table, column)
   }
 
@@ -308,12 +327,12 @@ export class ExistsRule<TValue = unknown> extends BaseDbRule<TValue> {
 }
 
 export class Rule {
-  static unique(table: string, column?: string): UniqueRule {
-    return new UniqueRule(table, column)
+  static unique<TTable extends TableName>(table: TTable, column?: DbRuleColumn<TTable>): UniqueRule<unknown, TTable> {
+    return new UniqueRule<unknown, TTable>(table, column)
   }
 
-  static exists(table: string, column?: string): ExistsRule {
-    return new ExistsRule(table, column)
+  static exists<TTable extends TableName>(table: TTable, column?: DbRuleColumn<TTable>): ExistsRule<unknown, TTable> {
+    return new ExistsRule<unknown, TTable>(table, column)
   }
 
   /**

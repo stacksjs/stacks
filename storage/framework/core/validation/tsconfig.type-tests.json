@@ -7,7 +7,8 @@
   },
   "include": [
     "src/**/*.ts",
-    "tests/type-inference.test-d.ts"
+    "tests/type-inference.test-d.ts",
+    "../../types/**/*.d.ts"
   ],
   "exclude": [
     "dist/**"

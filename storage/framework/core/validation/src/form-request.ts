@@ -37,7 +37,8 @@ export interface FormRequestAfterContext<TData extends Record<string, unknown> =
   readonly data: TData
   readonly input: Record<string, unknown>
   readonly errors: Record<string, string[]>
-  addError: (field: string, message: string) => void
+  // eslint-disable-next-line ts/no-empty-object-type -- `(string & {})` preserves validated field autocomplete
+  addError: (field: (keyof TData & string) | (string & {}), message: string) => void
   hasErrors: () => boolean
 }
 
@@ -359,7 +360,8 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
    * Retrieve all validated data, or a single validated key (with optional default).
    */
   validated(): TValidated
-  validated<K extends keyof TValidated>(key: K, defaultValue?: TValidated[K]): TValidated[K]
+  validated<K extends keyof TValidated>(key: K): TValidated[K]
+  validated<K extends keyof TValidated, D>(key: K, defaultValue: D): Exclude<TValidated[K], undefined> | D
   validated(key?: string, defaultValue?: unknown): unknown {
     if (this.validatedData === null)
       throw new Error('FormRequest has not been validated yet. Call await request.validate() first.')
@@ -380,11 +382,18 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
   }
 }
 
+// eslint-disable-next-line ts/no-empty-object-type -- `(string & {})` keeps rule-key autocomplete open for dot-syntax keys
+type FormRequestRuleKey<TRules extends ValidationRules> = (keyof TRules & string) | (string & {})
+
 export interface DefineFormRequestOptions<TRules extends ValidationRules> {
   rules: TRules | ((request: FormRequest<InferValidationRules<TRules>>) => TRules | Promise<TRules>)
   authorize?: (request: FormRequest<InferValidationRules<TRules>>) => boolean | Promise<boolean>
-  messages?: Record<string, FieldMessages | string> | ((request: FormRequest<InferValidationRules<TRules>>) => Record<string, FieldMessages | string>)
-  attributes?: Record<string, string> | ((request: FormRequest<InferValidationRules<TRules>>) => Record<string, string>)
+  messages?:
+    | Partial<Record<FormRequestRuleKey<TRules>, FieldMessages | string>>
+    | ((request: FormRequest<InferValidationRules<TRules>>) => Partial<Record<FormRequestRuleKey<TRules>, FieldMessages | string>>)
+  attributes?:
+    | Partial<Record<FormRequestRuleKey<TRules>, string>>
+    | ((request: FormRequest<InferValidationRules<TRules>>) => Partial<Record<FormRequestRuleKey<TRules>, string>>)
   prepareForValidation?: (request: FormRequest<InferValidationRules<TRules>>) => void | Promise<void>
   after?: Array<FormRequestAfterHook<InferValidationRules<TRules>>>
   passedValidation?: (request: FormRequest<InferValidationRules<TRules>>) => void | Promise<void>
@@ -425,13 +434,13 @@ export function defineFormRequest<const TRules extends ValidationRules>(
     override messages(): Record<string, FieldMessages | string> {
       if (!options.messages)
         return {}
-      return typeof options.messages === 'function' ? options.messages(this) : options.messages
+      return (typeof options.messages === 'function' ? options.messages(this) : options.messages) as Record<string, FieldMessages | string>
     }
 
     override attributes(): Record<string, string> {
       if (!options.attributes)
         return {}
-      return typeof options.attributes === 'function' ? options.attributes(this) : options.attributes
+      return (typeof options.attributes === 'function' ? options.attributes(this) : options.attributes) as Record<string, string>
     }
 
     override after(): Array<FormRequestAfterHook<InferValidationRules<TRules>>> {
