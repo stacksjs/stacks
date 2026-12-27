@@ -252,7 +252,7 @@ class App implements PanelHost {
   }
 
   /** Record that a request produced a record. Called for every response the page receives. */
-  note(seen: { id: string, method: string, url: string, kind: Entry['kind'], status: number | undefined }): void {
+  note(seen: { id: string, method: string, url: string, kind: Entry['kind'], status: number | undefined, duration?: number }): void {
     const existing = this.list.find(entry => entry.id === seen.id)
     if (existing) {
       existing.status ??= seen.status

@@ -882,7 +882,7 @@ export function lookup(domain: string, options: WhoIsOptions | null = null): Pro
  * @returns Array of {@link WhoIsResponse} for all the domains. Order is not guaranteed
  */
 export async function batchWhois(
-  domains: string[],
+  domains: readonly string[],
   parallel = false,
   threads = 1,
   parse = false,

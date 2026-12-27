@@ -1,3 +1,10 @@
+/** Character encoding accepted for WHOIS TCP responses with literal autocomplete. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type WhoIsEncoding = 'utf8' | 'utf-8' | 'ascii' | 'latin1' | 'binary' | (string & {})
+
+/** Shape of a custom WHOIS extraction template passed via `WhoIsOptions.parseData`. */
+export type WhoIsParseTemplate = Record<string, string | readonly string[]>
+
 /**
  * Response returned from whois function. Contains the raw text from WhoIs server and parsed/fornatted WhoIs data (if parsed is true)
  *
@@ -69,7 +76,7 @@ export interface WhoIsOptions {
   /**
    * The encoding type used for WhoIs server and response. By default UTF-8 is used.
    */
-  encoding?: string | null
+  encoding?: WhoIsEncoding | null
 
   /** {@link ProxyData} */
   proxy?: ProxyData | null
@@ -93,7 +100,7 @@ export interface WhoIsOptions {
    *
    * @example {'Domain Name': '', 'Domain Status': [], 'Registrar': ''}
    */
-  parseData?: object | null
+  parseData?: WhoIsParseTemplate | Record<string, unknown> | null
   /**
    * Maximum number of WHOIS server referrals to follow (default: 3). Set to 0 to disable.
    */

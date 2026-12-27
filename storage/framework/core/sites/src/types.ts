@@ -1,3 +1,6 @@
+// eslint-disable-next-line ts/no-empty-object-type
+export type SiteStatus = 'active' | 'draft' | 'suspended' | 'archived' | (string & {})
+
 /**
  * What the resolver hands the rest of the request: enough to scope queries,
  * theme a render, and build absolute URLs - without another DB round trip.
@@ -12,7 +15,7 @@ export interface SiteContext {
   host: string
   /** Owning team, for dashboard authorization. Null for unowned sites. */
   teamId: number | null
-  status: string
+  status: SiteStatus
   settings: Record<string, unknown>
 }
 
@@ -20,14 +23,14 @@ export interface SiteContext {
 export interface ResolvedSitesOptions {
   enabled: boolean
   baseDomain: string
-  platformHosts: string[]
+  platformHosts: readonly string[]
   strict: boolean
   trustProxyHost: boolean
   /**
    * Optional list of trusted reverse-proxy IPs or IPv4 CIDRs. When non-empty,
    * `X-Forwarded-Host` is only honored if the connection's peer address matches.
    */
-  trustedProxies?: string[]
+  trustedProxies?: readonly string[]
   /**
    * Number of trusted proxy hops in front of this server (defaults to 1).
    * Picks the rightmost trusted hop in a comma-separated `X-Forwarded-Host`

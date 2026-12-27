@@ -16,6 +16,54 @@ export type DebugbarEntryStatus = 'ok' | 'error' | 'failed'
 
 export type MessageLevel = 'debug' | 'info' | 'warning' | 'error'
 
+// eslint-disable-next-line ts/no-empty-object-type
+export type MeasureGroup = 'measure' | 'middleware' | 'render' | 'handler' | (string & {})
+
+export type QueryKind =
+  | 'select'
+  | 'insert'
+  | 'update'
+  | 'delete'
+  | 'transaction'
+  | 'ddl'
+  | 'pragma'
+  | 'other'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+export type CacheEventType = 'hit' | 'miss' | 'write' | 'forget'
+
+export type DebugbarLogLevel =
+  | 'trace'
+  | 'debug'
+  | 'info'
+  | 'warn'
+  | 'warning'
+  | 'error'
+  | 'fatal'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+export type DebugbarJobEvent =
+  | 'dispatched'
+  | 'processing'
+  | 'processed'
+  | 'failed'
+  | 'retrying'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+export type DebugbarHttpMethod =
+  | 'GET'
+  | 'POST'
+  | 'PUT'
+  | 'PATCH'
+  | 'DELETE'
+  | 'HEAD'
+  | 'OPTIONS'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 export interface MessageEntry {
   level: MessageLevel
   /** A short tag that groups related messages, as Laravel's label does. */
@@ -33,7 +81,7 @@ export interface MeasureEntry {
   start: number
   duration: number
   /** What produced it: `measure`, `middleware`, `render`, `handler`. */
-  group: string
+  group: MeasureGroup
 }
 
 export interface QueryEntry {
@@ -44,7 +92,7 @@ export interface QueryEntry {
   start: number
   duration: number
   rows?: number
-  kind?: string
+  kind?: QueryKind
   /** `app/Actions/CarIndexAction.ts:14`, when a frame inside the app was found. */
   source?: string
   error?: string
@@ -83,7 +131,7 @@ export interface ModelsSection {
 }
 
 export interface LogEntry {
-  level: string
+  level: DebugbarLogLevel
   message: string
   at: number
   context?: unknown
@@ -115,7 +163,7 @@ export interface EventEntry {
 }
 
 export interface CacheEntry {
-  type: 'hit' | 'miss' | 'write' | 'forget'
+  type: CacheEventType
   key: string
   ttl?: number
   duration?: number
@@ -134,7 +182,7 @@ export interface MailEntry {
 }
 
 export interface JobEntry {
-  event: string
+  event: DebugbarJobEvent
   name: string
   queue: string
   at: number
@@ -143,7 +191,7 @@ export interface JobEntry {
 }
 
 export interface RouteSection {
-  method: string
+  method: DebugbarHttpMethod
   /** The registered pattern, such as `/cars/{id}`. */
   path: string
   handler: string
@@ -160,7 +208,7 @@ export interface ViewSection {
 }
 
 export interface DebugbarSummary {
-  method: string
+  method: DebugbarHttpMethod
   /** Path and query, secrets redacted. */
   url: string
   path: string

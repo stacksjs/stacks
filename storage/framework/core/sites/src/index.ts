@@ -22,4 +22,4 @@ export type { SiteProvisionInput, SiteProvisionPage, SiteProvisionResult } from 
 export { forSite, siteOwnership } from './scoping'
 export { toSiteSnapshot } from './snapshot'
 export type { SiteSnapshotShape } from './snapshot'
-export type { HostKind, ResolvedSitesOptions, SiteContext, SiteStore } from './types'
+export type { HostKind, ResolvedSitesOptions, SiteContext, SiteStatus, SiteStore } from './types'
