@@ -1,3 +1,13 @@
+import type { SettingsRegistry } from './index'
+
+/** Settings group name with autocomplete from augmented `SettingsRegistry`. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type KnownSettingsGroup = (keyof SettingsRegistry & string) | (string & {})
+
+/** Value shape for a registered settings group, or `Record<string, unknown>` when unregistered. */
+export type SettingsGroupValues<G extends string> =
+  G extends keyof SettingsRegistry ? SettingsRegistry[G] : Record<string, unknown>
+
 export type SettingFieldKind = 'string' | 'number' | 'boolean' | 'json' | 'array'
 
 interface BaseSettingFieldSchema<T> {
@@ -101,7 +111,7 @@ export interface SettingsDefinition<
 > {
   readonly group: Group
   readonly schema: SettingsSchemaInput<T>
-  readonly encrypted: readonly string[]
+  readonly encrypted: readonly Extract<keyof T, string>[]
   readonly encryptedSet: ReadonlySet<string>
   readonly cacheTtl: number
   readonly tenantScoped: boolean

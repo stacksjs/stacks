@@ -1,3 +1,12 @@
+/**
+ * Augmentation target mapping registered settings group names to their typed
+ * value shapes (zero codegen). Augment via `declare module '@stacksjs/settings'`
+ * so `Settings.get('mail', 'from')`, `Settings.all('mail')`, `Settings.set(...)`,
+ * and `Settings.forget(...)` infer exact value types and reject unknown keys.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface SettingsRegistry {}
+
 export {
   decryptSettingPayload,
   encryptSettingPayload,
@@ -30,6 +39,7 @@ export {
 export type {
   DefineSettingsOptions,
   InferSettingsValues,
+  KnownSettingsGroup,
   SettingFieldKind,
   SettingFieldSchema,
   SettingsCache,
@@ -37,6 +47,7 @@ export type {
   SettingsDefinition,
   SettingsEventDispatcher,
   SettingsFieldMap,
+  SettingsGroupValues,
   SettingsReadOptions,
   SettingsRecord,
   SettingsSchemaInput,

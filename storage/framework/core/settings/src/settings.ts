@@ -1,6 +1,8 @@
+import type { SettingsRegistry } from './index'
 import type {
   DefineSettingsOptions,
   InferSettingsValues,
+  KnownSettingsGroup,
   SettingFieldSchema,
   SettingsCache,
   SettingsCustomSchema,
@@ -250,6 +252,12 @@ export class SettingsManager {
   }
 
   /** Look up a registered definition by name. */
+  definition<G extends keyof SettingsRegistry & string>(
+    group: G,
+  ): SettingsDefinition<G, SettingsRegistry[G]> | undefined
+  definition<T extends Record<string, unknown> = Record<string, unknown>>(
+    group: KnownSettingsGroup,
+  ): SettingsDefinition<string, T> | undefined
   definition<T extends Record<string, unknown> = Record<string, unknown>>(
     group: string,
   ): SettingsDefinition<string, T> | undefined {
@@ -372,8 +380,12 @@ export class SettingsManager {
     groupOrDef: SettingsDefinition<Group, T>,
     options?: SettingsReadOptions,
   ): Promise<T>
+  async all<G extends keyof SettingsRegistry & string>(
+    groupOrDef: G,
+    options?: SettingsReadOptions,
+  ): Promise<SettingsRegistry[G]>
   async all<T extends Record<string, unknown> = Record<string, unknown>>(
-    groupOrDef: string,
+    groupOrDef: KnownSettingsGroup,
     options?: SettingsReadOptions,
   ): Promise<T>
   async all<T extends Record<string, unknown>>(
@@ -456,13 +468,23 @@ export class SettingsManager {
     key?: undefined,
     options?: SettingsReadOptions,
   ): Promise<T>
-  async get<V = unknown>(
-    groupOrDef: string,
+  async get<G extends keyof SettingsRegistry & string, K extends keyof SettingsRegistry[G] & string>(
+    groupOrDef: G,
+    key: K,
+    options?: SettingsReadOptions,
+  ): Promise<SettingsRegistry[G][K]>
+  async get<G extends keyof SettingsRegistry & string>(
+    groupOrDef: G,
+    key?: undefined,
+    options?: SettingsReadOptions,
+  ): Promise<SettingsRegistry[G]>
+  async get<V = unknown, G extends string = string>(
+    groupOrDef: G extends keyof SettingsRegistry ? never : G,
     key: string,
     options?: SettingsReadOptions,
   ): Promise<V>
-  async get<T extends Record<string, unknown> = Record<string, unknown>>(
-    groupOrDef: string,
+  async get<T extends Record<string, unknown> = Record<string, unknown>, G extends string = string>(
+    groupOrDef: G extends keyof SettingsRegistry ? never : G,
     key?: undefined,
     options?: SettingsReadOptions,
   ): Promise<T>
@@ -488,8 +510,13 @@ export class SettingsManager {
     values: Partial<T>,
     options?: SettingsWriteOptions,
   ): Promise<T>
-  async set<T extends Record<string, unknown> = Record<string, unknown>>(
-    groupOrDef: string,
+  async set<G extends keyof SettingsRegistry & string>(
+    groupOrDef: G,
+    values: Partial<SettingsRegistry[G]>,
+    options?: SettingsWriteOptions,
+  ): Promise<SettingsRegistry[G]>
+  async set<T extends Record<string, unknown> = Record<string, unknown>, G extends string = string>(
+    groupOrDef: G extends keyof SettingsRegistry ? never : G,
     values: Partial<T>,
     options?: SettingsWriteOptions,
   ): Promise<T>
@@ -572,8 +599,13 @@ export class SettingsManager {
     key?: Extract<keyof T, string>,
     options?: SettingsWriteOptions,
   ): Promise<void>
-  async forget(
-    groupOrDef: string,
+  async forget<G extends keyof SettingsRegistry & string>(
+    groupOrDef: G,
+    key?: Extract<keyof SettingsRegistry[G], string>,
+    options?: SettingsWriteOptions,
+  ): Promise<void>
+  async forget<G extends string = string>(
+    groupOrDef: G extends keyof SettingsRegistry ? never : G,
     key?: string,
     options?: SettingsWriteOptions,
   ): Promise<void>
