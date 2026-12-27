@@ -13,10 +13,10 @@ export interface LotteryLike {
 }
 
 export type ThrottleDecision = boolean | number | LotteryLike | null | undefined
-export type ThrottleCallback = (error: Error) => ThrottleDecision
+export type ThrottleCallback<T extends Error = Error> = (error: T) => ThrottleDecision
 export type ErrorMapCallback<T extends Error = Error> = (error: T) => Error
-export type RenderableCallback = (error: Error, request?: Request) => Response | undefined | null | Promise<Response | undefined | null>
-export type ReportableCallback = (error: Error, context?: Record<string, unknown>) => boolean | void | Promise<boolean | void>
+export type RenderableCallback<T extends Error = Error> = (error: T, request?: Request) => Response | undefined | null | Promise<Response | undefined | null>
+export type ReportableCallback<T extends Error = Error> = (error: T, context?: Record<string, unknown>) => boolean | void | Promise<boolean | void>
 export type ContextCallback = (error?: Error) => Record<string, unknown> | undefined | null
 export type ShouldRenderJsonCallback = (request: Request | undefined, error: Error) => boolean
 
@@ -106,6 +106,7 @@ function normalizeError(value: unknown): Error {
     return value
   if (typeof value === 'string')
     return new Error(value)
+
   try {
     const json = JSON.stringify(value)
     return new Error(json ?? String(value))
@@ -120,11 +121,14 @@ function safeJsonStringify(value: unknown): string {
   return JSON.stringify(value, (_key, val: unknown) => {
     if (typeof val === 'bigint')
       return `${val}n`
+
     if (val !== null && typeof val === 'object') {
       if (seen.has(val))
         return '[Circular]'
+
       seen.add(val)
     }
+
     return val
   })
 }
@@ -134,11 +138,13 @@ function resolveHttpStatus(error: Error, override?: number): number {
     return override
   if (error instanceof HttpError && Number.isInteger(error.status) && error.status >= 400 && error.status <= 599)
     return error.status
+
   const raw = (error as Error & { status?: unknown, statusCode?: unknown })
   if (typeof raw.status === 'number' && Number.isInteger(raw.status) && raw.status >= 400 && raw.status <= 599)
     return raw.status
   if (typeof raw.statusCode === 'number' && Number.isInteger(raw.statusCode) && raw.statusCode >= 400 && raw.statusCode <= 599)
     return raw.statusCode
+
   return 500
 }
 
@@ -154,6 +160,7 @@ function extractErrorsField(error: Error): unknown {
     return error.details
   if (errWithFields.details !== undefined)
     return errWithFields.details
+
   return undefined
 }
 
@@ -171,6 +178,7 @@ function readVisibleAppContext(): Record<string, unknown> | undefined {
       return undefined
     if (Object.keys(data).length === 0)
       return undefined
+
     return { ...data }
   }
   catch {
@@ -183,36 +191,46 @@ function evaluateThrottleDecision(decision: ThrottleDecision): boolean {
     return true
   if (typeof decision === 'boolean')
     return decision
+
   if (typeof decision === 'number') {
     if (decision <= 0) return false
     if (decision >= 1) return true
+
     return Math.random() < decision
   }
+
   if (typeof decision === 'object' && typeof decision.choose === 'function') {
     return Boolean(decision.choose())
   }
+
   return true
 }
 
 function acceptsJsonMedia(accept: string): boolean {
   if (!accept)
     return false
+
   let bestJsonQ = -1
   let bestHtmlQ = -1
+
   for (const part of accept.split(',')) {
     const [rawType = '', ...params] = part.trim().toLowerCase().split(';')
     const type = rawType.trim()
     if (!type)
       continue
+
     let q = 1
+
     for (const param of params) {
       const trimmed = param.trim()
+
       if (trimmed.startsWith('q=')) {
         const parsed = Number(trimmed.slice(2).trim())
         q = Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 0
         break
       }
     }
+
     if (type === 'application/json' || (type.startsWith('application/') && type.endsWith('+json'))) {
       if (q > bestJsonQ)
         bestJsonQ = q
@@ -222,16 +240,19 @@ function acceptsJsonMedia(accept: string): boolean {
         bestHtmlQ = q
     }
   }
+
   return bestJsonQ > 0 && bestJsonQ >= bestHtmlQ
 }
 
 function defaultShouldRenderJson(request?: Request): boolean {
   if (!request) return false
+
   const accept = request.headers.get('accept') ?? ''
   if (acceptsJsonMedia(accept))
     return true
   if ((request.headers.get('x-requested-with') ?? '').toLowerCase() === 'xmlhttprequest')
     return true
+
   try {
     const pathname = new URL(request.url).pathname
     if (pathname === '/api' || pathname.startsWith('/api/'))
@@ -240,6 +261,7 @@ function defaultShouldRenderJson(request?: Request): boolean {
   catch {
     // Ignore unparseable URL
   }
+
   return false
 }
 
@@ -247,6 +269,7 @@ function isExceptionDebugEnv(): boolean {
   const debugFlag = (process.env.APP_DEBUG ?? '').trim().toLowerCase()
   if (debugFlag === 'false' || debugFlag === '0')
     return false
+
   const env = (process.env.APP_ENV || process.env.NODE_ENV || '').trim().toLowerCase()
   return env === 'development' || env === 'local' || env === 'dev'
 }
@@ -274,6 +297,7 @@ export function createProblemDetailsResponse(
     : (mapped.message || title)
 
   let instance = options.instance
+
   if (!instance && request?.url) {
     try {
       instance = new URL(request.url).pathname
@@ -346,6 +370,7 @@ class ExceptionsConfigurator {
       this.dontReportClasses.add(cls)
       this.stopIgnoringClasses.delete(cls)
     }
+
     return this
   }
 
@@ -379,10 +404,23 @@ class ExceptionsConfigurator {
 
   /**
    * Register a throttle / sampling callback for error reporting.
+   * Pass an error class first to narrow `error` automatically.
    * Return a `Lottery`, boolean, or rate (`0..1`).
    */
-  throttle(cb: ThrottleCallback): this {
-    this.throttleCallbacks.push(cb)
+  throttle(cb: ThrottleCallback): this
+  throttle<T extends Error>(errorClass: ErrorConstructor<T>, cb: ThrottleCallback<T>): this
+  throttle<T extends Error>(
+    cbOrClass: ThrottleCallback | ErrorConstructor<T>,
+    cb?: ThrottleCallback<T>,
+  ): this {
+    if (typeof cb === 'function') {
+      const ErrorClass = cbOrClass as ErrorConstructor<T>
+      this.throttleCallbacks.push(error => (error instanceof ErrorClass ? cb(error) : undefined))
+    }
+    else {
+      this.throttleCallbacks.push(cbOrClass as ThrottleCallback)
+    }
+
     return this
   }
 
@@ -399,29 +437,57 @@ class ExceptionsConfigurator {
    */
   mapError(err: unknown): Error {
     let current = normalizeError(err)
+
     for (const entry of this.mappings) {
       if (current instanceof entry.from) {
         current = entry.mapFn(current)
       }
     }
+
     return current
   }
 
   /**
    * Register a custom error-to-Response renderer. Callbacks are evaluated in order;
-   * the first one returning a `Response` wins.
+   * the first one returning a `Response` wins. Pass an error class first to narrow
+   * `error` automatically without an `instanceof` guard.
    */
-  renderable(cb: RenderableCallback): this {
-    this.renderables.push(cb)
+  renderable(cb: RenderableCallback): this
+  renderable<T extends Error>(errorClass: ErrorConstructor<T>, cb: RenderableCallback<T>): this
+  renderable<T extends Error>(
+    cbOrClass: RenderableCallback | ErrorConstructor<T>,
+    cb?: RenderableCallback<T>,
+  ): this {
+    if (typeof cb === 'function') {
+      const ErrorClass = cbOrClass as ErrorConstructor<T>
+      this.renderables.push((error, request) => (error instanceof ErrorClass ? cb(error, request) : undefined))
+    }
+    else {
+      this.renderables.push(cbOrClass as RenderableCallback)
+    }
+
     return this
   }
 
   /**
    * Register a custom error reporter. Returning `false` halts propagation to
-   * subsequent reportables and the default error reporters.
+   * subsequent reportables and the default error reporters. Pass an error class
+   * first to narrow `error` automatically.
    */
-  reportable(cb: ReportableCallback): this {
-    this.reportables.push(cb)
+  reportable(cb: ReportableCallback): this
+  reportable<T extends Error>(errorClass: ErrorConstructor<T>, cb: ReportableCallback<T>): this
+  reportable<T extends Error>(
+    cbOrClass: ReportableCallback | ErrorConstructor<T>,
+    cb?: ReportableCallback<T>,
+  ): this {
+    if (typeof cb === 'function') {
+      const ErrorClass = cbOrClass as ErrorConstructor<T>
+      this.reportables.push((error, context) => (error instanceof ErrorClass ? cb(error, context) : undefined))
+    }
+    else {
+      this.reportables.push(cbOrClass as ReportableCallback)
+    }
+
     return this
   }
 
@@ -441,9 +507,11 @@ class ExceptionsConfigurator {
     const merged: Record<string, unknown> = {
       ...(readVisibleAppContext() ?? {}),
     }
+
     for (const cb of this.contextCallbacks) {
       try {
         const extra = cb(error)
+
         if (extra && typeof extra === 'object') {
           Object.assign(merged, extra)
         }
@@ -452,6 +520,7 @@ class ExceptionsConfigurator {
         // Context providers must never break error handling.
       }
     }
+
     return merged
   }
 
@@ -460,11 +529,13 @@ class ExceptionsConfigurator {
    */
   dontFlash(keys: string | readonly string[]): this {
     const list = Array.isArray(keys) ? keys : [keys]
+
     for (const key of list) {
       if (typeof key === 'string' && key.length > 0) {
         this.dontFlashKeys.add(key)
       }
     }
+
     return this
   }
 
@@ -488,9 +559,11 @@ class ExceptionsConfigurator {
    */
   shouldRenderJson(request?: Request, error?: unknown): boolean {
     const normalized = error !== undefined ? this.mapError(error) : new Error('Error')
+
     if (this.shouldRenderJsonCallbacks.length > 0) {
       return this.shouldRenderJsonCallbacks.some(cb => cb(request, normalized))
     }
+
     return defaultShouldRenderJson(request)
   }
 
@@ -542,9 +615,11 @@ class ExceptionsConfigurator {
     }
 
     let halted = false
+
     for (const cb of this.reportables) {
       try {
         const result = cb(mapped, mergedContext)
+
         if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
           void Promise.resolve(result).catch(() => {})
         }
@@ -608,9 +683,11 @@ class ExceptionsConfigurator {
     }
 
     let halted = false
+
     for (const cb of this.reportables) {
       try {
         const result = await cb(mapped, mergedContext)
+
         if (result === false) {
           halted = true
           break
@@ -656,6 +733,7 @@ class ExceptionsConfigurator {
     if (this.shouldRenderJson(request, mapped)) {
       const status = resolveHttpStatus(mapped)
       const exposeDetails = status < 500 || isExceptionDebugEnv()
+
       if (wantsProblem) {
         return createProblemDetailsResponse(mapped, request, { status, includeDetail: exposeDetails })
       }
@@ -690,7 +768,9 @@ class ExceptionsConfigurator {
   async renderWithRenderables(err: unknown, request?: Request): Promise<Response | undefined> {
     if (this.renderables.length === 0)
       return undefined
+
     const mapped = this.mapError(err)
+
     for (const cb of this.renderables) {
       try {
         const response = await cb(mapped, request)
@@ -701,6 +781,7 @@ class ExceptionsConfigurator {
         // A failing custom renderable must not crash refusal rendering; continue to fallback.
       }
     }
+
     return undefined
   }
 
@@ -748,6 +829,7 @@ const loadedExceptionFiles = new Set<string>()
  */
 export async function initializeExceptions(options: { base?: string } = {}): Promise<boolean> {
   let exceptionsPath: string
+
   if (options.base) {
     exceptionsPath = resolve(options.base, 'app/Exceptions.ts')
   }
@@ -768,6 +850,7 @@ export async function initializeExceptions(options: { base?: string } = {}): Pro
     return true
 
   loadedExceptionFiles.add(exceptionsPath)
+
   try {
     const mod = await import(exceptionsPath) as {
       default?: ((exceptions: ExceptionsConfigurator) => void | Promise<void>) | unknown

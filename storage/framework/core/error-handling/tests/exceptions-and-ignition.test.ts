@@ -521,3 +521,46 @@ describe('Ignition dev error page polish', () => {
     expect(vm.hasContext).toBe(true)
   })
 })
+
+describe('Exceptions class-narrowed overloads', () => {
+  it('narrows error type and filters by class for renderable, reportable, and throttle', async () => {
+    class PaymentDeclinedError extends Error {
+      readonly declineCode: string
+      constructor(message: string, declineCode: string) {
+        super(message)
+        this.declineCode = declineCode
+      }
+    }
+
+    Exceptions.reset()
+    try {
+      const seenCodes: string[] = []
+      Exceptions.renderable(PaymentDeclinedError, (err) => {
+        // `err` is contextually narrowed to PaymentDeclinedError with zero annotations
+        const code: string = err.declineCode
+        return Response.json({ declined: true, code }, { status: 402 })
+      })
+      Exceptions.reportable(PaymentDeclinedError, (err) => {
+        seenCodes.push(err.declineCode)
+        return false
+      })
+      Exceptions.throttle(PaymentDeclinedError, err => err.declineCode === 'soft_decline' ? false : true)
+
+      const rendered = await Exceptions.render(new PaymentDeclinedError('Card declined', 'insufficient_funds'))
+      expect(rendered?.status).toBe(402)
+      expect(await rendered?.json()).toEqual({ declined: true, code: 'insufficient_funds' })
+
+      // Non-matching error passes through untouched
+      const skipped = await Exceptions.render(new Error('unrelated'))
+      expect(skipped).toBeUndefined()
+
+      expect(Exceptions.report(new PaymentDeclinedError('Soft decline', 'soft_decline'))).toBe(false)
+      expect(seenCodes).toEqual([])
+      expect(Exceptions.report(new PaymentDeclinedError('Hard decline', 'stolen_card'))).toBe(true)
+      expect(seenCodes).toEqual(['stolen_card'])
+    }
+    finally {
+      Exceptions.reset()
+    }
+  })
+})
