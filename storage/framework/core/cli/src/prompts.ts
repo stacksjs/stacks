@@ -24,9 +24,11 @@ export interface Choice<T = string> {
   description?: string
 }
 
+export type ChoiceItem<T = string> = Choice<T> | (T & string)
+
 export type ChoiceInput<T = string> =
-  | ReadonlyArray<Choice<T> | string>
-  | Record<string, string>
+  | ReadonlyArray<ChoiceItem<T>>
+  | Readonly<Record<T & string, string>>
 
 export interface ConfirmOptions {
   message: string
@@ -57,45 +59,45 @@ export interface PasswordOptions {
 
 export interface SelectOptions<T = string> {
   message: string
-  choices?: ReadonlyArray<Choice<T> | string>
+  choices?: ReadonlyArray<ChoiceItem<T>>
   /** Laravel Prompts alias for `choices` (array of choices, strings, or key→label record). */
   options?: ChoiceInput<T>
   initial?: number
-  default?: T
+  default?: NoInfer<T>
   scroll?: number
-  validate?: PromptValidator<T>
+  validate?: PromptValidator<NoInfer<T>>
   name?: string
 }
 
 export interface MultiSelectOptions<T = string> {
   message: string
-  choices?: ReadonlyArray<Choice<T> | string>
+  choices?: ReadonlyArray<ChoiceItem<T>>
   /** Laravel Prompts alias for `choices` (array of choices, strings, or key→label record). */
   options?: ChoiceInput<T>
-  initial?: number | number[]
-  default?: T[]
+  initial?: number | readonly number[]
+  default?: readonly NoInfer<T>[]
   required?: boolean | string
   scroll?: number
-  validate?: PromptValidator<T[]>
+  validate?: PromptValidator<NoInfer<T>[]>
   name?: string
 }
 
 export interface SearchOptions<T = string> {
   message: string
   placeholder?: string
-  options: (query: string) => Promise<ReadonlyArray<Choice<T> | string>> | ReadonlyArray<Choice<T> | string>
+  options: (query: string) => Promise<ReadonlyArray<ChoiceItem<T>>> | ReadonlyArray<ChoiceItem<T>>
   scroll?: number
-  validate?: PromptValidator<T>
+  validate?: PromptValidator<NoInfer<T>>
   name?: string
 }
 
 export interface MultiSearchOptions<T = string> {
   message: string
   placeholder?: string
-  options: (query: string) => Promise<ReadonlyArray<Choice<T> | string>> | ReadonlyArray<Choice<T> | string>
+  options: (query: string) => Promise<ReadonlyArray<ChoiceItem<T>>> | ReadonlyArray<ChoiceItem<T>>
   required?: boolean | string
   scroll?: number
-  validate?: PromptValidator<T[]>
+  validate?: PromptValidator<NoInfer<T>[]>
   name?: string
 }
 
@@ -309,7 +311,7 @@ function normalizeChoices<T>(input?: ChoiceInput<T>): Choice<T>[] {
   }))
 }
 
-function resolveChoices<T>(options: { choices?: ReadonlyArray<Choice<T> | string>, options?: ChoiceInput<T> }): Choice<T>[] {
+function resolveChoices<T>(options: { choices?: ReadonlyArray<ChoiceItem<T>>, options?: ChoiceInput<T> }): Choice<T>[] {
   if (options.choices !== undefined)
     return normalizeChoices<T>(options.choices)
   return normalizeChoices<T>(options.options)
@@ -691,7 +693,7 @@ async function password(options: PasswordOptions | string): Promise<string> {
  * Select prompt with interactive arrow-key TUI in TTY and numbered readline
  * fallback in non-TTY / piped stdin.
  */
-async function select<T = any>(options: SelectOptions<T>): Promise<T> {
+async function select<const T = string>(options: SelectOptions<T>): Promise<T> {
   const choices = resolveChoices<T>(options)
   if (choices.length === 0)
     throw new Error('select prompt: no choices available')
@@ -801,7 +803,7 @@ async function select<T = any>(options: SelectOptions<T>): Promise<T> {
  * Multiselect prompt with interactive arrow-key + Space toggle TUI in TTY and
  * comma-separated readline fallback in non-TTY / piped stdin.
  */
-async function multiselect<T = any>(options: MultiSelectOptions<T>): Promise<T[]> {
+async function multiselect<const T = string>(options: MultiSelectOptions<T>): Promise<T[]> {
   const choices = resolveChoices<T>(options)
 
   const initialSelected = new Set<number>()
@@ -948,7 +950,7 @@ async function multiselect<T = any>(options: MultiSelectOptions<T>): Promise<T[]
 /**
  * Interactive live-filtering single-select search prompt.
  */
-async function search<T = any>(options: SearchOptions<T>): Promise<T> {
+async function search<const T = string>(options: SearchOptions<T>): Promise<T> {
   if (isMocked()) {
     while (true) {
       const raw = nextMockResponse('search', options)
@@ -1062,7 +1064,7 @@ async function search<T = any>(options: SearchOptions<T>): Promise<T> {
 /**
  * Interactive live-filtering multi-select search prompt.
  */
-async function multisearch<T = any>(options: MultiSearchOptions<T>): Promise<T[]> {
+async function multisearch<const T = string>(options: MultiSearchOptions<T>): Promise<T[]> {
   const checkMulti = async (values: T[]): Promise<string | null> => {
     if (options.required && values.length === 0) {
       return typeof options.required === 'string'
@@ -1460,7 +1462,7 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
     return typeof input === 'function' ? (input as (r: T) => Opts)(responses as T) : input
   }
 
-  text<K extends string>(
+  text<K extends string = never>(
     options: FormStepValue<TextOptions | string, T>,
     key?: K,
     stepOptions?: FormStepOptions<T>,
@@ -1474,7 +1476,7 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
     return this as unknown as FormBuilder<T & Record<K, string>>
   }
 
-  password<K extends string>(
+  password<K extends string = never>(
     options: FormStepValue<PasswordOptions | string, T>,
     key?: K,
     stepOptions?: FormStepOptions<T>,
@@ -1488,7 +1490,7 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
     return this as unknown as FormBuilder<T & Record<K, string>>
   }
 
-  confirm<K extends string>(
+  confirm<K extends string = never>(
     options: FormStepValue<ConfirmOptions | string, T>,
     key?: K,
     stepOptions?: FormStepOptions<T>,
@@ -1502,7 +1504,7 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
     return this as unknown as FormBuilder<T & Record<K, boolean>>
   }
 
-  select<V = string, K extends string = string>(
+  select<const V = string, K extends string = never>(
     options: FormStepValue<SelectOptions<V>, T>,
     key?: K,
     stepOptions?: FormStepOptions<T>,
@@ -1516,7 +1518,7 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
     return this as unknown as FormBuilder<T & Record<K, V>>
   }
 
-  multiselect<V = string, K extends string = string>(
+  multiselect<const V = string, K extends string = never>(
     options: FormStepValue<MultiSelectOptions<V>, T>,
     key?: K,
     stepOptions?: FormStepOptions<T>,
@@ -1530,7 +1532,7 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
     return this as unknown as FormBuilder<T & Record<K, V[]>>
   }
 
-  search<V = string, K extends string = string>(
+  search<const V = string, K extends string = never>(
     options: FormStepValue<SearchOptions<V>, T>,
     key?: K,
     stepOptions?: FormStepOptions<T>,
@@ -1544,7 +1546,7 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
     return this as unknown as FormBuilder<T & Record<K, V>>
   }
 
-  multisearch<V = string, K extends string = string>(
+  multisearch<const V = string, K extends string = never>(
     options: FormStepValue<MultiSearchOptions<V>, T>,
     key?: K,
     stepOptions?: FormStepOptions<T>,
@@ -1558,7 +1560,7 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
     return this as unknown as FormBuilder<T & Record<K, V[]>>
   }
 
-  suggest<K extends string>(
+  suggest<K extends string = never>(
     options: FormStepValue<SuggestOptions, T>,
     key?: K,
     stepOptions?: FormStepOptions<T>,
@@ -1572,7 +1574,7 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
     return this as unknown as FormBuilder<T & Record<K, string>>
   }
 
-  textarea<K extends string>(
+  textarea<K extends string = never>(
     options: FormStepValue<TextareaOptions | string, T>,
     key?: K,
     stepOptions?: FormStepOptions<T>,
@@ -1598,28 +1600,28 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
     return this
   }
 
-  add<R = unknown, K extends string = string>(
+  add<R = unknown, K extends string = never>(
     stepFn: (responses: T, control: FormStepControl) => Promise<R> | R,
     key?: K,
     stepOptions?: FormStepOptions<T>,
-  ): FormBuilder<T & Record<K, R>> {
+  ): FormBuilder<T & Record<K, Exclude<R, typeof FORM_BACK>>> {
     this.steps.push({
       key,
       when: stepOptions?.when as InternalFormStep['when'],
       ignoreWhenReverting: stepOptions?.ignoreWhenReverting,
       run: async (responses, control) => stepFn(responses as T, control),
     })
-    return this as unknown as FormBuilder<T & Record<K, R>>
+    return this as unknown as FormBuilder<T & Record<K, Exclude<R, typeof FORM_BACK>>>
   }
 
-  addIf<R = unknown, K extends string = string>(
+  addIf<R = unknown, K extends string = never>(
     condition: boolean | ((responses: T) => boolean | Promise<boolean>),
     stepFn: (responses: T, control: FormStepControl) => Promise<R> | R,
     key?: K,
     stepOptions?: Omit<FormStepOptions<T>, 'when'>,
-  ): FormBuilder<T & Partial<Record<K, R>>> {
+  ): FormBuilder<T & Partial<Record<K, Exclude<R, typeof FORM_BACK>>>> {
     const when = typeof condition === 'function' ? condition : () => condition
-    return this.add(stepFn, key, { ...stepOptions, when }) as unknown as FormBuilder<T & Partial<Record<K, R>>>
+    return this.add(stepFn, key, { ...stepOptions, when }) as unknown as FormBuilder<T & Partial<Record<K, Exclude<R, typeof FORM_BACK>>>>
   }
 
   /**

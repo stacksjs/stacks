@@ -5,7 +5,7 @@
  */
 import type { CommandOptionKey, InferCommandArgs, InferCommandOptions } from '@stacksjs/types'
 import { defineCommand } from '../src/commands'
-import { form } from '../src/prompts'
+import { form, multiselect, search, select } from '../src/prompts'
 
 type Expect<T extends true> = T
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
@@ -76,11 +76,43 @@ export async function typedPromptForm(): Promise<void> {
   const answers = await form()
     .text('Project name', 'name')
     .confirm('Use TypeScript?', 'ts')
+    .select({ message: 'Database', choices: ['mysql', 'sqlite', 'postgres'], default: 'sqlite' }, 'db')
+    .multiselect({ message: 'Features', options: { auth: 'Auth', billing: 'Billing' } }, 'features')
+    .add((responses, { back }) => (responses.name ? responses.name.toUpperCase() : back()), 'upper')
     .submit()
 
   const name: string = answers.name
   const ts: boolean = answers.ts
+  const db: 'mysql' | 'sqlite' | 'postgres' = answers.db
+  const features: Array<'auth' | 'billing'> = answers.features
+  const upper: string = answers.upper
   // @ts-expect-error typos on accumulated form responses are caught
   const missing = answers.nonexistent
-  void [name, ts, missing]
+  void [name, ts, db, features, upper, missing]
+
+  const picked = await select({
+    message: 'Pick driver',
+    options: { redis: 'Redis', memory: 'Memory' },
+    default: 'redis',
+  })
+  const pickedExact: 'redis' | 'memory' = picked
+  // @ts-expect-error default must be one of the declared choices
+  await select({ message: 'Bad default', choices: ['a', 'b'], default: 'c' })
+
+  const port = await select({
+    message: 'Port',
+    choices: [{ value: 3000, label: '3000' }, { value: 8080, label: '8080' }],
+  })
+  const portExact: 3000 | 8080 = port
+
+  const multi = await multiselect({ message: 'Pick', choices: ['x', 'y'] })
+  const multiExact: Array<'x' | 'y'> = multi
+
+  const found = await search({
+    message: 'Find',
+    options: () => [{ value: 1, label: 'One' }, { value: 2, label: 'Two' }],
+  })
+  const foundExact: 1 | 2 = found
+
+  void [pickedExact, portExact, multiExact, foundExact]
 }
