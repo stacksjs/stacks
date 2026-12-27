@@ -53,6 +53,8 @@ schedule.job('SyncInventory')
   })
 ```
 
+While commerce is enabled, the framework also schedules its own [commerce jobs](/guide/commerce/orders#commerce-jobs), unless your app schedules them itself.
+
 ### Action Scheduling
 
 Schedule actions defined in `app/Actions/`:

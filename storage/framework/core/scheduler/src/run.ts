@@ -9,7 +9,7 @@ import { log } from '@stacksjs/logging'
 import { path } from '@stacksjs/path'
 import { schedule } from '@stacksjs/scheduler'
 import { globSync } from '@stacksjs/storage'
-import { isDeployedEnvironment, scheduleFrameworkMaintenance } from './maintenance'
+import { isDeployedEnvironment, scheduleCommerceJobs, scheduleFrameworkMaintenance } from './maintenance'
 import { emitScheduleHeartbeat } from './observability'
 
 export interface RunSchedulerOptions {
@@ -114,6 +114,16 @@ export async function runScheduler(options: RunSchedulerOptions = {}): Promise<R
   }
   catch (error) {
     log.error(`[scheduler] could not schedule the framework's maintenance: ${error instanceof Error ? error.message : String(error)}`)
+  }
+
+  try {
+    const { awaitConfig, feature } = await import('@stacksjs/config')
+    // Commerce reads as off until the app's config has loaded.
+    await awaitConfig()
+    await scheduleCommerceJobs({ enabled: feature('commerce') })
+  }
+  catch (error) {
+    log.error(`[scheduler] could not schedule the commerce jobs: ${error instanceof Error ? error.message : String(error)}`)
   }
 
   return ok('Schedules ran successfully')

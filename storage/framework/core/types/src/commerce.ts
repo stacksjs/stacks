@@ -56,6 +56,13 @@ export interface CommerceOptions {
    */
   defaultTaxRate?: number
   /**
+   * Days a cart is kept after it was last touched. Older ones are deleted
+   * nightly, with their lines and whatever their status. `false` keeps every
+   * cart.
+   * @default 90
+   */
+  cartRetentionDays?: number | false
+  /**
    * Benefit auctions: lots, proxy bidding, anti-sniping, pledges and
    * settlement. Part of commerce because everything downstream of the hammer -
    * what sold, for how much, who owes it - is ordinary commerce.

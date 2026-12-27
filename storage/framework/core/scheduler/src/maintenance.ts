@@ -1,5 +1,7 @@
-import type { SchedulableActionName } from './schedule'
+import type { SchedulableActionName, SchedulableJobName } from './schedule'
 import { log } from '@stacksjs/logging'
+import { appPath } from '@stacksjs/path'
+import { resolveJobFile } from '@stacksjs/queue'
 import { Schedule } from './schedule'
 
 /**
@@ -197,4 +199,62 @@ export function scheduleFrameworkMaintenance(config: { auth?: MaintenanceAuthCon
     Schedule.command(`${shellWord(config.backups.buddy)} db:backup`).dailyAt(BACKUP_TIME).onFailure(maintenanceFailureAlert('Database backup'))
   if (config.backups && plan.tasks.includes(RESTORE_TEST_TASK))
     Schedule.command(`${shellWord(config.backups.buddy)} db:restore-test`).monthly().at(RESTORE_TEST_TIME).onFailure(maintenanceFailureAlert('Database restore test'))
+}
+
+interface DefaultJob {
+  /** Names the file: `Commerce/X` is app/Jobs/Commerce/X.ts, else the framework's. */
+  name: string
+  rate: string
+  /** Other names an app may have scheduled the same work under. */
+  aliases: string[]
+}
+
+/**
+ * Commerce work that only happens if something runs it: refunds and
+ * post-purchase charges whose outcome a crash or a timeout left unknown, and
+ * carts nobody came back for. The functions existed, and an app recovered only
+ * if it scheduled them itself.
+ */
+export const COMMERCE_JOBS: readonly DefaultJob[] = [
+  // Well inside the 23 hours a refund can safely be repeated for.
+  { name: 'Commerce/RetryUnconfirmedRefundsJob', rate: '*/10 * * * *', aliases: ['RetryUnconfirmedRefundsJob', 'RetryUnconfirmedRefunds'] },
+  { name: 'Commerce/ReleaseStaleUpsellsJob', rate: '*/10 * * * *', aliases: ['ReleaseStaleUpsellsJob', 'ReleaseStaleUpsells'] },
+  // After the other daily prunes. The last alias is the name the docs scheduled it under.
+  { name: 'Commerce/CleanupAbandonedCartsJob', rate: '15 4 * * *', aliases: ['CleanupAbandonedCartsJob', 'CleanupAbandonedCarts'] },
+]
+
+/** What an app's own copy of a default job says about running it. */
+async function appJobOptions(name: string): Promise<{ rate?: string, enabled?: boolean }> {
+  const file = await resolveJobFile(name)
+  if (!file?.startsWith(appPath('Jobs')))
+    return {}
+  return ((await import(file)) as { default?: { rate?: string, enabled?: boolean } }).default ?? {}
+}
+
+/**
+ * Schedule the commerce jobs, called by `runScheduler()` after the app's own
+ * tasks. Nothing is scheduled while commerce is off. An app that schedules one
+ * itself keeps its own timing, and its copy in `app/Jobs/Commerce` runs instead
+ * of the default, at its own `rate` if it declares one, or not at all with
+ * `enabled: false`.
+ */
+export async function scheduleCommerceJobs(options: {
+  enabled: boolean
+  jobOptions?: (name: string) => Promise<{ rate?: string, enabled?: boolean }>
+}): Promise<void> {
+  if (!options.enabled)
+    return
+  for (const { name, rate, aliases } of COMMERCE_JOBS) {
+    if ([name, ...aliases].some(scheduled => Schedule.isScheduled(scheduled)))
+      continue
+    try {
+      const own = await (options.jobOptions ?? appJobOptions)(name)
+      if (own.enabled === false)
+        continue
+      Schedule.job(name as SchedulableJobName).cron(own.rate ?? rate).withoutOverlapping().onOneServer()
+    }
+    catch (error) {
+      log.error(`[scheduler] could not schedule ${name}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
 }

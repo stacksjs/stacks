@@ -438,6 +438,9 @@ export default {
 
   /** Default tax rate applied when a product/region rule doesn't override. */
   defaultTaxRate: 0,
+
+  /** Days a cart is kept after it was last touched. Older ones are deleted nightly; \`false\` keeps them all. */
+  cartRetentionDays: 90,
 } satisfies CommerceConfig
 `,
 

@@ -214,14 +214,14 @@ commerce exports: RefundNotMadeError, RefundUnconfirmedError, addCalendarDays, a
 commerce exports: applyModifierPreset, arrival, arrivalWindow, auctions, availability, availableStock, bayesianRating, boundingBox, breakdownFor
 commerce exports: buildConfiguredLine, buildCourierOfferSummary, buildReservationQuery, cadence, calculateDistanceDeliveryFee, calculateLineItemRefund
 commerce exports: calculatePeakIncentiveCents, calculatePromoDiscount, calculateReceiptsSummary, calculateSubstitutionDelta, carts, catalog, catalogImport
-commerce exports: classifyModifierGroupLayout, commerce, configuredLineCents, configuredSelectionCents, confirmInventoryHold, coupons, createCartRecoveryToken
-commerce exports: createDatabaseInventoryHoldStore, createMemoryInventoryHoldStore, currencyExponent, customers, decimalToMinor, decodeAvailabilityWindows
-commerce exports: default, defaultModifierChoices, deliveryPins, devices, discounts, dispatch, dispatchAbandonedCartRecovery, distanceInMeters, downloadReceipts
-commerce exports: encodeStoredPins, errors, evaluateBatchEligibility, evaluateBuyerIssueRisk, evaluateCatalogAvailability, evaluateKitchenTiming
-commerce exports: evaluateLocalsSeal, evaluateMembershipPass, evaluateMenuPhotoReward, evaluateMerchantReferral, evaluatePromoEligibility, evaluatePunchCard
-commerce exports: evaluateReferralReward, evaluateReservationCashback, evaluateSurplusBag, exportReceipts, exportReceiptsToCsv, exportReceiptsToJson
-commerce exports: faultPartyForIssue, filterUpcomingReservations, findRecoverableCarts, firstEstimateMinutes, firstUnansweredModifierGroup, formatCurrency
-commerce exports: formatDistance, formatMinor, formatMinuteOfDay, formatPopularPresetCount, formatReservationTime, formatStoreNextAvailable
+commerce exports: classifyModifierGroupLayout, cleanupAbandonedCarts, commerce, configuredLineCents, configuredSelectionCents, confirmInventoryHold, coupons
+commerce exports: createCartRecoveryToken, createDatabaseInventoryHoldStore, createMemoryInventoryHoldStore, currencyExponent, customers, decimalToMinor
+commerce exports: decodeAvailabilityWindows, default, defaultModifierChoices, deliveryPins, devices, discounts, dispatch, dispatchAbandonedCartRecovery
+commerce exports: distanceInMeters, downloadReceipts, encodeStoredPins, errors, evaluateBatchEligibility, evaluateBuyerIssueRisk, evaluateCatalogAvailability
+commerce exports: evaluateKitchenTiming, evaluateLocalsSeal, evaluateMembershipPass, evaluateMenuPhotoReward, evaluateMerchantReferral, evaluatePromoEligibility
+commerce exports: evaluatePunchCard, evaluateReferralReward, evaluateReservationCashback, evaluateSurplusBag, exportReceipts, exportReceiptsToCsv
+commerce exports: exportReceiptsToJson, faultPartyForIssue, filterUpcomingReservations, findRecoverableCarts, firstEstimateMinutes, firstUnansweredModifierGroup
+commerce exports: formatCurrency, formatDistance, formatMinor, formatMinuteOfDay, formatPopularPresetCount, formatReservationTime, formatStoreNextAvailable
 commerce exports: generateReservationSlots, geo, getInventoryHoldStore, giftCards, hours, indexCatalogItems, isAvailableAt, isEligibleForChaining
 commerce exports: isKitchenPaused, isPickupWindowExpired, isWithinRadius, issues, kitchenStatus, licensing, localMidnightUnixSeconds, localTime, loyalty
 commerce exports: marketplaceLineTotalCents, marketplacePricing, matchTaxRates, menuImport, minorToDecimal, minorToInput, minorToMajor, modifierGroupProgress
@@ -229,17 +229,18 @@ commerce exports: modifiers, money, moneyInputError, moneyInputStep, multiCart, 
 commerce exports: openMinutesRemaining, openStatus, orderLedgerShares, orders, overnightClose, parseAvailabilityWindows, parseMoneyInput, parseMoneyTextToCents
 commerce exports: parseOrderInstant, parsePickupMinutes, parseRawMenuText, parseReservationQuery, parseSalesTaxSetup, parseStoredPins, parseTaxRateWriteData
 commerce exports: pauseUntilForMinutes, payments, predictiveDispatchDelaySeconds, prepareReceiptsForExport, priceMarketplaceOrder, priceRangeForTier, products
-commerce exports: promo, rankPopularModifierPresets, ranking, readDeliveryPins, receiptLinesText, receipts, refundOrder, register, releaseExpiredHolds
-commerce exports: releaseInventoryHold, releases, reservations, reserveInventory, resolveDiningMetadata, resolveRefund, restaurant, restockedQuantity
-commerce exports: retryUnconfirmedRefunds, sanitizeCsvCell, scoreDiscoveryCandidate, selectCrossSellGroups, setInventoryHoldStore, shippings
+commerce exports: promo, rankPopularModifierPresets, ranking, readDeliveryPins, receiptLinesText, receipts, refundOrder, refundWith, register
+commerce exports: releaseExpiredHolds, releaseInventoryHold, releases, reservations, reserveInventory, resolveDiningMetadata, resolveRefund, restaurant
+commerce exports: restockedQuantity, retryUnconfirmedRefunds, sanitizeCsvCell, scoreDiscoveryCandidate, selectCrossSellGroups, setInventoryHoldStore, shippings
 commerce exports: shouldEscalateUnacknowledgedOrder, splitEvenly, splits, storeReceiptsExport, summarizeCartLines, summarizeMerchantCarts, surplus, tax
 commerce exports: toggleModifierChoice, totalCartItemCount, upsells, validateReservationRequest, verifyCartRecoveryToken, waitLabel, waitlists
 commerce exports: zonedCalendarDate
 commerce modules: arrival, auctions/index, availability, cadence, carts/index, catalog, coupons/index, customers/index, delivery-pins, devices/index
 commerce modules: discounts/index, dispatch, errors/index, geo, gift-cards/index, hours, imports/index, inventory-holds, inventory, issues, kitchen-status
-commerce modules: licensing/index, loyalty, marketplace-pricing, menu-import, modifiers, money, multi-cart, orders/abandoned-cart, orders/events, orders/index
-commerce modules: orders/refund, payments/index, products/index, promo, ranking, receipt-text, receipts/export, receipts/index, register, releases, reservations
-commerce modules: sales-tax, shippings/index, splits, surplus, tax-input, tax/index, upsells/index, waitlists/index, waitlists/restaurant/index
+commerce modules: licensing/index, loyalty, marketplace-pricing, menu-import, modifiers, money, multi-cart, orders/abandoned-cart, orders/events, orders/guards
+commerce modules: orders/index, orders/refund-with, orders/refund, payments/index, products/index, promo, ranking, receipt-text, receipts/export, receipts/index
+commerce modules: register, releases, reservations, sales-tax, shippings/index, splits, surplus, tax-input, tax/index, upsells/index, waitlists/index
+commerce modules: waitlists/restaurant/index
 
 ## @stacksjs/compliance
 
@@ -714,10 +715,11 @@ queue exports: isQuarantined, isQueueHealthy, isSchedulerRunning, isWorkerRunnin
 queue exports: listQuarantined, moveToDeadLetter, notifyJobFailed, onQueueEvent, parseEnvelope, pauseQueue, processLeaseOwnerStatus, processNextMemoryJob
 queue exports: pruneFailedJobs, pruneJobBatches, purgeDeadLetterJobs, quarantineJob, queuedJobState, readWorkerSnapshots, recordBatchJobCompletion
 queue exports: recordBatchJobFailure, recordCircuitFailure, recordCircuitSuccess, recordDispatchedKey, recordFailureForPoison, recordJobObservability
-queue exports: registerInlineJob, releaseDispatchKey, releaseUniqueLock, renewUniqueLock, resetMemoryQueues, resetMiddlewareStores, resolveQueueDriver, restore
-queue exports: resumeQueue, retryDeadLetterJob, retryFailedJob, runInJobScopes, runJob, runJobMiddleware, runTestJob, runWithContextSnapshot, serializeEnvelope
-queue exports: setActionRunner, setJobProgress, shouldWorkerRestart, signAwsV4Request, signalQueueRestart, startProcessor, startScheduler, stopProcessor
-queue exports: stopScheduler, toJobOptions, triggerJob, uniqueLockClaim, unlockUniqueJob, unquarantineJob, unregisterInlineJob, withEvents
+queue exports: registerInlineJob, releaseDispatchKey, releaseUniqueLock, renewUniqueLock, resetMemoryQueues, resetMiddlewareStores, resolveJobFile
+queue exports: resolveQueueDriver, restore, resumeQueue, retryDeadLetterJob, retryFailedJob, runInJobScopes, runJob, runJobMiddleware, runTestJob
+queue exports: runWithContextSnapshot, serializeEnvelope, setActionRunner, setJobProgress, shouldWorkerRestart, signAwsV4Request, signalQueueRestart
+queue exports: startProcessor, startScheduler, stopProcessor, stopScheduler, toJobOptions, triggerJob, uniqueLockClaim, unlockUniqueJob, unquarantineJob
+queue exports: unregisterInlineJob, withEvents
 queue modules: action-runner, action, batch, bun-queue, chain, circuit-breaker, dead-letter, discovery, driver, drivers/memory, drivers/redis, drivers/sqs
 queue modules: envelope, events, health, idempotency, inline-registry, job-heartbeat, job-progress, job, lease, middleware, missing-table, notifications
 queue modules: observability, poison, process-owner, restart, scheduler, supervisor, testing, unique-lock, worker-monitor, worker, workflow

@@ -56,6 +56,7 @@ export const defaults: StacksOptions = {
     enabled: false,
     currency: 'USD',
     defaultTaxRate: 0,
+    cartRetentionDays: 90,
     auction: {
       enabled: true,
       increments: [

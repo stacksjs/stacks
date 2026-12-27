@@ -26,6 +26,9 @@ export default {
   /** Storefront tax as a percentage (9.5 is 9.5%), used when no active tax rate is marked default. */
   defaultTaxRate: 0,
 
+  /** Days a cart is kept after it was last touched. Older ones are deleted nightly; `false` keeps them all. */
+  cartRetentionDays: 90,
+
   /**
    * **Benefit auctions**
    *

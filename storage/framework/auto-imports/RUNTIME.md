@@ -132,12 +132,13 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/models.ts` + ORM proxies | `StorageItem`, `StorageItemTask`, `Subscriber`, `SubscriberEmail`, `Subscription`, `Tag`, `TaxRate`, `Team` |
 | `auto-imports/models.ts` + ORM proxies | `TeamInvitation`, `TeamMember`, `Transaction`, `UsageEvent`, `User`, `WaitlistProduct`, `WaitlistRestaurant` |
 | `auto-imports/models.ts` + ORM proxies | `Websocket` |
-| `auto-imports/jobs.ts` | `DeliverWebhookJob`, `DispatchAbandonedCartRecoveryJob`, `ExampleJob`, `ExampleTwoJob`, `GenerateStoragePreviewJob`, `Inspire` |
-| `auto-imports/jobs.ts` | `OptimizeStorageImageJob`, `PruneAnalyticsEventsJob`, `PruneModelsJob`, `PruneQuarantinedFilesJob`, `PruneQueryLogsJob` |
-| `auto-imports/jobs.ts` | `PruneRetainedDataJob`, `PublishScheduledPagesJob`, `PurgeCdnJob`, `RelayOutboxJob`, `ReleaseExpiredHoldsJob` |
-| `auto-imports/jobs.ts` | `ResumeSleepingWorkflowsJob`, `RollupDailyAnalyticsJob`, `ScanStagedUploadJob`, `ScanStorageFileJob`, `SendCampaignJob` |
-| `auto-imports/jobs.ts` | `SendEmailJob`, `SendMagicLinkJob`, `SendNotificationJob`, `SendPasswordResetEmailJob`, `SendWelcomeEmail`, `SyncSearchIndexJob` |
-| `auto-imports/jobs.ts` | `TagStorageMediaJob`, `TranscodeStorageVideoJob` |
+| `auto-imports/jobs.ts` | `CleanupAbandonedCartsJob`, `DeliverWebhookJob`, `DispatchAbandonedCartRecoveryJob`, `ExampleJob`, `ExampleTwoJob` |
+| `auto-imports/jobs.ts` | `GenerateStoragePreviewJob`, `Inspire`, `OptimizeStorageImageJob`, `PruneAnalyticsEventsJob`, `PruneModelsJob` |
+| `auto-imports/jobs.ts` | `PruneQuarantinedFilesJob`, `PruneQueryLogsJob`, `PruneRetainedDataJob`, `PublishScheduledPagesJob`, `PurgeCdnJob` |
+| `auto-imports/jobs.ts` | `RelayOutboxJob`, `ReleaseExpiredHoldsJob`, `ReleaseStaleUpsellsJob`, `ResumeSleepingWorkflowsJob`, `RetryUnconfirmedRefundsJob` |
+| `auto-imports/jobs.ts` | `RollupDailyAnalyticsJob`, `ScanStagedUploadJob`, `ScanStorageFileJob`, `SendCampaignJob`, `SendEmailJob`, `SendMagicLinkJob` |
+| `auto-imports/jobs.ts` | `SendNotificationJob`, `SendPasswordResetEmailJob`, `SendWelcomeEmail`, `SyncSearchIndexJob`, `TagStorageMediaJob` |
+| `auto-imports/jobs.ts` | `TranscodeStorageVideoJob` |
 | `auto-imports/controllers.ts` | `ComingSoonController`, `QueryController` |
 
 Platform globals keep their built-in meaning. Import colliding app exports explicitly.

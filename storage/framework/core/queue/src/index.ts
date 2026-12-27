@@ -39,7 +39,7 @@ export { type ActionRunner, getActionRunner, setActionRunner } from './action-ru
 // =============================================================================
 // Stacks job helper for dispatching file-based jobs
 // =============================================================================
-export { Jobs, job, jobBatch, runJob } from './job'
+export { Jobs, job, jobBatch, resolveJobFile, runJob } from './job'
 export type { DispatchResult, JobDispatchOptions, RunJobOptions } from './job'
 
 // =============================================================================

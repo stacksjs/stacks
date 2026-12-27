@@ -26,6 +26,20 @@ export function missingJobTable(error: unknown, ...tables: string[]): boolean {
   return e?.code === '42P01' || e?.errno === '42P01' || e?.code === 'ER_NO_SUCH_TABLE' || e?.errno === 1146
 }
 
+/**
+ * Whether every table is migrated. Asked before a sweep that most apps have no
+ * tables for: a query on a missing table is logged as an error, and on Postgres
+ * aborts the transaction it is in.
+ */
+export async function jobTablesExist(...tables: string[]): Promise<boolean> {
+  const { tableExists } = await import('@stacksjs/database/runtime')
+  for (const table of tables) {
+    if (!await tableExists(table))
+      return false
+  }
+  return true
+}
+
 /** A fire-and-forget dispatch would acknowledge delivery before listeners settle. */
 export async function deliverJobEvent(topic: string, payload: unknown): Promise<void> {
   const { dispatchAndCollect } = await import('@stacksjs/events')

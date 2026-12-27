@@ -93,6 +93,66 @@ const updatedOrder = await orders.updateStatus(1, 'SHIPPED')
 
 Only the steps an order can really take are allowed; any other throws `InvalidOrderTransitionError`. Cancelling an order gives its stock back, and reopening a cancelled one takes it again, or throws `OrderStockUnavailableError` when it has been sold. `REFUNDED` and `PARTIALLY_REFUNDED` cannot be set by hand: refund the order with `orders.refundOrder()`, or record a refund made at the processor with `payments.recordRefund()`.
 
+### Refund an Order
+
+```ts
+import { orders } from '@stacksjs/commerce'
+import { paymentDriver } from '@stacksjs/payments'
+
+await orders.refundOrder({
+  orderId: 1,
+  amountCents: 1500, // Omit to refund everything that is left
+  restockItems: true,
+  refundPayment: orders.refundWith(paymentDriver()),
+})
+```
+
+`orders.refundWith(driver)` refunds through a payment driver. A `refundPayment` of your own must send its `idempotencyKey` to the provider unchanged, and the same request each time it is called for the same refund.
+
+#### When the provider does not answer
+
+A timeout, or a process that dies partway, leaves a refund that may or may not have been made. `refundOrder()` throws `RefundUnconfirmedError`, and the amount stays reserved so it cannot be refunded twice. The provider's webhook settles it, and so does the default job `Commerce/RetryUnconfirmedRefundsJob`: every ten minutes it asks the provider again, under the refund's own key, about refunds unanswered for ten minutes.
+
+| Provider | What the job does |
+|---|---|
+| Stripe, Adyen | Repeats the refund. The provider recognises the key and answers for the first one |
+| Paddle, Lemon Squeezy | Never repeats it, because they take no key and could refund twice |
+| Your own driver | Repeats it only when `capabilities` has `idempotentRefunds` |
+
+The refund goes to the provider recorded on the payment (`payment_provider`), or to `config.payment.driver` when none is. A refund that cannot be repeated, or is still open after 23 hours, is left for you: look it up at the provider and record what happened.
+
+```ts
+await orders.resolveRefund(refundId, 'succeeded') // or 'failed', which makes the amount refundable again
+```
+
+### Commerce Jobs
+
+The scheduler (`buddy schedule:run`) runs these while `enabled` is `true` in `config/commerce.ts`:
+
+| Job | Runs | What it does |
+|---|---|---|
+| `Commerce/RetryUnconfirmedRefundsJob` | Every 10 minutes | Settles refunds the provider never answered for |
+| `Commerce/ReleaseStaleUpsellsJob` | Every 10 minutes | Gives up on [post-purchase offers](/guide/commerce/upsells) unpaid for an hour and puts their stock back |
+| `Commerce/CleanupAbandonedCartsJob` | Daily at 04:15 | Deletes carts untouched for `cartRetentionDays` (90) |
+
+A run is skipped while the last one is still going, on this server or another. Each job does nothing when its tables are not migrated, and the refund job does nothing without a payment provider.
+
+Carts are deleted with their lines, whatever their status. Set `cartRetentionDays` in `config/commerce.ts` to keep them for longer, or to `false` to keep them all.
+
+To change a job, put your own at the same path under `app/Jobs`. It replaces the default: `rate` changes when it runs, and `enabled: false` turns it off.
+
+```ts
+// app/Jobs/Commerce/CleanupAbandonedCartsJob.ts
+import { Job } from '@stacksjs/queue'
+
+export default new Job({
+  name: 'Commerce/CleanupAbandonedCartsJob',
+  enabled: false,
+})
+```
+
+Scheduling a job by name in `app/Scheduler.ts` also replaces the framework's timing.
+
 ### Update Delivery Information
 
 ```ts

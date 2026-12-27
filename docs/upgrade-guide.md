@@ -787,6 +787,44 @@ Cancelling an order now returns its stock, and `orders.softDelete()` writes `CAN
 
 Call `orders.refundOrder()`, or `payments.recordRefund()` for money you returned outside the app. Remove code of your own that puts stock back after cancelling, or the units are counted twice. `{ force: true }` still skips the checks for a deliberate correction.
 
+## Commerce recovery jobs run on their own
+
+### What changed
+
+While commerce is enabled, the scheduler now runs three jobs that an app used to have to schedule itself:
+
+- `Commerce/RetryUnconfirmedRefundsJob`, every ten minutes, asks the payment provider again about refunds it never answered for.
+- `Commerce/ReleaseStaleUpsellsJob`, every ten minutes, gives up on post-purchase offers unpaid for an hour and puts their stock back.
+- `Commerce/CleanupAbandonedCartsJob`, daily at 04:15, **deletes carts nobody has touched for 90 days**, with their lines and whatever their status.
+
+An error about a used idempotency key no longer counts as a refused refund or charge, and neither does a rejected credential or a rate limit on a repeated refund. Those amounts used to become refundable again although the first request might have gone through.
+
+### Who is affected
+
+Apps with `enabled: true` in `config/commerce.ts` that run the scheduler. Two cases need a look before you deploy:
+
+- You read old carts, for reports or for recovery emails sent after 90 days.
+- You pass your own `refundPayment` to `orders.refundOrder()`. The job repeats a lost refund through your payment driver, under the `idempotencyKey` your function was given. If your function did not send that key to the provider, the repeat is a second refund.
+
+### Detect
+
+```bash
+grep -rn "refundPayment\|cleanupAbandonedCarts\|releaseStalePending\|retryUnconfirmedRefunds" app routes
+```
+
+```sql
+SELECT COUNT(*) FROM carts WHERE COALESCE(updated_at, created_at) < '2026-09-27';
+```
+
+Use the date 90 days before you deploy.
+
+### Remediate
+
+- Set `cartRetentionDays` in `config/commerce.ts` to the number of days you need, or to `false` to keep every cart.
+- Refund with `refundPayment: orders.refundWith(paymentDriver())`, or send `idempotencyKey` to the provider unchanged.
+- To turn a job off, add `app/Jobs/Commerce/<name>.ts` with `enabled: false`. See [Commerce Jobs](/guide/commerce/orders#commerce-jobs).
+- Remove your own schedule for the same work. One named after the job, or `CleanupAbandonedCarts`, keeps its timing and replaces the framework's. Under any other name both run, which is harmless but redundant.
+
 ## Serverless environments have stacks of their own
 
 ### What changed

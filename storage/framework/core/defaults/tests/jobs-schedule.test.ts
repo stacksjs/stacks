@@ -93,3 +93,17 @@ test('daily analytics rollups honor configured batch and memory limits', async (
     eventsByName: { 'one': 1, '(other)': 1 },
   })
 })
+
+test('the commerce recovery jobs do nothing, quietly, in an app without commerce', async () => {
+  const result = await runIsolated(join(import.meta.dir, 'fixtures/commerce-recovery-no-tables.ts'), {
+    mode: 'test', envFile: false, inheritEnv: false, preload: [], timeoutMs: 20_000,
+  })
+  assertIsolatedOk(result)
+}, 25_000)
+
+test('the commerce recovery jobs act on the config of the app, not on defaults read too early', async () => {
+  const result = await runIsolated(join(import.meta.dir, 'fixtures/commerce-recovery-late-config.ts'), {
+    mode: 'test', envFile: false, inheritEnv: false, preload: [], timeoutMs: 20_000,
+  })
+  assertIsolatedOk(result)
+}, 25_000)

@@ -299,6 +299,8 @@ console.log(cartData.total)     // 97.47 (with tax/shipping)
 await commerce.carts.clear(cart.id)
 ```
 
+Carts nobody has touched for `cartRetentionDays` (90, in `config/commerce.ts`) are deleted nightly. `false` keeps them all. See [Commerce Jobs](/guide/commerce/orders#commerce-jobs).
+
 ### Cart Discounts
 
 ```typescript
