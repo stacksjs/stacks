@@ -380,13 +380,28 @@ export const modelBackedAction = new Action({
 
 export const modelPlusValidationsAction = new Action({
   name: 'PublishArticle',
+  path: '/articles/{articleId}',
   model: ArticleModel,
   validations: {
     notifySubscribers: { rule: schema.boolean().required() },
+    note: { rule: schema.string() },
   },
   async handle(request) {
     const title: string = request.get('title')
     const notifySubscribers: boolean = request.get('notifySubscribers')
-    return { title, notifySubscribers }
+    // Optional field with a non-nullable default strips `undefined`
+    const noteOrDefault: string = request.get('note', 'none')
+    // Readonly `as const` arrays work with `only` / `except`
+    const picked = request.only(['title', 'notifySubscribers'] as const)
+    const pickedTitle: string = picked.title
+    // Path params work with typed casting helpers and `whenHas` / `whenMissing`
+    const idInt: number = request.integer('articleId')
+    request.whenMissing('note', () => {}, (existing) => {
+      const _maybeNote: string | undefined = existing
+      void _maybeNote
+    })
+    const authHeader: string | null = request.header('authorization')
+    const reqId: string = request.header('x-request-id', 'generated')
+    return { title, notifySubscribers, noteOrDefault, pickedTitle, idInt, authHeader, reqId }
   },
 })

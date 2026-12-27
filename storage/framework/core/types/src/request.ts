@@ -211,16 +211,50 @@ export interface Collection<T> {
   max: (key?: keyof T) => T | undefined
 }
 
+export type KnownRequestHeader =
+  | 'accept'
+  | 'accept-encoding'
+  | 'accept-language'
+  | 'authorization'
+  | 'cache-control'
+  | 'content-length'
+  | 'content-type'
+  | 'cookie'
+  | 'dnt'
+  | 'forwarded'
+  | 'host'
+  | 'idempotency-key'
+  | 'if-match'
+  | 'if-modified-since'
+  | 'if-none-match'
+  | 'origin'
+  | 'range'
+  | 'referer'
+  | 'sec-fetch-mode'
+  | 'sec-fetch-site'
+  | 'user-agent'
+  | 'x-api-key'
+  | 'x-csrf-token'
+  | 'x-forwarded-for'
+  | 'x-forwarded-host'
+  | 'x-forwarded-proto'
+  | 'x-inertia'
+  | 'x-real-ip'
+  | 'x-request-id'
+  | 'x-requested-with'
+  | 'x-xsrf-token'
+
 /**
  * Safe validated data wrapper (Laravel-style)
  */
 export interface SafeData<T extends Record<string, any> = Record<string, any>> {
-  only<K extends keyof T>(keys: K[]): Pick<T, K>
-  except<K extends keyof T>(keys: K[]): Omit<T, K>
+  only<K extends keyof T>(keys: readonly K[]): Pick<T, K>
+  except<K extends keyof T>(keys: readonly K[]): Omit<T, K>
   merge<U extends Record<string, unknown>>(data: U): T & U
   all(): T
   has(key: keyof T): boolean
   get<K extends keyof T>(key: K): T[K]
+  get<K extends keyof T>(key: K, defaultValue: NonNullable<T[K]>): NonNullable<T[K]>
 }
 
 /**
@@ -439,13 +473,17 @@ export interface RequestInstance<
    * @example request.get('views', 0)        // returns number with default
    * @example request.get('id')              // path params count too
    */
-  get<K extends keyof TInput<TFields, TParams> & string>(key: K, defaultValue?: TInput<TFields, TParams>[K]): TInput<TFields, TParams>[K]
+  get<K extends keyof TInput<TFields, TParams> & string>(key: K): TInput<TFields, TParams>[K]
+  get<K extends keyof TInput<TFields, TParams> & string>(key: K, defaultValue: NonNullable<TInput<TFields, TParams>[K]>): NonNullable<TInput<TFields, TParams>[K]>
+  get<K extends keyof TInput<TFields, TParams> & string, D>(key: K, defaultValue: D): Exclude<TInput<TFields, TParams>[K], undefined> | D
   get<T = any>(key: string, defaultValue?: T): T
 
   /**
    * Alias for get() - Laravel compatibility
    */
-  input<K extends keyof TInput<TFields, TParams> & string>(key: K, defaultValue?: TInput<TFields, TParams>[K]): TInput<TFields, TParams>[K]
+  input<K extends keyof TInput<TFields, TParams> & string>(key: K): TInput<TFields, TParams>[K]
+  input<K extends keyof TInput<TFields, TParams> & string>(key: K, defaultValue: NonNullable<TInput<TFields, TParams>[K]>): NonNullable<TInput<TFields, TParams>[K]>
+  input<K extends keyof TInput<TFields, TParams> & string, D>(key: K, defaultValue: D): Exclude<TInput<TFields, TParams>[K], undefined> | D
   input<T = any>(key: string, defaultValue?: T): T
 
   /**
@@ -457,38 +495,42 @@ export interface RequestInstance<
    * Get only specified keys — returns a precisely picked type
    * @example request.only(['title', 'views']) // { title: string, views: number }
    */
-  only<K extends keyof TFields & string>(keys: K[]): Pick<TFields, K>
+  only<K extends keyof TFields & string>(keys: readonly K[]): Pick<TFields, K>
 
   /**
    * Get all except specified keys — returns a precisely omitted type
    * @example request.except(['id', 'created_at']) // omits those fields
    */
-  except<K extends keyof TFields & string>(keys: K[]): Omit<TFields, K>
+  except<K extends keyof TFields & string>(keys: readonly K[]): Omit<TFields, K>
 
   /**
-   * Check if input has a key (or all keys if array) — keys narrowed to model fields
+   * Check if input has a key (or all keys if array) — autocompletes declared fields and params
    * @example request.has('title')
    * @example request.has(['title', 'views'])
    */
-  has: (key: string | string[]) => boolean
+  // eslint-disable-next-line ts/ban-types -- `(string & {})` keeps open query keys valid while preserving autocomplete
+  has: (key: (keyof TInput<TFields, TParams> & string) | (string & {}) | readonly ((keyof TInput<TFields, TParams> & string) | (string & {}))[]) => boolean
 
   /**
    * Check if input has any of the specified keys
    * @example request.hasAny(['title', 'views'])
    */
-  hasAny: (keys: string[]) => boolean
+  // eslint-disable-next-line ts/ban-types -- `(string & {})` keeps open query keys valid while preserving autocomplete
+  hasAny: (keys: readonly ((keyof TInput<TFields, TParams> & string) | (string & {}))[]) => boolean
 
   /**
    * Check if input is filled (present and not empty)
    * @example request.filled('title')
    */
-  filled: (key: string | string[]) => boolean
+  // eslint-disable-next-line ts/ban-types -- `(string & {})` keeps open query keys valid while preserving autocomplete
+  filled: (key: (keyof TInput<TFields, TParams> & string) | (string & {}) | readonly ((keyof TInput<TFields, TParams> & string) | (string & {}))[]) => boolean
 
   /**
    * Check if input is missing
    * @example request.missing('title')
    */
-  missing: (key: string | string[]) => boolean
+  // eslint-disable-next-line ts/ban-types -- `(string & {})` keeps open query keys valid while preserving autocomplete
+  missing: (key: (keyof TInput<TFields, TParams> & string) | (string & {}) | readonly ((keyof TInput<TFields, TParams> & string) | (string & {}))[]) => boolean
 
   /**
    * Merge additional data into input — accepts partial model fields
@@ -508,17 +550,22 @@ export interface RequestInstance<
   /**
    * Check if input key(s) are empty / not filled (inverse of `filled`)
    */
-  isNotFilled?: (key: string | string[]) => boolean
+  // eslint-disable-next-line ts/ban-types -- `(string & {})` keeps open query keys valid while preserving autocomplete
+  isNotFilled?: (key: (keyof TInput<TFields, TParams> & string) | (string & {}) | readonly ((keyof TInput<TFields, TParams> & string) | (string & {}))[]) => boolean
 
   /**
    * Check if at least one of the listed keys is filled
    */
-  anyFilled?: (keys: string[]) => boolean
+  // eslint-disable-next-line ts/ban-types -- `(string & {})` keeps open query keys valid while preserving autocomplete
+  anyFilled?: (keys: readonly ((keyof TInput<TFields, TParams> & string) | (string & {}))[]) => boolean
 
   /**
    * Execute callback when an input key is missing
    */
-  whenMissing?: (key: string, callback: () => void, defaultCallback?: (value: unknown) => void) => void
+  whenMissing?: {
+    <K extends keyof TInput<TFields, TParams> & string>(key: K, callback: () => void, defaultCallback?: (value: TInput<TFields, TParams>[K]) => void): void
+    (key: string, callback: () => void, defaultCallback?: (value: unknown) => void): void
+  }
 
   /**
    * Whether the client expects a JSON response
@@ -578,49 +625,49 @@ export interface RequestInstance<
    * Get string input
    * @example request.string('title')
    */
-  string(key: keyof TFields & string, defaultValue?: string): string
+  string(key: keyof TInput<TFields, TParams> & string, defaultValue?: string): string
 
   /**
    * Get integer input
    * @example request.integer('views', 0)
    */
-  integer(key: keyof TFields & string, defaultValue?: number): number
+  integer(key: keyof TInput<TFields, TParams> & string, defaultValue?: number): number
 
   /**
    * Get float input
    * @example request.float('price', 0.0)
    */
-  float(key: keyof TFields & string, defaultValue?: number): number
+  float(key: keyof TInput<TFields, TParams> & string, defaultValue?: number): number
 
   /**
    * Get boolean input
    * @example request.boolean('is_active', false)
    */
-  boolean(key: keyof TFields & string, defaultValue?: boolean): boolean
+  boolean(key: keyof TInput<TFields, TParams> & string, defaultValue?: boolean): boolean
 
   /**
    * Get input as array
    * @example request.array('tags')
    */
-  array<T = unknown>(key: keyof TFields & string): T[]
+  array<T = unknown>(key: keyof TInput<TFields, TParams> & string): T[]
 
   /**
    * Parse date input
    * @example request.date('published_at')
    */
-  date(key: keyof TFields & string, format?: string): Date | null
+  date(key: keyof TInput<TFields, TParams> & string, format?: string): Date | null
 
   /**
    * Parse enum input
    * @example request.enum('status', StatusEnum)
    */
-  enum<T extends Record<string, string | number>>(key: keyof TFields & string, enumType: T): T[keyof T] | null
+  enum<T extends Record<string, string | number>>(key: keyof TInput<TFields, TParams> & string, enumType: T): T[keyof T] | null
 
   /**
    * Get input as collection
    * @example request.collect('items')
    */
-  collect<T = unknown>(key: keyof TFields & string): Collection<T>
+  collect<T = unknown>(key: keyof TInput<TFields, TParams> & string): Collection<T>
 
   // ==========================================================================
   // Validation Methods — returns typed model fields when model-aware
@@ -663,9 +710,9 @@ export interface RequestInstance<
    * Execute callback when input has a value
    * @example request.whenHas('title', (value) => console.log(value))
    */
-  whenHas<T = never, K extends keyof TFields & string = keyof TFields & string>(
+  whenHas<T = never, K extends keyof TInput<TFields, TParams> & string = keyof TInput<TFields, TParams> & string>(
     key: K,
-    callback: (value: [T] extends [never] ? TFields[K] : T) => void,
+    callback: (value: [T] extends [never] ? TInput<TFields, TParams>[K] : T) => void,
     defaultCallback?: () => void,
   ): void
 
@@ -673,16 +720,16 @@ export interface RequestInstance<
    * Execute callback when input is filled
    * @example request.whenFilled('title', (value) => console.log(value))
    */
-  whenFilled<T = never, K extends keyof TFields & string = keyof TFields & string>(
+  whenFilled<T = never, K extends keyof TInput<TFields, TParams> & string = keyof TInput<TFields, TParams> & string>(
     key: K,
-    callback: (value: [T] extends [never] ? TFields[K] : T) => void,
+    callback: (value: [T] extends [never] ? TInput<TFields, TParams>[K] : T) => void,
     defaultCallback?: () => void,
   ): void
 
   /**
    * Check if input matches a value
    */
-  isValue(key: keyof TFields & string, value: unknown): boolean
+  isValue(key: keyof TInput<TFields, TParams> & string, value: unknown): boolean
 
   // ==========================================================================
   // File Methods — not narrowed to model fields (files are independent)
@@ -715,8 +762,10 @@ export interface RequestInstance<
   // ==========================================================================
 
   header: {
-    (key: string): string | null
-    (key: string, defaultValue: string): string
+    // eslint-disable-next-line ts/ban-types -- `(string & {})` keeps custom headers valid while preserving autocomplete
+    (key: KnownRequestHeader | (string & {})): string | null
+    // eslint-disable-next-line ts/ban-types -- `(string & {})` keeps custom headers valid while preserving autocomplete
+    (key: KnownRequestHeader | (string & {}), defaultValue: string): string
   }
   bearerToken: () => string | null | AuthToken
 
@@ -765,17 +814,17 @@ export interface RequestInstance<
   /**
    * Flash input to session for form repopulation
    */
-  flashInput(keys?: (keyof TFields & string)[]): void
+  flashInput(keys?: readonly (keyof TFields & string)[]): void
 
   /**
    * Flash only specific keys
    */
-  flashInputOnly(keys: (keyof TFields & string)[]): void
+  flashInputOnly(keys: readonly (keyof TFields & string)[]): void
 
   /**
    * Flash except specific keys
    */
-  flashInputExcept(keys: (keyof TFields & string)[]): void
+  flashInputExcept(keys: readonly (keyof TFields & string)[]): void
 
   // ==========================================================================
   // Utility Methods
