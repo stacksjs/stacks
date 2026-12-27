@@ -68,7 +68,7 @@ async function* lines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> 
  * A payload that is not JSON throws. Skipping it, as the drivers used to,
  * silently drops whatever text or tool-call fragment it carried.
  */
-export async function* sseJson(body: ReadableStream<Uint8Array>, provider: string): AsyncGenerator<any> {
+export async function* sseJson<T = Record<string, unknown>>(body: ReadableStream<Uint8Array>, provider: string): AsyncGenerator<T> {
   let eventLines: string[] = []
   const flush = (): string | null => {
     if (eventLines.length === 0)
@@ -84,7 +84,7 @@ export async function* sseJson(body: ReadableStream<Uint8Array>, provider: strin
     if (line === '') {
       const payload = flush()
       if (payload !== null)
-        yield parseEvent(payload, provider)
+        yield parseEvent(payload, provider) as T
       continue
     }
     if (!line.startsWith('data:'))
@@ -99,7 +99,7 @@ export async function* sseJson(body: ReadableStream<Uint8Array>, provider: strin
         continue
       if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
         try {
-          yield JSON.parse(trimmed)
+          yield JSON.parse(trimmed) as T
           continue
         }
         catch {
@@ -112,14 +112,14 @@ export async function* sseJson(body: ReadableStream<Uint8Array>, provider: strin
 
   const trailing = flush()
   if (trailing !== null)
-    yield parseEvent(trailing, provider)
+    yield parseEvent(trailing, provider) as T
 }
 
 /** The JSON objects of a newline-delimited JSON stream, as Ollama sends. */
-export async function* ndjson(body: ReadableStream<Uint8Array>, provider: string): AsyncGenerator<any> {
+export async function* ndjson<T = Record<string, unknown>>(body: ReadableStream<Uint8Array>, provider: string): AsyncGenerator<T> {
   for await (const line of lines(body)) {
     if (line.trim())
-      yield parseEvent(line, provider)
+      yield parseEvent(line, provider) as T
   }
 }
 

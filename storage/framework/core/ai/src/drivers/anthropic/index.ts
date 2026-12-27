@@ -140,7 +140,7 @@ export function createAnthropicDriver(config: AnthropicDriverConfig): AIDriver {
       // reports a stream failure as `{ type: 'error', error }`, which used to
       // end the stream silently as a truncated success. A payload that is not
       // JSON throws in `sseJson` rather than dropping what it carried.
-      for await (const event of sseJson(response.body, 'Claude API') as AsyncGenerator<ClaudeStreamEvent & { error?: { type?: string, message?: string } }>) {
+      for await (const event of sseJson<ClaudeStreamEvent & { error?: { type?: string, message?: string } }>(response.body, 'Claude API')) {
         if (event.type === 'error') {
           const msg = event.error?.message ?? JSON.stringify(event.error ?? event)
           throw new Error(`[anthropic/stream] mid-stream error: ${msg}`)
@@ -410,7 +410,7 @@ export async function* streamChatEvents(
   let finishReason: string | undefined
   let sawMessageStop = false
 
-  for await (const event of sseJson(response.body, 'Claude API') as AsyncGenerator<MessagesStreamEvent>) {
+  for await (const event of sseJson<MessagesStreamEvent>(response.body, 'Claude API')) {
     switch (event.type) {
       case 'message_start':
         model = event.message.model || model

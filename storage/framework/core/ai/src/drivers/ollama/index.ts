@@ -97,7 +97,7 @@ export function createOllamaDriver(config: OllamaDriverConfig = {}): AIDriver {
       // An `error` line ends the stream as a failure, not as a truncated
       // success, and a line that is not JSON throws in `ndjson` rather than
       // dropping what it carried.
-      for await (const data of ndjson(response.body, 'Ollama API') as AsyncGenerator<OllamaChatChunk>) {
+      for await (const data of ndjson<OllamaChatChunk>(response.body, 'Ollama API')) {
         if (data.error)
           throw new Error(`Ollama API error: ${data.error}`)
         if (data.message?.content)
@@ -288,7 +288,7 @@ export async function* streamChatEvents(
   let finishReason: string | undefined
   let sawDone = false
 
-  for await (const chunk of ndjson(response.body, 'Ollama API') as AsyncGenerator<OllamaChatChunk>) {
+  for await (const chunk of ndjson<OllamaChatChunk>(response.body, 'Ollama API')) {
     if (chunk.error)
       throw new Error(`Ollama API error: ${chunk.error}`)
     if (chunk.model)
@@ -463,7 +463,21 @@ export async function listModels(): Promise<Array<{
     throw new Error(`Ollama API error: ${error}`)
   }
 
-  const data = (await response.json()) as { models: any[] }
+  const data = (await response.json()) as {
+    models: Array<{
+      name: string
+      modified_at: string
+      size: number
+      digest: string
+      details: {
+        format: string
+        family: string
+        families: string[]
+        parameter_size: string
+        quantization_level: string
+      }
+    }>
+  }
   return data.models
 }
 

@@ -1,5 +1,6 @@
 import { assertValidCommentStatus, moderationDates } from './statuses'
 import type { CommentablesTable } from '@stacksjs/orm'
+import type { CmsDatabaseHandle } from '../database'
 import { getDb } from '../database'
 import { sqlDateTime } from '../dates'
 import { resolveWrittenRow } from '../results'
@@ -9,7 +10,7 @@ import { cmsTable, cmsTableRef } from '../tables'
 // the row, so `.returningAll()` cannot be trusted across drivers. After a write
 // we re-read the row by its id: for a create, resolveWrittenRow derives the id
 // from the write result; for an update we already hold it.
-async function readComment(db: any, id: number): Promise<CommentablesTable> {
+async function readComment(db: CmsDatabaseHandle, id: number): Promise<CommentablesTable> {
   const row = await db.selectFrom(cmsTableRef('commentables')).where('id', '=', id).selectAll().executeTakeFirst()
 
   if (!row)
@@ -103,7 +104,7 @@ export interface UpdateCommentInput {
 export { type CommentStatus, VALID_COMMENT_STATUSES } from './statuses'
 
 async function assertParentBelongsToTarget(
-  db: any,
+  db: CmsDatabaseHandle,
   parentId: number,
   commentablesId: number,
   commentablesType: string,

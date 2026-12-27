@@ -127,7 +127,10 @@ export function createOpenAIDriver(config: OpenAIDriverConfig): AIDriver {
       // which the `choices[0].delta` lookup used to read past as a clean end
       // of stream (stacksjs/stacks#1878 A-2). A payload that is not JSON
       // throws in `sseJson` rather than dropping what it carried.
-      for await (const parsed of sseJson(response.body, 'OpenAI API')) {
+      for await (const parsed of sseJson<{
+        error?: { message?: string, type?: string }
+        choices?: Array<{ delta?: { content?: string } }>
+      }>(response.body, 'OpenAI API')) {
         if (parsed?.error) {
           const msg = parsed.error.message || JSON.stringify(parsed.error)
           throw new Error(`[openai/stream] mid-stream error: ${msg}`)
@@ -353,7 +356,7 @@ export async function* streamChatEvents(
     pending.clear()
   }
 
-  for await (const chunk of sseJson(response.body, 'OpenAI API') as AsyncGenerator<CompletionChunk>) {
+  for await (const chunk of sseJson<CompletionChunk>(response.body, 'OpenAI API')) {
     if (chunk.error)
       throw new Error(`OpenAI API error: ${chunk.error.type ? `${chunk.error.type}: ` : ''}${chunk.error.message ?? 'stream error'}`)
     if (chunk.model)

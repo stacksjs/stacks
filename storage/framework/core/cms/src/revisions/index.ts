@@ -1,3 +1,4 @@
+import type { CmsDatabaseHandle } from '../database'
 import { getDb } from '../database'
 import { formatDate } from '../dates'
 import { cmsTableRef } from '../tables'
@@ -49,7 +50,7 @@ export interface StoreRevisionOptions {
   note?: string | null
   keep?: number
   /** Optional active transaction handle to join instead of opening a nested transaction. */
-  trx?: any
+  trx?: CmsDatabaseHandle
 }
 
 export interface FieldDiff {
@@ -162,7 +163,7 @@ export async function storeRevision(
 ): Promise<number> {
   const keep = Math.max(1, options.keep ?? 50)
 
-  const writeRevision = async (trx: any): Promise<number> => {
+  const writeRevision = async (trx: CmsDatabaseHandle): Promise<number> => {
     const latest = await trx
       .selectFrom(cmsTableRef('page_revisions'))
       .where('page_id', '=', pageId)
@@ -284,7 +285,7 @@ export async function storePostRevision(
   const keep = Math.max(1, options.keep ?? 50)
 
   return runAtomicRevisionWrite(`post:${postId}`, async () => {
-    return await db.transaction(async (trx: any) => {
+    return await db.transaction(async (trx) => {
       const latest = await trx
         .selectFrom(cmsTableRef('post_revisions'))
         .where('post_id', '=', postId)

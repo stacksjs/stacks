@@ -523,7 +523,10 @@ export async function analyzeImages(
     if (!apiKey) throw new Error('ANTHROPIC_API_KEY required for multi-image analysis.')
 
     const model = options.model || DEFAULT_ANTHROPIC_MODEL
-    const contentBlocks: any[] = []
+    const contentBlocks: Array<
+      | { type: 'image', source: { type: 'base64', media_type: string, data: string } }
+      | { type: 'text', text: string }
+    > = []
 
     for (const img of images) {
       const { data, mediaType } = await resolveImageToBase64(img, options)
@@ -574,7 +577,10 @@ export async function analyzeImages(
 
     const model = options.model || 'gpt-4o'
     const detail = options.detail || 'auto'
-    const contentBlocks: any[] = []
+    const contentBlocks: Array<
+      | { type: 'image_url', image_url: { url: string, detail: string } }
+      | { type: 'text', text: string }
+    > = []
 
     for (const img of images) {
       const { data, mediaType } = await resolveImageToBase64(img, options)

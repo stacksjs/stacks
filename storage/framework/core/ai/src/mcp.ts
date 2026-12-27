@@ -164,7 +164,7 @@ export class MCPClient {
   private config: MCPServerConfig
   private process: ReturnType<typeof import('bun').spawn> | null = null
   private requestId = 0
-  private pendingRequests = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>()
+  private pendingRequests = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
   private tools: MCPTool[] = []
   private resources: MCPResource[] = []
   private prompts: MCPPrompt[] = []
@@ -222,7 +222,10 @@ export class MCPClient {
 
     try {
       // Send initialize request
-      const initialized = await this.sendRequest('initialize', {
+      const initialized = await this.sendRequest<{
+        capabilities?: Record<string, unknown>
+        protocolVersion?: string
+      }>('initialize', {
         protocolVersion: this.protocolVersion,
         capabilities: {},
         clientInfo: { name: 'stacks-ai', version: '1.0.0' },
@@ -244,7 +247,7 @@ export class MCPClient {
     }
   }
 
-  private async parseHttpRpcResponse(response: Response): Promise<any> {
+  private async parseHttpRpcResponse<T = unknown>(response: Response): Promise<{ result?: T, error?: { message?: string } }> {
     const MAX_SSE_BYTES = 16 * 1024 * 1024 // 16 MiB cap
     const contentType = (response.headers.get('content-type') || '').toLowerCase()
     if (contentType.includes('text/event-stream')) {
@@ -364,7 +367,10 @@ export class MCPClient {
       throw new Error(`MCP HTTP connection error: ${error}`)
     }
 
-    const initialized = await this.parseHttpRpcResponse(response)
+    const initialized = await this.parseHttpRpcResponse<{
+      capabilities?: Record<string, unknown>
+      protocolVersion?: string
+    }>(response)
     if (initialized.error || typeof initialized.result?.protocolVersion !== 'string')
       throw new Error(initialized.error?.message || 'Invalid MCP initialization response')
     this.serverCapabilities = initialized.result.capabilities ?? {}
@@ -464,7 +470,7 @@ export class MCPClient {
     return ++this.requestId
   }
 
-  private async sendRequest(method: string, params: Record<string, unknown> = {}): Promise<any> {
+  private async sendRequest<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     const id = this.nextId()
 
     const message = JSON.stringify({
@@ -475,16 +481,16 @@ export class MCPClient {
     }) + '\n'
 
     if (this.config.transport.type === 'stdio' && this.process) {
-      const promise = new Promise((resolve, reject) => {
+      const promise = new Promise<T>((resolve, reject) => {
         const timeout = setTimeout(() => {
           this.pendingRequests.delete(id)
           reject(new Error(`MCP request timeout: ${method}`))
         }, 30000)
 
         this.pendingRequests.set(id, {
-          resolve: (value: any) => {
+          resolve: (value: unknown) => {
             clearTimeout(timeout)
-            resolve(value)
+            resolve(value as T)
           },
           reject: (error: Error) => {
             clearTimeout(timeout)
@@ -538,7 +544,7 @@ export class MCPClient {
       if (result.error) {
         throw new Error(result.error.message || 'MCP error')
       }
-      return result.result
+      return result.result as T
     }
 
     throw new Error('No transport available')
@@ -580,15 +586,16 @@ export class MCPClient {
 
   private async discoverCapabilities(): Promise<void> {
     const capabilities = this.config.capabilities || { tools: true, resources: true, prompts: true }
-    const collect = async (method: string, key: string): Promise<any[]> => {
-      const items: any[] = []
+    const collect = async <TItem>(method: string, key: string): Promise<TItem[]> => {
+      const items: TItem[] = []
       const seen = new Set<string>()
       let cursor: string | undefined
       do {
-        const result = await this.sendRequest(method, cursor ? { cursor } : {})
-        if (!Array.isArray(result?.[key])) throw new Error(`Invalid MCP ${key} response`)
-        items.push(...result[key])
-        cursor = result.nextCursor
+        const result = await this.sendRequest<Record<string, unknown>>(method, cursor ? { cursor } : {})
+        const batch = result?.[key]
+        if (!Array.isArray(batch)) throw new Error(`Invalid MCP ${key} response`)
+        items.push(...(batch as TItem[]))
+        cursor = result.nextCursor as string | undefined
         if (cursor !== undefined) {
           if (typeof cursor !== 'string' || seen.has(cursor) || seen.size >= 1000)
             throw new Error('Invalid or repeated MCP discovery cursor')
@@ -597,9 +604,9 @@ export class MCPClient {
       } while (cursor !== undefined)
       return items
     }
-    if (capabilities.tools !== false && (!this.serverCapabilities || this.serverCapabilities.tools)) this.tools = await collect('tools/list', 'tools')
-    if (capabilities.resources !== false && (!this.serverCapabilities || this.serverCapabilities.resources)) this.resources = await collect('resources/list', 'resources')
-    if (capabilities.prompts !== false && (!this.serverCapabilities || this.serverCapabilities.prompts)) this.prompts = await collect('prompts/list', 'prompts')
+    if (capabilities.tools !== false && (!this.serverCapabilities || this.serverCapabilities.tools)) this.tools = await collect<MCPTool>('tools/list', 'tools')
+    if (capabilities.resources !== false && (!this.serverCapabilities || this.serverCapabilities.resources)) this.resources = await collect<MCPResource>('resources/list', 'resources')
+    if (capabilities.prompts !== false && (!this.serverCapabilities || this.serverCapabilities.prompts)) this.prompts = await collect<MCPPrompt>('prompts/list', 'prompts')
   }
 
   // ========================================================================
@@ -647,7 +654,7 @@ export class MCPClient {
       throw new Error('MCP client not connected. Call connect() first.')
     }
 
-    const result = await this.sendRequest('resources/read', { uri })
+    const result = await this.sendRequest<{ contents?: Array<Partial<MCPResourceContent>> }>('resources/read', { uri })
     const contents = result?.contents?.[0]
     return {
       uri: contents?.uri || uri,
@@ -668,7 +675,10 @@ export class MCPClient {
       throw new Error('MCP client not connected. Call connect() first.')
     }
 
-    return this.sendRequest('prompts/get', { name, arguments: args })
+    return this.sendRequest<{
+      description?: string
+      messages: Array<{ role: string; content: { type: string; text: string } }>
+    }>('prompts/get', { name, arguments: args })
   }
 
   /**

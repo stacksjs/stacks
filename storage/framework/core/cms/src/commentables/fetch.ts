@@ -225,8 +225,8 @@ export async function fetchCommentCountBarGraph(dateRange: DateRange, options: {
     const posts = await fetchPostsWithMostComments(dateRange, options)
 
     return {
-      labels: posts.map((post: any) => post.title),
-      values: posts.map((post: any) => post.comment_count),
+      labels: posts.map(post => post.title),
+      values: posts.map(post => post.comment_count),
     }
   }
   catch (error) {
@@ -313,7 +313,7 @@ export async function fetchMonthlyCommentCounts(dateRange: DateRange): Promise<L
     // Convert to arrays for the graph
     const labels: string[] = []
     const values: number[] = []
-    monthlyCounts.forEach((count: any, key: any) => {
+    monthlyCounts.forEach((count, key) => {
       const [year, month] = key.split('-')
       labels.push(new Date(Number(year), Number(month) - 1).toLocaleString('default', { month: 'short', year: 'numeric' }))
       values.push(count)

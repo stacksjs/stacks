@@ -159,11 +159,11 @@ export function notificationUnsubscribeLinks(userId: number, options: Unsubscrib
  * a mail client's one-click button POSTs `List-Unsubscribe=One-Click` as a
  * form to the `List-Unsubscribe` URL, so there it is in the query string.
  */
-export async function unsubscribeTokenFromRequest(request: { url: string, json?: () => Promise<any> }): Promise<string> {
+export async function unsubscribeTokenFromRequest(request: { url: string, json?: () => Promise<unknown> }): Promise<string> {
   const query = new URL(request.url, 'http://localhost').searchParams.get('token')
   if (query)
     return query
-  const body = await request.json?.().catch(() => ({}))
+  const body = await request.json?.().catch(() => ({})) as { token?: unknown } | null | undefined
   return String(body?.token || '')
 }
 

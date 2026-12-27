@@ -1,5 +1,7 @@
 type DatabaseRuntime = typeof import('@stacksjs/database/runtime')
-type StacksDatabase = DatabaseRuntime['db']
+export type StacksDatabase = DatabaseRuntime['db']
+export type StacksTransaction = Parameters<Parameters<StacksDatabase['transaction']>[0]>[0]
+export type CmsDatabaseHandle = Pick<StacksDatabase, 'selectFrom' | 'insertInto' | 'updateTable' | 'deleteFrom'>
 
 let runtimePromise: Promise<DatabaseRuntime> | undefined
 

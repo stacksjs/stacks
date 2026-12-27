@@ -1,3 +1,4 @@
+import type { CmsDatabaseHandle } from '../database'
 import { getDatabaseRuntime, getDb } from '../database'
 import { formatDate } from '../dates'
 import { cmsTable, cmsTableRef } from '../tables'
@@ -23,11 +24,13 @@ export interface ResolveRedirectOptions {
   trackHit?: boolean
 }
 
+export type RedirectSource = 'manual' | 'slug-change'
+
 export interface CreateRedirectInput {
   fromPath: string
   toPath?: string
   statusCode?: RedirectStatusCode
-  source?: string
+  source?: RedirectSource
 }
 
 interface RawRedirectRow {
@@ -376,7 +379,7 @@ export async function createRedirect(siteId: number, input: CreateRedirectInput)
   const db = await getDb()
   const now = formatDate(new Date())
 
-  await db.transaction(async (trx: any) => {
+  await db.transaction(async (trx) => {
     // Detect cyclic redirect chains (e.g. /a -> /b, /b -> /c, creating /c -> /a).
     if (targetComparable !== null) {
       const existing = await trx
@@ -442,7 +445,7 @@ export interface PathMove {
  * would point at itself is skipped. Also drops any old redirect TO a path that
  * just became a source, so chains collapse instead of loop.
  */
-export async function recordSlugChangeRedirects(siteId: number, moves: PathMove[], existingTrx?: any): Promise<void> {
+export async function recordSlugChangeRedirects(siteId: number, moves: PathMove[], existingTrx?: CmsDatabaseHandle): Promise<void> {
   const validMoves = moves
     .filter(move => move.fromPath && move.toPath)
     .map(move => ({
@@ -456,7 +459,7 @@ export async function recordSlugChangeRedirects(siteId: number, moves: PathMove[
 
   const now = formatDate(new Date())
 
-  const applyMoves = async (trx: any): Promise<void> => {
+  const applyMoves = async (trx: CmsDatabaseHandle): Promise<void> => {
     for (const move of validMoves) {
       const statusCode = normalizeStatusCode(move.statusCode ?? 301)
 

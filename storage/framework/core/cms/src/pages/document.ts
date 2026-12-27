@@ -1,6 +1,7 @@
 import type { PageBlock } from '../blocks/types'
 import { slugify } from 'ts-slug'
 import { parseStoredBlocks, validateBlocks } from '../blocks/registry'
+import type { CmsDatabaseHandle } from '../database'
 import { getDb } from '../database'
 import { formatDate, parseSqlDateTime, sqlDateTime } from '../dates'
 import { recordSlugChangeRedirects } from '../redirects'
@@ -46,7 +47,7 @@ class PageDocumentError extends Error {
   }
 }
 
-async function parentPath(db: Awaited<ReturnType<typeof getDb>>, siteId: number, parentId: number | null | undefined): Promise<string> {
+async function parentPath(db: CmsDatabaseHandle, siteId: number, parentId: number | null | undefined): Promise<string> {
   if (!parentId)
     return ''
 
@@ -64,7 +65,7 @@ async function parentPath(db: Awaited<ReturnType<typeof getDb>>, siteId: number,
 }
 
 async function uniquePathFor(
-  db: Awaited<ReturnType<typeof getDb>>,
+  db: CmsDatabaseHandle,
   siteId: number,
   basePath: string,
   requestedSlug: string,
@@ -102,7 +103,7 @@ async function uniquePathFor(
  * defaults it from ambient context.
  */
 async function assertUniqueRootPath(
-  db: any,
+  db: CmsDatabaseHandle,
   siteId: number,
   excludePageId?: number,
 ): Promise<void> {
@@ -120,7 +121,7 @@ async function assertUniqueRootPath(
 }
 
 async function collectTreeDescendants(
-  db: any,
+  db: CmsDatabaseHandle,
   siteId: number,
   rootPageId: number,
 ): Promise<Array<{ id: number, path: string }>> {
@@ -225,7 +226,7 @@ export async function updatePageDocument(siteId: number, pageId: number, input: 
   if (!validated.ok)
     throw new PageDocumentError('Invalid page blocks', validated.errors)
 
-  return await db.transaction(async (trx: any) => {
+  return await db.transaction(async (trx) => {
     const current = await trx
       .selectFrom(cmsTableRef('pages'))
       .where('id', '=', pageId)

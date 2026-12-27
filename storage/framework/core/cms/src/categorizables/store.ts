@@ -110,7 +110,7 @@ export async function bulkStore(data: CategoryData[]): Promise<CategorizableTabl
   try {
     const { slugCandidates } = await import('@stacksjs/orm')
     // Start a transaction to ensure all inserts succeed or fail together
-    const results = await db.transaction(async (trx: any) => {
+    const results = await db.transaction(async (trx) => {
       const categories: CategorizableTable[] = []
 
       for (const item of data) {
