@@ -10,6 +10,19 @@ export type { ComplianceStandard }
  */
 export type ComplianceStatus = 'pass' | 'fail' | 'manual'
 
+export type ComplianceCspMode = 'off' | 'report-only' | 'enforced'
+
+export type ComplianceDatabaseDriver =
+  | 'sqlite'
+  | 'postgres'
+  | 'mysql'
+  | 'mariadb'
+  | 'singlestore'
+  | 'turso'
+  | 'dynamodb'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 /**
  * Everything the checks read, gathered once from the app's config, env and
  * files. Plain data, so each check is a pure function of it and a test can
@@ -31,7 +44,7 @@ export interface ComplianceInputs {
     hstsTurnedOff: boolean
     crossOriginOpenerPolicy: string | null
     permissionsPolicy: string | null
-    csp: 'off' | 'report-only' | 'enforced'
+    csp: ComplianceCspMode
     /**
      * The policy header JSON responses carry, as the router resolves it:
      * `STACKS_CSP`, `STACKS_CSP_REPORT_ONLY`, or the compliance profile's
@@ -45,7 +58,7 @@ export interface ComplianceInputs {
   }
   /** The default connection. */
   database: {
-    driver: string
+    driver: ComplianceDatabaseDriver
     /** The server host, or a socket path. */
     host?: string
     /** Turso's database URL, or DynamoDB's endpoint. */
@@ -67,7 +80,7 @@ export interface ComplianceInputs {
     /** How long a session lasts from sign-in: `auth.sessionLifetime`, 12 hours under a profile; 0 means no limit. */
     sessionLifetimeMs: number
     /** Who must have a second factor: `auth.mfa.required`, every account under a profile, nobody without one. */
-    mfaRequired: boolean | { roles: string[] }
+    mfaRequired: boolean | { roles: readonly string[] }
     /** Why `auth.mfa.required` cannot be read, when it cannot. */
     mfaInvalid?: string
     /**

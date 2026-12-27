@@ -12,15 +12,30 @@ import type { WafRuleExclusion } from '@stacksjs/types/security'
 import { readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
+/** OWASP CRS paranoia level (1 = baseline, 4 = strictest). */
+export type WafParanoiaLevel = 1 | 2 | 3 | 4
+
+/** HTTP methods recognized by WAF rule generation with literal autocomplete. */
+export type WafHttpMethod =
+  | 'GET'
+  | 'HEAD'
+  | 'POST'
+  | 'OPTIONS'
+  | 'PUT'
+  | 'PATCH'
+  | 'DELETE'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 export interface WafRuleSettings {
-  paranoiaLevel?: number
+  paranoiaLevel?: WafParanoiaLevel
   inboundThreshold?: number
   outboundThreshold?: number
   maxBodyBytes?: number
-  bypassPaths?: string[]
-  exclusions?: WafRuleExclusion[]
+  bypassPaths?: readonly string[]
+  exclusions?: readonly WafRuleExclusion[]
   /** SecLang files, in load order: CRS's `crs-setup.conf` then `rules/*.conf`, or your own. */
-  rules?: string[]
+  rules?: readonly string[]
   /**
    * Where `@pmFromFile` / `@ipMatchFromFile` data files are. Defaults to the
    * last rule file's directory: in a CRS checkout that is `rules/`, where the
@@ -32,11 +47,11 @@ export interface WafRuleSettings {
    * GET HEAD POST OPTIONS, which refuses every PUT, PATCH and DELETE, so a
    * Stacks API's update and destroy routes would be blocked.
    */
-  allowedMethods?: string[]
+  allowedMethods?: readonly WafHttpMethod[]
 }
 
 /** The methods a Stacks API uses, on top of CRS's default. */
-export const DEFAULT_ALLOWED_METHODS: string[] = ['GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE']
+export const DEFAULT_ALLOWED_METHODS: readonly WafHttpMethod[] = ['GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE']
 
 export interface RenderedRules {
   text: string
@@ -186,7 +201,7 @@ export function renderWafRules(settings: WafRuleSettings, read: (path: string) =
 }
 
 /** The allowed methods as one space-separated token list; a method that is not a token is dropped. */
-function methods(configured: string[] | undefined, warnings: string[]): string {
+function methods(configured: readonly WafHttpMethod[] | undefined, warnings: string[]): string {
   const valid = (configured ?? DEFAULT_ALLOWED_METHODS).filter((method) => {
     if (/^[A-Z]+$/.test(method))
       return true

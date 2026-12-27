@@ -10,19 +10,24 @@
  */
 
 import type { ZigWafLibrary } from './ffi'
-import type { WafRuleSettings } from './rules'
+import type { WafHttpMethod, WafRuleSettings } from './rules'
 import { bytes, CONFIG_SIZE, INTERVENTION_SIZE, Mode, openLibrary, Phase, ptr, Status, statusName } from './ffi'
 import { findWafLibrary } from './library'
 import { renderWafRules } from './rules'
 
 export { findWafLibrary, libraryFileName } from './library'
 export { DEFAULT_ALLOWED_METHODS, escapeSecLang, normalizeBypassPath, renderWafRules } from './rules'
-export type { RenderedRules, WafRuleSettings } from './rules'
+export type { RenderedRules, WafHttpMethod, WafParanoiaLevel, WafRuleSettings } from './rules'
 
 export type WafMode = 'off' | 'detection' | 'blocking'
 
+export type WafActiveMode = Exclude<WafMode, 'off'>
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type WafProtocol = 'HTTP/1.0' | 'HTTP/1.1' | 'HTTP/2' | 'HTTP/2.0' | 'HTTP/3' | (string & {})
+
 export interface BodyTruncationEvent {
-  method: string
+  method: WafHttpMethod
   uri: string
   originalBodyBytes: number
   inspectedBodyBytes: number
@@ -30,7 +35,7 @@ export interface BodyTruncationEvent {
 
 export interface WafOptions extends WafRuleSettings {
   /** @default 'detection' */
-  mode?: Exclude<WafMode, 'off'>
+  mode?: WafActiveMode
   /** Path to zig-waf's shared library; falls back to ZIG_WAF_LIBRARY. */
   library?: string
   maxHeaderCount?: number
@@ -48,10 +53,10 @@ export interface WafOptions extends WafRuleSettings {
 }
 
 export interface WafRequest {
-  method: string
+  method: WafHttpMethod
   /** Path and query, as sent: `/search?q=1`. */
   uri: string
-  protocol?: string
+  protocol?: WafProtocol
   headers: Iterable<[string, string]>
   body?: string | Uint8Array
   /** The connection, as the engine's REMOTE_ADDR / SERVER_PORT rules see it. zig-waf refuses port 0. */
@@ -96,7 +101,7 @@ function safePtr(buf: Uint8Array): ReturnType<typeof ptr> | null {
 }
 
 export class Waf {
-  readonly mode: Exclude<WafMode, 'off'>
+  readonly mode: WafActiveMode
   readonly warnings: string[]
   readonly maxBodyBytes: number
   private handle: bigint

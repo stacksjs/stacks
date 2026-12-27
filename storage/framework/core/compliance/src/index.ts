@@ -55,6 +55,8 @@ export type {
   CloudComplianceInputs,
   ComplianceCheck,
   ComplianceCheckResult,
+  ComplianceCspMode,
+  ComplianceDatabaseDriver,
   ComplianceFinding,
   ComplianceGdprInputs,
   ComplianceInputs,
