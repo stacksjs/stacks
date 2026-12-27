@@ -37,7 +37,7 @@ export interface RouterAction {
   csrf?: boolean
   apiResponse?: boolean
   /** How this action answers a failed `validations` block (stacksjs/stacks#3588). */
-  validationResponse?: ValidationResponder
+  validationResponse?: (errors: Record<string, string[]>, request: any) => Response
   /** What to tell a person whose browser form this action carried out (stacksjs/stacks#3312). */
   notice?: string | ((result: any, req: any) => string | null | undefined)
   /** Where a browser form this action carried out goes next (stacksjs/stacks#3312). */

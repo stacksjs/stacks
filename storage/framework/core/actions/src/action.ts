@@ -33,23 +33,48 @@ export interface ValidationResult {
   errors: Record<string, string[]>
 }
 
+type SnakeToCamel<S extends string> = S extends `${infer Head}_${infer Tail}`
+  ? `${Head}${Capitalize<SnakeToCamel<Tail>>}`
+  : S
+
+type WithCamelAliases<TRow extends Record<string, unknown>> = TRow & {
+  [K in keyof TRow & string as SnakeToCamel<K> extends keyof TRow ? never : SnakeToCamel<K>]: TRow[K]
+}
+
+/**
+ * Extract the attribute bag from a `defineModel()` return structurally via
+ * `find().getAttributes()`, avoiding a circular package dependency on `@stacksjs/orm`.
+ * Also exposes camelCase aliases for snake_case foreign keys (e.g. `product_id` → `productId`)
+ * so `request.only(...)` and `request.get(...)` accept both wire spellings with exact types.
+ */
+type ExtractModelBody<TModel> =
+  TModel extends { readonly find: (id: any) => infer TResult }
+    ? NonNullable<Awaited<TResult>> extends { readonly getAttributes: () => infer TRow extends Record<string, unknown> }
+      ? WithCamelAliases<TRow>
+      : never
+    : never
+
 /**
  * Resolve the body shape (`TFields`) for an action's request:
  *
- *   1. If `model:` is a `defineModel()` return, use its row shape —
- *      preserves the existing model-aware ergonomics.
- *   2. Else if `validations:` is set as a const, infer the body
- *      from each rule's `Validator<T>` output type
- *      (stacksjs/stacks#1851 Phase 2b).
- *   3. Else fall back to `Record<string, any>` — bare-typed action
- *      with no narrowing.
+ *   1. If `model:` is a `defineModel()` return and `validations:` is also set,
+ *      merge the model's row fields with the validated fields (`validations`
+ *      takes precedence on shared keys so required/optional rules win).
+ *   2. If only `model:` is a `defineModel()` return, use its attribute shape —
+ *      so `request.get('title')`, `request.only(...)`, `request.validate()`
+ *      narrow to the model's fields without explicit annotations.
+ *   3. Else if `validations:` is set, infer the body from each rule's
+ *      `Validator<T>` output type (stacksjs/stacks#1851 Phase 2b).
+ *   4. Else fall back to `Record<string, any>` — bare-typed action with no narrowing.
  */
 type ResolveBody<TModel, TValidations> =
-  TModel extends { _isStacksModel: true }
-    ? TModel
-    : TValidations extends ActionValidations
-      ? InferValidations<TValidations>
-      : Record<string, any>
+  [ExtractModelBody<TModel>] extends [never]
+    ? (TValidations extends ActionValidations
+        ? InferValidations<TValidations>
+        : Record<string, any>)
+    : (TValidations extends ActionValidations
+        ? Omit<ExtractModelBody<TModel>, keyof InferValidations<TValidations>> & InferValidations<TValidations>
+        : ExtractModelBody<TModel>)
 
 /**
  * Runtime-guaranteed request macros attached by Stacks's `enhanceRequest()`
@@ -330,7 +355,7 @@ interface ActionOptions<
    * for every route in the group, and `setValidationResponse()` from
    * `@stacksjs/router` for the whole app; the action's own wins over both.
    */
-  validationResponse?: (errors: Record<string, string[]>, request: Request) => Response
+  validationResponse?: (errors: Record<string, string[]>, request: InferRequest<TModel, TValidations, TPath>) => Response
   /**
    * Opt this action out of the global CSRF gate.
    *
@@ -524,7 +549,7 @@ export class Action<
   /** @see {@link ActionOptions.next} */
   next?: ActionOptions<TModel, TValidations, TPath, TPayload, TResult, TInvocation>['next']
   /** @see {@link ActionOptions.validationResponse} */
-  validationResponse?: ActionOptions['validationResponse']
+  validationResponse?: ActionOptions<TModel, TValidations, TPath>['validationResponse']
   handle: ActionOptions<TModel, TValidations, TPath, TPayload, TResult, TInvocation>['handle']
   model?: string
   /**
@@ -629,9 +654,11 @@ export class Action<
     if (!this._resolvedDeps) {
       this._resolvedDeps = (this._dependenciesFactory?.() ?? {}) as TDeps
     }
+
     if (this._depsOverrides) {
       return { ...this._resolvedDeps, ...this._depsOverrides }
     }
+
     return this._resolvedDeps
   }
 

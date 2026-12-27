@@ -209,6 +209,7 @@ void new Action({
   handle: (request) => {
     if (!request.get('cart'))
       return refuseForTest('Your cart is empty.')
+
     return { ok: true, order_id: 42 }
   },
   next: result => `/orders/${result.order_id}`,
@@ -338,3 +339,54 @@ export async function typedRequestHelpers(
   void headerNullable
   void wrongEmail
 }
+
+// ── model: defineModel() body inference & contextual validationResponse ───
+
+interface FakeArticleModel {
+  readonly name: 'Article'
+  readonly find: (id: number | string) => {
+    readonly getAttributes: () => {
+      id: number
+      title: string
+      status: 'draft' | 'published'
+      views: number | null
+    }
+  } | undefined
+}
+
+declare const ArticleModel: FakeArticleModel
+
+export const modelBackedAction = new Action({
+  name: 'UpdateArticle',
+  path: '/articles/{articleId}',
+  model: ArticleModel,
+  validationResponse(errors, request) {
+    // Request is contextually typed with path params and Stacks macros — no `: Request` needed.
+    const articleId: string = request.params.articleId
+    const expectsJson: boolean = request.expectsJson()
+    return new Response(JSON.stringify({ articleId, expectsJson, errors }), { status: 422 })
+  },
+  async handle(request) {
+    const title: string = request.get('title')
+    const status: 'draft' | 'published' = request.get('status')
+    const views: number | null = request.get('views')
+    const articleId: string = request.params.articleId
+    // @ts-expect-error `title` is string, not number
+    const badTitle: number = request.get('title')
+    void badTitle
+    return { title, status, views, articleId }
+  },
+})
+
+export const modelPlusValidationsAction = new Action({
+  name: 'PublishArticle',
+  model: ArticleModel,
+  validations: {
+    notifySubscribers: { rule: schema.boolean().required() },
+  },
+  async handle(request) {
+    const title: string = request.get('title')
+    const notifySubscribers: boolean = request.get('notifySubscribers')
+    return { title, notifySubscribers }
+  },
+})
