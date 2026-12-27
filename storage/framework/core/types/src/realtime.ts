@@ -338,9 +338,9 @@ export interface RealtimeOptions {
 
 export type RealtimeConfig = Partial<RealtimeOptions>
 
-export interface RealtimeInstance {
+export interface RealtimeInstance<TData = unknown> {
   event: string
-  handle?: (data?: any) => Promise<{ channel: string, type: 'public' | 'private' | 'presence' } | void>
+  handle?(data?: TData): Promise<{ channel: string, type: ChannelType } | void>
 }
 
 export type DriverType = 'socket' | 'pusher' | 'bun' | 'reverb' | 'ably'
@@ -349,10 +349,10 @@ export type ChannelType = 'public' | 'private' | 'presence'
 export interface RealtimeDriver {
   connect: () => Promise<void>
   disconnect: () => Promise<void>
-  subscribe: (channel: string, callback: (data: any) => void) => void
+  subscribe: (channel: string, callback: (data: unknown) => void) => void
   unsubscribe: (channel: string) => void
-  publish: (channel: string, data: any) => void
-  broadcast: (channel: string, event: string, data?: any, type?: ChannelType) => void
+  publish: (channel: string, data: unknown) => void
+  broadcast: (channel: string, event: string, data?: unknown, type?: ChannelType) => void
   isConnected: () => boolean
 }
 
@@ -365,10 +365,10 @@ export interface Broadcastable {
   setPrivateChannel: () => this
 }
 
-export interface BroadcastInstance {
+export interface BroadcastInstance<TData = unknown> {
   channel?: string
   event?: string
-  handle?: (data: any) => Promise<void>
+  handle?(data: TData): Promise<void>
 }
 
 /**

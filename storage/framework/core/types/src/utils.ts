@@ -16,7 +16,8 @@ export type Arrayable<T> = T | Array<T>
 /**
  * Constructor.
  */
-export type Constructor<T = void> = new (..._args: any[]) => T
+// eslint-disable-next-line pickier/no-unused-vars
+export type Constructor<T = void> = new (..._args: never[]) => T
 
 /**
  * Defines an intersection type of all union items.
@@ -33,7 +34,8 @@ export type MergeInsertions<T> = T extends object ? { [K in keyof T]: MergeInser
 
 type MergeLeaf = Date | RegExp | Error | ReadonlyMap<unknown, unknown> | ReadonlySet<unknown>
   | WeakMap<object, unknown> | WeakSet<object> | PromiseLike<unknown> | ArrayBuffer | ArrayBufferView
-  | URL | URLSearchParams | Blob | Headers | Request | Response | FormData | ((...args: any[]) => unknown)
+  // eslint-disable-next-line pickier/no-unused-vars
+  | URL | URLSearchParams | Blob | Headers | Request | Response | FormData | ((...args: never[]) => unknown)
 
 /** Plain records merge recursively; arrays, primitives and built-in instances are values. */
 export type DeepMerge<F, S> = S extends MergeLeaf | readonly unknown[] ? S
@@ -53,6 +55,6 @@ export type DeepMerge<F, S> = S extends MergeLeaf | readonly unknown[] ? S
  * parameter types.
  */
 // eslint-disable-next-line pickier/no-unused-vars
-export type DeepPartial<T> = T extends (...args: any[]) => any ? T : {
+export type DeepPartial<T> = T extends (...args: never[]) => unknown ? T : {
   [P in keyof T]?: DeepPartial<T[P]>
 }

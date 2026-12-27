@@ -643,7 +643,7 @@ export interface SearchEngineDriver {
   updatePagination: (index: string, pagination: PaginationSettings) => Promise<EnqueuedTask>
   resetPagination: (index: string) => Promise<EnqueuedTask>
 
-  getSynonyms: (index: string) => Promise<any>
+  getSynonyms: (index: string) => Promise<Synonyms>
   updateSynonyms: (index: string, synonyms: Synonyms) => Promise<EnqueuedTask>
   resetSynonyms: (index: string) => Promise<EnqueuedTask>
 

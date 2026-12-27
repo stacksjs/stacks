@@ -461,7 +461,7 @@ async function resetPagination(index: string): Promise<EnqueuedTask> {
   return client().index(index).resetPagination()
 }
 
-async function getSynonyms(index: string): Promise<object> {
+async function getSynonyms(index: string): Promise<Synonyms> {
   return client().index(index).getSynonyms()
 }
 

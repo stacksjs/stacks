@@ -298,8 +298,12 @@ export type StorageConfig = Partial<StorageOptions>
  */
 export type FilesystemsConfig = StorageConfig
 
+export interface StorageListOptions {
+  deep: boolean
+}
+
 export interface StorageDriver {
-  list: (path: string, options?: any) => DirectoryListing
+  list: (path: string, options?: StorageListOptions) => DirectoryListing
   changeVisibility: (path: string, visibility: Visibility) => Promise<void>
   visibility: (path: string) => Promise<Visibility>
   fileExists: (path: string) => Promise<boolean>

@@ -189,5 +189,5 @@ export interface SlackResponse {
   /**
    * Any additional response data
    */
-  [key: string]: any
+  [key: string]: unknown
 }

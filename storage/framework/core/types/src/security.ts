@@ -14,6 +14,38 @@ export interface FirewallOptions {
 }
 export type FirewallConfig = Partial<FirewallOptions>
 
+/** Request shape passed to named `security.rateLimiters` callbacks. */
+export interface RateLimiterRequest extends Request {
+  readonly _apiKey?: { id?: number | string, [key: string]: unknown }
+  readonly _apiKeyOwner?: { id?: number | string, [key: string]: unknown }
+  readonly ip?: string
+  [key: string]: unknown
+}
+
+export interface RateLimitBudget {
+  max: number
+  per: 'second' | 'minute' | 'hour' | 'day' | number
+}
+
+export interface RateLimitRefusalInfo {
+  retryAfter: number
+  limit: number
+  headers: Record<string, string>
+}
+
+export interface SecurityRateLimiterConfig {
+  key?: (request: RateLimiterRequest) => string | Promise<string>
+  limit: RateLimitBudget | ((request: RateLimiterRequest) => RateLimitBudget | Promise<RateLimitBudget>)
+  cacheSeconds?: number
+  /**
+   * Render the 429 yourself, for an API with its own error format. Gets the
+   * seconds until the budget refills, the limit and the rate-limit headers,
+   * which are added to whatever it returns. Default: the framework's JSON
+   * refusal.
+   */
+  refusal?: (info: RateLimitRefusalInfo, request: RateLimiterRequest) => Response | Promise<Response>
+}
+
 /**
  * **Row scoping for generated API routes**
  *
@@ -241,19 +273,7 @@ export interface SecurityOptions {
    * }
    * ```
    */
-  rateLimiters?: Record<string, {
-    key?: (request: any) => string | Promise<string>
-    limit: { max: number, per: 'second' | 'minute' | 'hour' | 'day' | number }
-      | ((request: any) => { max: number, per: 'second' | 'minute' | 'hour' | 'day' | number } | Promise<{ max: number, per: 'second' | 'minute' | 'hour' | 'day' | number }>)
-    cacheSeconds?: number
-    /**
-     * Render the 429 yourself, for an API with its own error format. Gets the
-     * seconds until the budget refills, the limit and the rate-limit headers,
-     * which are added to whatever it returns. Default: the framework's JSON
-     * refusal.
-     */
-    refusal?: (info: { retryAfter: number, limit: number, headers: Record<string, string> }, request: any) => Response | Promise<Response>
-  }>
+  rateLimiters?: Record<string, SecurityRateLimiterConfig>
 
   rateLimit: RateLimitSecurityOptions
 

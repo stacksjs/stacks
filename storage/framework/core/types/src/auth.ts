@@ -1,3 +1,4 @@
+import type { AuthCredentials } from './oauth'
 import type { AuthenticatedUser, RequestInstance } from './request'
 
 /**
@@ -769,7 +770,7 @@ export type AuthConfig = Partial<AuthOptions>
 export interface AuthInstance {
   guard: string
   provider: string
-  user?: any
+  user?: AuthenticatedUser
   token?: string
 }
 
@@ -777,16 +778,16 @@ export type GuardType = 'session' | 'token'
 export type ProviderType = 'database'
 
 export interface AuthDriver {
-  attempt: (credentials: any) => Promise<boolean>
+  attempt: (credentials: AuthCredentials) => Promise<boolean>
   validate: (token: string) => Promise<boolean>
-  login: (credentials: any) => Promise<{ token: string } | null>
+  login: (credentials: AuthCredentials) => Promise<{ token: string } | null>
   logout: () => Promise<void>
-  user: () => Promise<any>
+  user: () => Promise<AuthenticatedUser | null>
   token: () => string | null
 }
 
 export interface Authenticatable {
-  getAuthIdentifier: () => any
+  getAuthIdentifier: () => string | number
   getAuthPassword: () => string
   getRememberToken: () => string
   setRememberToken: (token: string) => void
