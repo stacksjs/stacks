@@ -127,12 +127,9 @@ export interface FrameworkEnv {
   REPORTSHQ_LICENSE: string | undefined
   // App
   APP_NAME: string | undefined
-  // Must match `envEnum.APP_ENV` above, which is what the runtime validates
-  // against. The type listed only the short forms, so the long ones every
-  // deploy actually uses (`APP_ENV=production`, and `development`/`staging`)
-  // were type errors against a value the validator accepts, and
-  // `env.APP_ENV === 'production'` was reported as an impossible comparison.
-  APP_ENV: 'local' | 'dev' | 'development' | 'stage' | 'staging' | 'prod' | 'production' | undefined
+  // Derived directly from `envEnum.APP_ENV` so runtime validation and
+  // compile-time types cannot drift apart.
+  APP_ENV: (typeof envEnum.APP_ENV)[number] | undefined
   APP_KEY: string | undefined
   APP_PREVIOUS_KEYS: string | undefined
   APP_URL: string | undefined
@@ -160,11 +157,11 @@ export interface FrameworkEnv {
   TS_CLOUD_SSH_PORT: string | undefined
   TS_CLOUD_SSH_KEY: string | undefined
   /** Host key policy for an ssh deploy: 'pin' (default), 'accept-new' or 'insecure'. */
-  TS_CLOUD_SSH_HOST_KEY: string | undefined
+  TS_CLOUD_SSH_HOST_KEY: 'pin' | 'accept-new' | 'insecure' | undefined
   /** Host tuning profile for an ssh deploy: 'raspberry-pi' or 'generic' (default). */
-  TS_CLOUD_SSH_PROFILE: string | undefined
+  TS_CLOUD_SSH_PROFILE: 'raspberry-pi' | 'generic' | undefined
   /** Force DNS, TLS and CDN publishing on ('1') or off ('0') for an ssh host. */
-  TS_CLOUD_SSH_PUBLISH_DNS: string | undefined
+  TS_CLOUD_SSH_PUBLISH_DNS: '0' | '1' | undefined
   HETZNER_API_TOKEN: string | undefined
 
   // dotenvx key material and the sudo escalation used by `buddy setup`
@@ -220,7 +217,7 @@ export interface FrameworkEnv {
   DB_QUERY_LOGGING_EXPLAIN_PLAN: boolean | undefined
   DB_QUERY_LOGGING_SUGGESTIONS: boolean | undefined
   DB_MIGRATE_CONFIRM: boolean | undefined
-  DB_MIGRATE_FRESH: 'allow' | 'confirm' | 'disabled' | undefined
+  DB_MIGRATE_FRESH: (typeof envEnum.DB_MIGRATE_FRESH)[number] | undefined
   DB_MIGRATE_LOCK_TIMEOUT_MS: number | undefined
   DB_BACKUP_DESTINATION: string | undefined
   DATABASE_URL: string | undefined
@@ -246,12 +243,13 @@ export interface FrameworkEnv {
   AWS_SES_REGION: string | undefined
 
   // Mail
-  MAIL_MAILER: 'smtp' | 'mailgun' | 'ses' | 'log' | 'sendgrid' | 'mailtrap' | 'capture' | 'commshq' | 'stacks-mail' | 'failover' | 'round-robin' | undefined
+  MAIL_MAILER: (typeof envEnum.MAIL_MAILER)[number] | undefined
   MAIL_HOST: string | undefined
   MAIL_PORT: number | undefined
   MAIL_USERNAME: string | undefined
   MAIL_PASSWORD: string | undefined
-  MAIL_ENCRYPTION: string | undefined
+  // eslint-disable-next-line ts/no-empty-object-type
+  MAIL_ENCRYPTION: 'tls' | 'ssl' | 'starttls' | 'none' | (string & {}) | undefined
   MAIL_FROM_NAME: string | undefined
   MAIL_FROM_ADDRESS: string | undefined
   MAIL_DOMAIN: string | undefined
@@ -267,29 +265,29 @@ export interface FrameworkEnv {
   OTEL_SERVICE_NAME: string | undefined
 
   // Malware scanning (config/malware.ts)
-  MALWARE_DRIVER: string | undefined
+  MALWARE_DRIVER: (typeof envEnum.MALWARE_DRIVER)[number] | undefined
   CLAMD_SOCKET: string | undefined
   ZAVD_SOCKET: string | undefined
 
   // Search
-  SEARCH_ENGINE_DRIVER: 'meilisearch' | 'algolia' | 'typesense' | 'opensearch' | 'zig-search' | 'database' | 'collection' | 'null' | undefined
+  SEARCH_ENGINE_DRIVER: (typeof envEnum.SEARCH_ENGINE_DRIVER)[number] | undefined
   MEILISEARCH_HOST: string | undefined
   MEILISEARCH_KEY: string | undefined
   TYPESENSE_HOST: string | undefined
   TYPESENSE_PORT: number | undefined
-  TYPESENSE_PROTOCOL: 'http' | 'https' | undefined
+  TYPESENSE_PROTOCOL: (typeof envEnum.TYPESENSE_PROTOCOL)[number] | undefined
   TYPESENSE_API_KEY: string | undefined
-  ZIG_SEARCH_MODE: 'server' | 'embedded' | undefined
+  ZIG_SEARCH_MODE: (typeof envEnum.ZIG_SEARCH_MODE)[number] | undefined
   ZIG_SEARCH_URL: string | undefined
   ZIG_SEARCH_HOST: string | undefined
   ZIG_SEARCH_PORT: number | undefined
-  ZIG_SEARCH_PROTOCOL: 'http' | 'https' | undefined
+  ZIG_SEARCH_PROTOCOL: (typeof envEnum.ZIG_SEARCH_PROTOCOL)[number] | undefined
   ZIG_SEARCH_API_KEY: string | undefined
   ZIG_SEARCH_NAMESPACE: string | undefined
   ZIG_SEARCH_DATA_DIR: string | undefined
   OPENSEARCH_HOST: string | undefined
   OPENSEARCH_PORT: number | undefined
-  OPENSEARCH_PROTOCOL: 'http' | 'https' | undefined
+  OPENSEARCH_PROTOCOL: (typeof envEnum.OPENSEARCH_PROTOCOL)[number] | undefined
   OPENSEARCH_AUTH: string | undefined
   ALGOLIA_APP_ID: string | undefined
   ALGOLIA_API_KEY: string | undefined
@@ -326,7 +324,7 @@ export interface FrameworkEnv {
   LICENSE_SIGNING_KEY_ID: string | undefined
 
   // Frontend
-  FRONTEND_APP_ENV: 'development' | 'staging' | 'production' | undefined
+  FRONTEND_APP_ENV: (typeof envEnum.FRONTEND_APP_ENV)[number] | undefined
   FRONTEND_APP_URL: string | undefined
 
   // Realtime/Broadcast
@@ -334,7 +332,8 @@ export interface FrameworkEnv {
   BROADCAST_DRIVER: string | undefined
   BROADCAST_HOST: string | undefined
   BROADCAST_PORT: number | undefined
-  BROADCAST_SCHEME: string | undefined
+  // eslint-disable-next-line ts/no-empty-object-type
+  BROADCAST_SCHEME: 'http' | 'https' | 'ws' | 'wss' | (string & {}) | undefined
   BROADCAST_APP_ID: string | undefined
   BROADCAST_APP_KEY: string | undefined
   BROADCAST_APP_SECRET: string | undefined
@@ -369,12 +368,13 @@ export interface FrameworkEnv {
 
   // Storage
   /** A DISK name, read by `config/filesystems.ts` as the default disk. */
-  STORAGE_DRIVER: 'local' | 'public' | 's3' | 'gcs' | 'sftp' | 'azure' | undefined
+  STORAGE_DRIVER: (typeof envEnum.STORAGE_DRIVER)[number] | undefined
   STORAGE_ROOT: string | undefined
   STORAGE_PUBLIC_URL: string | undefined
 
   // Queue
-  QUEUE_DRIVER: string | undefined
+  // eslint-disable-next-line ts/no-empty-object-type
+  QUEUE_DRIVER: 'sync' | 'memory' | 'database' | 'redis' | 'sqs' | (string & {}) | undefined
 
   // Auth
   AUTH_USERNAME_FIELD: string | undefined
@@ -423,7 +423,8 @@ export interface FrameworkEnv {
   APNS_KEY_ID: string | undefined
   APNS_PRIVATE_KEY: string | undefined
   APNS_TOPIC: string | undefined
-  APNS_ENVIRONMENT: string | undefined
+  // eslint-disable-next-line ts/no-empty-object-type
+  APNS_ENVIRONMENT: 'production' | 'sandbox' | 'development' | (string & {}) | undefined
   FCM_PROJECT_ID: string | undefined
   GITHUB_CLIENT_ID: string | undefined
   GITHUB_CLIENT_SECRET: string | undefined
