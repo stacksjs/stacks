@@ -75,6 +75,7 @@ export { refundWith } from './refund-with'
 
 // Abandoned cart recovery discovery, signed tokens, and dispatch.
 export {
+  CartRecoveryNotMigratedError,
   createCartRecoveryToken,
   dispatchAbandonedCartRecovery,
   findRecoverableCarts,

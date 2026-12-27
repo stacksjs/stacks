@@ -1,6 +1,6 @@
-import type { RecoverableCartDispatchPayload } from '@stacksjs/commerce'
+import type { AbandonedCartDispatchResult, RecoverableCartDispatchPayload } from '@stacksjs/commerce'
 import process from 'node:process'
-import { dispatchAbandonedCartRecovery } from '@stacksjs/commerce'
+import { CartRecoveryNotMigratedError, dispatchAbandonedCartRecovery } from '@stacksjs/commerce'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { deliverJobEvent, jobDate, jobTablesExist } from '../Support'
@@ -24,13 +24,14 @@ async function defaultOnRecoverable(recoverable: RecoverableCartDispatchPayload)
  * Emit `commerce:cart.abandoned`, with a signed recovery token, for every cart
  * idle for an hour and not yet for 72.
  *
- * Which carts it announced is not recorded, so each run emits a cart again
- * until it is touched, converted or too old. A listener that emails the
- * shopper has to remember whom it wrote to.
+ * Each cart is announced once, whichever server gets to it first, and again
+ * only after the shopper has changed it and left it idle once more. When a
+ * listener fails, the next run announces that cart again, to every listener.
  *
  * Does nothing without the `carts` table or a signing secret
- * (`CART_RECOVERY_SECRET` / `APP_KEY`). The framework schedules it hourly once
- * the app sets `commerce.cartRecovery`.
+ * (`CART_RECOVERY_SECRET` / `APP_KEY`), and warns instead of announcing while
+ * the table lacks the column that remembers it. The framework schedules it
+ * hourly once the app sets `commerce.cartRecovery`.
  */
 export default new Job({
   name: 'Commerce/DispatchAbandonedCartRecoveryJob',
@@ -51,16 +52,25 @@ export default new Job({
       return { scanned: 0, dispatched: 0, failed: 0, results: [], skipped: true }
     }
 
-    const result = await dispatchAbandonedCartRecovery({
-      olderThanMinutes: payload?.olderThanMinutes,
-      maxAgeHours: payload?.maxAgeHours,
-      limit: payload?.limit,
-      requireItems: payload?.requireItems,
-      ttlHours: payload?.ttlHours,
-      secret,
-      now: jobDate(payload?.now),
-      onRecoverable: payload?.onRecoverable ?? defaultOnRecoverable,
-    })
+    let result: AbandonedCartDispatchResult
+    try {
+      result = await dispatchAbandonedCartRecovery({
+        olderThanMinutes: payload?.olderThanMinutes,
+        maxAgeHours: payload?.maxAgeHours,
+        limit: payload?.limit,
+        requireItems: payload?.requireItems,
+        ttlHours: payload?.ttlHours,
+        secret,
+        now: jobDate(payload?.now),
+        onRecoverable: payload?.onRecoverable ?? defaultOnRecoverable,
+      })
+    }
+    catch (error) {
+      if (!(error instanceof CartRecoveryNotMigratedError))
+        throw error
+      log.warn(`[commerce] abandoned carts are not announced: ${error.message}`)
+      return { scanned: 0, dispatched: 0, failed: 0, results: [], skipped: true }
+    }
 
     if (result.dispatched > 0)
       log.info(`[commerce] dispatched ${result.dispatched} abandoned cart recovery token(s) (scanned=${result.scanned}, failed=${result.failed})`)

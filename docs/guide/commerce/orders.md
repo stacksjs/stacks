@@ -159,7 +159,15 @@ Scheduling a job by name in `app/Scheduler.ts` also replaces the framework's tim
 
 Set `cartRecovery: true` in `config/commerce.ts` to have `commerce:cart.abandoned` emitted for carts with items that nobody has touched for an hour. The event carries the `cart`, a signed recovery `token` and when it `expiresAt`. The framework sends nothing itself: listen for the event and write to the shopper.
 
-The event repeats every hour until the cart is touched, converted or 72 hours old. Record which carts you wrote to, or a shopper gets the same email about 70 times. The job needs `CART_RECOVERY_SECRET` or `APP_KEY` to sign tokens.
+Each cart is announced once, on however many servers the scheduler runs. If the shopper comes back, changes the cart and leaves it for another hour, that is a new abandonment and is announced again. Looking at the cart without changing it is not.
+
+If a listener throws, or none is registered, the next run announces the cart again until it is 72 hours old. With several listeners, all of them hear it again. If the server stops while a listener is running, that cart is not announced again, since the shopper may already have been written to.
+
+A listener may write to the cart row itself. A job it queues should leave the row's `updated_at` alone, because a later change looks like the shopper coming back.
+
+The job needs `CART_RECOVERY_SECRET` or `APP_KEY` to sign tokens, and the `recovery_announced_for` column on `carts` to remember what it announced. Without the column it announces nothing and logs a warning: run `./buddy migrate`.
+
+`dispatchAbandonedCartRecovery()` from `@stacksjs/commerce` follows the same rules when you call it yourself with your own `onRecoverable`. Without the column it throws `CartRecoveryNotMigratedError`.
 
 ### Update Delivery Information
 

@@ -840,7 +840,7 @@ Three more stay off until you ask, because they could hurt an app that is not ex
 
 | Job | Turned on by | Why you have to ask |
 |---|---|---|
-| `Commerce/DispatchAbandonedCartRecoveryJob` | `commerce.cartRecovery: true` | A listener of yours may email shoppers, and the event repeats hourly |
+| `Commerce/DispatchAbandonedCartRecoveryJob` | `commerce.cartRecovery: true` | A listener of yours may email shoppers |
 | `Analytics/PruneAnalyticsEventsJob` | `analytics.retentionDays` | It deletes events |
 | `Database/RelayOutboxJob` | `database.outbox.relay: true` | It would take messages from a relay of your own |
 
@@ -914,6 +914,30 @@ The deploy prints which site runs the scheduler and for which jobs.
 - To refuse it, set `scheduler: false` on a site in `config/cloud.ts`. Doing so later removes the process at the next deploy.
 - To limit its memory, set `scheduler: { memoryHigh: '512M' }` on the site instead.
 - To turn off single jobs, add each at the same path under `app/Jobs` with `enabled: false`. With all of them off, no scheduler is started.
+
+## Abandoned carts are announced once
+
+### What changed
+
+`Commerce/DispatchAbandonedCartRecoveryJob` and `dispatchAbandonedCartRecovery()` announced the same cart on every run, about 70 times on an hourly schedule. They now announce it once, and again only when the shopper has changed the cart and left it once more. A cart whose listener fails is still retried on the next run.
+
+What was announced is kept in a new nullable column, `carts.recovery_announced_for`.
+
+### Who is affected
+
+Apps that set `commerce.cartRecovery`, schedule the job or call `dispatchAbandonedCartRecovery()`. Until the column exists, the job announces nothing and logs a warning, and the function throws `CartRecoveryNotMigratedError`.
+
+### Detect
+
+```bash
+grep -rn "cartRecovery\|AbandonedCartRecovery\|commerce:cart.abandoned" app config routes
+```
+
+### Remediate
+
+- Run `./buddy migrate`. A deploy runs that step for you.
+- If your listener relied on the repeat, for example to send a second reminder a day later, schedule that reminder yourself.
+- A record of your own of whom you wrote to can go. Keep it if you want at most one email per shopper, since a second abandonment is announced again.
 
 ## Serverless environments have stacks of their own
 

@@ -44,6 +44,7 @@ Key built-in models under `storage/framework/defaults/app/Models/commerce/`:
 - Pricing runs through `app/Storefront/StorefrontPricing.ts`; `PlaceOrderAction` uses `orders.placeOrder` (atomic, stock-guarded, idempotent per cart).
 - `/orders/{id}` requires `?key=<orders.tracking_token>` (`app/Storefront/OrderKey.ts`) - never link by ID alone.
 - `commerce.orders` (`orders/guards.ts`) includes `cleanupAbandonedCarts({ olderThanDays, limit })`, run nightly by the default `Commerce/CleanupAbandonedCartsJob` for `commerce.cartRetentionDays` (90; `false` keeps all).
+- `dispatchAbandonedCartRecovery()` announces a cart once per abandonment: it claims the cart by copying `updated_at` to `carts.recovery_announced_for`, and releases the claim if `onRecoverable` throws. Any write that moves `updated_at` later counts as the shopper coming back.
 
 ## Live delivery tracking (`commerce.shippings.tracking`)
 

@@ -8209,6 +8209,14 @@
             "isNullable": true,
             "hasDefault": false,
             "maxLength": 64
+          },
+          {
+            "name": "recovery_announced_for",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -15671,7 +15679,7 @@
       }
     ]
   },
-  "hash": "eaa13a0f4b0997e4b1b9d01bd2e9b940e4e44a4dfda539e06190feb38fae9a4c",
+  "hash": "ee46a6e3264472211af4b82069d120fda892c30d3aa2286d206c2cd8edffce00",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-27T04:19:36.359Z"
+  "updatedAt": "2026-12-27T04:40:01.671Z"
 }

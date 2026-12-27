@@ -247,6 +247,23 @@ const definition = {
         rule: schema.string().max(64) as StringValidatorType,
       },
     },
+
+    /**
+     * The `updated_at` this cart had when its abandonment was last announced
+     * as `commerce:cart.abandoned`. Null, or anything but the current
+     * `updated_at`, means the abandonment it is in now has not been announced.
+     * Written only by `dispatchAbandonedCartRecovery()`.
+     */
+    recoveryAnnouncedFor: {
+      order: 20,
+      nullable: true,
+      hidden: true,
+      fillable: false,
+      guarded: true,
+      validation: {
+        rule: schema.timestamp() as TimestampValidatorType,
+      },
+    },
   },
 
   dashboard: {

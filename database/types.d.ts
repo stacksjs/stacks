@@ -360,6 +360,7 @@ declare module '@stacksjs/database' {
       shipping_state: string
       shipping_zip: string
       discount_code: string | null
+      recovery_announced_for: string | null
       customer_id: number
       coupon_id: number
     }

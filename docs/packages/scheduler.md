@@ -347,7 +347,7 @@ The scheduler runs these jobs of the framework's, each only while its feature is
 | `Analytics/RollupDailyAnalyticsJob` | Daily at 01:00 UTC | `analytics.capturePageviews` is on, or `analytics.retentionDays` is set |
 | `Analytics/PruneAnalyticsEventsJob` | Daily at 02:30 UTC | `analytics.retentionDays` is set |
 
-A run is skipped while the last one is still going, on this server or another. A job does nothing when its tables are not migrated. The [commerce guide](/guide/commerce/orders#commerce-jobs) says what the commerce jobs do.
+A run is skipped while the last one is still going, on this server or another. A job does nothing when its tables are not migrated. The [commerce guide](/guide/commerce/orders#commerce-jobs) says what the commerce jobs do. Cart recovery announces each abandoned cart once, not on every run.
 
 To change a job, put your own at the same path under `app/Jobs`. It replaces the default: `rate` changes when it runs, and `enabled: false` turns it off. Scheduling the job by name in `app/Scheduler.ts` also replaces the framework's timing.
 
