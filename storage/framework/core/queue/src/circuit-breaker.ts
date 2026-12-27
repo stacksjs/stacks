@@ -21,6 +21,7 @@
 import { db, lockRow, sqliteWriteOptions, parseSqlDateTime, tableExists } from '@stacksjs/database/runtime'
 import type { QueueStateConnection } from './state-row'
 import { seedStateRow } from './state-row'
+import { raiseQueueEvent } from './events'
 import { isMissingTableError } from './missing-table'
 
 export interface CircuitBreakerConfig {
@@ -82,7 +83,8 @@ export async function isCircuitOpen(queue: string): Promise<boolean> {
     // Workers ask on every poll, and a healthy queue needs no write lock to say so.
     const current = await db.selectFrom('queue_circuit_state').select(['paused_at']).where('queue_name', '=', queue).executeTakeFirst()
     if (!current?.paused_at) return false
-    return await db.transaction(async (tx) => {
+    let resumed = false
+    const open = await db.transaction(async (tx) => {
       const row = await lockRow(tx, 'queue_circuit_state', { queue_name: queue })
       if (!row?.paused_at) return false
       const resume = parseSqlDateTime(row.resume_at)?.getTime()
@@ -91,10 +93,14 @@ export async function isCircuitOpen(queue: string): Promise<boolean> {
           paused_at: null, resume_at: null, success_count: 0, failure_count: 0,
           window_start: new Date().toISOString().slice(0, 19).replace('T', ' '),
         }).where('queue_name', '=', queue).execute()
+        resumed = true
         return false
       }
       return true
     }, sqliteWriteOptions())
+    if (resumed)
+      await raiseQueueEvent('queue:resumed', { queueName: queue })
+    return open
   }
   catch (error) {
     if (isMissingTableError(error)) { warnOnceAboutMissingTable(); return false }
@@ -108,7 +114,8 @@ async function recordObservation(queue: string, success: boolean, config: Circui
   const nowStr = now.toISOString().slice(0, 19).replace('T', ' ')
   try {
     if (!await hasCircuitTable()) return false
-    return await db.transaction(async (tx) => {
+
+    const tripped = await db.transaction(async (tx) => {
       await seedCircuitRow(tx, queue, nowStr)
       const row = await lockRow(tx, 'queue_circuit_state', { queue_name: queue }) as unknown as CircuitRow
       const start = parseSqlDateTime(row.window_start)?.getTime()
@@ -129,6 +136,10 @@ async function recordObservation(queue: string, success: boolean, config: Circui
       }).where('queue_name', '=', queue).execute()
       return trip
     }, sqliteWriteOptions())
+
+    if (tripped)
+      await raiseQueueEvent('queue:paused', { queueName: queue })
+    return tripped
   }
   catch (error) {
     if (isMissingTableError(error)) { warnOnceAboutMissingTable(); return false }
@@ -150,14 +161,19 @@ export async function pauseQueue(queue: string, pauseSeconds = 300): Promise<voi
   const nowStr = now.toISOString().slice(0, 19).replace('T', ' ')
   try {
     if (!await hasCircuitTable()) return
-    await db.transaction(async (tx) => {
+
+    const alreadyPaused = await db.transaction(async (tx) => {
       await seedCircuitRow(tx, queue, nowStr)
-      await lockRow(tx, 'queue_circuit_state', { queue_name: queue })
+      const row = await lockRow(tx, 'queue_circuit_state', { queue_name: queue })
       await tx.updateTable('queue_circuit_state').set({
         paused_at: nowStr,
         resume_at: new Date(now.getTime() + pauseSeconds * 1000).toISOString().slice(0, 19).replace('T', ' '),
       }).where('queue_name', '=', queue).execute()
+      return row?.paused_at != null
     }, sqliteWriteOptions())
+
+    if (!alreadyPaused)
+      await raiseQueueEvent('queue:paused', { queueName: queue })
   }
   catch (error) {
     if (isMissingTableError(error)) { warnOnceAboutMissingTable(); return }
@@ -168,13 +184,20 @@ export async function pauseQueue(queue: string, pauseSeconds = 300): Promise<voi
 export async function resumeQueue(queue: string): Promise<void> {
   try {
     if (!await hasCircuitTable()) return
-    await db.transaction(async (tx) => {
-      if (!await lockRow(tx, 'queue_circuit_state', { queue_name: queue })) return
+
+    const wasPaused = await db.transaction(async (tx) => {
+      const row = await lockRow(tx, 'queue_circuit_state', { queue_name: queue })
+      if (!row) return false
+
       await tx.updateTable('queue_circuit_state').set({
         paused_at: null, resume_at: null, success_count: 0, failure_count: 0,
         window_start: new Date().toISOString().slice(0, 19).replace('T', ' '),
       }).where('queue_name', '=', queue).execute()
+      return row.paused_at != null
     }, sqliteWriteOptions())
+
+    if (wasPaused)
+      await raiseQueueEvent('queue:resumed', { queueName: queue })
   }
   catch (error) {
     if (isMissingTableError(error)) { warnOnceAboutMissingTable(); return }

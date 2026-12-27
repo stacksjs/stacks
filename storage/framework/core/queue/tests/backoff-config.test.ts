@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import process from 'node:process'
 import { backoffConfigDelayMs, backoffConfigSchedule, backoffSettings, retryDelaySeconds } from '../src/backoff'
 import { RedisQueue } from '../src/drivers/redis'
+import { onQueueEvent } from '../src/events'
 import { scheduledDispatchOptions } from '../src/scheduler'
 import { buildScheduledJobRow } from '../src/utils'
 
@@ -130,5 +131,23 @@ describe('Redis', () => {
     await queue.add({}, { maxTries: 5 } as never)
     await queue.add({}, { maxTries: 3 } as never)
     expect(added.map(options => options.deadLetter)).toEqual([{ enabled: true, queueSuffix: '-dead', maxRetries: 5 }, undefined])
+  })
+
+  test('a stalled job, a pause and a resume are raised', async () => {
+    const seen: string[] = []
+    const stops = (['job:stalled', 'queue:paused', 'queue:resumed'] as const).map(event => onQueueEvent(event, (payload) => { seen.push(`${event} ${payload.queueName} ${payload.jobId ?? ''}`.trim()) }))
+    // Nothing listens on port 1: bun-queue reports that by itself.
+    const queue = new RedisQueue('events', { driver: 'redis', redis: { url: 'redis://127.0.0.1:1' } })
+    try {
+      queue.getQueue().events.emitJobStalled('7')
+      Object.assign(queue.getQueue(), { pause: async () => {}, resume: async () => {} })
+      await queue.pause()
+      await queue.resume()
+      expect(seen).toEqual(['job:stalled events 7', 'queue:paused events', 'queue:resumed events'])
+    }
+    finally {
+      stops.forEach(stop => stop())
+      await Promise.race([queue.close().catch(() => {}), Bun.sleep(500)])
+    }
   })
 })

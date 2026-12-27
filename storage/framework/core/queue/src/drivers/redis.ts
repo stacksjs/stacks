@@ -303,14 +303,16 @@ export class RedisQueue<T = any> {
    * Pause the queue
    */
   async pause(): Promise<void> {
-    return this.queue.pause()
+    await this.queue.pause()
+    await raiseQueueEvent('queue:paused', { queueName: this.queue.name })
   }
 
   /**
    * Resume the queue
    */
   async resume(): Promise<void> {
-    return this.queue.resume()
+    await this.queue.resume()
+    await raiseQueueEvent('queue:resumed', { queueName: this.queue.name })
   }
 
   /**
