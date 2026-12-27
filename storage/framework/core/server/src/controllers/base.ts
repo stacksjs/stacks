@@ -1,6 +1,7 @@
 import type { Request, ResponseStatus } from '@stacksjs/router'
 import { log } from '@stacksjs/logging/runtime'
 import { response } from '@stacksjs/router/response'
+
 /**
  * Base Controller class providing Laravel-like functionality
  */
@@ -29,7 +30,7 @@ export class Controller {
   /**
    * Return a no content response
    */
-  protected noContent(): any {
+  protected noContent(): Response {
     return response.noContent()
   }
 

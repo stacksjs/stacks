@@ -857,6 +857,85 @@ If the tag names an environment other than production, that environment owns the
 
 Remove code of your own that repeats a delete hook after `Model.delete(id)`, or it runs twice.
 
+## Generated creates and updates run the model's hooks
+
+### What changed
+
+The generated `POST /api/<model>` and `PUT` / `PATCH /api/<model>/{id}` routes wrote straight to the table. They now run what `Model.create()` and `row.update()` run, once per request:
+
+- `beforeCreate`, `afterCreate`, `beforeUpdate` and `afterUpdate` hooks, and class observers.
+- `<model>:saving`, `:creating`, `:created`, `:updating`, `:updated` and `:saved` listeners on a model with `observe`, and its broadcasts.
+- The audit trail, the activity log, the search index and `touches`, where the model declares them.
+
+Validation, fillable and guarded filtering, `set:` hooks, casts, ownership and tenancy apply as before, and come first: a request they turn down reaches no hook. Hooks read encrypted attributes in plain text, and what they change is encrypted before it is stored.
+
+Some answers are new:
+
+| When | Answer |
+| --- | --- |
+| A listener or an observer answers `false` | `409`, nothing is written |
+| A before-hook throws an error with a `status` | That status and message, nothing is written |
+| A before-hook throws any other error | `500`, nothing is written |
+| A create names a state the model's state machine does not know | `422` |
+| The row changes owner, tenant or version between the check and the write | `404`, or `409` for a version. It could answer `200` without writing |
+
+A create also fills in the declared defaults, the initial state and version `1` before the hooks run, so they see the row `Model.create()` gives them.
+
+### Who is affected
+
+Apps that serve generated `store` or `update` routes for a model with hooks, observers, listeners, `useAudit`, `useActivityLog`, `useSearch` or `touches`. Mail, webhooks and jobs that a `created` or `updated` listener sends now go out for API writes too.
+
+### Detect
+
+```bash
+git grep -n -E "before(Create|Update)|after(Create|Update)|\.observe\(|observe: (true|\[)" -- app
+git grep -n -E "listen\('[a-z]+:(saving|creating|created|updating|updated|saved)'" -- app
+```
+
+### Remediate
+
+Remove code of your own that repeats a hook after an API write, such as a client that calls a second endpoint to send the welcome mail, or it runs twice.
+
+To refuse a write with a status of your choice, throw an `HttpError` from the hook:
+
+```ts
+import { HttpError } from '@stacksjs/error-handling'
+
+hooks: {
+  beforeCreate(data) {
+    if (overQuota(data.team_id))
+      throw new HttpError(403, 'This team has reached its project limit')
+  },
+}
+```
+
+## Saving a row casts its attributes once
+
+### What changed
+
+`row.update()`, `row.save()` and `row.replicate()` lost track of which attributes were cast already. On a model with `casts`:
+
+- `row.update({ settings: {...} })` on a `json` attribute threw `Binding expected string` once the model had a class observer. So did `row.settings = {...}` followed by `row.save()`, on every model.
+- With a class observer, other casts could store the value as it is read: a `datetime` in another format, or a custom cast's read value.
+- A new value was skipped when its stored form equals the old value as it is read, such as a price in cents going from `1` to `0.01`.
+
+Each attribute is now cast for its column right before the statement, and the row is readable again after it: `row.settings` is an object and `row.active` a boolean, where they were the JSON text and `0` or `1` until the row was loaded again.
+
+### Who is affected
+
+Apps with `casts` on a model whose rows they save. A model that has both a class observer and a custom or `datetime` cast may hold rows that were stored in the wrong form.
+
+### Detect
+
+```bash
+git grep -n -E "casts: \{" -- app/Models
+git grep -n -E "observe\(" -- app
+```
+
+### Remediate
+
+Remove code that parses a cast attribute after a save, such as `JSON.parse(row.settings)`, and code that casts it by hand before `save()`. For a model in both lists above, look for columns that hold the read form, and correct them with SQL: reading such a row and saving it does not.
+
 ## Signing out leaves other devices signed in
 
 ### What changed

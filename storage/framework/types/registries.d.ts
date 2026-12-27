@@ -20,6 +20,27 @@
 /** Every action, by the path a route string names it with. */
 type Actions = typeof import('~/storage/framework/auto-imports/actions')['actions']
 
+/** Every controller class under `app/Controllers/`, and the defaults behind it. */
+type Controllers = typeof import('~/storage/framework/auto-imports/controllers')
+
+type ControllerMethodNames<T> = T extends abstract new (...args: never[]) => infer TInstance
+  ? { [M in keyof TInstance & string]: TInstance[M] extends (...args: never[]) => unknown ? M : never }[keyof TInstance & string]
+  : T extends Record<string, unknown>
+    ? { [M in keyof T & string]: T[M] extends (...args: never[]) => unknown ? M : never }[keyof T & string]
+    : never
+
+/**
+ * Every `Controller@method` reference derived directly from the controllers
+ * barrel (public methods only; base `Controller` helpers are `protected`).
+ */
+type ControllerActionName = 0 extends 1 & Controllers
+  ? `${string}Controller@${string}`
+  : {
+      [K in keyof Controllers & string]: ControllerMethodNames<Controllers[K]> extends infer TMethod extends string
+        ? `${K}@${TMethod}` | `Controllers/${K}@${TMethod}`
+        : never
+    }[keyof Controllers & string]
+
 /** Every listener module under `app/Listeners/`, and the defaults behind it. */
 type Listeners = typeof import('~/storage/framework/auto-imports/listeners')['listeners']
 
@@ -96,7 +117,7 @@ type NamedRoutes = typeof import('~/storage/framework/auto-imports/routes')['rou
 // Augment the public entry so declarations follow the router's own dependency instance.
 declare module '@stacksjs/router' {
   interface RouterTypeRegistry {
-    actions: ActionName | `${string}Controller@${string}`
+    actions: ActionName | ControllerActionName
     middleware: MiddlewareReferenceName | `!${MiddlewareReferenceName}`
     routes: NamedRoutes
   }
@@ -144,6 +165,27 @@ declare module '@stacksjs/scheduler' {
 type FilesystemsCfg = typeof import('~/config/filesystems')['default']
 type CustomDiskName = FilesystemsCfg extends { disks: infer D } ? Extract<keyof D, string> : never
 type ConfiguredDiskName = 'local' | 'public' | 'quarantine' | Extract<FilesystemsCfg['driver'], string> | CustomDiskName | 's3' | 'gcs' | 'sftp' | 'azure'
+
+type DatabaseCfg = typeof import('~/config/database')['default']
+type ConfiguredDbConnectionName = DatabaseCfg extends { connections: infer C } ? Extract<keyof C, string> : never
+
+type QueueCfg = typeof import('~/config/queue')['default']
+type ConfiguredQueueConnectionName = QueueCfg extends { connections: infer C } ? Extract<keyof C, string> : never
+
+type LoggingCfg = typeof import('~/config/logging')['default']
+type ConfiguredLogChannelName = LoggingCfg extends { channels: infer C } ? Extract<keyof C, string> : never
+
+declare module '@stacksjs/database' {
+  interface KnownDatabaseConnections extends Record<ConfiguredDbConnectionName, true> {}
+}
+
+declare module '@stacksjs/queue' {
+  interface QueueConnections extends Record<ConfiguredQueueConnectionName, true> {}
+}
+
+declare module '@stacksjs/logging' {
+  interface LogChannels extends Record<ConfiguredLogChannelName, true> {}
+}
 
 declare module '@stacksjs/storage' {
   interface KnownDisks extends Record<ConfiguredDiskName, true> {}

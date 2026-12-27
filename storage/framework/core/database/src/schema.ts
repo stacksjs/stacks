@@ -6,6 +6,7 @@
  */
 
 import type { SchemaDialect } from './blueprint'
+import type { DatabaseConnectionName } from './index'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { toDialectPlaceholders } from '@stacksjs/query-builder'
 import { Blueprint, compileBlueprint, quoteSchemaIdentifier } from './blueprint'
@@ -50,6 +51,7 @@ export function activeSchemaContext(): SchemaContext | undefined {
   const fromAls = getSchemaContextStorage().getStore()
   if (fromAls)
     return fromAls
+
   const stack = getSchemaContextStack()
   return stack.length > 0 ? stack[stack.length - 1] : undefined
 }
@@ -65,6 +67,7 @@ export async function withModuleImportSchemaContext<T>(
 ): Promise<T> {
   const stack = getSchemaContextStack()
   stack.push(context)
+
   try {
     return await callback()
   }
@@ -81,6 +84,7 @@ export function normalizeSchemaDialect(raw: string | undefined): SchemaDialect {
     return 'postgres'
   if (value === 'mysql' || value === 'mariadb' || value === 'singlestore' || value === 'vitess')
     return 'mysql'
+
   return 'sqlite'
 }
 
@@ -135,6 +139,7 @@ function normalizeRows(raw: unknown): Record<string, unknown>[] {
     return raw as Record<string, unknown>[]
   if (raw && typeof raw === 'object' && Array.isArray((raw as { rows?: unknown[] }).rows))
     return (raw as { rows: Record<string, unknown>[] }).rows
+
   return []
 }
 
@@ -152,7 +157,7 @@ export class SchemaBuilder {
   }
 
   /** Return a `SchemaBuilder` targeting a named connection from `config/database.ts`. */
-  public connection(name: string): SchemaBuilder {
+  public connection(name: DatabaseConnectionName): SchemaBuilder {
     const cfg = namedConnectionConfig(name)
     const conn = namedConnection(name) as unknown as SchemaSqlExecutor
     return new SchemaBuilder({
@@ -215,6 +220,7 @@ export class SchemaBuilder {
     return this.dispatch((dialect) => {
       if (dialect === 'mysql') return ['SET FOREIGN_KEY_CHECKS=0']
       if (dialect === 'postgres') return ['SET session_replication_role = \'replica\'']
+
       return ['PRAGMA foreign_keys = OFF']
     })
   }
@@ -224,6 +230,7 @@ export class SchemaBuilder {
     return this.dispatch((dialect) => {
       if (dialect === 'mysql') return ['SET FOREIGN_KEY_CHECKS=1']
       if (dialect === 'postgres') return ['SET session_replication_role = \'origin\'']
+
       return ['PRAGMA foreign_keys = ON']
     })
   }
@@ -244,6 +251,7 @@ export class SchemaBuilder {
     const ctx = activeSchemaContext()
     if (ctx?.mode === 'capture')
       return ctx.snapshot?.tables.has(table.toLowerCase()) ?? false
+
     const dialect = this.resolveDialect()
     const executor = this.resolveExecutor()
     return tableExists(table, executor, dialect)
@@ -254,6 +262,7 @@ export class SchemaBuilder {
     const ctx = activeSchemaContext()
     if (ctx?.mode === 'capture')
       return ctx.snapshot?.columns.get(table.toLowerCase())?.has(column.toLowerCase()) ?? false
+
     const dialect = this.resolveDialect()
     const executor = this.resolveExecutor()
     return tableHasColumn(table, column, executor, dialect)
@@ -265,6 +274,7 @@ export class SchemaBuilder {
       if (!(await this.hasColumn(table, col)))
         return false
     }
+
     return true
   }
 
@@ -273,6 +283,7 @@ export class SchemaBuilder {
     const ctx = activeSchemaContext()
     if (ctx?.mode === 'capture')
       return Array.from(ctx.snapshot?.columns.get(table.toLowerCase()) ?? [])
+
     const dialect = this.resolveDialect()
     const executor = this.resolveExecutor()
 
@@ -306,6 +317,7 @@ export class SchemaBuilder {
       return this.fixedDialect
     if (ctx)
       return ctx.dialect
+
     return normalizeSchemaDialect(getDatabaseDialect())
   }
 
@@ -315,6 +327,7 @@ export class SchemaBuilder {
       return this.fixedExecutor
     if (ctx?.executor)
       return ctx.executor
+
     return db as unknown as SchemaSqlExecutor
   }
 

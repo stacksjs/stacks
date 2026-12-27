@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **476 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **479 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -30,7 +30,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `config` | 5 |
 | `configure` | 1 |
 | `core` | 1 |
-| `daemon` | 5 |
+| `daemon` | 8 |
 | `dashboard` | 2 |
 | `db` | 10 |
 | `deploy` | 2 |
@@ -1649,6 +1649,42 @@ Stop background generation and the admin panels buddy started
 - Namespace: `daemon`
 - Aliases: none
 - Arguments: none
+
+### `daemon:trigger`
+
+Trigger an immediate background generation pass for a watched project
+
+- Usage: `$ buddy daemon:trigger [path]`
+- Namespace: `daemon`
+- Aliases: none
+- Arguments: `[path]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--tasks` | Comma-separated tasks to trigger: imports,migrations,types | value, required | - |
+
+### `daemon:unwatch`
+
+Disable background generation watching for a Stacks project
+
+- Usage: `$ buddy daemon:unwatch [path]`
+- Namespace: `daemon`
+- Aliases: none
+- Arguments: `[path]`
+
+### `daemon:watch`
+
+Enable background generation watching for a Stacks project
+
+- Usage: `$ buddy daemon:watch [path]`
+- Namespace: `daemon`
+- Aliases: none
+- Arguments: `[path]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--auto-commit` | Automatically commit clean generated artifacts | boolean, optional | `false` |
+| `--commit-approval` | Queue generated artifacts for local approval via buddy generate:review | boolean, optional | `false` |
 
 ### `dashboard`
 

@@ -40,7 +40,7 @@ import { runInTransactionScope } from './transaction-context'
 import { env as envVars } from '@stacksjs/env/runtime'
 import type { QueryBuilderDialect } from './dialect'
 import type { FrameworkSchema } from './framework-schema'
-import type { DatabaseSchema, ModelSchema } from './index'
+import type { DatabaseConnectionName, DatabaseSchema, ModelSchema } from './index'
 import type { PoolConfig, ReadPolicyConfig, ReplicaConfig } from './driver-config'
 import { resolvePoolConfig } from './pool-defaults'
 import { getConnectionDefaults } from './defaults'
@@ -2199,7 +2199,7 @@ interface Db extends Pick<Required<RawQueryBuilder>, GenericPassthroughKeys> {
    * The query builder bound to a named connection from `config/database.ts`,
    * e.g. a read-only SQLite data file. See `./named-connections`.
    */
-  connection: (name: string) => TxDb
+  connection: (name: DatabaseConnectionName) => TxDb
   /**
    * Programmatically prohibit (or re-enable) destructive database commands
    * such as `migrate:fresh`, `migrate:reset`, `db:wipe`, and destructive schema drops.

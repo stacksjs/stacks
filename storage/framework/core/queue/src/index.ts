@@ -39,6 +39,18 @@ export { type ActionRunner, getActionRunner, setActionRunner } from './action-ru
 // =============================================================================
 // Stacks job helper for dispatching file-based jobs
 // =============================================================================
+/**
+ * Augmentation target for configured queue connections from `config/queue.ts`.
+ * Populated via `storage/framework/types/registries.d.ts` with zero codegen.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface QueueConnections {}
+
+/** Narrowed union of configured queue connection names. */
+export type QueueConnectionName = keyof QueueConnections extends never
+  ? 'sync' | 'memory' | 'database' | 'redis' | 'sqs'
+  : keyof QueueConnections & string
+
 export { Jobs, job, jobBatch, resolveJobFile, runJob } from './job'
 export type { DispatchResult, JobDispatchOptions, RunJobOptions } from './job'
 
@@ -341,6 +353,7 @@ export {
   MemoryQueue,
   resetMemoryQueues,
 } from './drivers/memory'
+
 export type {
   MemoryFailedJob,
   MemoryPushOptions,
@@ -355,6 +368,7 @@ export {
   SqsError,
   SqsQueue,
 } from './drivers/sqs'
+
 export type {
   SignedAwsRequest,
   SqsMessage,

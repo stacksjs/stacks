@@ -65,6 +65,19 @@ export type {
 } from './driver-config'
 
 /**
+ * Augmentation target for named database connections from `config/database.ts`.
+ * Populated via `storage/framework/types/registries.d.ts` with zero codegen so
+ * `db.connection(...)` and `Schema.connection(...)` reject unknown connection names.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface KnownDatabaseConnections {}
+
+/** Narrowed union of configured database connection names, or `string` when unaugmented. */
+export type DatabaseConnectionName = keyof KnownDatabaseConnections extends never
+  ? string
+  : keyof KnownDatabaseConnections & string
+
+/**
  * Zero-codegen augmentation target derived directly from `defineModel()`
  * definitions via `storage/framework/types/models.d.ts`. Merged ahead of
  * `DatabaseSchema` so edits to a model's attributes narrow `db.selectFrom`

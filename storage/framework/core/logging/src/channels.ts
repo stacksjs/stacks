@@ -1,4 +1,5 @@
 import type { LogContext, LogLevel, LogRecord, LogTransport } from '@stacksjs/types'
+import type { LogChannelName } from './index'
 import process from 'node:process'
 import type { LogProcessor } from './scrub'
 import { isScrubbingEnabled, runProcessors, scrubRecord, scrubValue } from './scrub'
@@ -70,6 +71,7 @@ export function setAmbientContextResolver(resolver: () => LogContext | undefined
 export function shareContext(ctx: LogContext): void {
   if (!ctx || typeof ctx !== 'object')
     return
+
   Object.assign(sharedContextStore, ctx)
 }
 
@@ -88,6 +90,7 @@ export function clearSharedContext(): void {
 export function getSharedContext(): LogContext | undefined {
   if (Object.keys(sharedContextStore).length === 0)
     return undefined
+
   return { ...sharedContextStore }
 }
 
@@ -97,6 +100,7 @@ export function getSharedContext(): LogContext | undefined {
 export function registerChannel(name: string, config: LogChannelConfig): void {
   if (!name || typeof name !== 'string')
     throw new Error('[logging] Channel name must be a non-empty string.')
+
   registeredChannels.set(name, { ...config })
 }
 
@@ -145,9 +149,11 @@ function emptyScope(): ContextScope {
 
 function deriveWithContext(scope: ContextScope, ctx: LogContext): ContextScope {
   const suppressed = new Set(scope.suppressedKeys)
+
   for (const key of Object.keys(ctx)) {
     suppressed.delete(key)
   }
+
   return {
     added: { ...scope.added, ...ctx },
     suppressedKeys: suppressed,
@@ -167,10 +173,12 @@ function deriveWithoutContext(scope: ContextScope, keys?: string | readonly stri
   const list = typeof keys === 'string' ? [keys] : [...keys]
   const suppressed = new Set(scope.suppressedKeys)
   const nextAdded: LogContext = { ...scope.added }
+
   for (const key of list) {
     suppressed.add(key)
     delete nextAdded[key]
   }
+
   return {
     added: nextAdded,
     suppressedKeys: suppressed,
@@ -183,6 +191,7 @@ function resolveScopedContext(scope: ContextScope, explicit?: LogContext): LogCo
 
   if (!scope.suppressAllAmbient) {
     const ambient = ambientContextResolver()
+
     if (ambient) {
       for (const [k, v] of Object.entries(ambient)) {
         if (!scope.suppressedKeys.has(k))
@@ -212,6 +221,7 @@ function formatArgsToMessage(args: unknown[], shouldScrub: boolean): string {
       const arg = shouldScrub ? scrubValue(rawArg) : rawArg
       if (arg instanceof Error)
         return arg.stack || `${arg.name}: ${arg.message}`
+
       if (typeof arg === 'object' && arg !== null) {
         try {
           return JSON.stringify(arg)
@@ -220,6 +230,7 @@ function formatArgsToMessage(args: unknown[], shouldScrub: boolean): string {
           return String(arg)
         }
       }
+
       return String(arg)
     })
     .join(' ')
@@ -265,16 +276,19 @@ function createChannelLoggerInstance(
     const processed = runProcessors(record, config.processors)
     if (!processed)
       return
+
     record = scrubRecord(processed, shouldScrub)
 
     for (const transport of channelTransports) {
       if (transport.level && CHANNEL_LEVEL_RANK[record.level] < CHANNEL_LEVEL_RANK[transport.level])
         continue
+
       try {
         transport.log(record)
       }
       catch (err) {
         const key = `${name}:${transport.name}`
+
         if (!brokenChannelTransports.has(key)) {
           brokenChannelTransports.add(key)
           const reason = err instanceof Error ? err.message : String(err)
@@ -289,6 +303,7 @@ function createChannelLoggerInstance(
     debug: async (...args: unknown[]) => {
       if (CHANNEL_LEVEL_RANK.debug < CHANNEL_LEVEL_RANK[minLevel])
         return
+
       const shouldScrub = config.scrub ?? isScrubbingEnabled()
       const msg = formatArgsToMessage(args, shouldScrub)
       await emitRecord('debug', msg, args)
@@ -296,6 +311,7 @@ function createChannelLoggerInstance(
     info: async (...args: unknown[]) => {
       if (CHANNEL_LEVEL_RANK.info < CHANNEL_LEVEL_RANK[minLevel])
         return
+
       const shouldScrub = config.scrub ?? isScrubbingEnabled()
       const msg = formatArgsToMessage(args, shouldScrub)
       await emitRecord('info', msg, args)
@@ -303,11 +319,13 @@ function createChannelLoggerInstance(
     success: async (msg: string, context?: LogContext) => {
       if (CHANNEL_LEVEL_RANK.success < CHANNEL_LEVEL_RANK[minLevel])
         return
+
       await emitRecord('success', msg, context ? [msg, context] : [msg], context)
     },
     warn: async (message: string, context?: unknown) => {
       if (CHANNEL_LEVEL_RANK.warning < CHANNEL_LEVEL_RANK[minLevel])
         return
+
       const ctx = context && typeof context === 'object' && !(context instanceof Error)
         ? context as LogContext
         : undefined
@@ -320,6 +338,7 @@ function createChannelLoggerInstance(
     error: async (message: string | Error | unknown, error?: unknown, context?: LogContext) => {
       if (CHANNEL_LEVEL_RANK.error < CHANNEL_LEVEL_RANK[minLevel])
         return
+
       const shouldScrub = config.scrub ?? isScrubbingEnabled()
       const parts = [message, error].filter(a => a !== undefined)
       const msg = formatArgsToMessage(parts, shouldScrub)
@@ -329,6 +348,7 @@ function createChannelLoggerInstance(
     fatal: async (message: string | Error | unknown, error?: unknown, context?: LogContext) => {
       if (CHANNEL_LEVEL_RANK.error < CHANNEL_LEVEL_RANK[minLevel])
         return
+
       const shouldScrub = config.scrub ?? isScrubbingEnabled()
       const parts = [message, error].filter(a => a !== undefined)
       const msg = formatArgsToMessage(parts, shouldScrub)
@@ -351,11 +371,12 @@ function createChannelLoggerInstance(
 /**
  * Retrieve a channel-scoped logger writing exclusively to the named channel.
  */
-export function channel(name: string): ChannelLogger {
+export function channel(name: LogChannelName): ChannelLogger {
   const config = registeredChannels.get(name)
   if (!config) {
     throw new Error(`[logging] Unknown log channel "${name}". Register it first with log.registerChannel().`)
   }
+
   return createChannelLoggerInstance(name, config, emptyScope())
 }
 
@@ -399,7 +420,7 @@ function createStackLoggerInstance(channels: readonly ChannelLogger[]): ChannelL
 /**
  * Create an ad-hoc composite logger that fans out every log call to all named channels.
  */
-export function stack(channelNames: readonly string[]): ChannelLogger {
+export function stack(channelNames: readonly LogChannelName[]): ChannelLogger {
   const resolved = channelNames.map(name => channel(name))
   return createStackLoggerInstance(resolved)
 }
