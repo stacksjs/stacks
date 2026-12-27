@@ -104,6 +104,13 @@ for (const [method, status] of [['PUT', 404], ['PATCH', 410]] as const) {
     assert.equal(Date.parse(updated.updated_at), instant(values.updated_at), 'the response names the stored instant')
 }
 
+// A PATCH that changes nothing is still a row that was found. MySQL reports 0
+// changed rows for one, and a second in the same clock second writes no new stamp.
+for (let i = 0; i < 3; i++) {
+  const response = await call('PATCH /api/requests/{id}', 'PATCH', `/api/requests/${ids[0]}`, { status_code: 410 }, ids[0])
+  assert.equal(response.status, 200, await response.clone().text())
+}
+
 let before = Date.now()
 let response = await call('DELETE /api/requests/{id}', 'DELETE', `/api/requests/${ids[0]}`, undefined, ids[0])
 assert.equal(response.status, 204, await response.clone().text())

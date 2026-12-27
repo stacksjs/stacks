@@ -38,6 +38,7 @@ Models with `traits.useApi` automatically mount REST CRUD routes (`/api/{model}`
 
 - Exposure is gated by `security.api.models` in `config/security.ts` (default `'own'`, or `'all'` | `'none'` | `['own', 'Product']`, overridden by `STACKS_MODEL_APIS`). Built-in framework models publish nothing unless opted in; OpenAPI follows the same filter.
 - Generated store/update handlers accept both `camelCase` and `snake_case` spellings of `fillable` attributes and `belongsTo` foreign keys.
+- Generated store/update/destroy handlers run the model's hooks, observers, and `<model>:*` listeners once, after authorization, filtering, and validation. A `false` from a before-listener answers `409`; an `HttpError` thrown from a before-hook answers with its status.
 
 ## Sharing Authorized Operations Across Transports
 

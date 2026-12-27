@@ -7,6 +7,7 @@ import { addScrubFields, log } from '@stacksjs/logging/runtime'
 import { db, getDatabaseDialect, hasBeforeQueryHooks, hasReadReplicas, isPretending, markContextWrote, mutationCount, recordPretendedQuery, runBeforeQueryHooks, serializeSqliteWrite, shouldRouteCurrentReadToReplica, sqlDateTime } from '@stacksjs/database/runtime'
 import { snakeCase } from '@stacksjs/strings'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { isDeepStrictEqual } from 'node:util'
 import * as modelEvents from '@stacksjs/events'
 import { type CursorPaginator, type Paginator, type SimplePaginator, toCursorPaginator, toPaginator, toSimplePaginator } from '@stacksjs/pagination'
 import { enrichPaginatorUrls, resolveCursorArgs, resolvePageArgs } from './paginator-request'
@@ -5940,7 +5941,9 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
   const userHooks = (definition as unknown as BQBModelDefinition).hooks
   const encryption = encryptionHooks(definition)
   const softDeleteHooks = buildSoftDeleteHooks(definition as unknown as BQBModelDefinition)
-  const hooks = mergeModelHooks(encryption.first, softDeleteHooks, userHooks, classObserverHooks, observeHooks, searchHooks, touchesHooks, auditTrailHooks as BQBModelDefinition['hooks'], activityTrailHooks as BQBModelDefinition['hooks'], encryption.last)
+  // The lifecycle encrypts what it writes itself, after these.
+  const lifecycleHooks = mergeModelHooks(encryption.first, softDeleteHooks, userHooks, classObserverHooks, observeHooks, searchHooks, touchesHooks, auditTrailHooks as BQBModelDefinition['hooks'], activityTrailHooks as BQBModelDefinition['hooks'])
+  const hooks = mergeModelHooks(lifecycleHooks, encryption.last)
 
   // Build trait methods based on model config. Computed early (before
   // `defWithHooks`/`createModel`) and stamped onto `definition` itself so
@@ -5960,8 +5963,9 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
   // On the definition, so an instance finds it however it was loaded.
   ;(definition as unknown as Record<string, unknown>).__lifecycle = createModelLifecycle(
     definition as unknown as BQBModelDefinition,
-    hooks,
+    lifecycleHooks,
     () => baseModel as Record<string, any>,
+    () => buildInstance(),
   )
 
   // A model that declares `useAuth` can hold personal access tokens, so it gets
@@ -6011,6 +6015,8 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
   // Note: createModel's return type is declared as void in .d.ts but actually returns an object at runtime
   const queryDefinition = defWithHooks as unknown as QueryDefinition<TDef>
   const baseModel = createModel(queryDefinition as unknown as BQBModelDefinition) as unknown as QueryModel<TDef> & Record<string, unknown>
+  // Before `make` is wrapped below: the instance itself, as the builder's hooks receive it.
+  const buildInstance = (baseModel.make as unknown as () => WrappedModelInstance).bind(baseModel)
 
   // Make ModelInstance attribute access ergonomic: `user.password`,
   // `car.slug`, `{ ...booking }` all do the right thing instead of
@@ -7044,11 +7050,34 @@ function cascadesInTransaction(definition: unknown): boolean {
 }
 
 /**
- * Deletes and restores with everything the model attaches to them, for a
- * writer that issues the statement itself: the soft-delete statics, a
- * restored instance, and the generated API routes.
+ * Writes with everything the model attaches to them, for a writer that issues
+ * the statement itself: the soft-delete statics, a restored instance, and the
+ * generated API routes.
  */
 export interface ModelLifecycle {
+  /**
+   * Run `write` between the create hooks of a new row. `values` is keyed by
+   * column and holds what the row stores; the declared defaults it leaves out
+   * are added, and the hooks may change it. `write` is given the columns to
+   * insert, encrypted, and answers with the stored row. `touched` says that an
+   * after-hook changed the instance, so the stored row may have moved on.
+   */
+  create: <T extends Record<string, unknown>>(
+    values: Record<string, unknown>,
+    write: (columns: Record<string, unknown>) => T | Promise<T>,
+  ) => Promise<{ stored: T, touched: boolean }>
+  /**
+   * Run `write` between the update hooks of `stored`, a row read outside the
+   * model. `changes` is keyed by column and holds what the row is to store.
+   * `write` is given the columns to set, with what the hooks changed and
+   * encrypted, and answers with every column it set, or `null` when no row
+   * matched, which the call then answers with `false`.
+   */
+  update: (
+    stored: Record<string, unknown>,
+    changes: Record<string, unknown>,
+    write: (columns: Record<string, unknown>) => Promise<Record<string, unknown> | null>,
+  ) => Promise<boolean>
   /** Rows read outside the model, as instances its hooks can take. */
   hydrate: (rows: readonly Record<string, unknown>[]) => any[]
   /**
@@ -7081,6 +7110,7 @@ function createModelLifecycle(
   definition: BQBModelDefinition,
   hooks: BQBModelDefinition['hooks'] | undefined,
   model: () => Record<string, any>,
+  buildInstance: () => WrappedModelInstance,
 ): ModelLifecycle {
   const pk = definition.primaryKey || 'id'
   const softDeletes = softDeleteOptionsOf(definition)
@@ -7102,11 +7132,109 @@ function createModelLifecycle(
     })
   }
 
+  const casts = (definition as { casts?: Record<string, CastDefinition> }).casts
+  const cast = (row: Record<string, unknown>, direction: 'get' | 'set'): Record<string, unknown> =>
+    casts ? castAttributes(row, casts, direction) : row
+  const versionColumn = resolveOptimisticLockingConfig(definition.traits as Record<string, unknown> | undefined)?.column
+  const encryptedAttributes = collectEncryptedAttributes(definition as { attributes?: Record<string, any> })
+  const sensitive = new Set(sensitiveAttributes(definition).map(toColumnName))
+  const audited = (): boolean => waitsForTransactionalAudit(definition as unknown as MutableModelDefinition)
+
+  /** The values `Model.create()` adds to a new row before its hooks see it. */
+  const withCreateDefaults = (values: Record<string, unknown>): Record<string, unknown> => {
+    const filled = applyStateDefaultsToPayload((definition as { states?: ModelStatesConfig }).states, withDeclaredDefaults(definition, values))
+    const columns = Object.fromEntries(Object.entries(filled).map(([key, value]) => [toColumnName(key), value]))
+    if (versionColumn) columns[versionColumn] ??= 1
+    return columns
+  }
+
+  /** The columns an update stores, once its hooks have run. */
+  const columnsAfterHooks = (
+    target: WrappedModelInstance,
+    changes: Record<string, unknown>,
+    data: Record<string, unknown>,
+  ): Record<string, unknown> => {
+    const columns = { ...changes }
+    const asRead = cast({ ...changes }, 'get')
+    // On the instance a hook works with the values a read gives, so what it
+    // changed there is cast back. What it left alone is stored as it came.
+    for (const column of new Set([...Object.keys(changes), ...Object.keys(computeDirtyAttributes(target))])) {
+      const value = target._attributes[column]
+      if (!isDeepStrictEqual(value, asRead[column]))
+        Object.assign(columns, cast({ [column]: value }, 'set'))
+    }
+    // `data` holds column values and has the last word, as in `save()`.
+    for (const [key, value] of Object.entries(data)) {
+      const column = toColumnName(key)
+      if (value !== changes[column]) columns[column] = value
+    }
+    return columns
+  }
+
   return {
+    create: (values, write) => inTransaction(audited(), async () => {
+      const columns = withCreateDefaults(values)
+      await hooks?.beforeCreate?.(columns)
+      const safe = await encryptWritePayload(definition, columns)
+      const stored = await write(safe)
+      const row = buildInstance()
+      row._attributes = { ...stored, ...safe }
+      row._exists = true
+      const before = { ...row._attributes }
+      await hooks?.afterCreate?.(row as any)
+      const touched = Object.entries(row._attributes).some(([column, value]) => value !== before[column])
+      row._original = { ...row._attributes }
+      return { stored, touched }
+    }),
+
+    update: (stored, changes, write) => inTransaction(audited(), async () => {
+      const target = buildInstance()
+      target._attributes = { ...stored }
+      target._exists = true
+      await decryptAttrsInPlace(target, encryptedAttributes, encryptionSource(definition))
+      // Wrapped here, so it is cast once: the observers would wrap a bare
+      // instance again and cast values that were cast already.
+      const row = wrapModelInstance(target as WrappedModelInstance & object, casts) as any
+      target._original = { ...target._attributes }
+      // Only what differs, so an equal object or date does not count as changed.
+      const assign = (values: Record<string, unknown>): string[] => Object.keys(values).filter((column) => {
+        if (isDeepStrictEqual(target._attributes[column], values[column])) return false
+        target._attributes[column] = values[column]
+        return true
+      })
+      const data = Object.fromEntries(assign(cast({ ...changes }, 'get')).map(column => [column, changes[column]]))
+      persistedChangesByTarget.set(target, { ...data })
+
+      // The hooks leave the class observers of a versioned model to the writer.
+      const observed = async (...events: Array<'saving' | 'updating' | 'updated' | 'saved'>): Promise<void> => {
+        if (!versionColumn) return
+        for (const event of events) {
+          if (!await runObserverHook(definition, event, row, eventsAreSuppressed))
+            throw new ObserverCancelledError(definition.name, event)
+        }
+      }
+
+      await observed('saving', 'updating')
+      await hooks?.beforeUpdate?.(row, data)
+      const columns = columnsAfterHooks(target, changes, data)
+      const written = await write(await encryptWritePayload(definition, columns))
+      if (!written) return false
+
+      // The after-hooks read plain text, except where the attribute is
+      // `sensitive`, which stays ciphertext here as it does after `save()`.
+      const unreadable = Object.fromEntries(Object.entries(written).filter(([column]) => sensitive.has(column)))
+      assign({ ...cast({ ...written, ...columns }, 'get'), ...unreadable })
+      persistedChangesByTarget.set(target, computeDirtyAttributes(target))
+      await observed('updated', 'saved')
+      await hooks?.afterUpdate?.(row)
+      target._original = { ...target._attributes }
+      return true
+    }),
+
     hydrate: rows => hydrateRowsForModel(rows.map(row => ({ ...row })), model()),
 
     remove: (rows, { mark, at = sqlDateTime() }, write) =>
-      inTransaction((mark && cascadesInTransaction(definition)) || waitsForTransactionalAudit(definition as unknown as MutableModelDefinition), async () => {
+      inTransaction((mark && cascadesInTransaction(definition)) || audited(), async () => {
         // Every beforeDelete runs before anything is written, so one that
         // cancels stops the whole delete, as the builder's own does.
         for (const row of rows) await hooks?.beforeDelete?.(row)

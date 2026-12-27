@@ -19,7 +19,7 @@
 
 import process from 'node:process'
 import type { DbWriteResult } from '@stacksjs/database/runtime'
-import { db, dialectCapabilities, ensureQueryBuilderBootstrapped, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, dialectCapabilities, ensureQueryBuilderBootstrapped, mutationCount, sqlDateTime } from '@stacksjs/database/runtime'
 import type { EnhancedRequest } from '@stacksjs/router'
 import { parseBearerToken, route } from '@stacksjs/router'
 import { projectPath, storagePath } from '@stacksjs/path'
@@ -36,6 +36,7 @@ import { effectiveOwnershipConfig } from './ownership'
 import { connectionConflictWarning, splitProjectQueryBuilderConfig } from './project-query-builder-config'
 import { ModelEventCancelledError, ObserverCancelledError } from './observers'
 import type { ModelLifecycle } from './define-model'
+import { InvalidTransitionError } from './state-machine'
 import { resolveTenancyConfig, Tenancy } from './tenancy'
 import { auditsModelReads, recordModelRead } from './traits/audit'
 import { collectEncryptedAttributes, decryptRowForRead, encryptRowForWrite } from './utils/encrypted'
@@ -188,13 +189,16 @@ function writeTimestamp(): string {
   return dialectCapabilities(queryBuilderConfig.dialect).wire === 'mysql' ? sqlDateTime() : new Date().toISOString()
 }
 
+/** A loaded model, with the lifecycle `defineModel()` gave it. */
+interface LifecycleModel { __lifecycle?: ModelLifecycle }
+
 /**
  * Issue a delete between the model's delete hooks. The route keeps its own
  * statement, which carries the tenant and owner filters; the model supplies
  * everything a delete sets off.
  */
 async function deleteThroughModel(
-  model: { __lifecycle?: ModelLifecycle },
+  model: LifecycleModel,
   conn: DynamicDb,
   rows: Array<Record<string, unknown>>,
   mark: boolean,
@@ -209,7 +213,36 @@ async function deleteThroughModel(
   await lifecycle.remove(lifecycle.hydrate(rows), { mark, at: now }, () => write(conn, now))
 }
 
-/** A delete that an observer or a `<model>:deleting` listener refused. */
+/**
+ * Insert `values` between the model's create hooks, which see them in plain
+ * text. The route keeps its own statement; a model that was not built by
+ * `defineModel()` has no hooks, and its row is encrypted here instead.
+ */
+async function createThroughModel(
+  model: LifecycleModel,
+  values: Record<string, unknown>,
+  encrypt: (values: Record<string, unknown>) => Promise<Record<string, unknown>>,
+  write: (columns: Record<string, unknown>) => Promise<Record<string, unknown>>,
+): Promise<{ stored: Record<string, unknown>, touched: boolean }> {
+  if (!model.__lifecycle)
+    return { stored: await write(await encrypt(values)), touched: false }
+  return model.__lifecycle.create(values, write)
+}
+
+/** Update `stored` between the model's update hooks (see {@link createThroughModel}). */
+async function updateThroughModel(
+  model: LifecycleModel,
+  stored: Record<string, unknown>,
+  changes: Record<string, unknown>,
+  encrypt: (values: Record<string, unknown>) => Promise<Record<string, unknown>>,
+  write: (columns: Record<string, unknown>) => Promise<Record<string, unknown> | null>,
+): Promise<boolean> {
+  if (!model.__lifecycle)
+    return await write(await encrypt(changes)) !== null
+  return model.__lifecycle.update(stored, changes, write)
+}
+
+/** A write that an observer or a before-event listener refused. */
 function isCancelledWrite(err: unknown): boolean {
   return err instanceof ObserverCancelledError || err instanceof ModelEventCancelledError
 }
@@ -861,6 +894,10 @@ for (const [modelName, model] of Object.entries(apiModels)) {
   const hiddenFields = getHiddenFields(model)
   const sensitiveNames = sensitiveAttributes(model)
   const sensitiveColumns = new Set(sensitiveNames.flatMap(name => [name, toSnakeCase(name)]))
+  const encryptRow = async (values: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const keys = encryptedKeysForModel(model)
+    return keys.length ? encryptRowForWrite(values, keys, sensitiveColumns) : values
+  }
   const writableHiddenFields = hiddenFields.filter(name => !sensitiveColumns.has(name) || model.attributes?.[name]?.guarded)
   const configuredSensitive = new Set<string>((apiConfig.sensitiveFields ?? []).map(toSnakeCase)
     .filter((name: string) => sensitiveColumns.has(name)))
@@ -1463,22 +1500,27 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         //    spellings — migration drivers snake_case attribute names into
         //    columns, so a camelCase fillable like `discountType` would
         //    otherwise target a nonexistent column and 500 the INSERT.
+        // 4) Then the model's create hooks, observers and listeners, as
+        //    `Model.create()` runs them, and encryption after those.
         const modelEncryptedKeys = encryptedKeysForModel(model)
         const hookedData = await applyDefinedSetters(data, model)
         const rawWriteData = toSnakeCaseKeys(applySetCasts(hookedData, model))
-        const writeData = modelEncryptedKeys.length
-          ? await encryptRowForWrite(rawWriteData, modelEncryptedKeys, sensitiveColumns)
-          : rawWriteData
-
-        const insertBuilder = dynamicDb().insertInto(table).values(writeData) as DynamicQuery & { returningAll?: () => DynamicQuery }
-        let created: Record<string, unknown> = writeData
-        const canReturning = typeof insertBuilder.returningAll === 'function' && dialectCapabilities(queryBuilderConfig.dialect).wire !== 'mysql'
-        if (canReturning) {
-          const returned = await insertBuilder.returningAll!().executeTakeFirst()
-          if (returned)
-            created = returned
+        const readBack = async (id: unknown): Promise<Record<string, unknown> | undefined> => {
+          try {
+            return await dynamicDb().selectFrom(table).where({ id }).executeTakeFirst()
+          }
+          catch {
+            // Fall back to returning what was written
+            return undefined
+          }
         }
-        else {
+
+        const { stored, touched } = await createThroughModel(model, rawWriteData, encryptRow, async (writeData) => {
+          const insertBuilder = dynamicDb().insertInto(table).values(writeData) as DynamicQuery & { returningAll?: () => DynamicQuery }
+          const canReturning = typeof insertBuilder.returningAll === 'function' && dialectCapabilities(queryBuilderConfig.dialect).wire !== 'mysql'
+          if (canReturning)
+            return await insertBuilder.returningAll!().executeTakeFirst() ?? writeData
+
           const result = await insertBuilder.execute()
           // Only read back by explicit insert ID — never fall back to raw `result`
           // (on Postgres `execute()` returns affected row count `1`, which would fetch row #1!).
@@ -1486,23 +1528,22 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           const lastId = (typeof rawId === 'number' || typeof rawId === 'bigint' || typeof rawId === 'string') && String(rawId) !== '0'
             ? rawId
             : null
-          if (lastId != null) {
-            try {
-              const fetched = await dynamicDb().selectFrom(table).where({ id: lastId }).executeTakeFirst()
-              if (fetched)
-                created = fetched
-            }
-            catch {
-              // Fall back to returning the input data
-            }
-          }
-        }
+          if (lastId == null)
+            return writeData
+          return await readBack(lastId) ?? { ...writeData, id: lastId }
+        })
+        let created = touched && stored.id != null ? await readBack(stored.id) ?? stored : stored
 
         if (modelEncryptedKeys.length)
           created = await decryptRowForRead(created, modelEncryptedKeys, { model: modelName, table })
         return jsonResponse({ data: stripHidden(applyReadCasts(created, model), hiddenFields) }, 201)
       }
       catch (err) {
+        if (isCancelledWrite(err))
+          return jsonResponse({ error: `${modelName} was not created: a listener cancelled the create` }, 409)
+        // A state the model's machine does not know, refused as `Model.create()` refuses it.
+        if (err instanceof InvalidTransitionError)
+          return jsonResponse({ error: err.message }, 422)
         // Maps HttpError-likes through, unique violations -> 409 (clean
         // message, no driver text leak), everything else -> 500. See #1957.
         const { status, body } = mapWriteError(err, modelName, 'create')
@@ -1596,17 +1637,13 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const parentRefusal = await verifyBelongsToOwnership(model, data, models, authedUser, req)
         if (parentRefusal) return parentRefusal
 
-        // Add updated_at timestamp
-        if (model.traits?.useTimestamps !== false) {
-          data.updated_at = writeTimestamp()
-        }
-
         const modelEncryptedKeys = encryptedKeysForModel(model)
         const hookedData = await applyDefinedSetters(data, model)
-        const rawWriteData = toSnakeCaseKeys(applySetCasts(hookedData, model))
-        const writeData = modelEncryptedKeys.length
-          ? await encryptRowForWrite(rawWriteData, modelEncryptedKeys, sensitiveColumns)
-          : rawWriteData
+        const changes = toSnakeCaseKeys(applySetCasts(hookedData, model))
+        // Columns the write itself owns, so the hooks are not handed them as changes.
+        const stamps: Record<string, unknown> = {}
+        if (model.traits?.useTimestamps !== false)
+          stamps.updated_at = writeTimestamp()
 
         // Enforce optimistic locking version check when declared
         let expectedVersion: number | undefined
@@ -1618,32 +1655,50 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           if (!Number.isFinite(expectedVersion) || expectedVersion !== currentVer) {
             return jsonResponse({ error: `${modelName} was modified concurrently; please reload and retry.` }, 409)
           }
-          writeData[vCol] = currentVer + 1
+          stamps[vCol] = currentVer + 1
         }
 
-        // Predicate-scoped UPDATE eliminates TOCTOU races on ownership, tenancy,
-        // soft-delete state, and optimistic-lock version.
-        let updateQuery = dynamicDb().updateTable(table).set(writeData).where({ id })
-        if (updateUsesSoftDeletes)
-          updateQuery = updateQuery.whereNull('deleted_at')
-        if (updateTenancyCfg && !Tenancy.isSuspended() && activeUpdateTenant !== null)
-          updateQuery = updateQuery.where(updateTenancyCfg.column, '=', activeUpdateTenant)
-        if (own.enforced && !own.bypass && own.value != null) {
-          updateQuery = Array.isArray(own.value)
-            ? updateQuery.where(own.field, 'in', own.value)
-            : updateQuery.where(own.field, '=', own.value)
-        }
-        if (updateOptLockCfg && expectedVersion !== undefined)
-          updateQuery = updateQuery.where(updateOptLockCfg.column, '=', expectedVersion)
+        // Through the model's lifecycle, so its update hooks, observers,
+        // `<model>:updated` listeners, audit trail and search index see a
+        // write made here as they see `row.update(data)`.
+        let written: Record<string, unknown> = {}
+        const updatedRow = await updateThroughModel(model, existing as Record<string, unknown>, changes, encryptRow, async (columns) => {
+          written = { ...columns, ...stamps }
+          // Predicate-scoped UPDATE eliminates TOCTOU races on ownership, tenancy,
+          // soft-delete state, and optimistic-lock version.
+          const scoped = (query: DynamicQuery): DynamicQuery => {
+            let q = query.where({ id })
+            if (updateUsesSoftDeletes)
+              q = q.whereNull('deleted_at')
+            if (updateTenancyCfg && !Tenancy.isSuspended() && activeUpdateTenant !== null)
+              q = q.where(updateTenancyCfg.column, '=', activeUpdateTenant)
+            if (own.enforced && !own.bypass && own.value != null) {
+              q = Array.isArray(own.value)
+                ? q.where(own.field, 'in', own.value)
+                : q.where(own.field, '=', own.value)
+            }
+            return q
+          }
+          let updateQuery = scoped(dynamicDb().updateTable(table).set(written))
+          if (updateOptLockCfg && expectedVersion !== undefined)
+            updateQuery = updateQuery.where(updateOptLockCfg.column, '=', expectedVersion)
 
-        const updateResult = await updateQuery.execute()
-        const affectedRows = Number(updateResult?.numUpdatedRows ?? updateResult?.changes ?? updateResult?.affectedRows ?? 1)
-        if (affectedRows === 0) {
+          if (mutationCount(await updateQuery.execute()) > 0)
+            return written
+          // MySQL counts the rows an UPDATE changed, so a row that already held
+          // these values reports 0 as a missing one does. A versioned write
+          // always changes its row.
+          const unchanged = !updateOptLockCfg
+            && dialectCapabilities(queryBuilderConfig.dialect).wire === 'mysql'
+            && await scoped(dynamicDb().selectFrom(table)).executeTakeFirst()
+          return unchanged ? written : null
+        })
+        if (!updatedRow) {
           return jsonResponse({ error: updateOptLockCfg ? `${modelName} was modified concurrently; please reload and retry.` : `${modelName} not found` }, updateOptLockCfg ? 409 : 404)
         }
 
         // Return the full updated record
-        let updated: any = { ...existing, ...writeData }
+        let updated: any = { ...existing, ...written }
         try {
           const fetched = await dynamicDb().selectFrom(table).where({ id }).executeTakeFirst()
           if (fetched) updated = fetched
@@ -1656,6 +1711,8 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         return jsonResponse({ data: stripHidden(applyReadCasts(updated, model), hiddenFields) })
       }
       catch (err) {
+        if (isCancelledWrite(err))
+          return jsonResponse({ error: `${modelName} was not updated: a listener cancelled the update` }, 409)
         // See store handler — same classification, 'update' verb. #1957.
         const { status, body } = mapWriteError(err, modelName, 'update')
         return jsonResponse(body, status)

@@ -79,7 +79,8 @@ query field. Tests: `ownership`, `row-scoping-policy`, `model-dashboard-roles`,
 
 ## Lifecycle, search, retention, and sharding
 
-`observe` emits native lifecycle events. `withoutEvents` and quiet operations
+`observe` emits native lifecycle events, for generated `useApi` writes as for
+`create()` and `save()`. `withoutEvents` and quiet operations
 can suppress them within their scoped operation. With observation enabled,
 `broadcastOn` plus `broadcastWith` publishes a curated lifecycle projection;
 avoid broadcasting the entire private row. `useActivityLog` writes a readable
