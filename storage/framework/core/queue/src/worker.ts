@@ -28,6 +28,7 @@ import { getReservationTtlSec, readJobLeaseSec } from './lease'
 import { JobSlots, rotate } from './job-slots'
 import { backoffConfigDelayMs, backoffSettings, retryDelaySeconds } from './backoff'
 import { deliverPayload, payloadForRetry, storedConnection } from './delivery'
+import { raiseQueueEvent } from './events'
 import { recordJobObservability, runInJobScopes } from './observability'
 import type { QueueRestartOptions } from './restart'
 import { shouldWorkerRestart } from './restart'
@@ -253,7 +254,7 @@ function trackInFlight<T>(promise: Promise<T>, pending = inFlightJobs): Promise<
 /**
  * Sweep frequency — how often the database loop checks for orphaned
  * reservations. Default 60s; override via
- * `STACKS_QUEUE_SWEEP_INTERVAL_SEC`. Cheap (one indexed UPDATE), so
+ * `STACKS_QUEUE_SWEEP_INTERVAL_SEC`. Cheap (one indexed look), so
  * running it frequently is fine.
  */
 function getSweepIntervalMs(): number {
@@ -281,24 +282,40 @@ async function sweepStaleReservations(): Promise<number> {
   const cutoff = now - ttlSec
   try {
     const { db } = await import('@stacksjs/database/runtime')
-    // Jobs on the default TTL: one indexed statement. A job with its own lease
+    /** Free one row, if it still is as it was read. Two sweeps never both free it. */
+    const release = async (row: { id: unknown, queue?: unknown, payload: unknown, reserved_at: unknown }): Promise<number> => {
+      const released = updatedRowCount(await db.updateTable('jobs').set({ reserved_at: null, available_at: now })
+        .where('id', '=', row.id as number).where('reserved_at', '=', row.reserved_at as number)
+        .where('payload', '=', row.payload as string).executeTakeFirst())
+
+      if (released > 0) {
+        await raiseQueueEvent('job:stalled', {
+          jobId: String(row.id),
+          queueName: String(row.queue ?? 'default'),
+          jobName: readRawEnvelope(row.payload)?.jobName,
+        })
+      }
+
+      return released
+    }
+    // Jobs on the default TTL: one indexed look. A job with its own lease
     // carries `_queueLeaseSec` on its row and is judged by that below instead,
     // so a two-hour lease is not cut short by a one-hour default and a
     // one-minute lease is not left waiting an hour. A payload that merely
     // contains the marker text is only routed to the per-row check, which
     // reads the real field, so the filter can never release a job early.
-    const result = await db
-      .updateTable('jobs')
-      .set({ reserved_at: null, available_at: now })
+    const overdue = await db.selectFrom('jobs').select(['id', 'queue', 'payload', 'reserved_at'])
       .where('reserved_at', '<=', cutoff)
       .where('payload', 'not like', '%"_queueLeaseSec":%')
-      .executeTakeFirst()
-    let requeued = updatedRowCount(result)
+      .execute()
+    let requeued = 0
+    for (const row of overdue)
+      requeued += await release(row)
     // Leased jobs past their own TTL, and positively dead local owners, which
     // need no TTL wait. Reserved rows number at most the workers' combined
     // concurrency; walk bounded pages anyway so foreign/live owners cannot
     // starve a later abandoned reservation.
-    const reserved = await db.selectFrom('jobs').select(['id', 'payload', 'reserved_at'])
+    const reserved = await db.selectFrom('jobs').select(['id', 'queue', 'payload', 'reserved_at'])
       .whereNotNull('reserved_at').where('id', '>', reservationScanAfter)
       .orderBy('id', 'asc').limit(128).execute()
     reservationScanAfter = reserved.length === 128 ? Number(reserved.at(-1)!.id) : 0
@@ -309,10 +326,7 @@ async function sweepStaleReservations(): Promise<number> {
       const leaseSec = readJobLeaseSec(envelope)
       const expired = Number(row.reserved_at) <= now - (leaseSec ?? ttlSec)
       if (!expired && processLeaseOwnerStatus(envelope._queueProcessOwner) !== 'dead') continue
-      const released = await db.updateTable('jobs').set({ reserved_at: null, available_at: now })
-        .where('id', '=', row.id).where('reserved_at', '=', row.reserved_at!)
-        .where('payload', '=', row.payload).executeTakeFirst()
-      requeued += updatedRowCount(released)
+      requeued += await release(row)
     }
     if (requeued > 0) {
       log.warn(
@@ -1175,8 +1189,19 @@ async function processJob(job: any): Promise<void> {
       log.info(`[Queue] Job ${jobId} will be retried in ${retryDelay}s (attempt ${currentAttempts}/${maxAttempts})`)
       try {
         await holdUniqueLock(uniqueClaim, retryDelay)
-        await releaseJob(jobId, retryDelay, job.reserved_at)
-        log.info(`[Queue] Job ${jobId} released for retry`)
+        const released = await releaseJob(jobId, retryDelay, job.reserved_at)
+
+        if (released > 0) {
+          log.info(`[Queue] Job ${jobId} released for retry`)
+          await raiseQueueEvent('job:retrying', {
+            jobId: String(jobId),
+            queueName,
+            jobName: parsedJobName,
+            error: jobError,
+            attemptsMade: currentAttempts,
+            delay: retryDelay,
+          })
+        }
       }
       catch (error) {
         log.error(`[Queue] Failed to release job ${jobId} for retry`, { reason: error instanceof Error ? error.message : String(error) })
@@ -1238,25 +1263,28 @@ async function deleteJob(jobId: number, claimedAt?: number | null): Promise<numb
 
 /**
  * Release a job for retry, fenced on the caller's reservation timestamp.
+ * Answers how many rows that was: 0 when the job is another worker's by now.
  */
-async function releaseJob(jobId: number, delaySeconds: number = 30, claimedAt?: number | null, payload?: string): Promise<void> {
+async function releaseJob(jobId: number, delaySeconds: number = 30, claimedAt?: number | null, payload?: string): Promise<number> {
   const retryAt = Math.floor(Date.now() / 1000) + delaySeconds
   log.debug(`Releasing job ${jobId} for retry at ${retryAt}`)
 
   try {
-    await runQueueWrite(async (runner) => {
+    const released = await runQueueWrite(async (runner) => {
       let query = runner
         .updateTable('jobs')
         .set({ reserved_at: null, available_at: retryAt, ...(payload === undefined ? {} : { payload }) })
         .where('id', '=', jobId)
       if (claimedAt != null)
         query = query.where('reserved_at', '=', claimedAt)
-      await query.execute()
+      return updatedRowCount(await query.executeTakeFirst())
     })
     log.debug(`Job ${jobId} released successfully`)
+    return released
   }
   catch {
     log.error(`Failed to release job ${jobId}`)
+    return 0
   }
 }
 
@@ -1787,8 +1815,18 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
         log.info(`[Queue] Redis job ${bunJob.id} hit a non-retryable error - skipping retry`)
         return // resolve without throw → bun-queue skips remaining retries
       }
-      if (!finalAttempt)
-        await holdUniqueLock(uniqueClaim, backoffDelayMs(bunJob.opts?.backoff, Number(bunJob.attemptsMade ?? 0) + 1) / 1000)
+      if (!finalAttempt) {
+        const delay = backoffDelayMs(bunJob.opts?.backoff, Number(bunJob.attemptsMade ?? 0) + 1) / 1000
+        await holdUniqueLock(uniqueClaim, delay)
+        await raiseQueueEvent('job:retrying', {
+          jobId: String(bunJob.id),
+          queueName,
+          jobName: data.jobName,
+          error: errObj,
+          attemptsMade: attemptsMade + 1,
+          delay,
+        })
+      }
       throw e // Let bun-queue handle retries
     }
     finally {
@@ -2133,7 +2171,16 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
           retryDelay = backoff
         }
         await holdUniqueLock(uniqueClaim, retryDelay)
-        mem.release(item.id, retryDelay)
+        if (mem.release(item.id, retryDelay)) {
+          await raiseQueueEvent('job:retrying', {
+            jobId: item.id,
+            queueName,
+            jobName: parsedEnvelope?.jobName,
+            error: errObj,
+            attemptsMade: usedTries,
+            delay: retryDelay,
+          })
+        }
       }
     }
   }
@@ -2315,6 +2362,10 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
             }
 
             const event = { jobId: msg.messageId, queueName: q, jobName: parsedEnvelope?.jobName }
+            // SQS does not say why a message came back. After its last try it is
+            // only here because the worker that had it never finished.
+            if (holds !== undefined && attempts > maxTries)
+              await raiseQueueEvent('job:stalled', event)
             await emitQueueEvent('job:processing', event)
             // Every way a job ends deletes its message or puts it back with a delay
             // on purpose, so one that comes back with no tries left was cut off
@@ -2431,7 +2482,9 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                   SQS_MAX_VISIBILITY_SECONDS,
                 )
                 await holdUniqueLock(uniqueClaim, delay)
-                await sqs.changeMessageVisibility(msg.receiptHandle, delay, q).catch(() => {})
+                const putBack = await sqs.changeMessageVisibility(msg.receiptHandle, delay, q).then(() => true, () => false)
+                if (putBack)
+                  await raiseQueueEvent('job:retrying', { ...event, delay })
               }
             }
           }

@@ -42,6 +42,8 @@ export interface QueueEventPayload {
   /** Tries used so far, this one included. */
   attemptsMade?: number
   duration?: number
+  /** Seconds until the next try, on `job:retrying`. */
+  delay?: number
 }
 
 /**
@@ -52,7 +54,7 @@ export interface QueueEventMap {
   'job:processing': QueueEventPayload & { jobId?: string, queueName?: string }
   'job:completed': QueueEventPayload & { jobId?: string, result?: unknown, duration?: number }
   'job:failed': QueueEventPayload & { jobId?: string, error?: Error }
-  'job:retrying': QueueEventPayload & { jobId?: string, attemptsMade?: number }
+  'job:retrying': QueueEventPayload & { jobId?: string, attemptsMade?: number, delay?: number, error?: Error }
   'job:stalled': QueueEventPayload & { jobId?: string }
   'job:progress': QueueEventPayload & { jobId?: string, progress?: number }
   'queue:paused': QueueEventPayload & { queueName?: string }
@@ -399,6 +401,18 @@ export function emitQueueEvent(
   payload: Omit<QueueEventPayload, 'timestamp'>,
 ): Promise<void> {
   return getQueueEvents().emit(event, payload)
+}
+
+/**
+ * Raise an event nothing in the framework depends on, if anybody listens. One
+ * that nobody would hear costs neither a payload nor the log line `emit` writes.
+ */
+export async function raiseQueueEvent(
+  event: QueueEventType,
+  payload: Omit<QueueEventPayload, 'timestamp'>,
+): Promise<void> {
+  if (hasQueueEventListeners(event))
+    await emitQueueEvent(event, payload)
 }
 
 /**

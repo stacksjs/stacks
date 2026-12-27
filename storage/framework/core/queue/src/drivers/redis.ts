@@ -21,6 +21,7 @@ import {
 } from '@stacksjs/bun-queue'
 import { log } from '@stacksjs/logging'
 import { backoffConfigSchedule } from '../backoff'
+import { raiseQueueEvent } from '../events'
 
 // Re-export bun-queue types and utilities
 export {
@@ -136,6 +137,12 @@ export class RedisQueue<T = any> {
       defaultDeadLetterOptions: config.defaultDeadLetterOptions,
       horizontalScaling: config.horizontalScaling,
       logLevel: config.logLevel,
+    })
+
+    // Whichever process' checker puts a stalled job back is the one to say so,
+    // and only one of them does: bun-queue tells the queue it did it on.
+    this.queue.events.on('jobStalled', (jobId: string) => {
+      void raiseQueueEvent('job:stalled', { jobId: String(jobId), queueName: name })
     })
 
     log.debug(`Redis queue "${name}" initialized`)
