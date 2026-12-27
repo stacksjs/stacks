@@ -13,7 +13,7 @@
  * `AppEvents`. Checked by `bun run typecheck`; nothing here executes.
  */
 
-import { events, listen, scopedEvents } from '../src'
+import { createEmitter, Event, events, listen, off, once, scope, scopedEvents } from '../src'
 
 // ── after-events carry the row ────────────────────────────────────────────
 
@@ -103,9 +103,58 @@ events.on('user:*', (type, payload) => {
   void [type, payload]
 })
 
+listen('team:member-*', (type, payload) => {
+  const teamId: number = payload.teamId
+  void [type, teamId]
+})
+
+Event.on('*', (type, payload) => {
+  void [type, payload]
+})
+
+once('team:member-*', (type, payload) => {
+  const teamId: number = payload.teamId
+  void [type, teamId]
+})
+
+off('team:member-*')
+
+// ── optional payloads on emitAsync / emitAndCollect / scoped emitters ─────
+
+const customBus = createEmitter<{
+  'app:ready': undefined
+  'app:ping': { at: number }
+}>()
+
+void customBus.emit('app:ready')
+void customBus.emitAsync('app:ready')
+void customBus.emitAndCollect('app:ready')
+void customBus.emitAndCollectInPlace('app:ready')
+
+const scopedApp = scope(customBus, 'app')
+void scopedApp.emit('ready')
+void scopedApp.emitAsync('ready')
+void scopedApp.emitAndCollect('ready')
+
+export function missingRequiredPayload(): void {
+  // @ts-expect-error payload is required for app:ping
+  void customBus.emitAsync('app:ping')
+  // @ts-expect-error payload is required for app:ping
+  void customBus.emitAndCollect('app:ping')
+  // @ts-expect-error payload is required for scoped ping
+  void scopedApp.emitAsync('ping')
+}
+
+// ── readonly defer lists accept known event names ─────────────────────────
+
+void Event.defer(() => 'ok', ['user:created', 'team:member-removed'] as const)
+void customBus.defer(() => 'ok', ['app:ready'] as const)
+
 export function unknownExactEvent(): void {
   // @ts-expect-error non-glob unknown event name is rejected
   events.on('user:nonexistent', () => {})
+  // @ts-expect-error non-glob unknown event name is rejected on listen too
+  listen('user:nonexistent', () => {})
 }
 
 // ── scopedEvents narrows to events under the literal prefix ───────────────

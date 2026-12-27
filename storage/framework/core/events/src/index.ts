@@ -53,8 +53,15 @@ type GlobEventKey<TKeys, TPattern extends string> =
 
 export type GlobHandler<Events extends EventMap, TPattern extends string> = (
   _type: GlobEventKey<keyof Events, TPattern>,
-  _event: unknown,
+  _event: [GlobEventKey<keyof Events, TPattern>] extends [never]
+    ? unknown
+    : [keyof Events] extends [GlobEventKey<keyof Events, TPattern>]
+        ? unknown
+        : Events[GlobEventKey<keyof Events, TPattern>],
 ) => void | false | Promise<void | false>
+
+type EventPayloadArgs<Events extends EventMap, Key extends keyof Events> =
+  undefined extends Events[Key] ? [_event?: Events[Key]] : [_event: Events[Key]]
 
 export type EventHandlerList<T = unknown> = Array<Handler<T>>
 export type WildCardEventHandlerList<T = Record<string, unknown>> = Array<WildcardHandler<T>>
@@ -90,8 +97,7 @@ export interface Emitter<Events extends EventMap> {
     (<TPattern extends `${string}*${string}`>(_type: TPattern, _handler?: GlobHandler<Events, TPattern>) => void)
 
   /** Fire-and-forget. Async handler errors are logged but never propagated. */
-  emit: (<Key extends keyof Events>(_type: Key, _event: Events[Key]) => void) &
-    (<Key extends keyof Events>(_type: undefined extends Events[Key] ? Key : never) => void)
+  emit: <Key extends keyof Events>(_type: Key, ..._args: EventPayloadArgs<Events, Key>) => void
 
   /**
    * Awaitable dispatch — resolves once every matching handler (exact +
@@ -102,7 +108,7 @@ export interface Emitter<Events extends EventMap> {
    * Errors are LOGGED but swallowed into the results array as
    * `undefined`. Use `emitAndCollect` when you need to inspect them.
    */
-  emitAsync: <Key extends keyof Events>(_type: Key, _event: Events[Key]) => Promise<unknown[]>
+  emitAsync: <Key extends keyof Events>(_type: Key, ..._args: EventPayloadArgs<Events, Key>) => Promise<unknown[]>
 
   /**
    * Like `emitAsync` but returns per-handler `Result<T, Error>` so
@@ -110,7 +116,7 @@ export interface Emitter<Events extends EventMap> {
    * must be observable — e.g. fan-out where some sinks might fail
    * but the call shouldn't throw (stacksjs/stacks#1878 E-1).
    */
-  emitAndCollect: <Key extends keyof Events>(_type: Key, _event: Events[Key]) => Promise<Array<{ ok: true, value: unknown } | { ok: false, error: Error }>>
+  emitAndCollect: <Key extends keyof Events>(_type: Key, ..._args: EventPayloadArgs<Events, Key>) => Promise<Array<{ ok: true, value: unknown } | { ok: false, error: Error }>>
 
   /**
    * `emitAndCollect`, answering in place when it can: the outcomes themselves
@@ -120,7 +126,7 @@ export interface Emitter<Events extends EventMap> {
    * something makes it wait, such as a model write asking its `creating`
    * listeners whether to go ahead.
    */
-  emitAndCollectInPlace: <Key extends keyof Events>(_type: Key, _event: Events[Key]) => HandlerOutcome[] | Promise<HandlerOutcome[]>
+  emitAndCollectInPlace: <Key extends keyof Events>(_type: Key, ..._args: EventPayloadArgs<Events, Key>) => HandlerOutcome[] | Promise<HandlerOutcome[]>
 
   /** Drop every handler for a type (or every handler everywhere when omitted). */
   removeAllListeners: (_type?: keyof Events | '*') => void
@@ -132,7 +138,7 @@ export interface Emitter<Events extends EventMap> {
    * Buffer matching events emitted during `callback` and dispatch them in order
    * once `callback` resolves. If `callback` throws, buffered events are discarded.
    */
-  defer: <T>(_callback: () => T | Promise<T>, _eventsToDefer?: Array<keyof Events | EventType>) => Promise<T>
+  defer: <T>(_callback: () => T | Promise<T>, _eventsToDefer?: readonly (keyof Events | (string & {}) | symbol)[]) => Promise<T>
 
   /** Configure the per-event listener leak warning threshold (`0` disables warnings; default `100`). */
   setMaxListeners?: (_n: number) => void
@@ -215,7 +221,7 @@ function tryDeferDispatch(
 
 async function runDeferredScope<T>(
   callback: () => T | Promise<T>,
-  eventsToDefer: EventType[] | undefined,
+  eventsToDefer: readonly EventType[] | undefined,
   targetEmitter: Emitter<any> | null,
 ): Promise<T> {
   const storage = getDeferStorage()
@@ -280,7 +286,7 @@ async function runDeferredScope<T>(
  */
 export async function deferEvents<T>(
   callback: () => T | Promise<T>,
-  eventsToDefer?: EventType[],
+  eventsToDefer?: readonly (EventName | (string & {}) | symbol)[],
 ): Promise<T> {
   return await runDeferredScope(callback, eventsToDefer, null)
 }
@@ -767,9 +773,9 @@ export function createEmitter<Events extends EventMap>(
 
   function defer<T>(
     callback: () => T | Promise<T>,
-    eventsToDefer?: Array<keyof Events | EventType>,
+    eventsToDefer?: readonly (keyof Events | (string & {}) | symbol)[],
   ): Promise<T> {
-    return runDeferredScope(callback, eventsToDefer as EventType[] | undefined, self)
+    return runDeferredScope(callback, eventsToDefer as readonly EventType[] | undefined, self)
   }
 
   const self: Emitter<Events> = {
@@ -849,15 +855,15 @@ export interface ScopedEmitter<Events extends EventMap, Prefix extends string> {
   ) => void
   emit: <Key extends keyof ResolvedScopedEvents<Events, Prefix> & string>(
     type: Key,
-    event: ResolvedScopedEvents<Events, Prefix>[Key],
+    ...args: EventPayloadArgs<ResolvedScopedEvents<Events, Prefix>, Key>
   ) => void
   emitAsync: <Key extends keyof ResolvedScopedEvents<Events, Prefix> & string>(
     type: Key,
-    event: ResolvedScopedEvents<Events, Prefix>[Key],
+    ...args: EventPayloadArgs<ResolvedScopedEvents<Events, Prefix>, Key>
   ) => Promise<unknown[]>
   emitAndCollect: <Key extends keyof ResolvedScopedEvents<Events, Prefix> & string>(
     type: Key,
-    event: ResolvedScopedEvents<Events, Prefix>[Key],
+    ...args: EventPayloadArgs<ResolvedScopedEvents<Events, Prefix>, Key>
   ) => Promise<Array<{ ok: true, value: unknown } | { ok: false, error: Error }>>
   listenerCount: (type: keyof ResolvedScopedEvents<Events, Prefix> & string) => number
 }
@@ -877,13 +883,13 @@ export function scope<Events extends EventMap, Prefix extends string>(
     off(type, handler) {
       ;(underlying.off as (t: string, h?: any) => void)(scopedType(type), handler)
     },
-    emit(type, event) {
+    emit(type: string, event?: unknown) {
       ;(underlying.emit as (t: string, e?: any) => void)(scopedType(type), event)
     },
-    emitAsync(type, event) {
+    emitAsync(type: string, event?: unknown) {
       return (underlying.emitAsync as (t: string, e?: any) => Promise<unknown[]>)(scopedType(type), event)
     },
-    emitAndCollect(type, event) {
+    emitAndCollect(type: string, event?: unknown) {
       return (underlying.emitAndCollect as (t: string, e?: any) => Promise<any>)(scopedType(type), event)
     },
     listenerCount(type) {
@@ -1315,14 +1321,12 @@ const host = globalThis as unknown as EmitterHost
 
 const events: Emitter<StacksEvents> = host[EMITTER_SLOT] ?? (host[EMITTER_SLOT] = createEmitter<StacksEvents>())
 
-type Dispatch = <Key extends keyof StacksEvents>(_type: Key, _event: StacksEvents[Key]) => void
-// eslint-disable-next-line pickier/no-unused-vars
-type Listen = <Key extends keyof StacksEvents>(_type: Key, _handler: Handler<StacksEvents[Key]>, _options?: { priority?: number }) => void
-// eslint-disable-next-line pickier/no-unused-vars
-type Off = <Key extends keyof StacksEvents>(_type: Key, handler?: Handler<StacksEvents[Key]>) => void
-type DispatchAsync = <Key extends keyof StacksEvents>(_type: Key, _event: StacksEvents[Key]) => Promise<unknown[]>
-type DispatchAndCollect = <Key extends keyof StacksEvents>(_type: Key, _event: StacksEvents[Key]) => Promise<Array<{ ok: true, value: unknown } | { ok: false, error: Error }>>
-type DispatchAndCollectInPlace = <Key extends keyof StacksEvents>(_type: Key, _event: StacksEvents[Key]) => HandlerOutcome[] | Promise<HandlerOutcome[]>
+type Dispatch = Emitter<StacksEvents>['emit']
+type Listen = Emitter<StacksEvents>['on']
+type Off = Emitter<StacksEvents>['off']
+type DispatchAsync = Emitter<StacksEvents>['emitAsync']
+type DispatchAndCollect = Emitter<StacksEvents>['emitAndCollect']
+type DispatchAndCollectInPlace = Emitter<StacksEvents>['emitAndCollectInPlace']
 
 const emitter: Emitter<StacksEvents> = events
 const useEvents: Emitter<StacksEvents> = events
@@ -1352,23 +1356,23 @@ function observe(type: unknown): void {
     observer(String(type))
 }
 
-const dispatch: Dispatch = (type, event) => {
+const dispatch: Dispatch = ((type: keyof StacksEvents, event?: unknown) => {
   observe(type)
-  return emitter.emit(type, event)
-}
-const dispatchAsync: DispatchAsync = (type, event) => {
+  return (emitter.emit as (t: keyof StacksEvents, e?: unknown) => void)(type, event)
+}) as Dispatch
+const dispatchAsync: DispatchAsync = ((type: keyof StacksEvents, event?: unknown) => {
   observe(type)
-  return emitter.emitAsync(type, event)
-}
-const dispatchAndCollect: DispatchAndCollect = (type, event) => {
+  return (emitter.emitAsync as (t: keyof StacksEvents, e?: unknown) => Promise<unknown[]>)(type, event)
+}) as DispatchAsync
+const dispatchAndCollect: DispatchAndCollect = ((type: keyof StacksEvents, event?: unknown) => {
   observe(type)
-  return emitter.emitAndCollect(type, event)
-}
+  return (emitter.emitAndCollect as (t: keyof StacksEvents, e?: unknown) => Promise<Array<{ ok: true, value: unknown } | { ok: false, error: Error }>>)(type, event)
+}) as DispatchAndCollect
 /** `dispatchAndCollect`, answering in place when every listener did (see `emitAndCollectInPlace`). */
-const dispatchAndCollectInPlace: DispatchAndCollectInPlace = (type, event) => {
+const dispatchAndCollectInPlace: DispatchAndCollectInPlace = ((type: keyof StacksEvents, event?: unknown) => {
   observe(type)
-  return emitter.emitAndCollectInPlace(type, event)
-}
+  return (emitter.emitAndCollectInPlace as (t: keyof StacksEvents, e?: unknown) => HandlerOutcome[] | Promise<HandlerOutcome[]>)(type, event)
+}) as DispatchAndCollectInPlace
 const useEvent: Dispatch = dispatch
 const all: EventHandlerMap<StacksEvents> = emitter.all
 const listen: Listen = emitter.on
