@@ -832,13 +832,6 @@ async function processJob(job: any): Promise<void> {
     if (uniqueClaim?.until === 'processed')
       await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim!.key}: ${String(error)}`))
   }
-
-  await emitQueueEvent('job:processing', {
-    jobId: String(jobId),
-    queueName,
-    jobName: parsedJobName,
-  })
-
   // Check if this job belongs to a cancelled batch
   try {
     const batchId = batchMembershipId(parsedEnvelopeObj?.payload)
@@ -858,6 +851,14 @@ async function processJob(job: any): Promise<void> {
   catch {
     // Continue processing if batch check fails
   }
+
+  // Not before: a job skipped with its batch is never processed, and nothing
+  // would follow this event.
+  await emitQueueEvent('job:processing', {
+    jobId: String(jobId),
+    queueName,
+    jobName: parsedJobName,
+  })
 
   // Claims that only held the job back (rate limit, overlap) used none of its tries.
   const releases = Math.max(0, Number(parsedEnvelopeObj?._queueReleases) || 0)
@@ -966,6 +967,7 @@ async function processJob(job: any): Promise<void> {
         await emitQueueEvent('job:completed', {
           jobId: String(jobId),
           queueName,
+          jobName: parsedJobName,
           duration: durationMs,
         })
         await recordJobObservability({
@@ -1016,9 +1018,10 @@ async function processJob(job: any): Promise<void> {
     await emitQueueEvent('job:failed', {
       jobId: String(jobId),
       queueName,
+      jobName: parsedJobName,
       error: jobError,
       duration: failureDurationMs,
-      attemptsMade: (job.attempts || 0) + 1,
+      attemptsMade: Number(job.attempts || 0) + 1 - releases,
     })
     await recordJobObservability({
       name: parsedJobName || `job:${jobId}`,
@@ -1649,6 +1652,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       await emitQueueEvent('job:processing', {
         jobId: String(bunJob.id),
         queueName,
+        jobName: data.jobName,
       })
       const { runJob } = await import('./job')
       const redisLease = { heartbeat: async (): Promise<void> => { await bunJob.heartbeat?.(); await renewLock() } }
@@ -1671,6 +1675,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       await emitQueueEvent('job:completed', {
         jobId: String(bunJob.id),
         queueName,
+        jobName: data.jobName,
         duration: durationMs,
       })
       await recordJobObservability({
@@ -1734,8 +1739,10 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       await emitQueueEvent('job:failed', {
         jobId: String(bunJob.id),
         queueName,
+        jobName: data.jobName,
         error: errObj,
         duration: failureDurationMs,
+        attemptsMade: attemptsMade + 1,
       })
       await recordJobObservability({
         name: data.jobName,
@@ -2033,6 +2040,7 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
     await emitQueueEvent('job:completed', {
       jobId: item.id,
       queueName,
+      jobName: parsedEnvelope?.jobName,
       duration: durationMs,
     })
     await recordJobObservability({
@@ -2076,9 +2084,10 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
       await emitQueueEvent('job:failed', {
         jobId: item.id,
         queueName,
+        jobName: parsedEnvelope?.jobName,
         error: errObj,
         duration: durationMs,
-        attemptsMade: item.attempts,
+        attemptsMade: usedTries,
       })
       await recordJobObservability({
         name: parsedEnvelope?.jobName || `job:${item.id}`,
@@ -2199,6 +2208,7 @@ async function processJobsFromMemory(queues: string[], concurrency: number, poll
  */
 async function processJobsFromSqs(queues: string[], concurrency: number, pollIntervalMs = 500): Promise<void> {
   const { getConfiguredSqsQueue } = await import('./drivers/sqs')
+  const { emitQueueEvent } = await import('./events')
   const sqsClients = new Map<string, Awaited<ReturnType<typeof getConfiguredSqsQueue>>>()
   const getSqsClient = async (q: string) => {
     let client = sqsClients.get(q)
@@ -2304,6 +2314,8 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
               }
             }
 
+            const event = { jobId: msg.messageId, queueName: q, jobName: parsedEnvelope?.jobName }
+            await emitQueueEvent('job:processing', event)
             // Every way a job ends deletes its message or puts it back with a delay
             // on purpose, so one that comes back with no tries left was cut off
             // mid-run. Without this it ran, and killed its worker, until SQS
@@ -2328,6 +2340,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
             await acknowledge()
             if (batchId)
               await recordBatchOutcome(batchId, msg.messageId)
+            await emitQueueEvent('job:completed', { ...event, duration: Date.now() - startTime })
             await recordJobObservability({
               name: completed.jobName || parsedEnvelope?.jobName || `sqs:${msg.messageId}`,
               queue: q,
@@ -2369,6 +2382,8 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
             }
             else {
               const errObj = toError(e)
+              const event = { jobId: msg.messageId, queueName: q, jobName: parsedEnvelope?.jobName, error: errObj, attemptsMade: attempts }
+              await emitQueueEvent('job:failed', { ...event, duration: durationMs })
               await recordJobObservability({
                 name: parsedEnvelope?.jobName || `sqs:${msg.messageId}`,
                 queue: q,

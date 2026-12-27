@@ -39,6 +39,7 @@ export interface QueueEventPayload {
   error?: Error
   progress?: number
   timestamp: number
+  /** Tries used so far, this one included. */
   attemptsMade?: number
   duration?: number
 }
