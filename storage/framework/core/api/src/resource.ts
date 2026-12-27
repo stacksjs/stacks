@@ -805,7 +805,7 @@ export abstract class JsonResource<T = unknown> {
 export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonResource<T>> {
   public resources: T[] | Record<string, T>
   public ResourceClass: new (resource: T) => R
-  public additional: Record<string, any> = {}
+  public additional: Record<string, unknown> = {}
   public preserveKeys: boolean = false
   protected request?: ResourceRequest
 
@@ -828,7 +828,7 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
   /**
    * Add additional data to the response
    */
-  withAdditional(data: Record<string, any>): this {
+  withAdditional(data: Record<string, unknown>): this {
     this.additional = { ...this.additional, ...data }
     return this
   }
@@ -836,12 +836,12 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
   /**
    * Transform all resources (returns keyed record when `preserveKeys` is true).
    */
-  resolve(request?: ResourceRequest): Record<string, any>[] | Record<string, Record<string, any>> {
-    return resolveValue(this, request, { depth: 0, ancestors: new WeakSet() }) as Record<string, any>[] | Record<string, Record<string, any>>
+  resolve(request?: ResourceRequest): Record<string, unknown>[] | Record<string, Record<string, unknown>> {
+    return resolveValue(this, request, { depth: 0, ancestors: new WeakSet() }) as Record<string, unknown>[] | Record<string, Record<string, unknown>>
   }
 
   /** @internal Preserve the parent resource's request and serialization budget. */
-  resolveAt(request: ResourceRequest | undefined, context: ResolutionContext): Record<string, any>[] | Record<string, Record<string, any>> {
+  resolveAt(request: ResourceRequest | undefined, context: ResolutionContext): Record<string, unknown>[] | Record<string, Record<string, unknown>> {
     const req = request ?? this.request
     if (this.preserveKeys) {
       const keyed: Record<string, R> = {}
@@ -853,7 +853,7 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
         if (req) instance.withRequest(req)
         keyed[key] = instance
       }
-      return resolveValue(keyed, req, context) as Record<string, Record<string, any>>
+      return resolveValue(keyed, req, context) as Record<string, Record<string, unknown>>
     }
 
     const items: T[] = Array.isArray(this.resources) ? this.resources : Object.values(this.resources)
@@ -862,13 +862,13 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
       if (req) instance.withRequest(req)
       return instance
     })
-    return resolveValue(resources, req, context) as Record<string, any>[]
+    return resolveValue(resources, req, context) as Record<string, unknown>[]
   }
 
   /**
    * Convert to response object
    */
-  toResponse(request?: ResourceRequest): Record<string, any> {
+  toResponse(request?: ResourceRequest): Record<string, unknown> {
     const data = this.resolve(request)
     const wrap = (this.constructor as typeof ResourceCollection).wrap
 
@@ -1021,14 +1021,19 @@ export class PaginatedResourceCollection<T = unknown, R extends JsonResource<T> 
   /**
    * Convert to response with pagination
    */
-  toResponse(request?: ResourceRequest): Record<string, any> {
+  toResponse(request?: ResourceRequest): {
+    data: Record<string, unknown>[] | Record<string, Record<string, unknown>>
+    meta: PaginationMeta
+    links: PaginationLinks
+    [key: string]: unknown
+  } {
     const data = this.resolve(request)
 
     return {
+      ...this.additional,
       data,
       meta: this.meta,
       links: this.links,
-      ...this.additional,
     }
   }
 }
@@ -1094,13 +1099,18 @@ export class CursorPaginatedResourceCollection<T = unknown, R extends JsonResour
     )
   }
 
-  toResponse(request?: ResourceRequest): Record<string, any> {
+  toResponse(request?: ResourceRequest): {
+    data: Record<string, unknown>[] | Record<string, Record<string, unknown>>
+    meta: CursorPaginationMeta
+    links: CursorPaginationLinks
+    [key: string]: unknown
+  } {
     const data = this.resolve(request)
     return {
+      ...this.additional,
       data,
       meta: this.meta,
       links: this.links,
-      ...this.additional,
     }
   }
 }
@@ -1164,13 +1174,18 @@ export class SimplePaginatedResourceCollection<T = unknown, R extends JsonResour
     )
   }
 
-  toResponse(request?: ResourceRequest): Record<string, any> {
+  toResponse(request?: ResourceRequest): {
+    data: Record<string, unknown>[] | Record<string, Record<string, unknown>>
+    meta: SimplePaginationMeta
+    links: SimplePaginationLinks
+    [key: string]: unknown
+  } {
     const data = this.resolve(request)
     return {
+      ...this.additional,
       data,
       meta: this.meta,
       links: this.links,
-      ...this.additional,
     }
   }
 }
@@ -1180,10 +1195,10 @@ export class SimplePaginatedResourceCollection<T = unknown, R extends JsonResour
  *
  * Create a resource inline without a class.
  */
-export function resource<T>(
+export function resource<T, TOut extends Record<string, unknown> = Record<string, unknown>>(
   data: T,
-  transform: (resource: T) => Record<string, any>,
-): { toResponse: () => Record<string, any>, toJson: () => string } {
+  transform: (resource: T) => TOut,
+): { toResponse: () => { data: TOut }, toJson: () => string } {
   const transformed = transform(data)
 
   return {
@@ -1197,10 +1212,10 @@ export function resource<T>(
  *
  * Create a collection inline without a class.
  */
-export function collection<T>(
-  data: T[],
-  transform: (resource: T) => Record<string, any>,
-): { toResponse: () => Record<string, any>, toJson: () => string } {
+export function collection<T, TOut extends Record<string, unknown> = Record<string, unknown>>(
+  data: readonly T[],
+  transform: (resource: T) => TOut,
+): { toResponse: () => { data: TOut[] }, toJson: () => string } {
   const transformed = data.map(transform)
 
   return {

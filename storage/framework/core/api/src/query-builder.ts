@@ -46,41 +46,72 @@ export class InvalidQueryError extends Error {
   }
 }
 
-export type FilterCallback<TQuery = any> = (query: TQuery, value: unknown, name: string) => TQuery | void
-export type SortCallback<TQuery = any> = (query: TQuery, descending: boolean, name: string) => TQuery | void
-export type IncludeCallback<TQuery = any> = (query: TQuery, name: string) => TQuery | void
+export type FilterCallback<TQuery = unknown> = (query: TQuery, value: unknown, name: string) => TQuery | void
+export type SortCallback<TQuery = unknown> = (query: TQuery, descending: boolean, name: string) => TQuery | void
+export type IncludeCallback<TQuery = unknown> = (query: TQuery, name: string) => TQuery | void
 
-export interface AllowedFilterDefinition<TQuery = any> {
-  readonly kind: 'exact' | 'partial' | 'scope' | 'operator' | 'callback'
+export interface AllowedFieldFilterDefinition {
+  readonly kind: 'exact' | 'partial' | 'scope' | 'operator'
   readonly name: string
   readonly column: string
   readonly scopeName?: string
   readonly operators?: readonly FilterOperator[]
   readonly arrayValueDelimiter?: string
-  readonly callback?: FilterCallback<TQuery>
   readonly description?: string
 }
 
-export interface AllowedSortDefinition<TQuery = any> {
-  readonly kind: 'field' | 'callback'
+export interface AllowedCallbackFilterDefinition<TQuery = unknown> {
+  readonly kind: 'callback'
   readonly name: string
   readonly column: string
-  readonly callback?: SortCallback<TQuery>
+  readonly callback: FilterCallback<TQuery>
+  readonly description?: string
 }
 
-export interface AllowedIncludeDefinition<TQuery = any> {
-  readonly kind: 'relationship' | 'callback'
+export type AllowedFilterDefinition<TQuery = unknown> =
+  | AllowedFieldFilterDefinition
+  | AllowedCallbackFilterDefinition<TQuery>
+
+export interface AllowedFieldSortDefinition {
+  readonly kind: 'field'
+  readonly name: string
+  readonly column: string
+}
+
+export interface AllowedCallbackSortDefinition<TQuery = unknown> {
+  readonly kind: 'callback'
+  readonly name: string
+  readonly column: string
+  readonly callback: SortCallback<TQuery>
+}
+
+export type AllowedSortDefinition<TQuery = unknown> =
+  | AllowedFieldSortDefinition
+  | AllowedCallbackSortDefinition<TQuery>
+
+export interface AllowedRelationshipIncludeDefinition {
+  readonly kind: 'relationship'
   readonly name: string
   readonly relation: string
-  readonly callback?: IncludeCallback<TQuery>
 }
+
+export interface AllowedCallbackIncludeDefinition<TQuery = unknown> {
+  readonly kind: 'callback'
+  readonly name: string
+  readonly relation: string
+  readonly callback: IncludeCallback<TQuery>
+}
+
+export type AllowedIncludeDefinition<TQuery = unknown> =
+  | AllowedRelationshipIncludeDefinition
+  | AllowedCallbackIncludeDefinition<TQuery>
 
 /**
  * Factory helpers for declaring allowed filters on {@link ApiQueryBuilder}.
  */
 export const AllowedFilter = {
   /** Match exact value (or `IN (...)` for comma-delimited multi-values like `?filter[status]=active,pending`). */
-  exact(name: string, column?: string, options?: { arrayValueDelimiter?: string, description?: string }): AllowedFilterDefinition {
+  exact(name: string, column?: string, options?: { arrayValueDelimiter?: string, description?: string }): AllowedFieldFilterDefinition {
     return {
       kind: 'exact',
       name,
@@ -91,7 +122,7 @@ export const AllowedFilter = {
   },
 
   /** Substring `LIKE %value%` match. */
-  partial(name: string, column?: string, options?: { description?: string }): AllowedFilterDefinition {
+  partial(name: string, column?: string, options?: { description?: string }): AllowedFieldFilterDefinition {
     return {
       kind: 'partial',
       name,
@@ -101,7 +132,7 @@ export const AllowedFilter = {
   },
 
   /** Delegate filtering to a named scope method on the query builder. */
-  scope(name: string, scopeName?: string, options?: { description?: string }): AllowedFilterDefinition {
+  scope(name: string, scopeName?: string, options?: { description?: string }): AllowedFieldFilterDefinition {
     return {
       kind: 'scope',
       name,
@@ -117,7 +148,7 @@ export const AllowedFilter = {
     operators: readonly FilterOperator[] | FilterOperator = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'nin'],
     column?: string,
     options?: { arrayValueDelimiter?: string, description?: string },
-  ): AllowedFilterDefinition {
+  ): AllowedFieldFilterDefinition {
     const ops = Array.isArray(operators) ? [...operators] : [operators]
     return {
       kind: 'operator',
@@ -130,7 +161,7 @@ export const AllowedFilter = {
   },
 
   /** Custom filter callback invoked with `(query, value, name)`. */
-  callback<TQuery = any>(name: string, fn: FilterCallback<TQuery>, options?: { description?: string }): AllowedFilterDefinition<TQuery> {
+  callback<TQuery = unknown>(name: string, fn: FilterCallback<TQuery>, options?: { description?: string }): AllowedCallbackFilterDefinition<TQuery> {
     return {
       kind: 'callback',
       name,
@@ -143,20 +174,20 @@ export const AllowedFilter = {
 
 /** Factory helpers for declaring allowed sorts on {@link ApiQueryBuilder}. */
 export const AllowedSort = {
-  field(name: string, column?: string): AllowedSortDefinition {
+  field(name: string, column?: string): AllowedFieldSortDefinition {
     return { kind: 'field', name, column: column ?? name }
   },
-  callback<TQuery = any>(name: string, fn: SortCallback<TQuery>): AllowedSortDefinition<TQuery> {
+  callback<TQuery = unknown>(name: string, fn: SortCallback<TQuery>): AllowedCallbackSortDefinition<TQuery> {
     return { kind: 'callback', name, column: name, callback: fn }
   },
 }
 
 /** Factory helpers for declaring allowed eager-load includes on {@link ApiQueryBuilder}. */
 export const AllowedInclude = {
-  relationship(name: string, relation?: string): AllowedIncludeDefinition {
+  relationship(name: string, relation?: string): AllowedRelationshipIncludeDefinition {
     return { kind: 'relationship', name, relation: relation ?? name }
   },
-  callback<TQuery = any>(name: string, fn: IncludeCallback<TQuery>): AllowedIncludeDefinition<TQuery> {
+  callback<TQuery = unknown>(name: string, fn: IncludeCallback<TQuery>): AllowedCallbackIncludeDefinition<TQuery> {
     return { kind: 'callback', name, relation: name, callback: fn }
   },
 }
@@ -421,7 +452,7 @@ function escapeSqlLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, ch => `\\${ch}`)
 }
 
-export class ApiQueryBuilder<TQuery = any, TResult = InferQueryResult<TQuery>> {
+export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery>> {
   private readonly subject: TQuery
   private readonly parsed: ParsedApiQuery
   private readonly filtersMap = new Map<string, AllowedFilterDefinition<TQuery>>()
@@ -439,7 +470,7 @@ export class ApiQueryBuilder<TQuery = any, TResult = InferQueryResult<TQuery>> {
   }
 
   /** Create an `ApiQueryBuilder` for an ORM model or query builder and incoming request/query. */
-  static for<TQuery = any, TResult = InferQueryResult<TQuery>>(
+  static for<TQuery = unknown, TResult = InferQueryResult<TQuery>>(
     modelOrQuery: TQuery,
     requestOrQuery: QueryInput = '',
   ): ApiQueryBuilder<TQuery, TResult> {
@@ -573,7 +604,7 @@ export class ApiQueryBuilder<TQuery = any, TResult = InferQueryResult<TQuery>> {
   }
 
   private applySingleFilter(q: any, def: AllowedFilterDefinition<TQuery>, rawVal: unknown): any {
-    if (def.kind === 'callback' && def.callback) {
+    if (def.kind === 'callback') {
       const next = def.callback(q, rawVal, def.name)
       return next ?? q
     }
