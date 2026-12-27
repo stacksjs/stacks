@@ -105,4 +105,23 @@ describe('Redis', () => {
     await queue.add({}, { maxTries: 5, backoff: 9, backoffConfig: { initialDelay: 1000, maxDelay: 5000, ...exact } } as never)
     expect(added[0].backoff).toEqual([1000, 2000, 4000, 5000])
   })
+
+  test('a job put back goes on with the schedule, however often', async () => {
+    const { queue, added } = stub()
+    let copy: any = await queue.add({}, { maxTries: 5, backoffConfig: { initialDelay: 1000, ...exact } } as never)
+    const hold = async (attemptsMade: number): Promise<void> => { copy = await queue.requeue(copy, { delaySeconds: 1, attemptsMade, maxAttempts: 5, data: {} }) }
+    await hold(1)
+    await hold(1)
+    await hold(1)
+    await hold(3)
+    await hold(3)
+    expect(added.map(options => [options.attempts, options.backoff])).toEqual([
+      [5, [1000, 2000, 4000, 8000]],
+      [4, [2000, 4000, 8000]],
+      [4, [2000, 4000, 8000]],
+      [4, [2000, 4000, 8000]],
+      [2, [8000]],
+      [2, [8000]],
+    ])
+  })
 })

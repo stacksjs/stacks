@@ -83,8 +83,9 @@ export function backoffDelayMs(backoff: BunJobOptions['backoff'], attemptsMade: 
 }
 
 /**
- * The backoff left once `used` tries of a job are gone. The copy put back
- * starts counting from zero, so the schedule has to start where it had got to.
+ * The backoff left once `used` of the tries it covers are gone. The copy put
+ * back starts counting from zero, so its schedule has to start where the one
+ * before it had got to.
  */
 export function remainingBackoff(backoff: BunJobOptions['backoff'], used: number): BunJobOptions['backoff'] {
   if (used <= 0 || !backoff)
@@ -221,11 +222,15 @@ export class RedisQueue<T = any> {
    */
   async requeue(job: Pick<BunJob<T>, 'opts'>, options: RequeueOptions<T>): Promise<BunJob<T>> {
     const stored = (job.opts ?? {}) as BunJobOptions
+    // `attemptsMade` counts from the first dispatch. The stored schedule begins
+    // where this copy did, so only the tries made since are taken off it: a job
+    // held back twice used to skip a delay each time without having run.
+    const carried = Math.max(0, options.maxAttempts - Number(stored.attempts ?? 1))
     return this.queue.add(options.data, {
       ...stored,
       delay: Math.max(0, Math.round(options.delaySeconds * 1000)) || undefined,
       attempts: Math.max(1, options.maxAttempts - options.attemptsMade),
-      backoff: remainingBackoff(stored.backoff, options.attemptsMade),
+      backoff: remainingBackoff(stored.backoff, options.attemptsMade - carried),
       jobId: undefined,
       dependsOn: undefined,
     })
