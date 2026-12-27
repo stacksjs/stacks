@@ -1076,10 +1076,12 @@ export interface ChainableRoute<TPath extends string = string> {
   deprecate: (options?: RouteDeprecationOptions | true) => ChainableRoute<TPath>
 }
 
+export type RouteMonitorExpect = number | `${1 | 2 | 3 | 4 | 5}xx`
+
 /** A route's own say in how it is monitored. `false` leaves it alone. */
 export type RouteMonitorOption = false | {
   /** Statuses to accept: a code (`404`) or a class (`'2xx'`). */
-  expect?: Array<number | string>
+  expect?: readonly RouteMonitorExpect[]
   /** The path to request, for a route with parameters. */
   path?: string
 }

@@ -69,13 +69,15 @@ export interface RouteManifest {
   skipped: SkippedRoute[]
 }
 
+export type RouteMonitorExpect = number | `${1 | 2 | 3 | 4 | 5}xx`
+
 /**
  * A route's own say in how it is checked: `route.get(...).monitor(false)` to
  * be left alone, or an object to change what is asked.
  */
 export type RouteMonitorOption = false | {
   /** Statuses to accept instead of the ones worked out. */
-  expect?: Array<number | string>
+  expect?: readonly RouteMonitorExpect[]
   /** The path to request, for a route with parameters: `/posts/1`. */
   path?: string
 }
@@ -112,7 +114,7 @@ function isGuard(alias: string): boolean {
     || name === 'ensureemailisverified' || name === 'team' || name === 'admin'
 }
 
-function expectation(values: Array<number | string>): ExpectedStatus[] {
+function expectation(values: readonly RouteMonitorExpect[]): ExpectedStatus[] {
   return [...new Set(values.map(value => String(value).toLowerCase()).filter(value => /^[1-5](?:xx|\d\d)$/.test(value)))]
 }
 
@@ -142,6 +144,7 @@ function classify(route: ManifestRoute, method: string, path: string): { check: 
   if (reads) {
     if (UNSAFE_TO_REPEAT.test(path))
       return { skip: 'not safe to request over and over' }
+
     // An action can turn a request away itself, with no middleware to show
     // for it, and from outside that reads the same as a guard. So a refusal
     // for want of credentials passes too. What fails is what matters: the
@@ -154,8 +157,10 @@ function classify(route: ManifestRoute, method: string, path: string): { check: 
     // 429 a rate limit: each is the route alive and refusing.
     return { check: { kind: 'validation', expect: ['422', '400', '419', '403', '429'], send: 'empty-json' } }
   }
+
   if (route.validation === 'optional')
     return { skip: 'an empty body would be accepted, so asking would run it' }
+
   return { skip: 'writes without validating, so asking would run it' }
 }
 
@@ -174,6 +179,7 @@ export function buildRouteManifest(routes: readonly ManifestRoute[], pages: read
     const path = page.startsWith('/') ? page : `/${page}`
     if (PARAMETER.test(path))
       continue
+
     checks.set(`GET ${path}`, { id: `GET ${path}`, method: 'GET', path, kind: 'page', expect: ['2xx', '3xx'] })
   }
 
@@ -196,10 +202,12 @@ export function buildRouteManifest(routes: readonly ManifestRoute[], pages: read
     // that with a redirect to `/v1`. Asking for the address it settles on
     // checks the route and not the redirect.
     const path = override?.path ?? (route.path.length > 1 ? route.path.replace(/\/+$/, '') || '/' : route.path)
+
     if (!path.startsWith('/')) {
       skip('its path does not start with a slash')
       continue
     }
+
     if (PARAMETER.test(path)) {
       skip('has path parameters, and no .monitor({ path }) to fill them in')
       continue

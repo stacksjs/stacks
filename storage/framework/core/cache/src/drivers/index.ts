@@ -229,13 +229,23 @@ export class StacksCache implements CacheDriver {
     }
   }
 
-  async get<T>(key: string): Promise<T | undefined> {
-    if (!cacheOperationChannel.hasSubscribers)
-      return await this.manager.get<T>(key)
-    const started = performance.now()
-    const value = await this.manager.get<T>(key)
-    cacheOperationChannel.publish({ type: value === undefined ? 'miss' : 'hit', key, durationMs: performance.now() - started } satisfies CacheOperation)
-    return value
+  get<T>(key: string): Promise<T | undefined>
+  get<T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  async get<T>(key: string, defaultValue?: T | (() => T | Promise<T>)): Promise<T | undefined> {
+    let value: T | undefined
+    if (!cacheOperationChannel.hasSubscribers) {
+      value = await this.manager.get<T>(key)
+    }
+    else {
+      const started = performance.now()
+      value = await this.manager.get<T>(key)
+      cacheOperationChannel.publish({ type: value === undefined ? 'miss' : 'hit', key, durationMs: performance.now() - started } satisfies CacheOperation)
+    }
+    if (value !== undefined)
+      return value
+    if (defaultValue === undefined)
+      return undefined
+    return typeof defaultValue === 'function' ? await (defaultValue as () => T | Promise<T>)() : defaultValue
   }
 
   async mget<T>(keys: string[]): Promise<Record<string, T>> {
@@ -542,8 +552,15 @@ export class StacksCache implements CacheDriver {
     return this.mutate([key], () => this.manager.decrement(key, amount))
   }
 
-  async take<T>(key: string): Promise<T | undefined> {
-    return this.mutate([key], () => this.manager.take<T>(key))
+  take<T>(key: string): Promise<T | undefined>
+  take<T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  async take<T>(key: string, defaultValue?: T | (() => T | Promise<T>)): Promise<T | undefined> {
+    const value = await this.mutate([key], () => this.manager.take<T>(key))
+    if (value !== undefined)
+      return value
+    if (defaultValue === undefined)
+      return undefined
+    return typeof defaultValue === 'function' ? await (defaultValue as () => T | Promise<T>)() : defaultValue
   }
 
   /**
@@ -818,7 +835,11 @@ export class TaggedCache {
 
   /** Pass-throughs that don't need indexing — included so the tagged
    *  surface looks like the regular cache for ergonomic chains. */
-  async get<T>(key: string): Promise<T | undefined> { return this.cache.get<T>(key) }
+  get<T>(key: string): Promise<T | undefined>
+  get<T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  async get<T>(key: string, defaultValue?: T | (() => T | Promise<T>)): Promise<T | undefined> {
+    return defaultValue === undefined ? this.cache.get<T>(key) : this.cache.get<T>(key, defaultValue)
+  }
   async has(key: string): Promise<boolean> { return this.cache.has(key) }
 
   /**
@@ -1302,7 +1323,11 @@ function configuredCache(): StacksCache {
  * with a method per operation, so it can be spied on like any other.
  */
 export class ConfiguredCache implements CacheDriver {
-  get<T>(key: string): Promise<T | undefined> { return configuredCache().get<T>(key) }
+  get<T>(key: string): Promise<T | undefined>
+  get<T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  get<T>(key: string, defaultValue?: T | (() => T | Promise<T>)): Promise<T | undefined> {
+    return defaultValue === undefined ? configuredCache().get<T>(key) : configuredCache().get<T>(key, defaultValue)
+  }
   mget<T>(keys: string[]): Promise<Record<string, T>> { return configuredCache().mget<T>(keys) }
   set<T>(key: string, value: T, ttl?: number): Promise<boolean> { return configuredCache().set(key, value, ttl) }
   put<T>(key: string, value: T, ttl?: number): Promise<boolean> { return configuredCache().put(key, value, ttl) }
@@ -1320,7 +1345,11 @@ export class ConfiguredCache implements CacheDriver {
   keys(pattern?: string): Promise<string[]> { return configuredCache().keys(pattern) }
   getTtl(key: string): Promise<number | undefined> { return configuredCache().getTtl(key) }
   ttl(key: string, ttl: number): Promise<boolean> { return configuredCache().ttl(key, ttl) }
-  take<T>(key: string): Promise<T | undefined> { return configuredCache().take<T>(key) }
+  take<T>(key: string): Promise<T | undefined>
+  take<T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  take<T>(key: string, defaultValue?: T | (() => T | Promise<T>)): Promise<T | undefined> {
+    return defaultValue === undefined ? configuredCache().take<T>(key) : configuredCache().take<T>(key, defaultValue)
+  }
   add<T>(key: string, value: T, ttl?: number): Promise<boolean> { return configuredCache().add<T>(key, value, ttl) }
   increment(key: string, amount?: number): Promise<number> { return configuredCache().increment(key, amount) }
   decrement(key: string, amount?: number): Promise<number> { return configuredCache().decrement(key, amount) }

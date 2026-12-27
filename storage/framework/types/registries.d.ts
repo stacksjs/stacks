@@ -129,8 +129,12 @@ declare module '@stacksjs/events' {
   interface EventListeners extends Record<EventListenerName, true> {}
 }
 
+type AuthCfg = typeof import('~/config/auth')['default']
+type ConfiguredAuthGuardName = AuthCfg extends { guards: infer G } ? Extract<keyof G, string> : never
+
 declare module '@stacksjs/auth' {
   interface PolicyClasses extends Record<PolicyClassName, true> {}
+  interface AuthGuardRegistry extends Record<ConfiguredAuthGuardName, true> {}
 }
 
 declare module '@stacksjs/email' {

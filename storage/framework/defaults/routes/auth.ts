@@ -54,6 +54,7 @@ route.post('/login', 'Actions/Auth/LoginAction').rateLimit(5, 'minute')
 // inside the action, hourly limits per address and per email on top of this
 // burst limit.
 route.post('/register', 'Actions/Auth/RegisterAction').middleware('honeypot').rateLimit(3, 'minute')
+
 // The setup link carries its own one-time operator credential. Both calls
 // keep browser CSRF protection, and only completion consumes the link.
 // Only mounted when the dashboard feature is enabled.
@@ -80,18 +81,21 @@ route.post(oauthAuthorizationPath, 'Actions/Auth/OAuthConsentAction').middleware
 route.get(oauthMetadataPath, 'Actions/Auth/OAuthMetadataAction')
 // Discovery documents answer 404 while the provider is off, so StatusHQ only
 // checks them when it is on, and then they must be served.
-const discoveryMonitor = oauthProvider ? { expect: ['2xx'] } : false
+const discoveryMonitor = oauthProvider ? { expect: ['2xx'] as const } : false
 route.get(openidMetadataPath, 'Actions/Auth/OpenIdConfigurationAction').monitor(discoveryMonitor)
 route.get(jwksPath, 'Actions/Auth/JwksAction').monitor(discoveryMonitor)
+
 if (oauthProvider?.dynamicRegistration) {
   route.post(new URL(oauthProvider.dynamicRegistration.endpoint).pathname, async (request) => {
     try { return await handleDynamicOAuthRegistration(oauthProvider, await readJsonBody(request, 16_384)) }
     catch (error) {
       if (!(error instanceof RequestBodyError)) throw error
+
       return Response.json({ error: 'invalid_client_metadata' }, { status: error.status, headers: { 'Cache-Control': 'no-store' } })
     }
   }).parseBody(false).skipCsrf().rateLimit(10, 'minute')
 }
+
 // Magic links (config.auth.magicLink.enabled gates both, 404 when off).
 // The send endpoint answers a uniform 202 either way (anti-enumeration
 // lives in sendMagicLink); the consume endpoint is a POST because email

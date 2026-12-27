@@ -160,3 +160,7 @@ route.bind('order', async (value, ctx) => {
   const wantsJson: boolean | undefined = ctx.request?.expectsJson()
   return { value, user, wantsJson }
 })
+
+route.get('/ctx/health-check', () => ({ ok: true })).monitor({ expect: [200, '2xx'] })
+// @ts-expect-error invalid HTTP status class in monitor expect
+route.get('/ctx/health-bad', () => ({ ok: true })).monitor({ expect: ['9xx'] })

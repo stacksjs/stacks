@@ -1,5 +1,6 @@
 import { log } from '@stacksjs/cli'
 import { config as appConfig, notification as _notification } from '@stacksjs/config'
+import type { QueueConnectionName } from '@stacksjs/queue'
 import type { ChatMessage, ChatResult, EmailMessage, EmailResult, NotificationOptions, SmsMessage, SmsSendResult } from '@stacksjs/types'
 import { mail } from '@stacksjs/email'
 import { chat, email, push, sms } from './drivers'
@@ -79,7 +80,7 @@ export interface NotifyOptions {
   /**
    * Queue connection name (e.g. `'redis'`, `'sqs'`).
    */
-  connection?: string
+  connection?: QueueConnectionName
   /**
    * Per-channel queue routing map, e.g. `{ email: 'emails', sms: 'sms' }`.
    */
@@ -231,10 +232,13 @@ export function ensureSuccessfulEmailResult(result: EmailResult): void {
 /** Require at least one delivered channel and surface partial fan-out failure. */
 export function ensureSuccessfulNotificationResults(results: readonly NotifyResult[]): void {
   if (!results.length) throw new Error('No notification channels were delivered')
+
   const failures = results.filter(result => !result.success)
+
   if (failures.length) {
     const errors = failures.map(result => result.error instanceof Error ? result.error : new Error(`Notification delivery failed through ${result.channel}`))
     if (errors.length === 1) throw errors[0]
+
     throw new AggregateError(errors, errors.map(error => error.message).join('; '))
   }
 }
@@ -262,6 +266,7 @@ export function configuredChatDriver(): string | undefined {
 export function useChat(driver?: string): ChatTransport {
   const resolvedDriver = driver || 'slack'
   if (!['slack', 'discord', 'teams'].includes(resolvedDriver)) throw new Error(`Unsupported chat driver: ${resolvedDriver}`)
+
   return chat[resolvedDriver as 'slack' | 'discord' | 'teams']
 }
 
@@ -287,6 +292,7 @@ export function useEmail(driver?: string): EmailTransport {
       log.warn(`[notifications] email driver '${driver}' not registered - falling back to default mail singleton (${(err as Error).message})`)
     }
   }
+
   return mail as unknown as EmailTransport
 }
 
@@ -297,6 +303,7 @@ export interface SmsTransport {
 export function useSMS(driver?: string): SmsTransport {
   if (!driver) return sms
   if (driver !== 'twilio' && driver !== 'vonage') throw new Error(`Unsupported SMS driver: ${driver}`)
+
   const provider = driver
   return { send: message => sms.send(message, { provider }) }
 }
@@ -412,12 +419,15 @@ export async function resolveRecipientLocale(
   }
 
   let resolved: string | undefined
+
   if (typeof recipient.preferredLocale === 'function') {
     const candidate = await recipient.preferredLocale()
+
     if (typeof candidate === 'string' && candidate.trim() !== '') {
       resolved = candidate.trim()
     }
   }
+
   if (!resolved && typeof recipient.locale === 'string' && recipient.locale.trim() !== '') {
     resolved = recipient.locale.trim()
   }
@@ -425,6 +435,7 @@ export async function resolveRecipientLocale(
   if (resolved) {
     return { ...payload, locale: resolved }
   }
+
   return payload
 }
 
@@ -459,9 +470,11 @@ async function dispatchToQueue(dispatch: QueuedNotificationDispatch): Promise<vo
   if (dispatch.delay && dispatch.delay > 0) {
     pending = pending.delay(dispatch.delay)
   }
+
   if (dispatch.connection && typeof (pending as unknown as { onConnection?: (c: string) => typeof pending }).onConnection === 'function') {
     pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(dispatch.connection)
   }
+
   await pending.dispatch()
 }
 
@@ -511,6 +524,7 @@ export async function notifyQueue(
   }
 
   const results: NotifyResult[] = []
+
   for (const [queueName, queueChannels] of grouped.entries()) {
     try {
       await dispatchToQueue({
@@ -522,15 +536,18 @@ export async function notifyQueue(
         delay,
         options,
       })
+
       for (const channel of queueChannels) {
         results.push({ channel, success: true })
       }
     }
     catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
+
       if (typeof delay === 'number' && delay > 0) {
         log.error(`[notify] Delayed queue dispatch failed on queue '${queueName}'; refusing to send immediately to preserve ${delay}s delay: ${reason}`)
         const err = error instanceof Error ? error : new Error(reason)
+
         for (const channel of queueChannels) {
           results.push({ channel, success: false, error: err })
         }
@@ -596,6 +613,7 @@ async function notifyImpl(
   // Default-allow: channels with no preference row recorded pass through.
   let effectiveChannels = [...new Set(channels)]
   let unreadablePreferences: Error | undefined
+
   if (recipient.userId && !options.ignorePreferences) {
     try {
       effectiveChannels = await filterChannelsByPreferences(
@@ -620,6 +638,7 @@ async function notifyImpl(
   const results = await Promise.allSettled(
     effectiveChannels.map(async (channel) => {
       if (unreadablePreferences) throw unreadablePreferences
+
       switch (channel) {
         case 'email': {
           // Fail loudly when the recipient is missing the channel-specific
@@ -728,6 +747,7 @@ async function notifyImpl(
     const channel = effectiveChannels[index]
     if (!channel)
       throw new Error(`Missing notification channel for result ${index}`)
+
     if (result.status === 'rejected') {
       // Surface channel failures in the log even when the caller doesn't
       // inspect the returned NotifyResult[] — silently failing fan-out
@@ -735,9 +755,11 @@ async function notifyImpl(
       const reason = result.reason instanceof Error ? result.reason.message : String(result.reason)
       log.warn(`[notify] ${channel} channel failed: ${reason}`)
     }
+
     if (result.status === 'fulfilled') {
       return { channel, success: true } satisfies NotifyResult
     }
+
     return {
       channel,
       success: false,

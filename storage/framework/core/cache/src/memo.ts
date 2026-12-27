@@ -142,17 +142,27 @@ export class MemoizedCache implements CacheDriver {
     return entry
   }
 
-  async get<T>(key: string): Promise<T | undefined> {
+  get<T>(key: string): Promise<T | undefined>
+  get<T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  async get<T>(key: string, defaultValue?: T | (() => T | Promise<T>)): Promise<T | undefined> {
+    const resolveFallback = async (): Promise<T | undefined> => {
+      if (defaultValue === undefined)
+        return undefined
+      return typeof defaultValue === 'function' ? await (defaultValue as () => T | Promise<T>)() : defaultValue
+    }
+
     const cached = this.readEntry(key)
     if (cached !== undefined && (!cached.found || cached.hasValue))
-      return cached.found ? (cached.value as T) : undefined
+      return cached.found ? (cached.value as T) : await resolveFallback()
 
     const value = await this.store.get<T>(key)
-    if (value !== undefined)
+    if (value !== undefined) {
       await this.mirrorStored(key, value)
-    else
-      this.writeEntry(key, { found: false, hasValue: true, value: undefined, expiresAt: null })
-    return value
+      return value
+    }
+
+    this.writeEntry(key, { found: false, hasValue: true, value: undefined, expiresAt: null })
+    return await resolveFallback()
   }
 
   async mget<T>(keys: string[]): Promise<Record<string, T>> {
@@ -355,10 +365,16 @@ export class MemoizedCache implements CacheDriver {
     return ok
   }
 
-  async take<T>(key: string): Promise<T | undefined> {
+  take<T>(key: string): Promise<T | undefined>
+  take<T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  async take<T>(key: string, defaultValue?: T | (() => T | Promise<T>)): Promise<T | undefined> {
     const value = await this.store.take<T>(key)
     this.entries.delete(key)
-    return value
+    if (value !== undefined)
+      return value
+    if (defaultValue === undefined)
+      return undefined
+    return typeof defaultValue === 'function' ? await (defaultValue as () => T | Promise<T>)() : defaultValue
   }
 
   async add<T>(key: string, value: T, ttl?: number): Promise<boolean> {

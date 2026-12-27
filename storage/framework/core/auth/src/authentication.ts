@@ -34,7 +34,7 @@ import { schedulePasswordRehash } from './password-rehash'
 import { IMPERSONATION_HEADER } from './impersonation'
 import type { ImpersonationGrant } from './impersonation'
 import { authenticatedImpersonationService, clearRequestImpersonation, resolveRequestImpersonation } from './impersonation-auth'
-import type { AuthGuard, AuthGuardFactory } from './guards'
+import type { AuthGuard, AuthGuardFactory, AuthGuardName } from './guards'
 import { StatefulAuthGuard } from './guards'
 import type { RememberTokenStore } from './remember-me'
 import { extractRememberCookie, getDefaultRememberTokenStore, REMEMBER_ROTATION_GRACE_SECONDS, revokePresentedRememberToken, revokeRememberTokens, setDefaultRememberTokenStore, verifyRememberCookie } from './remember-me'
@@ -1737,7 +1737,7 @@ export class Auth {
    * Register a named guard instance or lazy guard factory (e.g. `'admin'`, `'partner'`, `'web'`).
    */
   public static registerGuard<TUser = any>(
-    name: string,
+    name: AuthGuardName,
     guardOrFactory: AuthGuard<TUser> | AuthGuardFactory<TUser>,
   ): void {
     this.customGuards.set(name, guardOrFactory)
@@ -1747,7 +1747,7 @@ export class Auth {
   /**
    * Unregister a previously registered custom guard.
    */
-  public static unregisterGuard(name: string): void {
+  public static unregisterGuard(name: AuthGuardName): void {
     this.customGuards.delete(name)
     this.resolvedGuards.delete(name)
   }
@@ -1768,7 +1768,7 @@ export class Auth {
    * Switch the active default guard for the current request scope (or process when outside a request).
    * Mirrors Laravel's `Auth::shouldUse($name)`.
    */
-  public static shouldUse(name: string | undefined): void {
+  public static shouldUse(name: AuthGuardName | undefined): void {
     const state = authStateOrNull()
     if (state)
       state.defaultGuard = name
@@ -1790,7 +1790,7 @@ export class Auth {
    * Resolve a named auth guard (defaulting to the active default guard / `'api'`).
    * Supports independent `'api'`, `'web'`, and any custom guard registered via `Auth.registerGuard()`.
    */
-  public static guard<TUser = UserModel>(name?: string): AuthGuard<TUser> {
+  public static guard<TUser = UserModel>(name?: AuthGuardName): AuthGuard<TUser> {
     const target = name ?? this.defaultGuard()
 
     const cached = this.resolvedGuards.get(target)

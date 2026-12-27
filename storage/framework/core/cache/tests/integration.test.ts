@@ -144,4 +144,22 @@ describe('Cache Integration', () => {
     await cache.set('ow', 'second')
     expect(await cache.get('ow')).toBe('second')
   })
+
+  test('get and take return non-nullable defaults on cache miss', async () => {
+    const missingCount: number = await cache.get('missing-count', 0)
+    const computed: { ok: boolean } = await cache.get('missing-obj', () => ({ ok: true }))
+    const takenDefault: string = await cache.take('missing-take', 'fallback')
+    const memoDefault: number = await cache.memo().get('missing-memo', () => 99)
+    const taggedDefault: string = await cache.tags(['t']).get('missing-tag', 'tagged-default')
+
+    expect(missingCount).toBe(0)
+    expect(computed).toEqual({ ok: true })
+    expect(takenDefault).toBe('fallback')
+    expect(memoDefault).toBe(99)
+    expect(taggedDefault).toBe('tagged-default')
+
+    await cache.set('present-count', 7)
+    const hitCount: number = await cache.get('present-count', 0)
+    expect(hitCount).toBe(7)
+  })
 })

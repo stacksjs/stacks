@@ -219,7 +219,7 @@ export interface CacheOptions {
       /**
        * Ordered list of store names to try (e.g. `['redis', 'sqlite', 'memory']`)
        */
-      stores?: string[]
+      stores?: Array<'memory' | 'redis' | 'singlestore' | 'sqlite' | 'lru' | 'database'>
 
       /**
        * Suppress warning logs when failing over to the next store
@@ -237,9 +237,12 @@ export type CacheConfig = Partial<CacheOptions>
  */
 export interface CacheDriver {
   /**
-   * Get a cached value
+   * Get a cached value, optionally returning a non-nullable default (or lazily computed fallback) on miss.
    */
-  get: <T>(key: string) => Promise<T | undefined>
+  get: {
+    <T>(key: string): Promise<T | undefined>
+    <T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  }
 
   /**
    * Get multiple cached values
@@ -317,9 +320,12 @@ export interface CacheDriver {
   ttl: (key: string, ttl: number) => Promise<boolean>
 
   /**
-   * Get a value and delete it atomically
+   * Get a value and delete it atomically, optionally returning a non-nullable default on miss.
    */
-  take: <T>(key: string) => Promise<T | undefined>
+  take: {
+    <T>(key: string): Promise<T | undefined>
+    <T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  }
 
   /**
    * Store a value only if the key is absent or expired; true when stored.
@@ -388,7 +394,10 @@ export interface TaggedCacheScope {
   setForever: <T>(key: string, value: T) => Promise<boolean>
   remember: <T>(key: string, ttl: number, callback: () => T | Promise<T>) => Promise<T>
   rememberForever: <T>(key: string, callback: () => T | Promise<T>) => Promise<T>
-  get: <T>(key: string) => Promise<T | undefined>
+  get: {
+    <T>(key: string): Promise<T | undefined>
+    <T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  }
   has: (key: string) => Promise<boolean>
   flush: () => Promise<number>
 }
