@@ -1,8 +1,9 @@
+import type { IntervalSpec } from './interval'
 import { CarbonInterval } from './interval'
 import { DateTime } from './now'
 
 export type PeriodDateInput = DateTime | Date | string
-export type PeriodIntervalInput = CarbonInterval | string
+export type PeriodIntervalInput = CarbonInterval | IntervalSpec
 /** The zero-based step from the start date, including excluded and rejected dates. */
 export type PeriodFilter = (date: DateTime, index: number) => boolean
 

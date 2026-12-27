@@ -1,3 +1,4 @@
+import type { IanaTimeZone } from './zone'
 import { addCalendarMonths, isTimeZone } from './calendar'
 import { format } from './format'
 import { zonedFormatter } from './intl'
@@ -5,11 +6,13 @@ import { parse } from './parse'
 import { dateFromParts } from './parts'
 import { zonedTimeToUtc, zoneOffsetMinutes } from './zone'
 
+export type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6
+
 type DateInput = Date | string | number | DateTime
 
 interface FormatOptions {
   locale?: string
-  tz?: string
+  tz?: IanaTimeZone
 }
 
 export interface DiffForHumansOptions {
@@ -25,10 +28,10 @@ interface ZonedParts {
   hour: number
   minute: number
   second: number
-  dayOfWeek: number
+  dayOfWeek: DayOfWeek
 }
 
-const WEEKDAY_MAP: Record<string, number> = {
+const WEEKDAY_MAP: Record<string, DayOfWeek> = {
   Sun: 0,
   Mon: 1,
   Tue: 2,
@@ -68,7 +71,7 @@ function getZonedParts(date: Date, tz: string): ZonedParts {
   if (hour === 24) hour = 0
   const minute = Number.parseInt(get('minute'), 10)
   const second = Number.parseInt(get('second'), 10)
-  const dayOfWeek = WEEKDAY_MAP[get('weekday')] ?? date.getUTCDay()
+  const dayOfWeek: DayOfWeek = WEEKDAY_MAP[get('weekday')] ?? (date.getUTCDay() as DayOfWeek)
 
   return { year, month, day, hour, minute, second, dayOfWeek }
 }
@@ -86,9 +89,9 @@ export class DateTime {
   private static testNow: Date | null = null
 
   private readonly date: Date
-  private readonly _tz?: string
+  private readonly _tz?: IanaTimeZone
 
-  constructor(date?: DateInput, formatStr?: string, tz?: string) {
+  constructor(date?: DateInput, formatStr?: string, tz?: IanaTimeZone) {
     if (tz !== undefined && !isTimeZone(tz)) {
       throw new RangeError(`Unknown time zone "${tz}"`)
     }
@@ -141,7 +144,7 @@ export class DateTime {
       hour: this.date.getHours(),
       minute: this.date.getMinutes(),
       second: this.date.getSeconds(),
-      dayOfWeek: this.date.getDay(),
+      dayOfWeek: this.date.getDay() as DayOfWeek,
     }
   }
 
@@ -198,7 +201,7 @@ export class DateTime {
 
   // ── Timezone helpers ─────────────────────────────────
 
-  tz(zone: string): DateTime {
+  tz(zone: IanaTimeZone): DateTime {
     if (!isTimeZone(zone)) {
       throw new RangeError(`Unknown time zone "${zone}"`)
     }
@@ -341,7 +344,7 @@ export class DateTime {
   get hour(): number { return this.getParts().hour }
   get minute(): number { return this.getParts().minute }
   get second(): number { return this.getParts().second }
-  get dayOfWeek(): number { return this.getParts().dayOfWeek }
+  get dayOfWeek(): DayOfWeek { return this.getParts().dayOfWeek }
   get timestamp(): number { return this.date.getTime() }
 
   private fromZonedParts(
@@ -602,14 +605,14 @@ export class DateTime {
     return this.cloneWithDate(d)
   }
 
-  startOfWeek(weekStartsOn = 1): DateTime {
+  startOfWeek(weekStartsOn: DayOfWeek = 1): DateTime {
     const normalizedStart = ((Math.trunc(weekStartsOn) % 7) + 7) % 7
     const currentDay = this.dayOfWeek
     const diff = (currentDay - normalizedStart + 7) % 7
     return this.subDays(diff).startOfDay()
   }
 
-  endOfWeek(weekStartsOn = 1): DateTime {
+  endOfWeek(weekStartsOn: DayOfWeek = 1): DateTime {
     return this.startOfWeek(weekStartsOn).addDays(6).endOfDay()
   }
 

@@ -1,4 +1,6 @@
-export function detectNewline(string: string): string | undefined {
+export type NewlineType = '\r\n' | '\n'
+
+export function detectNewline(string: string): NewlineType | undefined {
   if (typeof string !== 'string') {
     throw new TypeError('Expected a string')
   }
@@ -15,6 +17,6 @@ export function detectNewline(string: string): string | undefined {
   return crlf > lf ? '\r\n' : '\n'
 }
 
-export function detectNewlineGraceful(string: string): string {
+export function detectNewlineGraceful(string: string): NewlineType {
   return (typeof string === 'string' && detectNewline(string)) || '\n'
 }

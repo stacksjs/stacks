@@ -355,11 +355,11 @@ export class Stringable {
     return [this.raw]
   }
 
-  detectIndent(): { amount: number, indent: string, type?: string | undefined } {
+  detectIndent(): u.IndentInfo {
     return u.detectIndent(this.raw)
   }
 
-  detectNewline(): string | undefined {
+  detectNewline(): u.NewlineType | undefined {
     return u.detectNewline(this.raw)
   }
 

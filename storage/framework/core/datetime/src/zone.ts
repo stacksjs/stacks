@@ -15,11 +15,78 @@
 import { zonedFormatter } from './intl'
 import { dateFromParts } from './parts'
 
+/**
+ * Common IANA time zone identifiers with an open string branch so any valid
+ * IANA zone continues to type-check while everyday zones autocomplete.
+ */
+// eslint-disable-next-line ts/no-empty-object-type
+export type IanaTimeZone =
+  | 'UTC'
+  | 'Africa/Cairo'
+  | 'Africa/Johannesburg'
+  | 'Africa/Lagos'
+  | 'Africa/Nairobi'
+  | 'America/Anchorage'
+  | 'America/Argentina/Buenos_Aires'
+  | 'America/Bogota'
+  | 'America/Chicago'
+  | 'America/Denver'
+  | 'America/Halifax'
+  | 'America/Lima'
+  | 'America/Los_Angeles'
+  | 'America/Mexico_City'
+  | 'America/New_York'
+  | 'America/Phoenix'
+  | 'America/Santiago'
+  | 'America/Sao_Paulo'
+  | 'America/Toronto'
+  | 'America/Vancouver'
+  | 'Asia/Bangkok'
+  | 'Asia/Dubai'
+  | 'Asia/Hong_Kong'
+  | 'Asia/Jakarta'
+  | 'Asia/Jerusalem'
+  | 'Asia/Kolkata'
+  | 'Asia/Manila'
+  | 'Asia/Riyadh'
+  | 'Asia/Seoul'
+  | 'Asia/Shanghai'
+  | 'Asia/Singapore'
+  | 'Asia/Taipei'
+  | 'Asia/Tokyo'
+  | 'Atlantic/Reykjavik'
+  | 'Australia/Adelaide'
+  | 'Australia/Brisbane'
+  | 'Australia/Melbourne'
+  | 'Australia/Perth'
+  | 'Australia/Sydney'
+  | 'Europe/Amsterdam'
+  | 'Europe/Athens'
+  | 'Europe/Berlin'
+  | 'Europe/Brussels'
+  | 'Europe/Dublin'
+  | 'Europe/Helsinki'
+  | 'Europe/Istanbul'
+  | 'Europe/Lisbon'
+  | 'Europe/London'
+  | 'Europe/Madrid'
+  | 'Europe/Oslo'
+  | 'Europe/Paris'
+  | 'Europe/Prague'
+  | 'Europe/Rome'
+  | 'Europe/Stockholm'
+  | 'Europe/Vienna'
+  | 'Europe/Warsaw'
+  | 'Europe/Zurich'
+  | 'Pacific/Auckland'
+  | 'Pacific/Honolulu'
+  | (string & {})
+
 const DAY_MS = 86_400_000
 const WALL_CLOCK = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/
 
 /** Offset of `timeZone` from UTC at `instant`, in minutes (New York in July: -240). */
-export function zoneOffsetMinutes(instant: Date, timeZone: string): number {
+export function zoneOffsetMinutes(instant: Date, timeZone: IanaTimeZone): number {
   const parts = zonedFormatter('en-US', {
     timeZone,
     hourCycle: 'h23',
@@ -64,7 +131,7 @@ export function zoneOffsetMinutes(instant: Date, timeZone: string): number {
  * zonedTimeToUtc('2026-10-01T20:00:00', 'America/New_York').toISOString()
  * // '2026-10-02T00:00:00.000Z'
  */
-export function zonedTimeToUtc(wallClock: string, timeZone: string): Date {
+export function zonedTimeToUtc(wallClock: string, timeZone: IanaTimeZone): Date {
   const match = WALL_CLOCK.exec(wallClock.trim())
   if (!match)
     throw new TypeError(`zonedTimeToUtc expects a wall-clock time like 2026-10-01T20:00:00, got "${wallClock}"`)
@@ -102,7 +169,7 @@ export function zonedTimeToUtc(wallClock: string, timeZone: string): Date {
  * This is the form schema.org Event `startDate` wants. A bare local time is
  * ambiguous and a `Z` time shows the wrong hour to anyone who reads it.
  */
-export function isoInZone(instant: Date, timeZone: string): string {
+export function isoInZone(instant: Date, timeZone: IanaTimeZone): string {
   const offset = zoneOffsetMinutes(instant, timeZone)
   const local = new Date(Math.floor(instant.getTime() / 1000) * 1000 + offset * 60_000)
   const sign = offset < 0 ? '-' : '+'

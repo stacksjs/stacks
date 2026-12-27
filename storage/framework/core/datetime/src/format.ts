@@ -1,3 +1,4 @@
+import type { IanaTimeZone } from './zone'
 import { parse } from './parse'
 import { dateFromParts } from './parts'
 import { zonedFormatter } from './intl'
@@ -6,7 +7,7 @@ type DateInput = Date | string
 
 interface FormatOptions {
   locale?: string
-  tz?: string
+  tz?: IanaTimeZone
 }
 
 function toDate(input: DateInput): Date {

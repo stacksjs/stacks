@@ -1,5 +1,5 @@
 export { DateTime, now } from './now'
-export type { DiffForHumansOptions } from './now'
+export type { DayOfWeek, DiffForHumansOptions } from './now'
 export { format } from './format'
 export { parse } from './parse'
 export { parseNaturalDate } from './natural'
@@ -19,12 +19,13 @@ export { format as dateFormat } from './format'
 
 // Wall-clock time in a named zone <-> the real instant (event feeds, schema.org).
 export { isoInZone, zonedTimeToUtc, zoneOffsetMinutes } from './zone'
+export type { IanaTimeZone } from './zone'
 export { addCalendarMonths, addDays, daysBetween, isCalendarDate, isTimeZone, minutesUntil, startOfIsoWeek, todayIn } from './calendar'
 
 export { localDateTime } from './local'
 
 export { CarbonInterval, DateInterval } from './interval'
-export type { IntervalHumanOptions, IntervalParts } from './interval'
+export type { DurationUnit, IntervalHumanOptions, IntervalParts, IntervalSpec } from './interval'
 
 export { CarbonPeriod, DatePeriod } from './period'
 export type { PeriodDateInput, PeriodFilter, PeriodIntervalInput } from './period'

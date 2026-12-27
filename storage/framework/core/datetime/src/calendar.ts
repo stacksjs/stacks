@@ -1,3 +1,4 @@
+import type { IanaTimeZone } from './zone'
 import { zonedFormatter } from './intl'
 import { zonedTimeToUtc } from './zone'
 
@@ -80,7 +81,7 @@ function fromDayNumber(day: number): string {
  * @example
  * todayIn('Pacific/Auckland', new Date('2026-10-18T12:00:00Z')) // '2026-10-19'
  */
-export function todayIn(timeZone: string, now: Date = new Date()): string {
+export function todayIn(timeZone: IanaTimeZone, now: Date = new Date()): string {
   if (!isTimeZone(timeZone)) throw new RangeError(`Unknown time zone "${String(timeZone)}"`)
   if (!Number.isFinite(now.getTime())) throw new RangeError('todayIn expects a valid instant')
   const parts = zonedFormatter('en-US', { timeZone, year: 'numeric', era: 'short', month: '2-digit', day: '2-digit' }).formatToParts(now)
@@ -122,7 +123,7 @@ export function startOfIsoWeek(ymd: string): string {
  * @example
  * minutesUntil('2026-10-25', '09:00', 'Europe/Berlin', new Date('2026-10-24T22:00:00Z')) // 600
  */
-export function minutesUntil(date: string, time: string, timeZone: string, now: Date = new Date()): number {
+export function minutesUntil(date: string, time: string, timeZone: IanaTimeZone, now: Date = new Date()): number {
   if (!isCalendarDate(date)) throw new RangeError(`minutesUntil expects a YYYY-MM-DD date, got "${String(date)}"`)
   if (typeof time !== 'string' || !CLOCK.test(time)) throw new RangeError(`minutesUntil expects HH:mm or HH:mm:ss, got "${String(time)}"`)
   if (!isTimeZone(timeZone)) throw new RangeError(`Unknown time zone "${String(timeZone)}"`)

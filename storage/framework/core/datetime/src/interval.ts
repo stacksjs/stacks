@@ -18,7 +18,7 @@ export interface IntervalHumanOptions {
   parts?: number
 }
 
-const UNIT_ALIASES: Record<string, keyof Omit<IntervalParts, 'inverted'>> = {
+const UNIT_ALIASES = {
   y: 'years',
   yr: 'years',
   yrs: 'years',
@@ -56,7 +56,21 @@ const UNIT_ALIASES: Record<string, keyof Omit<IntervalParts, 'inverted'>> = {
   msecs: 'milliseconds',
   millisecond: 'milliseconds',
   milliseconds: 'milliseconds',
-}
+} as const satisfies Record<string, keyof Omit<IntervalParts, 'inverted'>>
+
+export type DurationUnit = keyof typeof UNIT_ALIASES
+
+/**
+ * Duration spec accepted by `CarbonInterval.fromString()` / `CarbonPeriod`:
+ * human shorthand (`'1h'`, `'2 days'`), ISO-8601 (`'PT1H30M'`), or any compound
+ * duration string.
+ */
+// eslint-disable-next-line ts/no-empty-object-type
+export type IntervalSpec =
+  | `${number} ${DurationUnit}`
+  | `${number}${DurationUnit}`
+  | `P${string}`
+  | (string & {})
 
 const ISO_DURATION_RE = /^(-)?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/
 
@@ -131,7 +145,7 @@ export class CarbonInterval {
    * Parse a human duration string (`'1h 30m'`, `'2 days 4 hours'`, `'-15m'`)
    * or an ISO-8601 duration (`'P1Y2M3DT4H5M6S'`, `'PT1H30M'`).
    */
-  static fromString(spec: string): CarbonInterval {
+  static fromString(spec: IntervalSpec): CarbonInterval {
     const trimmed = spec.trim()
     if (!trimmed) {
       throw new RangeError('CarbonInterval.fromString expects a non-empty duration string')
@@ -185,7 +199,7 @@ export class CarbonInterval {
       matchedAny = true
 
       const value = Number.parseFloat(match[1]!)
-      const unitKey = UNIT_ALIASES[match[2]!.toLowerCase()]
+      const unitKey = (UNIT_ALIASES as Record<string, keyof Omit<IntervalParts, 'inverted'> | undefined>)[match[2]!.toLowerCase()]
       if (!unitKey) {
         throw new RangeError(`Unknown interval unit "${match[2]}" in "${spec}"`)
       }

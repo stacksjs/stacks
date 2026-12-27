@@ -2,8 +2,16 @@
 
 // Detect either spaces or tabs but not both to properly handle tabs for indentation and spaces for alignment
 const INDENT_REGEX = /^(?:( )+|\t+)/
-const INDENT_TYPE_SPACE = 'space'
-const INDENT_TYPE_TAB = 'tab'
+const INDENT_TYPE_SPACE = 'space' as const
+const INDENT_TYPE_TAB = 'tab' as const
+
+export type IndentType = typeof INDENT_TYPE_SPACE | typeof INDENT_TYPE_TAB
+
+export interface IndentInfo {
+  amount: number
+  type: IndentType | undefined
+  indent: string
+}
 
 /**
  * Make a Map that counts how many indents/unindents have occurred for a given size and how many lines follow a given indentation.
@@ -93,15 +101,15 @@ function makeIndentsMap(string: string, ignoreSingleSpaces: boolean = true) {
 }
 
 // Encode the indent type and amount as a string (e.g. 's4') for use as a compound key in the indents Map.
-function encodeIndentsKey(indentType: any, indentAmount: any) {
+function encodeIndentsKey(indentType: IndentType, indentAmount: number): string {
   const typeCharacter = indentType === INDENT_TYPE_SPACE ? 's' : 't'
   return typeCharacter + String(indentAmount)
 }
 
 // Extract the indent type and amount from a key of the indents Map.
-function decodeIndentsKey(indentsKey: any) {
+function decodeIndentsKey(indentsKey: string): { type: IndentType, amount: number } {
   const keyHasTypeSpace = indentsKey[0] === 's'
-  const type = keyHasTypeSpace ? INDENT_TYPE_SPACE : INDENT_TYPE_TAB
+  const type: IndentType = keyHasTypeSpace ? INDENT_TYPE_SPACE : INDENT_TYPE_TAB
 
   const amount = Number(indentsKey.slice(1))
 
@@ -110,8 +118,8 @@ function decodeIndentsKey(indentsKey: any) {
 
 // Return the key (e.g. 's4') from the indents Map that represents the most common indent,
 // or return undefined if there are no indents.
-function getMostUsedKey(indents: any) {
-  let result
+function getMostUsedKey(indents: Map<string, [number, number]>): string | undefined {
+  let result: string | undefined
   let maxUsed = 0
   let maxWeight = 0
 
@@ -126,12 +134,12 @@ function getMostUsedKey(indents: any) {
   return result
 }
 
-function makeIndentString(type: any, amount: any) {
+function makeIndentString(type: IndentType | undefined, amount: number): string {
   const indentCharacter = type === INDENT_TYPE_SPACE ? ' ' : '\t'
   return indentCharacter.repeat(amount)
 }
 
-export function detectIndent(string: string): { amount: number, type?: string, indent: string } {
+export function detectIndent(string: string): IndentInfo {
   if (typeof string !== 'string') {
     throw new TypeError('Expected a string')
   }
