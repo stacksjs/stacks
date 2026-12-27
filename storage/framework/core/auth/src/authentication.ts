@@ -2,6 +2,7 @@
 type UserModel = NonNullable<Awaited<ReturnType<typeof User.find>>>
 import type {
   AuthCredentials,
+  AuthenticatedUser,
   AuthToken,
   NewAccessToken,
   OAuthClientRow,
@@ -264,8 +265,8 @@ export class Auth {
   // where one request's user could surface in another's `Auth.user()`
   // call if the second request raced the first's middleware.
 
-  private static customGuards = new Map<string, AuthGuard<any> | AuthGuardFactory<any>>()
-  private static resolvedGuards = new Map<string, AuthGuard<any>>()
+  private static customGuards = new Map<string, AuthGuard<unknown, unknown, never> | AuthGuardFactory<unknown, unknown, never>>()
+  private static resolvedGuards = new Map<string, AuthGuard<unknown, unknown, never>>()
   private static defaultGuardName: string | undefined
 
   private static isDefaultApiGuard(): boolean {
@@ -294,7 +295,11 @@ export class Auth {
       : await User.make(row) as UserModel
   }
 
-  private static createApiGuard(): AuthGuard<UserModel> {
+  private static createApiGuard(): AuthGuard<
+    UserModel,
+    { user: UserModel, token: AuthToken, refreshToken?: string, expiresIn?: number } | null,
+    TokenCreateOptions
+  > {
     return {
       name: 'api',
       check: () => this.apiCheck(),
@@ -711,8 +716,14 @@ export class Auth {
   public static async login(credentials: AuthCredentials, options?: TokenCreateOptions): Promise<
     { user: UserModel, token: AuthToken, refreshToken?: string, expiresIn?: number } | null
   > {
-    if (!this.isDefaultApiGuard())
-      return await this.guard().login(credentials, options)
+    if (!this.isDefaultApiGuard()) {
+      return await this.guard().login(credentials, options) as {
+        user: UserModel
+        token: AuthToken
+        refreshToken?: string
+        expiresIn?: number
+      } | null
+    }
     return this.apiLogin(credentials, options)
   }
 
@@ -746,7 +757,12 @@ export class Auth {
     { user: UserModel, token: AuthToken, refreshToken?: string, expiresIn?: number } | null
   > {
     const result = !this.isDefaultApiGuard()
-      ? await this.guard().loginUsingId(userId, options)
+      ? await this.guard().loginUsingId(userId, options) as {
+        user: UserModel
+        token: AuthToken
+        refreshToken?: string
+        expiresIn?: number
+      } | null
       : await this.apiLoginUsingId(userId, options)
     // A magic link, a passkey, a second factor and social sign-in all end
     // here, so this is where a disabled account (stacksjs/stacks#3605) is
@@ -1740,11 +1756,18 @@ export class Auth {
   /**
    * Register a named guard instance or lazy guard factory (e.g. `'admin'`, `'partner'`, `'web'`).
    */
-  public static registerGuard<TUser = any>(
+  public static registerGuard<
+    TUser = AuthenticatedUser,
+    TLoginResult = unknown,
+    TLoginOptions = object,
+  >(
     name: AuthGuardName,
-    guardOrFactory: AuthGuard<TUser> | AuthGuardFactory<TUser>,
+    guardOrFactory: AuthGuard<TUser, TLoginResult, TLoginOptions> | AuthGuardFactory<TUser, TLoginResult, TLoginOptions>,
   ): void {
-    this.customGuards.set(name, guardOrFactory)
+    this.customGuards.set(
+      name,
+      guardOrFactory as unknown as AuthGuard<unknown, unknown, never> | AuthGuardFactory<unknown, unknown, never>,
+    )
     this.resolvedGuards.delete(name)
   }
 
@@ -1794,30 +1817,39 @@ export class Auth {
    * Resolve a named auth guard (defaulting to the active default guard / `'api'`).
    * Supports independent `'api'`, `'web'`, and any custom guard registered via `Auth.registerGuard()`.
    */
+  public static guard<TUser = UserModel>(name: 'web'): StatefulAuthGuard<TUser>
+  public static guard<TUser = UserModel>(
+    name: 'api',
+  ): AuthGuard<
+    TUser,
+    { user: TUser, token: AuthToken, refreshToken?: string, expiresIn?: number } | null,
+    TokenCreateOptions
+  >
+  public static guard<TUser = UserModel>(name?: AuthGuardName): AuthGuard<TUser>
   public static guard<TUser = UserModel>(name?: AuthGuardName): AuthGuard<TUser> {
     const target = name ?? this.defaultGuard()
 
     const cached = this.resolvedGuards.get(target)
     if (cached)
-      return cached as AuthGuard<TUser>
+      return cached as unknown as AuthGuard<TUser>
 
     const custom = this.customGuards.get(target)
 
     if (custom) {
       const instance = typeof custom === 'function' ? custom(target) : custom
       this.resolvedGuards.set(target, instance)
-      return instance as AuthGuard<TUser>
+      return instance as unknown as AuthGuard<TUser>
     }
 
     if (target === 'api') {
       const apiGuard = this.createApiGuard()
-      this.resolvedGuards.set('api', apiGuard)
+      this.resolvedGuards.set('api', apiGuard as unknown as AuthGuard<unknown, unknown, never>)
       return apiGuard as unknown as AuthGuard<TUser>
     }
 
     if (target === 'web') {
       const webGuard = this.createWebGuard()
-      this.resolvedGuards.set('web', webGuard)
+      this.resolvedGuards.set('web', webGuard as unknown as AuthGuard<unknown, unknown, never>)
       return webGuard as unknown as AuthGuard<TUser>
     }
 

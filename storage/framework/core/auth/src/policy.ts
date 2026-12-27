@@ -32,7 +32,7 @@ import { AuthorizationResponse } from './gate'
 // The signed-in user, as `Gate` receives it.
 type UserModel = GateUser
 
-export abstract class BasePolicy<T = any> {
+export abstract class BasePolicy<T = unknown> {
   /**
    * Perform pre-authorization checks.
    * Return true to allow, false to deny, or null to continue to specific method.

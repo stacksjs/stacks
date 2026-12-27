@@ -25,7 +25,7 @@ type UserModel = GateUser
 /**
  * Gate callback function type
  */
-export type GateCallback<T = any> = (_user: UserModel | null, ..._args: T[]) => boolean | Promise<boolean> | AuthorizationResponse
+export type GateCallback<T = never> = (_user: UserModel | null, ..._args: T[]) => boolean | Promise<boolean> | AuthorizationResponse
 
 /** An ability name defined by one of the application's gates. */
 export type GateName = keyof AppGates extends never ? string : keyof AppGates & string
@@ -59,8 +59,8 @@ export type Ability = GateName | PolicyAbility | (string & {})
  */
 export type AbilityArgs<A extends Ability>
   = A extends keyof AppGates
-    ? (AppGates[A] extends readonly unknown[] ? AppGates[A] : any[])
-    : any[]
+    ? (AppGates[A] extends readonly unknown[] ? AppGates[A] : unknown[])
+    : unknown[]
 
 /** A policy class name, as narrow as the application has made it. */
 export type PolicyName = keyof PolicyClasses extends never ? string : keyof PolicyClasses & string
@@ -161,7 +161,7 @@ export function defineGates<const T extends GatesDefinition>(
  * underlying ability check) is index-compatible with the catch-all
  * `[key: string]: PolicyMethod | undefined` signature on `Policy`.
  */
-export type PolicyMethod<T = any> = (_user: UserModel | null, _model?: T, ..._args: any[]) => boolean | null | Promise<boolean | null> | AuthorizationResponse
+export type PolicyMethod<T = never> = (_user: UserModel | null, _model: T, ..._args: never[]) => boolean | null | Promise<boolean | null> | AuthorizationResponse
 
 /**
  * Method names that live on `BasePolicy.prototype` (or `Object`) and must
@@ -258,7 +258,7 @@ export class AuthorizationException extends Error {
 /**
  * Policy class interface
  */
-export interface Policy<T = any> {
+export interface Policy<T = unknown> {
   /** Called before any other policy method */
   before?(user: UserModel | null, ability: string): boolean | null | Promise<boolean | null>
 
@@ -288,7 +288,7 @@ export interface Policy<T = any> {
 }
 
 /** Any policy class constructor (including `BasePolicy<T>` subclasses). */
-export type PolicyConstructor = new () => Policy<any> | { before?: Policy['before'] }
+export type PolicyConstructor = new () => Policy<never> | { before?: Policy['before'] }
 
 /**
  * Gate registry state
@@ -365,8 +365,11 @@ const state = processGateState()
  * define('edit-settings', (user) => user?.isAdmin)
  * define('update-post', (user, post) => user?.id === post.userId)
  */
-export function define<T = any>(ability: Ability, callback: GateCallback<T>): void {
-  state.gates.set(ability, callback)
+export function define<TArgs extends unknown[] = unknown[]>(
+  ability: Ability,
+  callback: (_user: UserModel | null, ..._args: TArgs) => boolean | Promise<boolean> | AuthorizationResponse,
+): void {
+  state.gates.set(ability, callback as unknown as GateCallback)
 }
 
 /**
@@ -448,7 +451,7 @@ export async function cannot<const A extends Ability>(ability: A, user: UserMode
  * no single tuple that is correct for the call. The single-ability functions
  * above are where the declaration can be enforced.
  */
-export async function any(abilities: readonly Ability[], user: UserModel | null, ...args: any[]): Promise<boolean> {
+export async function any(abilities: readonly Ability[], user: UserModel | null, ...args: unknown[]): Promise<boolean> {
   for (const ability of abilities) {
     if (await check(ability, user, ...args)) {
       return true
@@ -463,7 +466,7 @@ export async function any(abilities: readonly Ability[], user: UserModel | null,
  * @example
  * if (await all(['view', 'update'], user, post)) { ... }
  */
-export async function all(abilities: readonly Ability[], user: UserModel | null, ...args: any[]): Promise<boolean> {
+export async function all(abilities: readonly Ability[], user: UserModel | null, ...args: unknown[]): Promise<boolean> {
   if (abilities.length === 0)
     return false
   for (const ability of abilities) {
@@ -477,7 +480,7 @@ export async function all(abilities: readonly Ability[], user: UserModel | null,
 /**
  * Check if the user can perform none of the given abilities
  */
-export async function none(abilities: readonly Ability[], user: UserModel | null, ...args: any[]): Promise<boolean> {
+export async function none(abilities: readonly Ability[], user: UserModel | null, ...args: unknown[]): Promise<boolean> {
   return !(await any(abilities, user, ...args))
 }
 
@@ -542,7 +545,7 @@ export async function inspect<const A extends Ability>(ability: A, user: UserMod
  * WITHOUT running the before/after callbacks. `inspect()` owns those so they
  * apply uniformly to every path.
  */
-async function resolveAbility(ability: string, user: UserModel | null, args: any[]): Promise<AuthorizationResponse> {
+async function resolveAbility(ability: string, user: UserModel | null, args: unknown[]): Promise<AuthorizationResponse> {
   // Check for policy first (if model is passed)
   const model = args[0]
   if (model && typeof model === 'object') {
@@ -557,7 +560,7 @@ async function resolveAbility(ability: string, user: UserModel | null, args: any
   // Check inline gate
   const gate = state.gates.get(ability)
   if (gate) {
-    return normalizeResponse(await gate(user, ...args))
+    return normalizeResponse(await gate(user, ...(args as never[])))
   }
 
   // No gate or policy found - deny by default
@@ -580,15 +583,15 @@ async function resolveAbility(ability: string, user: UserModel | null, args: any
  * gate, and `inspectFor` denies, having nowhere else to look.
  */
 async function runPolicy(
-  policyClass: new () => any,
+  policyClass: PolicyConstructor,
   ability: string,
   user: UserModel | null,
-  args: any[],
+  args: unknown[],
 ): Promise<AuthorizationResponse | null> {
-  const policyInstance = new policyClass()
+  const policyInstance = new policyClass() as Record<string, unknown>
 
-  if (policyInstance.before) {
-    const beforeResult = await policyInstance.before(user, ability)
+  if (typeof policyInstance.before === 'function') {
+    const beforeResult = await (policyInstance.before as NonNullable<Policy['before']>)(user, ability)
     if (beforeResult === true)
       return AuthorizationResponse.allow()
     if (beforeResult === false)
@@ -602,7 +605,8 @@ async function runPolicy(
   if (typeof method !== 'function')
     return null
 
-  const result = await method.call(policyInstance, user, ...args)
+  const [model, ...rest] = args
+  const result = await method.call(policyInstance, user, model as never, ...(rest as never[]))
   // null is "no opinion", and the policy resolution path for this ability is
   // already exhausted, so it means no.
   return normalizeResponse(result ?? false)
@@ -639,7 +643,7 @@ export async function inspectFor(
   model: string | { name: string },
   ability: Ability,
   user: UserModel | null,
-  ...args: any[]
+  ...args: unknown[]
 ): Promise<AuthorizationResponse | null> {
   const modelName = typeof model === 'string' ? model : model.name
   const policyClass = state.policies.get(modelName)
@@ -687,7 +691,7 @@ export async function allowsFor(
   model: string | { name: string },
   ability: Ability,
   user: UserModel | null,
-  ...args: any[]
+  ...args: unknown[]
 ): Promise<boolean> {
   const response = await inspectFor(model, ability, user, ...args)
   return response ? response.isAllowed : true
@@ -696,8 +700,8 @@ export async function allowsFor(
 /**
  * Core check implementation
  */
-async function check(ability: string, user: UserModel | null, ...args: any[]): Promise<boolean> {
-  const response = await inspect(ability, user, ...args)
+async function check(ability: string, user: UserModel | null, ...args: unknown[]): Promise<boolean> {
+  const response = await inspect(ability, user, ...(args as never[]))
   return response.isAllowed
 }
 
@@ -737,7 +741,7 @@ function normalizeResponse(result: boolean | AuthorizationResponse): Authorizati
 /**
  * Get a policy instance for a model
  */
-export function getPolicyFor<T = any>(model: T): Policy<T> | null {
+export function getPolicyFor<T = unknown>(model: T): Policy<T> | null {
   if (!model || typeof model !== 'object') {
     return null
   }

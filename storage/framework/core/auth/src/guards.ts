@@ -26,7 +26,7 @@ import { rememberMeAllowed } from './session-policy'
 /**
  * Standard multi-guard authentication contract (Laravel Auth Guard parity).
  */
-export interface AuthGuard<TUser = AuthenticatedUser, TLoginResult = any, TLoginOptions = object> {
+export interface AuthGuard<TUser = AuthenticatedUser, TLoginResult = unknown, TLoginOptions = object> {
   readonly name: string
   check: () => Promise<boolean>
   guest: () => Promise<boolean>
@@ -47,7 +47,8 @@ export interface AuthGuard<TUser = AuthenticatedUser, TLoginResult = any, TLogin
 /**
  * Factory function that creates a guard instance on demand.
  */
-export type AuthGuardFactory<TUser = AuthenticatedUser> = (name: string) => AuthGuard<TUser>
+// eslint-disable-next-line pickier/no-unused-vars
+export type AuthGuardFactory<TUser = AuthenticatedUser, TLoginResult = unknown, TLoginOptions = object> = (name: string) => AuthGuard<TUser, TLoginResult, TLoginOptions>
 
 /**
  * User provider contract for custom and stateful guards (e.g. `web`, `admin`, `partner`).
@@ -84,7 +85,7 @@ export interface StatefulGuardOptions<TUser = AuthenticatedUser> {
   getUserId?: (user: TUser) => number | string | undefined
 }
 
-interface GuardScopedState<TUser = any> {
+interface GuardScopedState<TUser = AuthenticatedUser> {
   user?: TUser
   viaRemember: boolean
   rotatedRememberCookie?: string
@@ -93,16 +94,26 @@ interface GuardScopedState<TUser = any> {
 
 const GUARD_REQUEST_STATE_KEY = Symbol.for('stacks.authGuardStates')
 
-function getRequestGuardMap(): Map<string, GuardScopedState> | null {
+function getRequestGuardMap(): Map<string, GuardScopedState<unknown>> | null {
   const req = getCurrentRequest() as (EnhancedRequest & { [k: symbol]: unknown }) | undefined
   if (!req)
     return null
-  let map = req[GUARD_REQUEST_STATE_KEY] as Map<string, GuardScopedState> | undefined
+  let map = req[GUARD_REQUEST_STATE_KEY] as Map<string, GuardScopedState<unknown>> | undefined
   if (!map) {
     map = new Map()
     ;(req as Record<symbol, unknown>)[GUARD_REQUEST_STATE_KEY] = map
   }
   return map
+}
+
+export interface StatefulGuardLoginResult<TUser = AuthenticatedUser> {
+  user: TUser
+  rememberCookie?: string
+}
+
+export interface StatefulGuardLoginOptions {
+  remember?: boolean
+  maxAge?: number
 }
 
 /**
@@ -114,7 +125,8 @@ function getRequestGuardMap(): Map<string, GuardScopedState> | null {
  * request (CLI / jobs / direct unit tests), state lives on the guard instance
  * itself until `logout()` or `clearState()`.
  */
-export class StatefulAuthGuard<TUser = AuthenticatedUser> implements AuthGuard<TUser> {
+export class StatefulAuthGuard<TUser = AuthenticatedUser>
+  implements AuthGuard<TUser, StatefulGuardLoginResult<TUser> | null, StatefulGuardLoginOptions> {
   public readonly name: string
   private readonly options: StatefulGuardOptions<TUser>
   private fallbackState: GuardScopedState<TUser> = { viaRemember: false, loggedOut: false }
@@ -395,7 +407,7 @@ export class StatefulAuthGuard<TUser = AuthenticatedUser> implements AuthGuard<T
 /**
  * Convenience helper for defining a custom stateful guard.
  */
-export function createGuard<TUser = any>(
+export function createGuard<TUser = AuthenticatedUser>(
   name: string,
   options: StatefulGuardOptions<TUser>,
 ): StatefulAuthGuard<TUser> {
