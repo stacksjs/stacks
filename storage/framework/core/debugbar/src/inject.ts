@@ -194,14 +194,31 @@ export function injectDebugbarResponse(response: Response, options: InjectOption
   })()
 }
 
+export interface ServerTimingMetrics {
+  /** Total request duration in milliseconds. */
+  totalMs?: number
+  /** Total SQL query duration in milliseconds. */
+  sqlMs?: number
+  /** Number of SQL statements executed during the request. */
+  queryCount?: number
+}
+
 /**
  * `response` carrying the record id, as `X-Debugbar-Id` and as a
- * `Server-Timing` entry.
+ * `Server-Timing` entry (with optional `app` and `sql` durations for
+ * Chrome DevTools' Network Timing waterfall).
  */
-export function withRecordId(response: Response, id: string): Response {
+export function withRecordId(response: Response, id: string, metrics?: ServerTimingMetrics): Response {
   const stamped = withHeader(response, DEBUGBAR_ID_HEADER, id)
   const timing = stamped.headers.get('server-timing')
-  const entry = `debugbar;desc="${id}"`
+  const parts = [`debugbar;desc="${id}"`]
+  if (metrics && typeof metrics.totalMs === 'number' && Number.isFinite(metrics.totalMs))
+    parts.push(`app;dur=${Math.max(0, metrics.totalMs).toFixed(2)};desc="Total"`)
+  if (metrics && typeof metrics.queryCount === 'number' && metrics.queryCount > 0) {
+    const dur = typeof metrics.sqlMs === 'number' && Number.isFinite(metrics.sqlMs) ? Math.max(0, metrics.sqlMs).toFixed(2) : '0.00'
+    parts.push(`sql;dur=${dur};desc="${metrics.queryCount} ${metrics.queryCount === 1 ? 'query' : 'queries'}"`)
+  }
+  const entry = parts.join(', ')
   return withHeader(stamped, 'Server-Timing', timing ? `${timing}, ${entry}` : entry)
 }
 

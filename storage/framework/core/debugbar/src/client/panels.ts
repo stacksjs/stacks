@@ -34,6 +34,7 @@ export interface PanelHost {
   select: (id: string) => void
   recent: () => Promise<Array<{ id: string, startedAt: string, summary: DebugbarSummary }>>
   clearRecords: () => Promise<void>
+  clearLocal?: () => void
   prefs: { follow: boolean, interpolate: boolean }
   /** Records listed from the server by "Load recent", kept across redraws. */
   serverEntries?: Entry[]
@@ -167,6 +168,17 @@ function queryRow(query: QueryEntry, index: number, slowest: number, host: Panel
   return row
 }
 
+function normalizeQueryShape(sql: string): string {
+  return sql
+    .replace(/'(?:[^']|'')*'/g, '?')
+    .replace(/\$\d+/g, '?')
+    .replace(/\b\d+(?:\.\d+)?\b/g, '?')
+    .replace(/\bIN\s*\([^)]*\)/gi, 'IN (?)')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+}
+
 export function queriesPanel(record: DebugbarRecord, host: PanelHost): HTMLElement {
   const queries = section<QueriesSection>(record, 'queries')
   if (!queries || queries.statements.length === 0)
@@ -175,7 +187,7 @@ export function queriesPanel(record: DebugbarRecord, host: PanelHost): HTMLEleme
   const slowest = Math.max(...queries.statements.map(query => query.duration))
   const list = h('ul', { class: 'rows' })
   const search = h('input', { 'class': 'input', 'type': 'search', 'placeholder': 'Filter statements', 'aria-label': 'Filter statements' })
-  const filters = { slow: false, duplicates: false, sortByTime: false }
+  const filters = { slow: false, duplicates: false, sortByTime: false, groupByShape: false }
   const toggle = (label: string, key: keyof typeof filters, count?: number): HTMLButtonElement => {
     const button = h('button', { 'class': 'btn', 'type': 'button', 'aria-pressed': 'false' }, count === undefined ? label : `${label} ${count}`)
     button.addEventListener('click', safe(() => {
@@ -203,9 +215,66 @@ export function queriesPanel(record: DebugbarRecord, host: PanelHost): HTMLEleme
       rows = rows.filter(({ query }) => query.slow)
     if (filters.duplicates)
       rows = rows.filter(({ query }) => query.duplicates || (query.similar ?? 0) > 1)
+    clear(list)
+
+    if (filters.groupByShape) {
+      const grouped = new Map<string, { sample: QueryEntry, count: number, totalMs: number, maxMs: number, slowCount: number, source?: string }>()
+      for (const { query } of rows) {
+        const shape = normalizeQueryShape(query.sql)
+        const cur = grouped.get(shape)
+        if (cur) {
+          cur.count++
+          cur.totalMs += query.duration
+          if (query.duration > cur.maxMs)
+            cur.maxMs = query.duration
+          if (query.slow)
+            cur.slowCount++
+          if (!cur.source && query.source)
+            cur.source = query.source
+        }
+        else {
+          grouped.set(shape, {
+            sample: query,
+            count: 1,
+            totalMs: query.duration,
+            maxMs: query.duration,
+            slowCount: query.slow ? 1 : 0,
+            source: query.source,
+          })
+        }
+      }
+      const groups = [...grouped.values()].sort((a, b) => b.totalMs - a.totalMs || b.count - a.count)
+      const totalSqlMs = Math.max(groups.reduce((acc, g) => acc + g.totalMs, 0), 0.01)
+      for (const group of groups) {
+        const pct = Math.min(100, Math.max(4, Math.round(group.totalMs / totalSqlMs * 100)))
+        const avg = group.totalMs / group.count
+        list.appendChild(h('li', { class: 'row' },
+          h('div', { class: 'main' },
+            highlight(group.sample.sql),
+            h('div', { class: 'meta' },
+              h('span', { class: group.count > 1 ? 'tag warn' : 'tag' }, `×${group.count}`),
+              h('span', null, `avg ${ms(avg)}`),
+              group.count > 1 && h('span', null, `max ${ms(group.maxMs)}`),
+              h('span', null, `${Math.round(group.totalMs / totalSqlMs * 100)}% of SQL`),
+              group.slowCount > 0 && h('span', { class: 'tag warn' }, `${group.slowCount} slow`),
+              group.source && h('span', { class: 'dim' }, group.source),
+            ),
+          ),
+          h('div', { class: 'side' },
+            h('span', { class: `meter${group.count > 2 || group.slowCount > 0 ? ' warn' : ''}`, title: 'Share of total SQL time' }, h('i', { style: `width:${pct}%` })),
+            h('span', { class: 'num' }, ms(group.totalMs)),
+            copyButton(() => group.sample.sql),
+          ),
+        ))
+      }
+      if (groups.length === 0)
+        list.appendChild(h('li', { class: 'empty' }, 'Nothing matches.'))
+      shown.textContent = `${groups.length} ${groups.length === 1 ? 'shape' : 'shapes'} (${rows.length} queries)`
+      return
+    }
+
     if (filters.sortByTime)
       rows = [...rows].sort((a, b) => b.query.duration - a.query.duration)
-    clear(list)
     for (const { query, index } of rows)
       list.appendChild(queryRow(query, index, slowest, host))
     if (rows.length === 0)
@@ -222,16 +291,20 @@ export function queriesPanel(record: DebugbarRecord, host: PanelHost): HTMLEleme
   if (queries.dropped > 0)
     callouts.push(h('div', { class: 'callout' }, h('p', null, `${queries.dropped} more statements ran and were not kept. Raise debugbar.queries.maxQueries to see them.`)))
 
+  const reqDuration = Math.max(record.summary.duration || 0, 0)
+  const sqlShare = reqDuration > 0 ? ` (${Math.min(100, Math.round(queries.duration / reqDuration * 100))}% of req)` : ''
+
   return h('div', null,
     h('div', { class: 'toolbar' },
       search,
       toggle('Slow', 'slow', queries.slow),
       toggle('Repeated', 'duplicates', queries.duplicates),
       toggle('Slowest first', 'sortByTime'),
+      toggle('Group by shape', 'groupByShape'),
       bindingsToggle,
       h('span', { class: 'grow' }),
       shown,
-      h('span', { class: 'stat' }, h('b', null, String(queries.count)), ' statements in ', h('b', null, ms(queries.duration))),
+      h('span', { class: 'stat' }, h('b', null, String(queries.count)), ' statements in ', h('b', null, ms(queries.duration)), sqlShare),
       queries.failed > 0 && h('span', { class: 'tag bad' }, `${queries.failed} failed`),
       copyButton(() => queries.statements.map(query => `${interpolate(query.sql, query.params)};`).join('\n'), 'Copy all'),
     ),
@@ -270,7 +343,10 @@ export function timelinePanel(record: DebugbarRecord): HTMLElement {
   const timeline = section<{ duration: number, measures: MeasureEntry[], memory?: { rss: number, heapUsed: number } }>(record, 'timeline')
   const queries = section<QueriesSection>(record, 'queries')
   const total = Math.max(timeline?.duration ?? record.summary.duration, 0.01)
-  const spans: Array<MeasureEntry & { slow?: boolean }> = [
+  const sqlDur = queries?.duration ?? 0
+  const appDur = Math.max(0, total - sqlDur)
+  const sqlPct = Math.min(100, Math.round(sqlDur / total * 100))
+  const allSpans: Array<MeasureEntry & { slow?: boolean }> = [
     { label: `${record.summary.method} ${record.summary.path}`, start: 0, duration: total, group: 'request' },
     ...(timeline?.measures ?? []),
     ...(queries?.statements ?? []).map((query, index) => ({
@@ -281,21 +357,76 @@ export function timelinePanel(record: DebugbarRecord): HTMLElement {
       slow: query.slow,
     })),
   ]
-  spans.sort((a, b) => a.start - b.start || b.duration - a.duration)
+  allSpans.sort((a, b) => a.start - b.start || b.duration - a.duration)
 
   const percent = (value: number): string => `${Math.min(100, Math.max(0, value / total * 100)).toFixed(3)}%`
+  const rowsHost = h('div')
+  const filters = { hideQueries: false, slowOnly: false }
+  const draw = (): void => {
+    clear(rowsHost)
+    const visible = allSpans.filter((span) => {
+      if (span.group === 'request')
+        return true
+      if (filters.hideQueries && span.group === 'query')
+        return false
+      if (filters.slowOnly && !span.slow && span.duration < total * 0.1)
+        return false
+      return true
+    })
+    for (const span of visible) {
+      rowsHost.appendChild(h('div', { class: 'tl-row', title: `${span.label}\nStarts at ${ms(span.start)}, takes ${ms(span.duration)}` },
+        h('div', { class: 'tl-label' }, span.group === 'middleware' ? `middleware: ${span.label}` : span.label),
+        h('div', { class: 'tl-track' }, h('span', { class: `tl-bar g-${span.group}${span.slow ? ' slow' : ''}`, style: `left:${percent(span.start)};width:${percent(span.duration)}` })),
+        h('div', { class: 'num' }, ms(span.duration)),
+      ))
+    }
+  }
+  const makeToggle = (label: string, key: keyof typeof filters): HTMLButtonElement => {
+    const btn = h('button', { 'class': 'btn', 'type': 'button', 'aria-pressed': 'false' }, label)
+    btn.addEventListener('click', safe(() => {
+      filters[key] = !filters[key]
+      btn.setAttribute('aria-pressed', String(filters[key]))
+      draw()
+    }))
+    return btn
+  }
+  draw()
+
+  const buildPerfReport = (): string => {
+    const lines = [
+      `### ${record.summary.method} ${record.summary.path} (${record.summary.status})`,
+      `- **Total:** ${ms(total)}${queries && queries.count > 0 ? ` (App: ${ms(appDur)} · SQL: ${ms(sqlDur)} / ${sqlPct}%)` : ''}`,
+    ]
+    if (queries && queries.count > 0)
+      lines.push(`- **Queries:** ${queries.count} statements (${queries.slow} slow, ${queries.duplicates} duplicates, ${queries.nPlusOne.length} N+1)`)
+    if (timeline?.memory)
+      lines.push(`- **Memory:** ${bytes(timeline.memory.rss)} RSS / ${bytes(timeline.memory.heapUsed)} heap`)
+    if (queries && queries.nPlusOne.length > 0) {
+      lines.push('- **N+1 hotspots:**')
+      for (const n of queries.nPlusOne.slice(0, 5))
+        lines.push(`  - ×${n.count}${n.source ? ` (${n.source})` : ''}: \`${n.sample.replace(/\s+/g, ' ').slice(0, 120)}\``)
+    }
+    if (queries && queries.statements.length > 0) {
+      const top = [...queries.statements].sort((a, b) => b.duration - a.duration).slice(0, 3)
+      lines.push('- **Slowest queries:**')
+      for (const q of top)
+        lines.push(`  - ${ms(q.duration)}${q.source ? ` (${q.source})` : ''}: \`${q.sql.replace(/\s+/g, ' ').slice(0, 120)}\``)
+    }
+    return lines.join('\n')
+  }
+
   return h('div', { class: 'tl' },
     h('div', { class: 'toolbar', style: 'position:static;padding:0 0 8px;border:0' },
       h('span', { class: 'stat' }, 'Total ', h('b', null, ms(total))),
-      queries && queries.count > 0 && h('span', { class: 'stat' }, 'Queries ', h('b', null, ms(queries.duration))),
-      timeline?.memory && h('span', { class: 'stat' }, 'Memory ', h('b', null, bytes(timeline.memory.rss)), ' resident, ', h('b', null, bytes(timeline.memory.heapUsed)), ' heap'),
+      queries && queries.count > 0 && h('span', { class: 'stat' }, 'App ', h('b', null, ms(appDur)), ` (${100 - sqlPct}%) · Queries `, h('b', null, ms(sqlDur)), ` (${sqlPct}%)`),
+      timeline?.memory && h('span', { class: 'stat' }, 'Memory ', h('b', null, bytes(timeline.memory.rss)), ' RSS, ', h('b', null, bytes(timeline.memory.heapUsed)), ' heap'),
+      h('span', { class: 'grow' }),
+      queries && queries.count > 0 && makeToggle('Hide queries', 'hideQueries'),
+      allSpans.length > 3 && makeToggle('Slow only', 'slowOnly'),
+      copyButton(buildPerfReport, 'Copy perf report'),
     ),
     h('div', { class: 'tl-axis' }, h('div', null, 'Span'), h('div', null, h('span', null, '0'), h('span', null, ms(total / 2)), h('span', null, ms(total))), h('div', { class: 'num' }, 'Time')),
-    spans.map(span => h('div', { class: 'tl-row', title: `${span.label}\nStarts at ${ms(span.start)}, takes ${ms(span.duration)}` },
-      h('div', { class: 'tl-label' }, span.group === 'middleware' ? `middleware: ${span.label}` : span.label),
-      h('div', { class: 'tl-track' }, h('span', { class: `tl-bar g-${span.group}${span.slow ? ' slow' : ''}`, style: `left:${percent(span.start)};width:${percent(span.duration)}` })),
-      h('div', { class: 'num' }, ms(span.duration)),
-    )),
+    rowsHost,
   )
 }
 
@@ -430,23 +561,52 @@ interface RequestSection {
   response: { status: number, headers: Record<string, string>, contentType?: string, size?: number }
 }
 
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`
+}
+
+function buildCurlCommand(request: RequestSection): string {
+  const origin = typeof location !== 'undefined' ? location.origin : (request.host ? `http://${request.host}` : 'http://localhost')
+  const url = /^https?:\/\//i.test(request.url) ? request.url : `${origin}${request.url.startsWith('/') ? '' : '/'}${request.url}`
+  const parts = ['curl', '-X', request.method.toUpperCase(), shellQuote(url)]
+  for (const [name, value] of Object.entries(request.headers)) {
+    const lower = name.toLowerCase()
+    if (lower === 'host' || lower === 'content-length' || lower === 'connection' || value === '[redacted]')
+      continue
+    parts.push('-H', shellQuote(`${name}: ${value}`))
+  }
+  if (request.input !== undefined && !['GET', 'HEAD'].includes(request.method.toUpperCase())) {
+    const body = typeof request.input === 'string' ? request.input : JSON.stringify(request.input)
+    parts.push('--data-raw', shellQuote(body))
+  }
+  return parts.join(' ')
+}
+
 export function requestPanel(record: DebugbarRecord): HTMLElement {
   const request = section<RequestSection>(record, 'request')
   if (!request)
     return empty('The request section was not collected.')
   const pairs = (object: Record<string, unknown>): Array<[string, unknown]> => Object.entries(object).sort(([a], [b]) => a.localeCompare(b))
-  return h('div', { class: 'pad' },
-    h('h3', null, 'Request'),
-    keyValues([['method', request.method], ['url', request.url], ['host', request.host], ['content type', request.contentType], ['record', record.id], ['served by', record.summary.process === 'views' ? 'views server' : 'API server']]),
-    Object.keys(request.query).length > 0 && [h('h3', null, 'Query'), keyValues(pairs(request.query))],
-    request.input !== undefined && [h('h3', null, 'Input'), tree(request.input)],
-    h('h3', null, 'Request headers'),
-    keyValues(pairs(request.headers)),
-    request.cookies.length > 0 && [h('h3', null, 'Cookies (names only)'), h('div', { class: 'mono' }, request.cookies.join(', '))],
-    h('h3', null, 'Response'),
-    keyValues([['status', request.response.status], ['content type', request.response.contentType], ['size', request.response.size === undefined ? 'streamed' : bytes(request.response.size)]]),
-    h('h3', null, 'Response headers'),
-    keyValues(pairs(request.response.headers)),
+  return h('div', null,
+    h('div', { class: 'toolbar' },
+      h('span', { class: 'stat' }, h('b', null, request.method), ' ', h('span', { class: 'mono' }, request.url)),
+      h('span', { class: 'grow' }),
+      copyButton(() => buildCurlCommand(request), 'Copy cURL'),
+      copyButton(() => JSON.stringify(record, null, 2), 'Copy JSON'),
+    ),
+    h('div', { class: 'pad' },
+      h('h3', null, 'Request'),
+      keyValues([['method', request.method], ['url', request.url], ['host', request.host], ['content type', request.contentType], ['record', record.id], ['served by', record.summary.process === 'views' ? 'views server' : 'API server']]),
+      Object.keys(request.query).length > 0 && [h('h3', null, 'Query'), keyValues(pairs(request.query))],
+      request.input !== undefined && [h('h3', null, 'Input'), tree(request.input)],
+      h('h3', null, 'Request headers'),
+      keyValues(pairs(request.headers)),
+      request.cookies.length > 0 && [h('h3', null, 'Cookies (names only)'), h('div', { class: 'mono' }, request.cookies.join(', '))],
+      h('h3', null, 'Response'),
+      keyValues([['status', request.response.status], ['content type', request.response.contentType], ['size', request.response.size === undefined ? 'streamed' : bytes(request.response.size)]]),
+      h('h3', null, 'Response headers'),
+      keyValues(pairs(request.response.headers)),
+    ),
   )
 }
 
@@ -492,14 +652,26 @@ export function requestsPanel(host: PanelHost): HTMLElement {
     h('thead', null, h('tr', null, h('th', null, 'Status'), h('th', null, 'Method'), h('th', null, 'URL'), h('th', null, 'Kind'), h('th', { class: 'num' }, 'Time'), h('th', { class: 'num' }, 'Queries'))),
     body,
   )
+  const search = h('input', { 'class': 'input', 'type': 'search', 'placeholder': 'Filter requests', 'aria-label': 'Filter requests' })
+  const filters = { errorsOnly: false, sortBy: 'recent' as 'recent' | 'slowest' | 'queries' }
   const note = h('span', { class: 'stat' })
 
   const draw = (): void => {
     clear(body)
+    const needle = search.value.trim().toLowerCase()
     const local = host.entries()
     const known = new Set(local.map(entry => entry.id))
     const server = host.serverEntries
-    const rows = [...local].reverse().concat((server ?? []).filter(entry => !known.has(entry.id)))
+    const allRows = [...local].reverse().concat((server ?? []).filter(entry => !known.has(entry.id)))
+    let rows = needle
+      ? allRows.filter(entry => `${entry.status ?? ''} ${entry.method} ${entry.url} ${entry.kind}`.toLowerCase().includes(needle))
+      : allRows
+    if (filters.errorsOnly)
+      rows = rows.filter(entry => (entry.status ?? 0) >= 400)
+    if (filters.sortBy === 'slowest')
+      rows = [...rows].sort((a, b) => (b.record?.summary.duration ?? b.duration ?? 0) - (a.record?.summary.duration ?? a.duration ?? 0))
+    else if (filters.sortBy === 'queries')
+      rows = [...rows].sort((a, b) => (b.record?.summary.queries ?? -1) - (a.record?.summary.queries ?? -1))
     for (const entry of rows) {
       const summary = entry.record?.summary
       const row = h('tr', { 'tabindex': '0', 'data-current': entry.id === host.currentId() },
@@ -520,9 +692,30 @@ export function requestsPanel(host: PanelHost): HTMLElement {
       }))
       body.appendChild(row)
     }
-    note.textContent = `${plural(local.length, 'request')} from this page${server ? `, ${server.length} recent on the server` : ''}`
+    if (rows.length === 0)
+      body.appendChild(h('tr', null, h('td', { colspan: '6', class: 'empty' }, 'Nothing matches.')))
+    note.textContent = needle
+      ? `${rows.length} of ${allRows.length}`
+      : `${plural(local.length, 'request')} from this page${server ? `, ${server.length} recent on the server` : ''}`
   }
 
+  search.addEventListener('input', safe(draw))
+  const errorsBtn = h('button', { 'class': 'btn', 'type': 'button', 'aria-pressed': 'false' }, 'Errors')
+  errorsBtn.addEventListener('click', safe(() => {
+    filters.errorsOnly = !filters.errorsOnly
+    errorsBtn.setAttribute('aria-pressed', String(filters.errorsOnly))
+    draw()
+  }))
+  const slowestBtn = h('button', { 'class': 'btn', 'type': 'button', 'aria-pressed': 'false' }, 'Slowest')
+  const queriesBtn = h('button', { 'class': 'btn', 'type': 'button', 'aria-pressed': 'false' }, 'Most SQL')
+  const setSort = (mode: 'slowest' | 'queries'): void => {
+    filters.sortBy = filters.sortBy === mode ? 'recent' : mode
+    slowestBtn.setAttribute('aria-pressed', String(filters.sortBy === 'slowest'))
+    queriesBtn.setAttribute('aria-pressed', String(filters.sortBy === 'queries'))
+    draw()
+  }
+  slowestBtn.addEventListener('click', safe(() => setSort('slowest')))
+  queriesBtn.addEventListener('click', safe(() => setSort('queries')))
   const follow = h('input', { type: 'checkbox' })
   follow.checked = host.prefs.follow
   follow.addEventListener('change', safe(() => {
@@ -548,6 +741,13 @@ export function requestsPanel(host: PanelHost): HTMLElement {
     }
     draw()
   }))
+  const clearList = host.clearLocal ? h('button', { class: 'btn', type: 'button', title: 'Clear requests from this tab' }, 'Clear list') : false
+  if (clearList) {
+    clearList.addEventListener('click', safe(() => {
+      host.clearLocal?.()
+      draw()
+    }))
+  }
   const wipe = h('button', { class: 'btn', type: 'button', title: 'Delete every stored record' }, 'Clear stored')
   wipe.addEventListener('click', safe(async () => {
     await host.clearRecords()
@@ -557,7 +757,7 @@ export function requestsPanel(host: PanelHost): HTMLElement {
 
   draw()
   return h('div', null,
-    h('div', { class: 'toolbar' }, h('label', { class: 'check' }, follow, 'Follow the latest request'), h('span', { class: 'grow' }), note, load, wipe),
+    h('div', { class: 'toolbar' }, search, errorsBtn, slowestBtn, queriesBtn, h('label', { class: 'check' }, follow, 'Follow latest'), h('span', { class: 'grow' }), note, load, clearList, wipe),
     table,
   )
 }

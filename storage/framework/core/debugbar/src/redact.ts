@@ -130,6 +130,17 @@ const STRIPE_KEY_RE = /\b(?:(?:sk|rk|pk)_(?:live|test)_[0-9A-Za-z]{16,}|whsec_[0
 const GITHUB_TOKEN_RE = /\b(?:(?:ghp|gho|ghu|ghs|ghr)_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,})\b/g
 const PAN_CANDIDATE_RE = /(?<![0-9A-Za-z])(?:\d[ -]?){12,18}\d(?![0-9A-Za-z])/g
 
+const DIGIT_RE = /\d/
+const PAN_STRIP_RE = /[ -]/g
+const SECRET_HASH_RE = /^\$(?:2[aby]|argon2(?:id|i|d)|scrypt|pbkdf2)[$-]/
+const SECRET_JWT_RE = /^eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*$/
+const SECRET_PREFIXED_KEY_RE = /^(?:sk|pk|rk|whsec|ghp|gho|ghu|ghs|ghr|xox[abp])[-_][\w-]{16,}$/
+const SECRET_GITHUB_PAT_RE = /^github_pat_[0-9A-Za-z_]{20,}$/
+const SECRET_AWS_RE = /^(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}$/
+const SECRET_GOOGLE_RE = /^AIza[0-9A-Za-z_-]{35}$/
+const SECRET_SENDGRID_RE = /^SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}$/
+const SECRET_HEX_RE = /^[a-f0-9]+$/i
+
 /**
  * Scrub credentials, API keys, JWTs, auth headers, URL userinfo, secret key=value
  * pairs, and Luhn-valid 13-19 digit PANs embedded anywhere inside arbitrary text.
@@ -137,21 +148,35 @@ const PAN_CANDIDATE_RE = /(?<![0-9A-Za-z])(?:\d[ -]?){12,18}\d(?![0-9A-Za-z])/g
 export function redactString(text: string): string {
   if (!text)
     return text
-  return text
-    .replace(URL_CREDENTIALS_RE, `$1${REDACTED}@`)
-    .replace(BEARER_TOKEN_RE, `$1 ${REDACTED}`)
-    .replace(BASIC_AUTH_RE, `$1 ${REDACTED}`)
-    .replace(KV_SECRET_RE, `$1$2${REDACTED}`)
-    .replace(JWT_RE, REDACTED)
-    .replace(AWS_KEY_RE, REDACTED)
-    .replace(GOOGLE_API_KEY_RE, REDACTED)
-    .replace(SENDGRID_KEY_RE, REDACTED)
-    .replace(STRIPE_KEY_RE, REDACTED)
-    .replace(GITHUB_TOKEN_RE, REDACTED)
-    .replace(PAN_CANDIDATE_RE, (candidate) => {
-      const digits = candidate.replace(/[ -]/g, '')
+  let out = text
+  if (out.includes('://') && out.includes('@'))
+    out = out.replace(URL_CREDENTIALS_RE, `$1${REDACTED}@`)
+  if (out.length >= 13 && (out.includes(' ') || out.includes('\t'))) {
+    out = out
+      .replace(BEARER_TOKEN_RE, `$1 ${REDACTED}`)
+      .replace(BASIC_AUTH_RE, `$1 ${REDACTED}`)
+  }
+  if (out.includes('=') || out.includes(':'))
+    out = out.replace(KV_SECRET_RE, `$1$2${REDACTED}`)
+  if (out.includes('eyJ'))
+    out = out.replace(JWT_RE, REDACTED)
+  if (out.includes('AKIA') || out.includes('ASIA') || out.includes('ABIA') || out.includes('ACCA'))
+    out = out.replace(AWS_KEY_RE, REDACTED)
+  if (out.includes('AIza'))
+    out = out.replace(GOOGLE_API_KEY_RE, REDACTED)
+  if (out.includes('SG.'))
+    out = out.replace(SENDGRID_KEY_RE, REDACTED)
+  if (out.includes('_live_') || out.includes('_test_') || out.includes('whsec_'))
+    out = out.replace(STRIPE_KEY_RE, REDACTED)
+  if (out.includes('gh') || out.includes('github_pat_'))
+    out = out.replace(GITHUB_TOKEN_RE, REDACTED)
+  if (out.length >= 13 && DIGIT_RE.test(out)) {
+    out = out.replace(PAN_CANDIDATE_RE, (candidate) => {
+      const digits = candidate.replace(PAN_STRIP_RE, '')
       return isLuhnValid(digits) ? REDACTED : candidate
     })
+  }
+  return out
 }
 
 /**
@@ -160,30 +185,32 @@ export function redactString(text: string): string {
  * and unlabeled strings.
  */
 export function looksLikeSecret(value: string): boolean {
-  if (value.length < 13)
+  const len = value.length
+  if (len < 13)
     return false
-  if (value.length <= 24) {
-    const digits = value.replace(/[ -]/g, '')
+  const c0 = value.charCodeAt(0)
+  if (len <= 24 && c0 >= 48 && c0 <= 57) {
+    const digits = value.replace(PAN_STRIP_RE, '')
     if (digits.length >= 13 && digits.length <= 19 && isLuhnValid(digits))
       return true
   }
-  if (value.length < 20)
+  if (len < 20)
     return false
-  if (/^\$(?:2[aby]|argon2(?:id|i|d)|scrypt|pbkdf2)[$-]/.test(value))
+  if (c0 === 36 && SECRET_HASH_RE.test(value))
     return true
-  if (/^eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*$/.test(value))
+  if (value.startsWith('eyJ') && SECRET_JWT_RE.test(value))
     return true
-  if (/^(?:sk|pk|rk|whsec|ghp|gho|ghu|ghs|ghr|xox[abp])[-_][\w-]{16,}$/.test(value))
+  if (SECRET_PREFIXED_KEY_RE.test(value))
     return true
-  if (/^github_pat_[0-9A-Za-z_]{20,}$/.test(value))
+  if (value.startsWith('github_pat_') && SECRET_GITHUB_PAT_RE.test(value))
     return true
-  if (/^(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}$/.test(value))
+  if (len === 20 && SECRET_AWS_RE.test(value))
     return true
-  if (/^AIza[0-9A-Za-z_-]{35}$/.test(value))
+  if (len === 39 && value.startsWith('AIza') && SECRET_GOOGLE_RE.test(value))
     return true
-  if (/^SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}$/.test(value))
+  if (value.startsWith('SG.') && SECRET_SENDGRID_RE.test(value))
     return true
-  return value.length >= 40 && /^[a-f0-9]+$/i.test(value)
+  return len >= 40 && SECRET_HEX_RE.test(value)
 }
 
 export function redactHeaders(headers: Headers | undefined | null): Record<string, string> {

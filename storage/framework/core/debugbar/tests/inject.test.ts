@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { brotliCompressSync, brotliDecompressSync, deflateSync, gunzipSync, gzipSync, inflateSync } from 'node:zlib'
-import { debugbarScriptTag, extractCspScriptNonce, injectDebugbar, injectDebugbarResponse, isInjectableDocument, withHeader } from '../src/inject'
+import { debugbarScriptTag, extractCspScriptNonce, injectDebugbar, injectDebugbarResponse, isInjectableDocument, withHeader, withRecordId } from '../src/inject'
 
 const options = { id: '0abc0000000000000000000', token: 'tok', version: 'v1', client: { shortcut: 'alt+shift+d' } }
 
@@ -122,5 +122,19 @@ describe('withHeader', () => {
     expect(copy.headers.get('x-debugbar-id')).toBe('abc')
     expect(copy.status).toBe(302)
     expect(copy.headers.get('location')).toBe('http://localhost/next')
+  })
+})
+
+describe('withRecordId', () => {
+  it('emits Server-Timing with app and sql durations when metrics are supplied', () => {
+    const response = new Response('ok', { headers: { 'server-timing': 'edge;dur=1.2' } })
+    const stamped = withRecordId(response, 'rec123', { totalMs: 14.567, sqlMs: 3.21, queryCount: 4 })
+    expect(stamped.headers.get('x-debugbar-id')).toBe('rec123')
+    expect(stamped.headers.get('server-timing')).toBe('edge;dur=1.2, debugbar;desc="rec123", app;dur=14.57;desc="Total", sql;dur=3.21;desc="4 queries"')
+  })
+
+  it('omits sql timing when no queries ran', () => {
+    const stamped = withRecordId(new Response('ok'), 'rec456', { totalMs: 2.5, sqlMs: 0, queryCount: 0 })
+    expect(stamped.headers.get('server-timing')).toBe('debugbar;desc="rec456", app;dur=2.50;desc="Total"')
   })
 })

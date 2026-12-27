@@ -7,6 +7,7 @@
  */
 import type { Collection } from './context'
 import type { BootOptions, DebugbarRuntime } from './runtime'
+import type { QueryEntry } from './types'
 import { clientBundle, clientVersion } from './assets'
 import { enterCollection } from './context'
 import { handleDebugbarRequest, isDebugbarPath } from './endpoints'
@@ -166,7 +167,16 @@ export function createViewsDebugbar(options: ViewsDebugbarOptions = {}): ViewsDe
           const kind = fragment ? 'fragment' : (html || redirect) ? 'page' : 'api'
           const finalize = (candidate: Response): Response => {
             try {
-              const stamped = withRecordId(candidate, collection.id)
+              const queries = collection.list<QueryEntry>('queries')
+              let sqlMs = 0
+              for (const q of queries)
+                sqlMs += q.duration
+              const queryCount = queries.length + collection.dropped('queries')
+              const stamped = withRecordId(candidate, collection.id, {
+                totalMs: collection.elapsed(),
+                sqlMs,
+                queryCount,
+              })
               void finishCollection(runtime, collection, stamped, kind)
               return stamped
             }

@@ -33,7 +33,9 @@ export function isAppFile(file: string): boolean {
 
 export function displayPath(file: string): string {
   const base = root()
-  return file.startsWith(base + sep) ? relative(base, file) : file
+  if (file.startsWith(base + sep))
+    return file.slice(base.length + 1)
+  return file === base ? '' : relative(base, file)
 }
 
 const FRAME = /^\s*at\s+(?:async\s+)?(?:(.+?)\s+\()?((?:\/|[A-Za-z]:\\|file:\/\/)[^)]*?):(\d+)(?::(\d+))?\)?\s*$/
@@ -77,11 +79,24 @@ export function callerSource(): string | undefined {
   }
   if (!holder.stack)
     return undefined
-  for (const line of holder.stack.split('\n')) {
+  const stack = holder.stack
+  const base = root()
+  const basePrefix = base + sep
+  let start = 0
+  while (start < stack.length) {
+    const end = stack.indexOf('\n', start)
+    const line = end === -1 ? stack.slice(start) : stack.slice(start, end)
+    start = end === -1 ? stack.length : end + 1
+    // Fast pre-filter: skip runtime/framework frames before running the regex.
+    const rootPos = line.indexOf(basePrefix)
+    if (rootPos < 0)
+      continue
+    if (FRAMEWORK_SEGMENTS.some(segment => line.indexOf(segment, rootPos + base.length) >= 0))
+      continue
     const match = FRAME.exec(line)
     if (!match)
       continue
-    const file = match[2]!.replace(/^file:\/\//, '')
+    const file = match[2]!.startsWith('file://') ? match[2]!.slice(7) : match[2]!
     if (isAppFile(file))
       return `${displayPath(file)}:${match[3]}`
   }

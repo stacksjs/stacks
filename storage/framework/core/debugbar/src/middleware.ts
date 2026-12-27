@@ -7,6 +7,7 @@
  * which is how the bar finds the record of a `fetch` the page made.
  */
 import type { BootOptions, DebugbarRuntime } from './runtime'
+import type { QueryEntry } from './types'
 import process from 'node:process'
 import { peerAddress } from '@stacksjs/router'
 import { recordException } from './collectors/exceptions'
@@ -79,7 +80,16 @@ export function createApiDebugbarMiddleware(runtime: DebugbarRuntime): DebugbarM
     if (!(response instanceof Response))
       return response
 
-    const answered = withRecordId(response, collection.id)
+    const queries = collection.list<QueryEntry>('queries')
+    let sqlMs = 0
+    for (const q of queries)
+      sqlMs += q.duration
+    const queryCount = queries.length + collection.dropped('queries')
+    const answered = withRecordId(response, collection.id, {
+      totalMs: collection.elapsed(),
+      sqlMs,
+      queryCount,
+    })
     exposeIdHeader(answered)
     void finishCollection(runtime, collection, answered)
     return answered

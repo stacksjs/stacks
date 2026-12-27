@@ -7,13 +7,21 @@
  */
 import type { QueriesSection, QueryEntry } from './types'
 
+const SQL_SINGLE_QUOTED = /'(?:[^']|'')*'/g
+const SQL_DOLLAR_PARAM = /\$\d+/g
+const SQL_NUMERIC_LITERAL = /\b\d+(?:\.\d+)?\b/g
+const SQL_IN_LIST = /\bIN\s*\([^)]*\)/gi
+const SQL_WHITESPACE = /\s+/g
+const SQL_PRAGMA_OR_EXPLAIN = /^\s*(?:explain\b|pragma\b)/i
+const SQL_QUERY_LOGS_TABLE = /\b(?:from|into|update|join)\s+[`"']?query_logs\b/i
+
 export function normalizeSql(sql: string): string {
   return sql
-    .replace(/'(?:[^']|'')*'/g, '?')
-    .replace(/\$\d+/g, '?')
-    .replace(/\b\d+(?:\.\d+)?\b/g, '?')
-    .replace(/\bIN\s*\([^)]*\)/gi, 'IN (?)')
-    .replace(/\s+/g, ' ')
+    .replace(SQL_SINGLE_QUOTED, '?')
+    .replace(SQL_DOLLAR_PARAM, '?')
+    .replace(SQL_NUMERIC_LITERAL, '?')
+    .replace(SQL_IN_LIST, 'IN (?)')
+    .replace(SQL_WHITESPACE, ' ')
     .trim()
     .toLowerCase()
 }
@@ -28,8 +36,8 @@ function isRead(shape: string): boolean {
  * (the write per logged statement, and the prune that follows).
  */
 export function isBookkeepingSql(sql: string): boolean {
-  return /^\s*(?:explain\b|pragma\b)/i.test(sql)
-    || /\b(?:from|into|update|join)\s+[`"']?query_logs\b/i.test(sql)
+  return SQL_PRAGMA_OR_EXPLAIN.test(sql)
+    || SQL_QUERY_LOGS_TABLE.test(sql)
 }
 
 export interface QueryAnalysisOptions {
@@ -98,6 +106,8 @@ export function analyzeQueries(statements: QueryEntry[], options: QueryAnalysisO
 }
 
 function safeJson(value: unknown): string {
+  if (Array.isArray(value) && value.length === 0)
+    return '[]'
   try {
     return JSON.stringify(value) ?? ''
   }

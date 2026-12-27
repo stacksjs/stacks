@@ -33,7 +33,7 @@ export type { EndpointContext, HandlePulseRequestOptions, SignInAuth } from './e
 export { authorizeDebugbarRequest, isIpAllowed, isLocalHostname, isLocalRequest, isLoopbackAddress, isSameOriginRequest } from './guard'
 export type { AuthorizeRequestOptions, LocalRequestOptions, SameOriginOptions } from './guard'
 export { DEBUGBAR_ASSET_PATH, DEBUGBAR_ID_HEADER, debugbarScriptTag, extractCspScriptNonce, injectDebugbar, injectDebugbarResponse, isInjectableDocument, MAX_COMPRESSED_HTML_BYTES, withRecordId } from './inject'
-export type { InjectOptions } from './inject'
+export type { InjectOptions, ServerTimingMetrics } from './inject'
 export { createApiDebugbarMiddleware, installApiDebugbar } from './middleware'
 export type { DebugbarMiddleware } from './middleware'
 export { createPulseRecorder, Pulse, renderPulseDashboardHtml, sanitizePulsePath, sanitizePulseSql, sanitizePulseText, sanitizePulseUrl } from './pulse'

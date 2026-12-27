@@ -34,6 +34,7 @@ interface Prefs {
   height: number
   follow: boolean
   interpolate: boolean
+  badgeSide: 'left' | 'right'
 }
 
 interface TabSpec {
@@ -64,16 +65,18 @@ const FOLDED = new Set(['views'])
 const ALWAYS = new Set(['timeline', 'queries', 'request'])
 
 function loadPrefs(): Prefs {
-  const defaults: Prefs = { open: false, minimized: false, tab: 'queries', height: 320, follow: false, interpolate: false }
+  const narrow = typeof window !== 'undefined' && window.innerWidth < 640
+  const defaults: Prefs = { open: false, minimized: false, tab: 'queries', height: 320, follow: false, interpolate: false, badgeSide: 'right' }
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<Prefs>
     return {
-      open: stored.open === true,
+      open: !narrow && stored.open === true,
       minimized: stored.minimized === true,
       tab: typeof stored.tab === 'string' ? stored.tab : defaults.tab,
       height: typeof stored.height === 'number' && stored.height >= 120 ? stored.height : defaults.height,
       follow: stored.follow === true,
       interpolate: stored.interpolate === true,
+      badgeSide: stored.badgeSide === 'left' ? 'left' : 'right',
     }
   }
   catch {
@@ -164,10 +167,17 @@ class App implements PanelHost {
     this.brand.addEventListener('click', safe(() => this.toggle()))
     minimize.addEventListener('click', safe(() => this.setMinimized(true)))
     this.badge.addEventListener('click', safe(() => this.setMinimized(false)))
+    this.badge.addEventListener('contextmenu', safe((event: MouseEvent) => {
+      event.preventDefault()
+      this.prefs.badgeSide = this.prefs.badgeSide === 'right' ? 'left' : 'right'
+      this.savePrefs()
+      this.apply()
+    }))
     this.switcher.addEventListener('change', safe(() => this.select(this.switcher.value)))
     this.root.addEventListener('keydown', safe((event: KeyboardEvent) => this.onKey(event)))
     this.bindResize()
     this.bindShortcut()
+    this.bindThemeSync()
 
     this.mount()
     this.note({ id, method: 'GET', url: location.pathname + location.search, kind: 'page', status: undefined })
@@ -212,6 +222,16 @@ class App implements PanelHost {
 
   async clearRecords(): Promise<void> {
     await this.request('requests', { method: 'DELETE', headers: { 'X-Debugbar-Token': this.token } })
+  }
+
+  clearLocal(): void {
+    const keep = this.list.filter(entry => entry.id === this.pageId)
+    this.list.length = 0
+    this.list.push(...keep)
+    if (this.current !== this.pageId)
+      this.current = this.pageId
+    this.listVersion++
+    this.render()
   }
 
   // Lifecycle ---------------------------------------------------------------
@@ -355,7 +375,40 @@ class App implements PanelHost {
   }
 
   private maxHeight(): number {
-    return Math.max(160, window.innerHeight - BAR_HEIGHT - 40)
+    const ceiling = window.innerHeight - BAR_HEIGHT - 40
+    if (window.innerWidth < 640)
+      return Math.max(140, Math.min(ceiling, Math.round(window.innerHeight * 0.55)))
+    return Math.max(160, ceiling)
+  }
+
+  private syncTheme(): void {
+    const root = document.documentElement
+    const attr = root.getAttribute('data-theme')?.toLowerCase()
+    if (attr === 'dark' || attr === 'light') {
+      this.host.setAttribute('data-theme', attr)
+      return
+    }
+    if (root.classList.contains('dark')) {
+      this.host.setAttribute('data-theme', 'dark')
+      return
+    }
+    if (root.classList.contains('light')) {
+      this.host.setAttribute('data-theme', 'light')
+      return
+    }
+    this.host.removeAttribute('data-theme')
+  }
+
+  private bindThemeSync(): void {
+    this.syncTheme()
+    try {
+      new MutationObserver(safe(() => this.syncTheme())).observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'data-theme'],
+      })
+    }
+    catch { /* MutationObserver unavailable */ }
+    window.addEventListener('stx:color-mode', safe(() => this.syncTheme()))
   }
 
   private apply(): void {
@@ -363,12 +416,15 @@ class App implements PanelHost {
     this.root.toggleAttribute('data-open', open)
     this.root.toggleAttribute('data-min', this.prefs.minimized)
     this.badge.toggleAttribute('data-show', this.prefs.minimized)
+    this.badge.setAttribute('data-side', this.prefs.badgeSide)
     this.brand.setAttribute('aria-expanded', String(open))
     const height = Math.min(this.prefs.height, this.maxHeight())
     this.panel.style.height = `${height}px`
     this.resizer.setAttribute('aria-valuenow', String(Math.round(height)))
     this.resizer.setAttribute('aria-valuemin', '120')
     this.resizer.setAttribute('aria-valuemax', String(this.maxHeight()))
+    const reserved = this.prefs.minimized ? 0 : (open ? height + BAR_HEIGHT : BAR_HEIGHT)
+    document.documentElement.style.setProperty('--stacks-debugbar-height', `${reserved}px`)
     this.pad(open ? height + BAR_HEIGHT : 0)
     this.render()
   }
@@ -495,11 +551,11 @@ class App implements PanelHost {
         continue
       const spec: TabSpec = { id, label }
       if (id === 'queries') {
-        const queries = sections.queries as { count?: number, nPlusOne?: unknown[], failed?: number, slow?: number } | undefined
+        const queries = sections.queries as { count?: number, nPlusOne?: unknown[], failed?: number, slow?: number, duplicates?: number } | undefined
         spec.count = queries?.count ?? 0
         if ((queries?.failed ?? 0) > 0)
           spec.tone = 'bad'
-        else if ((queries?.nPlusOne?.length ?? 0) > 0 || (queries?.slow ?? 0) > 0)
+        else if ((queries?.nPlusOne?.length ?? 0) > 0 || (queries?.slow ?? 0) > 0 || (queries?.duplicates ?? 0) > 0)
           spec.tone = 'warn'
       }
       else if (id === 'models') {
@@ -629,12 +685,20 @@ class App implements PanelHost {
     const summary = record.summary
     const queries = record.collectors.queries as { nPlusOne?: unknown[], slow?: number, failed?: number, duplicates?: number } | undefined
     const statusTone = summary.status >= 500 ? 'bad' : summary.status >= 400 ? 'warn' : 'ok'
-    const queryTone = (queries?.failed ?? 0) > 0 ? 'bad' : (queries?.nPlusOne?.length ?? 0) > 0 || (queries?.slow ?? 0) > 0 ? 'warn' : ''
+    const timeTone = summary.duration >= 1000 ? 'bad' : summary.duration >= 200 ? 'warn' : ''
+    const nPlusOneCount = queries?.nPlusOne?.length ?? 0
+    const dupCount = queries?.duplicates ?? 0
+    const queryTone = (queries?.failed ?? 0) > 0 ? 'bad' : nPlusOneCount > 0 || (queries?.slow ?? 0) > 0 || dupCount > 0 ? 'warn' : ''
+    const queryTitle = nPlusOneCount > 0
+      ? `Queries (${nPlusOneCount} possible N+1${dupCount > 0 ? `, ${dupCount} duplicate` : ''}). Opens Queries.`
+      : dupCount > 0
+        ? `Queries (${dupCount} duplicate). Opens Queries.`
+        : 'Queries. Opens Queries.'
     this.chips.append(
       this.chip('request', 'Response status. Opens Request.', statusTone, h('b', null, String(summary.status))),
       this.chip('route', 'Route. Opens Route.', '', h('span', { class: 'route' }, summary.route ?? `${summary.method} ${summary.path}`)),
-      this.chip('timeline', 'Total time. Opens Timeline.', '', h('b', null, ms(summary.duration))),
-      this.chip('queries', 'Queries. Opens Queries.', queryTone, h('span', { class: 'lbl' }, 'SQL'), h('b', null, String(summary.queries)), summary.queries > 0 && h('span', { class: 'lbl' }, ms(summary.queryDuration))),
+      this.chip('timeline', 'Total time. Opens Timeline.', timeTone, h('b', null, ms(summary.duration))),
+      this.chip('queries', queryTitle, queryTone, h('span', { class: 'lbl' }, 'SQL'), h('b', null, String(summary.queries)), nPlusOneCount > 0 && h('span', { class: 'tag warn' }, 'N+1'), nPlusOneCount === 0 && dupCount > 0 && h('span', { class: 'tag warn' }, `${dupCount} dup`), summary.queries > 0 && h('span', { class: 'lbl' }, ms(summary.queryDuration))),
       this.chip('timeline', 'Resident memory of the server process. Opens Timeline.', '', h('span', { class: 'lbl' }, 'MEM'), h('b', null, bytes(summary.memory * 1048576))),
     )
     if ((summary.models ?? 0) > 0)
@@ -663,8 +727,19 @@ class App implements PanelHost {
   private renderBadge(record: DebugbarRecord | undefined): void {
     clear(this.badge)
     const status = record?.summary.status ?? 0
-    const tone = status >= 500 || (record?.summary.exceptions ?? 0) > 0 ? 'bad' : status >= 400 ? 'warn' : ''
-    this.badge.title = this.shortcutHint('Show the debugbar')
+    const queries = record?.collectors.queries as { nPlusOne?: unknown[], duplicates?: number, slow?: number, failed?: number } | undefined
+    const hasQueryWarn = (queries?.nPlusOne?.length ?? 0) > 0 || (queries?.duplicates ?? 0) > 0 || (queries?.slow ?? 0) > 0
+    const tone = status >= 500 || (record?.summary.exceptions ?? 0) > 0 || (queries?.failed ?? 0) > 0
+      ? 'bad'
+      : status >= 400 || hasQueryWarn || (record?.summary.duration ?? 0) >= 200
+        ? 'warn'
+        : ''
+    const extraHint = (queries?.nPlusOne?.length ?? 0) > 0
+      ? ' · N+1 detected'
+      : (queries?.duplicates ?? 0) > 0
+        ? ` · ${queries!.duplicates} duplicate SQL`
+        : ''
+    this.badge.title = `${this.shortcutHint('Show the debugbar')}${extraHint} (Right-click to switch corner)`
     this.badge.append(
       h('span', { class: `dot ${tone}` }),
       record ? `${ms(record.summary.duration)}  ${record.summary.queries} SQL` : 'Stacks',
@@ -691,17 +766,18 @@ function sameOriginPath(input: string): { path: string, internal: boolean } | un
  * the side: a failure in here cannot change what the page's code sees.
  */
 function watchNetwork(app: () => App | undefined, nativeFetch: typeof fetch): void {
-  const report = (id: string | null, method: string, url: string, status: number, document: boolean): void => {
+  const report = (id: string | null, method: string, url: string, status: number, document: boolean, duration?: number): void => {
     try {
       const target = sameOriginPath(url)
       if (!id || !target || target.internal || !/^[0-9a-z]{20,32}$/.test(id))
         return
-      app()?.note({ id, method: method.toUpperCase(), url: target.path, status, kind: document ? 'fragment' : 'api' })
+      app()?.note({ id, method: method.toUpperCase(), url: target.path, status, kind: document ? 'fragment' : 'api', duration })
     }
     catch { /* observing only */ }
   }
 
   window.fetch = function debugbarFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    const startedAt = performance.now()
     const promise = nativeFetch(input, init)
     try {
       const request = typeof Request !== 'undefined' && input instanceof Request ? input : undefined
@@ -709,7 +785,7 @@ function watchNetwork(app: () => App | undefined, nativeFetch: typeof fetch): vo
       const method = init?.method ?? request?.method ?? 'GET'
       promise.then((response) => {
         const type = response.headers.get('content-type') ?? ''
-        report(response.headers.get(ID_HEADER), method, url, response.status, type.startsWith('text/html'))
+        report(response.headers.get(ID_HEADER), method, url, response.status, type.startsWith('text/html'), performance.now() - startedAt)
       }, () => {})
     }
     catch { /* observing only */ }
@@ -727,6 +803,7 @@ function watchNetwork(app: () => App | undefined, nativeFetch: typeof fetch): vo
     return (open as (...args: unknown[]) => void).call(this, method, url, ...rest)
   } as typeof XMLHttpRequest.prototype.open
   XMLHttpRequest.prototype.send = function debugbarSend(this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null): void {
+    const startedAt = performance.now()
     try {
       this.addEventListener('loadend', () => {
         try {
@@ -735,7 +812,7 @@ function watchNetwork(app: () => App | undefined, nativeFetch: typeof fetch): vo
           // cross-origin response without the header exposed logs no warning.
           const match = /^x-debugbar-id:\s*(\S+)/im.exec(this.getAllResponseHeaders() || '')
           if (info && match)
-            report(match[1]!, info.method, info.url, this.status, (this.getResponseHeader('content-type') ?? '').startsWith('text/html'))
+            report(match[1]!, info.method, info.url, this.status, (this.getResponseHeader('content-type') ?? '').startsWith('text/html'), performance.now() - startedAt)
         }
         catch { /* observing only */ }
       })
@@ -764,7 +841,7 @@ function earlierRequests(app: App): void {
       if (!id || !target || target.internal || !/^[0-9a-z]{20,32}$/.test(id))
         continue
       // Resource timing does not record the method. The record fills it in.
-      app.note({ id, method: '', url: target.path, status: entry.responseStatus || undefined, kind: 'api' })
+      app.note({ id, method: '', url: target.path, status: entry.responseStatus || undefined, kind: 'api', duration: entry.duration || undefined })
     }
   }
   try {
