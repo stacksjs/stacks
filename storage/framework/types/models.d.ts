@@ -11,10 +11,14 @@
 // this adds no generation step of its own, and cannot drift from what the
 // runtime actually has.
 
-import type { ModelRow } from '@stacksjs/orm'
+import type { ModelDatabaseTables, ModelRow } from '@stacksjs/orm'
 
 /** Every model, by the name the ORM exposes it under. */
 type Models = typeof import('~/storage/framework/auto-imports/models')
+
+/** Configured default database dialect for raw query-builder boolean types. */
+type DatabaseCfg = typeof import('~/config/database')['default']
+type RawDialect = DatabaseCfg extends { default: 'postgres' } ? 'postgres' : 'sqlite'
 
 /** A model's own `table`, when it declares one as a literal. */
 type TableOf<TModel> = TModel extends { table: infer TTable extends string } ? TTable : never
@@ -24,6 +28,10 @@ type Tables = { [K in keyof Models]: TableOf<Models[K]> }[keyof Models]
 
 type FactoryModelRows = {
   [K in keyof Models & string]: ModelRow<Models[K]>
+}
+
+declare module '@stacksjs/database' {
+  interface ModelSchema extends ModelDatabaseTables<Models, RawDialect> {}
 }
 
 declare module '@stacksjs/types' {

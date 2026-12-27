@@ -65,6 +65,15 @@ export type {
 } from './driver-config'
 
 /**
+ * Zero-codegen augmentation target derived directly from `defineModel()`
+ * definitions via `storage/framework/types/models.d.ts`. Merged ahead of
+ * `DatabaseSchema` so edits to a model's attributes narrow `db.selectFrom`
+ * and writes immediately without running `buddy generate:db-types`.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface ModelSchema {}
+
+/**
  * Augmentation target: every application table and its column shape.
  *
  * Declared in the package entry so `declare module '@stacksjs/database'`
@@ -296,4 +305,5 @@ export { readCommittedTransactionOptions, sqliteWriteOptions } from './transacti
 // directly. Request-time callers on `@stacksjs/database/runtime` skip this
 // until the first query or explicit config call.
 import { ensureQueryBuilderBootstrapped } from './utils'
+
 ensureQueryBuilderBootstrapped()

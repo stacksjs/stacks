@@ -40,7 +40,7 @@ import { runInTransactionScope } from './transaction-context'
 import { env as envVars } from '@stacksjs/env/runtime'
 import type { QueryBuilderDialect } from './dialect'
 import type { FrameworkSchema } from './framework-schema'
-import type { DatabaseSchema } from './index'
+import type { DatabaseSchema, ModelSchema } from './index'
 import type { PoolConfig, ReadPolicyConfig, ReplicaConfig } from './driver-config'
 import { resolvePoolConfig } from './pool-defaults'
 import { getConnectionDefaults } from './defaults'
@@ -243,6 +243,7 @@ function applyDbConfig(config: DbConfigSource | null | undefined): void {
     // than `DB_CONNECTION`. See `resolvedDatabaseDriver` in ./dialect.
     setConfiguredDatabaseDriver(dbDriver)
   }
+
   queryBuilderDialect = toQueryBuilderDialect(dbDriver)
 
   // Merged over the environment's baseline, per connection and per field,
@@ -255,10 +256,12 @@ function applyDbConfig(config: DbConfigSource | null | undefined): void {
     const baseline = envDbConfig()
     const supplied = config.database.connections as Partial<Record<string, DbConnectionConfig>>
     const connections: Record<string, DbConnectionConfig> = { ...baseline.connections }
+
     for (const [name, connection] of Object.entries(supplied)) {
       if (connection && typeof connection === 'object')
         connections[name] = { ...(connections[name] ?? {}), ...connection }
     }
+
     dbConfig = { ...(config.database as DbConfig), connections: connections as DbConfig['connections'] }
   }
 
@@ -288,6 +291,7 @@ function applyDbConfig(config: DbConfigSource | null | undefined): void {
   // from mysql back to sqlite otherwise executes `NOW()`-style SQL against
   // the sqlite connection (cross-file test interference).
   _dbInstance = null
+
   // Retire old replica builders cleanly instead of leaking open connection pools
   // when initializeDbConfig() reconfigures database hosts.
   if (_replicaInstances.size > 0) {
@@ -399,6 +403,7 @@ export function assertDatabaseTls(): void {
   const driver = getDriver()
   if (driver !== 'postgres' && !isMysqlWire(driver))
     return
+
   for (const host of [getDriverDbConfig().host, ...getReplicas().map(replica => replica.host)]) {
     const { refusal } = connectionTls(host)
     if (refusal)
@@ -422,6 +427,7 @@ function getDriverDbConfig(): QueryBuilderDatabaseConfig {
         + '(libsql://<db>-<org>.turso.io, or http://127.0.0.1:8080 for `turso dev`) or connections.turso.url in config/database.ts.',
       )
     }
+
     return {
       database: url,
       url,
@@ -598,6 +604,7 @@ function forwardDatabaseQuery(event: DatabaseQueryLogEvent): void {
       bindings: Array.isArray(event.query.parameters) ? event.query.parameters : undefined,
     })
   }
+
   const forwardedEvent = { ...event, __observedBySlowQuery: true }
 
   // Keep delivery asynchronous without resolving the same module per query.
@@ -621,6 +628,7 @@ let unregisterDatabaseQueryHooks: (() => void) | undefined
 
 function syncDatabaseQueryHooks(): void {
   const shouldInstall = !isProductionEnvironment(appEnv) || queryLoggingEnabled || hasActiveQueryObservers()
+
   if (shouldInstall && !unregisterDatabaseQueryHooks) {
     unregisterDatabaseQueryHooks = registerPersistentQueryHooks(createDatabaseQueryHooks(forwardDatabaseQuery))
   }
@@ -644,6 +652,7 @@ function getPoolConfig(): PoolConfig | undefined {
   // libSQL requests are stateless HTTP calls Bun's fetch pools itself.
   if (driver === 'sqlite' || isLibsqlDriver(driver))
     return undefined
+
   const connections = getDatabaseConfig().connections as Record<string, DbConnectionConfig | undefined>
   return resolvePoolConfig(connections?.[driver]?.pool, envVars)
 }
@@ -656,6 +665,7 @@ function getReplicas(): ReplicaConfig[] {
   // Turso replicates behind one URL; there is no replica list to route to.
   if (driver === 'sqlite' || isLibsqlDriver(driver))
     return EMPTY_REPLICAS
+
   const connections = getDatabaseConfig().connections as Record<string, DbConnectionConfig | undefined>
   return connections?.[driver]?.replicas ?? EMPTY_REPLICAS
 }
@@ -677,9 +687,11 @@ export function hasReadReplicas(): boolean {
 export function shouldRouteCurrentReadToReplica(): boolean {
   if (activeTransactionConnection())
     return false
+
   const replicas = getReplicas()
   if (replicas.length === 0)
     return false
+
   return shouldRouteToReplica({ policy: getReadPolicy(), replicas })
 }
 
@@ -697,6 +709,7 @@ export { runInDatabaseRoutingContext, withDatabaseRoutingContext }
 function toBunPoolOptions(pool?: PoolConfig): Record<string, number | boolean> {
   if (!pool)
     return {}
+
   const options: Record<string, number | boolean> = {}
   if (pool.max !== undefined)
     options.max = pool.max
@@ -767,6 +780,7 @@ let _queryBuilderBootstrapped = false
 export function ensureQueryBuilderBootstrapped(): void {
   if (_queryBuilderBootstrapped)
     return
+
   _queryBuilderBootstrapped = true
   syncDatabaseQueryHooks()
   if (!loadQueryBuilder().isConnectionConfigured?.())
@@ -798,6 +812,7 @@ function ensureConfigLoaded(): Promise<void> {
         // retries since `_dbInstance` is only invalidated from inside
         // `initializeDbConfig` itself.
         await overridesReady.catch(() => {})
+
         if (config && !_explicitDbConfigApplied) {
           applyDbConfig(config)
           // Reset instance so next access uses updated config
@@ -887,16 +902,19 @@ function runOwnedSqliteTransaction<T>(run: (isOuter: boolean) => T, parent?: Sql
       // Lingering continuations must acquire a fresh lock. Already-enrolled
       // completion transactions finish before we release the shared connection.
       owner.accepting = false
+
       try {
         if (owner.completionTail)
           yield* wait(owner.completionTail)
       }
       finally {
         activeSqliteOuterTransactions--
+
         // Final safety net in case an after-commit callback left a raw SQLite
         // transaction open after the outermost transaction finished.
         if (activeSqliteOuterTransactions === 0 && isLocalSqliteDialect() && _dbInstance) {
           const sqliteDb = inspectSqliteDatabase(_dbInstance)
+
           if (sqliteDb?.inTransaction) {
             recoverLeakedSqliteTransaction({
               kind: 'leaked-after-transaction',
@@ -951,12 +969,14 @@ function serializeSqliteTransaction<T>(run: (isOuter: boolean) => T): T {
   }
 
   const ahead = tailNow()
+
   if (!ahead) {
     const result = runOwnedSqliteTransaction(run, completionOwner)
     if (isPromise(result))
       hold(result)
     return result
   }
+
   queuedSqliteTransactions++
   const result = ahead.then(() => {
     queuedSqliteTransactions--
@@ -975,6 +995,7 @@ function serializeSqliteTransaction<T>(run: (isOuter: boolean) => T): T {
 export function activeSqliteTransactionOwner(): object | undefined {
   if (!isLocalSqliteDialect())
     return undefined
+
   let owner = sqliteTxOwner.getStore()
   while (owner && !owner.accepting)
     owner = owner.parent
@@ -1013,6 +1034,7 @@ export function serializeSqliteWrite<T>(run: () => T): T {
     if (completionOwner) completionOwner.completionTail = tail
     else sqliteTxTail = tail
   }
+
   const hold = (pending: PromiseLike<unknown>): void => {
     const release = (): void => {
       if (tailNow() === tail)
@@ -1056,6 +1078,7 @@ function applySqliteTransactionSerialization(instance: RawQueryBuilder): void {
 
       let targetInstance = instance
       let targetTransaction = original
+
       // A previous transaction may have reset the shared SQLite handle while
       // this call was queued behind it. Re-acquire the live builder instead of
       // running against the retired connection.
@@ -1066,12 +1089,14 @@ function applySqliteTransactionSerialization(instance: RawQueryBuilder): void {
 
       if (isLocalSqliteDialect()) {
         const sqliteDb = inspectSqliteDatabase(targetInstance)
+
         if (sqliteDb?.inTransaction) {
           const wasReset = recoverLeakedSqliteTransaction({
             kind: 'leaked-before-transaction',
             database: sqliteDb,
             resetConnection: resetDatabaseConnection,
           })
+
           if (wasReset) {
             targetInstance = getDb()
             targetTransaction = resolveUnserializedTransaction(targetInstance)
@@ -1080,10 +1105,12 @@ function applySqliteTransactionSerialization(instance: RawQueryBuilder): void {
       }
 
       const result = targetTransaction(...args)
+
       if (isPromise(result) && isLocalSqliteDialect()) {
         const stopWatchdog = startLongSqliteTransactionWatchdog(() => queuedSqliteTransactions)
         void Promise.resolve(result).then(stopWatchdog, stopWatchdog)
       }
+
       return result
     })) as RawQueryBuilder['transaction']
 }
@@ -1128,6 +1155,7 @@ const transactionConnection = new AsyncLocalStorage<TransactionConnectionScope>(
 function activeTransactionConnection(): RawQueryBuilder | undefined {
   const scope = transactionConnection.getStore()
   if (!scope) return
+
   assertTransactionConnection(scope)
   return scope.connection
 }
@@ -1147,6 +1175,7 @@ function assertTransactionConnection(scope: TransactionConnectionScope): void {
     if (!owner.active)
       throw new Error('Database work cannot continue from a closed transaction callback.')
   }
+
   // Sibling savepoints share one connection, not independent transactions.
   // Reject overlap rather than let one rollback erase another caller's work.
   if (scope.nested)
@@ -1158,18 +1187,22 @@ function guardTransactionQuery<T>(value: T): T {
   const scope = transactionConnection.getStore()
   if (!scope || !value || typeof value !== 'object' || typeof (value as { execute?: unknown }).execute !== 'function')
     return value
+
   const wrappers = new WeakMap<object, object>()
   const wrap = (target: object): object => {
     const cached = wrappers.get(target)
     if (cached) return cached
+
     const proxy = new Proxy(target, {
       get(object, property) {
         const member = Reflect.get(object, property, object)
         if (typeof member !== 'function') return member
+
         return (...args: unknown[]) => {
           assertTransactionConnection(scope)
           if (transactionConnection.getStore() !== scope)
             throw new Error('A transaction query must execute in the callback that created it.')
+
           // Fluent helpers pass their raw builder to callbacks (tap, when,
           // pipe, $call). Keep that escape hatch inside the same ownership.
           const guardedArgs = args.map(arg => typeof arg === 'function'
@@ -1180,9 +1213,11 @@ function guardTransactionQuery<T>(value: T): T {
             : arg)
           const result = Reflect.apply(member, object, guardedArgs)
           if (result === object) return proxy
+
           if (result && typeof result === 'object' && !isPromise(result)
             && (typeof Reflect.get(result, 'execute') === 'function' || typeof Reflect.get(result, 'next') === 'function'))
             return wrap(result)
+
           return result
         }
       },
@@ -1196,6 +1231,7 @@ function guardTransactionQuery<T>(value: T): T {
 function applyTransactionDispatchScope(instance: RawQueryBuilder): void {
   if (dispatchScopedBuilders.has(instance))
     return
+
   dispatchScopedBuilders.add(instance)
 
   let defaultOptions: NonNullable<Parameters<RawQueryBuilder['transaction']>[1]> = {}
@@ -1213,6 +1249,7 @@ function applyTransactionDispatchScope(instance: RawQueryBuilder): void {
       // helpers must resolve the connection at invocation, not capture root.
       if (active && active !== instance)
         return (active[method] as (...args: unknown[]) => unknown)(callback, options)
+
       const parent = transactionConnection.getStore()
       const effectiveOptions = { ...defaultOptions, ...options }
       const afterCommit = method === 'transaction' ? effectiveOptions.afterCommit : undefined
@@ -1263,11 +1300,13 @@ function applyTransactionDispatchScope(instance: RawQueryBuilder): void {
             const guardOuterSqliteAfterTransaction = (threw: boolean): void => {
               if (parent || method !== 'transaction' || !isLocalSqliteDialect())
                 return
+
               if (threw && callbackCompleted)
                 commitFailed = true
               const sqliteDb = inspectSqliteDatabase(instance)
               if (!sqliteDb)
                 return
+
               if (sqliteDb.inTransaction) {
                 recoverLeakedSqliteTransaction({
                   kind: 'leaked-after-transaction',
@@ -1290,9 +1329,11 @@ function applyTransactionDispatchScope(instance: RawQueryBuilder): void {
                     commitFailed = true
                     callbackCompleted = false
                   }
+
                   wrappedRetry?.(...retryArgs)
                 }
               : undefined
+
             try {
               const value = yield* wait((original as (...args: unknown[]) => unknown)(runCallback, method === 'transaction' ? {
                 ...options,
@@ -1348,20 +1389,25 @@ const connectionScopes = new WeakMap<object, object>()
 export function databaseConnectionScope(): object {
   const instance = getDb()
   let scope = connectionScopes.get(instance)
+
   if (!scope) {
     scope = Object.freeze({})
     connectionScopes.set(instance, scope)
   }
+
   return scope
 }
 
 function getDb(): ReturnType<typeof createQueryBuilder> {
   if (_databaseClosePromise)
     throw new Error('Database connections are shutting down')
+
   const active = activeTransactionConnection()
   if (active) return active
+
   if (_dbInstance && isLocalSqliteDialect()) {
     const sqliteDb = inspectSqliteDatabase(_dbInstance)
+
     if (sqliteDb) {
       checkStraySqliteTransaction(_dbInstance, sqliteDb, {
         isTransactionActive: () => activeSqliteOuterTransactions > 0 || sqliteTxTail !== undefined,
@@ -1370,6 +1416,7 @@ function getDb(): ReturnType<typeof createQueryBuilder> {
       })
     }
   }
+
   if (!_dbInstance) {
     // The config is not set again here. Module load and every config reload
     // (initializeDbConfig) already set it, so setting it here only replaced a
@@ -1399,6 +1446,7 @@ function getDb(): ReturnType<typeof createQueryBuilder> {
     // primary, which is the conservative direction to be wrong in.
     applyTransactionRoutingContext(_dbInstance)
   }
+
   return _dbInstance
 }
 
@@ -1541,6 +1589,7 @@ function getReplicaDb(replica: ReplicaConfig): ReturnType<typeof createQueryBuil
 function getReadDb(): ReturnType<typeof createQueryBuilder> {
   const active = activeTransactionConnection()
   if (active) return active
+
   const replicas = getReplicas()
   if (replicas.length === 0)
     return getDb()
@@ -1566,9 +1615,11 @@ function getReadDb(): ReturnType<typeof createQueryBuilder> {
 function getExplicitReadDb(): ReturnType<typeof createQueryBuilder> {
   const active = activeTransactionConnection()
   if (active) return active
+
   const replicas = getReplicas()
   if (!replicas.length || contextInTransaction())
     return getDb()
+
   const replica = selectReplica(replicas, getReadPolicy().strategy)
   return replica ? getReplicaDb(replica) : getDb()
 }
@@ -1746,8 +1797,22 @@ export type WriteValue = null | Date | { toSQL: unknown } | { readonly sql: unkn
  * and is not assignable to the latter, and callers declaring their own row
  * shape pass exactly that.
  */
-export type WriteOf<T extends TableName> = T extends keyof DatabaseSchema
-  ? { [K in keyof Shape<DatabaseSchema[T]>]?: Shape<DatabaseSchema[T]>[K] | WriteValue | (Shape<DatabaseSchema[T]>[K] extends number | null ? boolean : never) }
+type KnownAppTable = (keyof ModelSchema & string) | (keyof DatabaseSchema & string)
+
+type ExtraColumnsOf<T extends TableName> = T extends keyof DatabaseSchema
+  ? Shape<DatabaseSchema[T]>
+  : T extends keyof FrameworkSchema
+    ? Shape<FrameworkSchema[T]>
+    : Record<never, never>
+
+type AppRowOf<T extends TableName> = T extends keyof ModelSchema
+  ? Omit<ExtraColumnsOf<T>, keyof Shape<ModelSchema[T]>> & Shape<ModelSchema[T]>
+  : T extends keyof DatabaseSchema
+    ? Shape<DatabaseSchema[T]>
+    : never
+
+export type WriteOf<T extends TableName> = T extends KnownAppTable
+  ? { [K in keyof AppRowOf<T>]?: AppRowOf<T>[K] | WriteValue | (AppRowOf<T>[K] extends number | null ? boolean : never) }
   : object
 
 /**
@@ -2064,18 +2129,18 @@ type GenericPassthroughKeys =
  * well-documented LiteralUnion trick.
  */
 // eslint-disable-next-line ts/no-empty-object-type
-export type TableName = (keyof DatabaseSchema & string) | (keyof FrameworkSchema & string) | (string & {})
+export type TableName = KnownAppTable | (keyof FrameworkSchema & string) | (string & {})
 
 /**
  * The row type of a registered table, or an unknown-valued record.
  *
- * A table the generated `DatabaseSchema` knows answers its own columns. One it
- * does not - an app that has never run `buddy generate:db-types`, or a table
- * that lives outside a model - answers `Record<string, unknown>`: still a value
- * the caller narrows, but narrowing it is checked rather than waved through.
+ * A model-owned table is derived live from `defineModel()` through
+ * `ModelSchema` with zero codegen; migration-only tables and extra SQL columns
+ * come from `DatabaseSchema` (and `FrameworkSchema` for framework internals).
+ * Unregistered tables answer `Record<string, unknown>`.
  */
-export type RowOf<T extends TableName> = T extends keyof DatabaseSchema
-  ? Shape<DatabaseSchema[T]>
+export type RowOf<T extends TableName> = T extends KnownAppTable
+  ? AppRowOf<T>
   : T extends keyof FrameworkSchema
     ? Shape<FrameworkSchema[T]>
     : Record<string, unknown>
@@ -2161,6 +2226,7 @@ function memoizeSqliteIdentifier(pattern: RegExp): (value: string) => boolean {
       return true
     if (!pattern.test(value))
       return false
+
     if (valid.size < SQLITE_IDENTIFIER_CACHE_LIMIT)
       valid.add(value)
     return true
@@ -2220,44 +2286,52 @@ function resolveDeferredSqliteTerminal(
     target.get = target.execute
     return target.execute
   }
+
   if (property === 'selectAll') {
     const selectAll = () => proxy
     target.selectAll = selectAll
     return selectAll
   }
+
   if (property === 'first') {
     const first = () => executeFirstStatement()
     target.first = first
     return first
   }
+
   if (property === 'firstOrFail' || property === 'executeTakeFirstOrThrow') {
     const firstOrFail = () => {
       const row = executeFirstStatement()
       if (row === undefined)
         throw new Error('Record not found')
+
       return row
     }
     target.firstOrFail = firstOrFail
     target.executeTakeFirstOrThrow = firstOrFail
     return firstOrFail
   }
+
   if (property === 'exists' || property === 'doesntExist') {
     const findsRow = property === 'exists'
     const check = () => (executeFirstStatement() !== undefined) === findsRow
     target[property] = check
     return check
   }
+
   if (property === 'value') {
     const value = (column: string) => executeFirstStatement()?.[column]
     target.value = value
     return value
   }
+
   if (property === 'count' || property === 'sum' || property === 'avg' || property === 'min' || property === 'max') {
     const emptyValue = property === 'min' || property === 'max' ? null : 0
     const aggregate = (...args: unknown[]) => runDeferredSqliteAggregate(property, args, emptyValue, materialize, executeStatement)
     target[property] = aggregate
     return aggregate
   }
+
   if (property === 'pluck') {
     const pluck = (...args: unknown[]) => {
       if (args.length !== 1) {
@@ -2287,6 +2361,7 @@ function runDeferredSqliteAggregate(
 ): unknown {
   const column = args[0]
   const acceptsNoColumn = name === 'count' && args.length === 0
+
   if (!acceptsNoColumn && (args.length !== 1 || typeof column !== 'string' || !isSimpleSqliteColumn(column))) {
     const builder = materialize() as unknown as Record<typeof name, (...values: unknown[]) => unknown>
     return builder[name].call(builder, ...args)
@@ -2341,12 +2416,15 @@ function runFastSqliteSql(
 ): UnsafeRow[] {
   if (sqliteDatabase) {
     let cached = lastGeneralSqliteStatement
+
     if (!cached || cached.database !== sqliteDatabase || cached.sql !== sql) {
       cached = { database: sqliteDatabase, sql, statement: sqliteDatabase.query(sql) }
       lastGeneralSqliteStatement = cached
     }
+
     return params ? cached.statement.all(...params) : cached.statement.all()
   }
+
   return (instance.unsafe(sql, params) as unknown as UnsafeReturn).executeSync()
 }
 
@@ -2356,6 +2434,7 @@ function renderSqlitePlaceholders(length: number): string {
   const cached = lastSqlitePlaceholders
   if (cached && cached.length === length)
     return cached.sql
+
   const sql = Array(length).fill('?').join(', ')
   if (typeof length === 'number')
     lastSqlitePlaceholders = { length, sql }
@@ -2367,13 +2446,17 @@ function snapshotSimpleSqliteMembershipValues(values: unknown[]): unknown[] | un
   // Complex arrays stay on the upstream path with their original binding arity.
   if (isProxy(values) || Object.getPrototypeOf(values) !== Array.prototype || Object.hasOwn(values, Symbol.iterator))
     return
+
   const snapshot = new Array<unknown>(values.length)
+
   for (let index = 0; index < values.length; index++) {
     const descriptor = Object.getOwnPropertyDescriptor(values, index)
     if (!descriptor || !('value' in descriptor))
       return
+
     snapshot[index] = descriptor.value
   }
+
   return snapshot
 }
 
@@ -2403,15 +2486,19 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
   const materialize = (): ReturnType<RawQueryBuilder['selectFrom']> => {
     if (materialized)
       return materialized
+
     let builder = instance.selectFrom(table)
+
     if (columns) {
       const apply = builder.select as unknown as (value: unknown) => typeof builder
       builder = apply.call(builder, columns)
     }
+
     if (selectKeyword === 'SELECT DISTINCT') {
       const apply = builder.distinct as unknown as () => typeof builder
       builder = apply.call(builder)
     }
+
     if (predicateColumn !== undefined) {
       if (predicateValues) {
         if (predicateOperator === 'LIKE LOWER' || predicateOperator === 'NOT LIKE LOWER') {
@@ -2434,6 +2521,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         const apply = builder[method] as unknown as (column: unknown) => typeof builder
         builder = apply.call(builder, predicateColumn)
       }
+
       if (additionalPredicates) {
         for (const predicate of additionalPredicates) {
           if (predicate.values) {
@@ -2460,19 +2548,23 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         }
       }
     }
+
     if (orderings) {
       const apply = builder.orderBy as unknown as (column: string, direction: 'asc' | 'desc') => typeof builder
       for (const ordering of orderings)
         builder = apply.call(builder, ordering.column, ordering.direction)
     }
+
     if (rowLimit !== undefined) {
       const apply = builder.limit as unknown as (value: unknown) => typeof builder
       builder = apply.call(builder, rowLimit)
     }
+
     if (rowOffset !== undefined) {
       const apply = builder.offset as unknown as (value: unknown) => typeof builder
       builder = apply.call(builder, rowOffset)
     }
+
     materialized = builder
     return builder
   }
@@ -2481,8 +2573,10 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
   const executeStatement = (firstOnly = false, selection?: string): UnsafeRow[] => {
     const selected = selection ?? selectedColumnsSql ?? '*'
     const effectiveLimit = rowLimit ?? (firstOnly && rowOffset === undefined ? 1 : undefined)
+
     if (predicateColumn === undefined && orderings === undefined && rowOffset === undefined) {
       const cached = lastUnparameterizedSqliteSelect
+
       if (
         cached
         && cached.instance === instance
@@ -2493,14 +2587,18 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       ) {
         if (sqliteDatabase) {
           const statement = cached.statement ??= sqliteDatabase.query(cached.sql)
+
           if (effectiveLimit === 1) {
             const row = statement.get()
             return row === null ? [] : [row]
           }
+
           return statement.all()
         }
+
         return runFastSqliteSql(instance, sqliteDatabase, cached.sql)
       }
+
       const limit = effectiveLimit === undefined ? '' : ` LIMIT ${effectiveLimit}`
       const sql = `${selectKeyword} ${selected} FROM ${table}${limit}`
       lastUnparameterizedSqliteSelect = {
@@ -2512,15 +2610,19 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         sql,
         statement: sqliteDatabase?.query(sql),
       }
+
       if (lastUnparameterizedSqliteSelect.statement) {
         if (effectiveLimit === 1) {
           const row = lastUnparameterizedSqliteSelect.statement.get()
           return row === null ? [] : [row]
         }
+
         return lastUnparameterizedSqliteSelect.statement.all()
       }
+
       return runFastSqliteSql(instance, sqliteDatabase, sql)
     }
+
     if (
       predicateColumn !== undefined
       && predicateValues === undefined
@@ -2530,6 +2632,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       && rowOffset === undefined
     ) {
       const cached = lastParameterizedSqliteSelect
+
       if (
         cached
         && cached.instance === instance
@@ -2542,14 +2645,18 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       ) {
         if (sqliteDatabase) {
           const statement = cached.statement ??= sqliteDatabase.query(cached.sql)
+
           if (effectiveLimit === 1) {
             const row = statement.get(predicateValue)
             return row === null ? [] : [row]
           }
+
           return statement.all(predicateValue)
         }
+
         return runFastSqliteSql(instance, sqliteDatabase, cached.sql, [predicateValue])
       }
+
       const sql = `${selectKeyword} ${selected} FROM ${table} WHERE ${predicateColumn} ${predicateOperator} ?${effectiveLimit === undefined ? '' : ` LIMIT ${effectiveLimit}`}`
       lastParameterizedSqliteSelect = {
         instance,
@@ -2562,19 +2669,25 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         sql,
         statement: sqliteDatabase?.query(sql),
       }
+
       if (lastParameterizedSqliteSelect.statement) {
         if (effectiveLimit === 1) {
           const row = lastParameterizedSqliteSelect.statement.get(predicateValue)
           return row === null ? [] : [row]
         }
+
         return lastParameterizedSqliteSelect.statement.all(predicateValue)
       }
+
       return runFastSqliteSql(instance, sqliteDatabase, sql, [predicateValue])
     }
+
     let query = `${selectKeyword} ${selected} FROM ${table}`
     const params: unknown[] = []
+
     if (predicateColumn !== undefined) {
       query += ` WHERE ${predicateColumn} ${predicateOperator}`
+
       if (predicateValues) {
         query += ` (${renderSqlitePlaceholders(predicateValues.length)})`
         params.push(...predicateValues)
@@ -2583,6 +2696,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         query += ' ?'
         params.push(predicateValue)
       }
+
       if (additionalPredicates) {
         // Appended in place rather than through `map(...).join(' AND ')`, which
         // allocated a temporary array of rendered fragments and invoked a
@@ -2600,24 +2714,29 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         // unconditional separator keeps the emitted SQL identical if it ever did.
         const additionalCount = additionalPredicates.length
         query += ' AND '
+
         for (let index = 0; index < additionalCount; index++) {
           if (index > 0)
             query += ' AND '
           const predicate = additionalPredicates[index]!
+
           if (predicate.values) {
             params.push(...predicate.values)
             query += `${predicate.column} ${predicate.operator} (${renderSqlitePlaceholders(predicate.values.length)})`
             continue
           }
+
           if (predicate.parameterized) {
             params.push(predicate.value)
             query += `${predicate.column} ${predicate.operator} ?`
             continue
           }
+
           query += `${predicate.column} ${predicate.operator}`
         }
       }
     }
+
     if (orderings)
       query += ` ORDER BY ${orderings.map(ordering => `${ordering.column} ${ordering.direction.toUpperCase()}`).join(', ')}`
     // bun-query-builder leaves an offset-only SQLite query invalid, including
@@ -2639,8 +2758,10 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       return
 
     const selected = selectedColumnsSql ?? '*'
+
     if (predicateColumn === undefined && orderings === undefined && rowOffset === undefined) {
       const cached = lastUnparameterizedSqliteSelect
+
       if (
         cached
         && cached.instance === instance
@@ -2651,8 +2772,10 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       ) {
         if (sqliteDatabase)
           return (cached.statement ??= sqliteDatabase.query(cached.sql)).get() ?? undefined
+
         return runFastSqliteSql(instance, sqliteDatabase, cached.sql)[0]
       }
+
       const sql = `${selectKeyword} ${selected} FROM ${table} LIMIT 1`
       const statement = sqliteDatabase?.query(sql)
       lastUnparameterizedSqliteSelect = {
@@ -2676,6 +2799,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       && rowOffset === undefined
     ) {
       const cached = lastParameterizedSqliteSelect
+
       if (
         cached
         && cached.instance === instance
@@ -2688,8 +2812,10 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       ) {
         if (sqliteDatabase)
           return (cached.statement ??= sqliteDatabase.query(cached.sql)).get(predicateValue) ?? undefined
+
         return runFastSqliteSql(instance, sqliteDatabase, cached.sql, [predicateValue])[0]
       }
+
       const sql = `${selectKeyword} ${selected} FROM ${table} WHERE ${predicateColumn} ${predicateOperator} ? LIMIT 1`
       const statement = sqliteDatabase?.query(sql)
       lastParameterizedSqliteSelect = {
@@ -2748,6 +2874,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
     distinct() {
       if (selectKeyword === 'SELECT DISTINCT')
         return materialize().distinct()
+
       selectKeyword = 'SELECT DISTINCT'
       return proxy
     },
@@ -2757,6 +2884,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         const entries = prototype === Object.prototype || prototype === null
           ? Object.entries(column as Record<string, unknown>)
           : []
+
         if (entries.length > 0 && entries.every(([key]) => isSimpleSqliteColumn(key))) {
           for (const [key, entryValue] of entries) {
             if (predicateColumn === undefined) {
@@ -2770,9 +2898,11 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
               ;(additionalPredicates ??= []).push({ column: key, operator: '=', value: entryValue, parameterized: true })
             }
           }
+
           return proxy
         }
       }
+
       const builder = materialize()
       const apply = builder.where as unknown as (column: unknown, operator: unknown, value: unknown) => typeof builder
       return apply.call(builder, column, operator, value)
@@ -2783,6 +2913,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         const apply = builder.whereNull as unknown as (column: unknown) => typeof builder
         return apply.call(builder, column)
       }
+
       if (predicateColumn === undefined) {
         predicateColumn = column
         predicateOperator = 'IS NULL'
@@ -2793,6 +2924,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       else {
         ;(additionalPredicates ??= []).push({ column, operator: 'IS NULL', value: undefined, parameterized: false })
       }
+
       return proxy
     },
     whereNotNull(column: unknown) {
@@ -2801,6 +2933,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         const apply = builder.whereNotNull as unknown as (column: unknown) => typeof builder
         return apply.call(builder, column)
       }
+
       if (predicateColumn === undefined) {
         predicateColumn = column
         predicateOperator = 'IS NOT NULL'
@@ -2811,6 +2944,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       else {
         ;(additionalPredicates ??= []).push({ column, operator: 'IS NOT NULL', value: undefined, parameterized: false })
       }
+
       return proxy
     },
     whereLike(column: unknown, value: unknown, caseSensitive: unknown = false) {
@@ -2819,8 +2953,10 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         const apply = builder.whereLike as unknown as (column: unknown, value: unknown, caseSensitive?: unknown) => typeof builder
         return apply.call(builder, column, value, caseSensitive)
       }
+
       if (!caseSensitive)
         return (proxy.whereILike as (column: string, value: unknown) => unknown)(column, value)
+
       if (predicateColumn === undefined) {
         predicateColumn = column
         predicateOperator = 'LIKE'
@@ -2831,6 +2967,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       else {
         ;(additionalPredicates ??= []).push({ column, operator: 'LIKE', value, parameterized: true })
       }
+
       return proxy
     },
     whereNotLike(column: unknown, value: unknown, caseSensitive: unknown = false) {
@@ -2839,8 +2976,10 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         const apply = builder.whereNotLike as unknown as (column: unknown, value: unknown, caseSensitive?: unknown) => typeof builder
         return apply.call(builder, column, value, caseSensitive)
       }
+
       if (!caseSensitive)
         return (proxy.whereNotILike as (column: string, value: unknown) => unknown)(column, value)
+
       if (predicateColumn === undefined) {
         predicateColumn = column
         predicateOperator = 'NOT LIKE'
@@ -2851,6 +2990,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       else {
         ;(additionalPredicates ??= []).push({ column, operator: 'NOT LIKE', value, parameterized: true })
       }
+
       return proxy
     },
     whereILike(column: unknown, value: unknown) {
@@ -2859,7 +2999,9 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         const apply = builder.whereILike as unknown as (column: unknown, value: unknown) => typeof builder
         return apply.call(builder, column, value)
       }
+
       const sqlColumn = `LOWER(${column})`
+
       if (predicateColumn === undefined) {
         predicateColumn = sqlColumn
         predicateOperator = 'LIKE LOWER'
@@ -2870,6 +3012,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       else {
         ;(additionalPredicates ??= []).push({ column: sqlColumn, operator: 'LIKE LOWER', value: undefined, parameterized: false, values: [value] })
       }
+
       return proxy
     },
     whereNotILike(column: unknown, value: unknown) {
@@ -2878,7 +3021,9 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         const apply = builder.whereNotILike as unknown as (column: unknown, value: unknown) => typeof builder
         return apply.call(builder, column, value)
       }
+
       const sqlColumn = `LOWER(${column})`
+
       if (predicateColumn === undefined) {
         predicateColumn = sqlColumn
         predicateOperator = 'NOT LIKE LOWER'
@@ -2889,6 +3034,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       else {
         ;(additionalPredicates ??= []).push({ column: sqlColumn, operator: 'NOT LIKE LOWER', value: undefined, parameterized: false, values: [value] })
       }
+
       return proxy
     },
     whereIn(column: unknown, values: unknown) {
@@ -2897,7 +3043,9 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         const apply = builder.whereIn as unknown as (column: unknown, values: unknown) => typeof builder
         return apply.call(builder, column, values)
       }
+
       const snapshot = values.slice()
+
       if (predicateColumn === undefined) {
         predicateColumn = column
         predicateOperator = 'IN'
@@ -2908,6 +3056,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       else {
         ;(additionalPredicates ??= []).push({ column, operator: 'IN', value: undefined, parameterized: false, values: snapshot })
       }
+
       return proxy
     },
     whereNotIn(column: unknown, values: unknown) {
@@ -2916,7 +3065,9 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         const apply = builder.whereNotIn as unknown as (column: unknown, values: unknown) => typeof builder
         return apply.call(builder, column, values)
       }
+
       const snapshot = values.slice()
+
       if (predicateColumn === undefined) {
         predicateColumn = column
         predicateOperator = 'NOT IN'
@@ -2927,6 +3078,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       else {
         ;(additionalPredicates ??= []).push({ column, operator: 'NOT IN', value: undefined, parameterized: false, values: snapshot })
       }
+
       return proxy
     },
     whereBetween(...args: unknown[]) {
@@ -2936,13 +3088,16 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         : args.length >= 3
           ? [startOrValues, end]
           : undefined
+
       if (typeof column !== 'string' || !isSimpleSqliteColumn(column) || !values || values.length < 2) {
         const builder = materialize()
         const apply = builder.whereBetween as unknown as (...values: unknown[]) => typeof builder
         return apply.call(builder, ...args)
       }
+
       const lower = values[0]
       const upper = values[1]
+
       if (predicateColumn === undefined) {
         predicateColumn = column
         predicateOperator = '>='
@@ -2953,17 +3108,21 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       else {
         ;(additionalPredicates ??= []).push({ column, operator: '>=', value: lower, parameterized: true })
       }
+
       ;(additionalPredicates ??= []).push({ column, operator: '<=', value: upper, parameterized: true })
       return proxy
     },
     whereDate(...args: unknown[]) {
       const [column, operator, date] = args
+
       if (typeof column !== 'string' || !isSimpleSqliteColumn(column) || typeof operator !== 'string' || !SIMPLE_SQLITE_OPERATORS.has(operator.toLowerCase()) || (typeof date !== 'string' && !(date instanceof Date))) {
         const builder = materialize()
         const apply = builder.whereDate as unknown as (...values: unknown[]) => typeof builder
         return apply.call(builder, ...args)
       }
+
       const normalizedDate = date instanceof Date ? date.toISOString() : date
+
       if (predicateColumn === undefined) {
         predicateColumn = column
         predicateOperator = operator
@@ -2974,6 +3133,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       else {
         ;(additionalPredicates ??= []).push({ column, operator, value: normalizedDate, parameterized: true })
       }
+
       return proxy
     },
     orderBy(column: unknown, direction: unknown = 'asc') {
@@ -2982,6 +3142,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         const apply = builder.orderBy as unknown as (column: unknown, direction?: unknown) => typeof builder
         return apply.call(builder, column, direction)
       }
+
       ;(orderings ??= []).push({ column, direction: direction === 'asc' ? 'asc' : 'desc' })
       return proxy
     },
@@ -2991,26 +3152,31 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         const apply = builder.orderByDesc as unknown as (column: unknown) => typeof builder
         return apply.call(builder, column)
       }
+
       ;(orderings ??= []).push({ column, direction: 'desc' })
       return proxy
     },
     latest(column?: unknown) {
       const resolvedColumn = column ?? getQueryBuilderConfig().timestamps.defaultOrderColumn
+
       if (typeof resolvedColumn !== 'string' || !isSimpleSqliteColumn(resolvedColumn)) {
         const builder = materialize()
         const apply = builder.latest as unknown as (value?: unknown) => typeof builder
         return apply.call(builder, column)
       }
+
       ;(orderings ??= []).push({ column: resolvedColumn, direction: 'desc' })
       return proxy
     },
     oldest(column?: unknown) {
       const resolvedColumn = column ?? getQueryBuilderConfig().timestamps.defaultOrderColumn
+
       if (typeof resolvedColumn !== 'string' || !isSimpleSqliteColumn(resolvedColumn)) {
         const builder = materialize()
         const apply = builder.oldest as unknown as (value?: unknown) => typeof builder
         return apply.call(builder, column)
       }
+
       ;(orderings ??= []).push({ column: resolvedColumn, direction: 'asc' })
       return proxy
     },
@@ -3020,6 +3186,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         const apply = builder.offset as unknown as (value: unknown) => typeof builder
         return apply.call(builder, value)
       }
+
       rowOffset = value
       return proxy
     },
@@ -3030,12 +3197,14 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
     select(value: unknown) {
       if (materialized)
         return Reflect.apply(materialized.select as (...args: unknown[]) => unknown, materialized, arguments)
+
       if (typeof value === 'string') {
         if (value !== '*' && !isSimpleSqliteSelection(value)) {
           const builder = materialize()
           const apply = builder.select as unknown as (selection: unknown) => typeof builder
           return apply.call(builder, value)
         }
+
         columns = value
         selectedColumnsSql = value
         return proxy
@@ -3045,6 +3214,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       let simple = false
       let selection: string | undefined
       const cached = lastSqliteSelection
+
       if (cached && cached.columns.length === selected.length) {
         simple = true
         for (let index = 0; simple && index < selected.length; index++)
@@ -3052,23 +3222,28 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         if (simple)
           selection = cached.sql
       }
+
       if (!simple) {
         simple = selected.length > 0
         selection = ''
+
         for (let index = 0; simple && index < selected.length; index++) {
           const column = selected[index]
           simple = typeof column === 'string' && (column === '*' || isSimpleSqliteSelection(column))
           if (simple)
             selection += index === 0 ? column : `, ${column}`
         }
+
         if (simple)
           lastSqliteSelection = { columns: (selected as string[]).slice(), sql: selection }
       }
+
       if (!simple) {
         const builder = materialize()
         const apply = builder.select as unknown as (value: unknown) => typeof builder
         return apply.call(builder, value)
       }
+
       columns = selected as string[]
       selectedColumnsSql = selection
       return proxy
@@ -3076,13 +3251,17 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
     where(column: unknown, operator?: unknown, value?: unknown) {
       if (materialized)
         return Reflect.apply(materialized.where, materialized, arguments)
+
       if (typeof column !== 'string' || !isSimpleSqliteColumn(column) || typeof operator !== 'string' || (operator !== '=' && !SIMPLE_SQLITE_OPERATORS.has(operator) && !SIMPLE_SQLITE_OPERATORS.has(operator.toLowerCase()))) {
         if (typeof column === 'string' && isSimpleSqliteColumn(column) && typeof operator === 'string') {
           const normalized = operator.toLowerCase()
+
           if (normalized === 'in' || normalized === 'not in') {
             const values = Array.isArray(value) ? snapshotSimpleSqliteMembershipValues(value) : [value]
+
             if (values !== undefined) {
               const membershipOperator = normalized === 'in' ? 'IN' : 'NOT IN'
+
               if (predicateColumn === undefined) {
                 predicateColumn = column
                 predicateOperator = membershipOperator
@@ -3093,13 +3272,16 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
               else {
                 ;(additionalPredicates ??= []).push({ column, operator: membershipOperator, value: undefined, parameterized: false, values })
               }
+
               return proxy
             }
           }
         }
+
         const extended = extensions ??= createExtensions()
         return (extended.where as (column: unknown, operator?: unknown, value?: unknown) => unknown)(column, operator, value)
       }
+
       if (predicateColumn === undefined) {
         predicateColumn = column
         predicateOperator = operator
@@ -3110,32 +3292,38 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
       else {
         ;(additionalPredicates ??= []).push({ column, operator, value, parameterized: true })
       }
+
       return proxy
     },
     limit(value: unknown) {
       if (materialized)
         return Reflect.apply(materialized.limit, materialized, arguments)
+
       if (typeof value !== 'number' || value < 0 || !Number.isInteger(value)) {
         const builder = materialize()
         const apply = builder.limit as unknown as (value: unknown) => typeof builder
         return apply.call(builder, value)
       }
+
       rowLimit = value
       return proxy
     },
     execute() {
       if (materialized)
         return Reflect.apply(materialized.execute, materialized, arguments)
+
       return executeStatement()
     },
     executeSync() {
       if (materialized)
         return Reflect.apply((materialized as unknown as Record<'executeSync', () => unknown>).executeSync, materialized, arguments)
+
       return executeStatement()
     },
     executeTakeFirstSync() {
       if (materialized)
         return Reflect.apply((materialized as unknown as Record<'executeTakeFirstSync', () => unknown>).executeTakeFirstSync, materialized, arguments)
+
       return executeFirstStatement()
     },
   }
@@ -3148,6 +3336,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
         const value = builder[property]
         return typeof value === 'function' ? value.bind(builder) : value
       }
+
       if (property === 'executeTakeFirst') {
         return target.executeTakeFirst ??= function () {
           if (materialized)
@@ -3155,21 +3344,27 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
           return executeFirstStatement()
         }
       }
+
       if (GUARDED_SQLITE_SELECT_METHODS.has(property))
         return target[property]
+
       const cached = forwardedMethods?.[property]
       if (cached !== undefined)
         return cached
+
       const value = target[property]
         ?? resolveDeferredSqliteTerminal(target, property, executeStatement, executeFirstStatement, materialize, proxy)
         ?? (extensions ??= createExtensions())[property as string]
+
       if (value === undefined) {
         const builder = materialize() as unknown as Record<string | symbol, unknown>
         const fallback = builder[property]
         return typeof fallback === 'function' ? fallback.bind(builder) : fallback
       }
+
       if (typeof value !== 'function')
         return value
+
       // Callers may retain or bind a method before another operation forces
       // fallback. Those methods must follow the builder that now owns the query.
       const forward = (...args: unknown[]) => {
@@ -3178,6 +3373,7 @@ function createDeferredSqliteSelect(instance: RawQueryBuilder, table: string): u
           ? Reflect.apply(builder[property] as (...values: unknown[]) => unknown, builder, args)
           : Reflect.apply(value, proxy, args)
       }
+
       ;(forwardedMethods ??= Object.create(null))[property] = forward
       return forward
     },
@@ -3227,6 +3423,7 @@ export function onBeforeFirstQuery(hook: BeforeQueryHook): () => void {
   let fired = false
   const unsubscribe = registerBeforeQueryHook(async () => {
     if (fired) return
+
     fired = true
     unsubscribe()
     await hook()
@@ -3243,6 +3440,7 @@ export function hasBeforeQueryHooks(): boolean {
 export async function runBeforeQueryHooks(): Promise<void> {
   if (beforeQueryHooks.size === 0 || inBeforeQueryHook.getStore())
     return
+
   await inBeforeQueryHook.run(true, async () => {
     for (const hook of Array.from(beforeQueryHooks)) {
       await hook()
@@ -3264,18 +3462,21 @@ function wrapBeforeQueryBuilder<T>(value: T): T {
         if (prop === 'then') {
           const thenFn = Reflect.get(obj, 'then', obj)
           if (typeof thenFn !== 'function') return undefined
+
           return (onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) => {
             if (hasBeforeQueryHooks()) {
               return runBeforeQueryHooks()
                 .then(() => Promise.resolve(obj))
                 .then(onFulfilled, onRejected)
             }
+
             return Reflect.apply(thenFn, obj, [onFulfilled, onRejected])
           }
         }
 
         const member = Reflect.get(obj, prop, obj)
         if (typeof member !== 'function') return member
+
         const propName = typeof prop === 'string' ? prop : ''
 
         if (PRETEND_TERMINALS.has(propName)) {
@@ -3283,6 +3484,7 @@ function wrapBeforeQueryBuilder<T>(value: T): T {
             if (hasBeforeQueryHooks()) {
               return runBeforeQueryHooks().then(() => Reflect.apply(member, obj, args))
             }
+
             return Reflect.apply(member, obj, args)
           }
         }
@@ -3295,9 +3497,11 @@ function wrapBeforeQueryBuilder<T>(value: T): T {
             : arg)
           const res = Reflect.apply(member, obj, mappedArgs)
           if (res === obj) return proxy
+
           if (res && typeof res === 'object' && !isPromise(res)
             && (typeof Reflect.get(res, 'execute') === 'function' || typeof Reflect.get(res, 'toSQL') === 'function'))
             return wrap(res)
+
           return res
         }
       },
@@ -3327,12 +3531,15 @@ function pretendEmptyResult(method: string): unknown {
   if (method === 'doesntExist') return true
   if (method === 'paginate' || method === 'simplePaginate' || method === 'cursorPaginate')
     return { data: [], meta: { total: 0, perPage: 15, currentPage: 1, lastPage: 1 } }
+
   return []
 }
 
 function attachBuilderHelpers<T>(value: T): T {
   if (!value || typeof value !== 'object') return value
+
   const obj = value as Record<string, unknown>
+
   if (typeof obj.unless !== 'function' && (typeof obj.execute === 'function' || typeof obj.where === 'function' || typeof obj.toSQL === 'function')) {
     Object.defineProperty(obj, 'unless', {
       value(
@@ -3342,14 +3549,17 @@ function attachBuilderHelpers<T>(value: T): T {
         defaultCallback?: (q: unknown, val: unknown) => unknown,
       ) {
         const resolved = typeof condition === 'function' ? (condition as (q: unknown) => unknown)(this) : condition
+
         if (!resolved) {
           const out = callback(this, resolved)
           return out !== undefined ? out : this
         }
+
         if (typeof defaultCallback === 'function') {
           const out = defaultCallback(this, resolved)
           return out !== undefined ? out : this
         }
+
         return this
       },
       configurable: true,
@@ -3357,6 +3567,7 @@ function attachBuilderHelpers<T>(value: T): T {
       enumerable: false,
     })
   }
+
   return value
 }
 
@@ -3370,22 +3581,28 @@ function wrapPretendQuery<T>(value: T): T {
     const proxy: object = new Proxy(target, {
       get(obj, prop) {
         if (prop === 'then') return undefined
+
         if (prop === 'unless') {
           return (condition: unknown, callback: (q: unknown, val: unknown) => unknown, defaultCallback?: (q: unknown, val: unknown) => unknown) => {
             const resolved = typeof condition === 'function' ? (condition as (q: unknown) => unknown)(proxy) : condition
+
             if (!resolved) {
               const out = callback(proxy, resolved)
               return out !== undefined ? out : proxy
             }
+
             if (typeof defaultCallback === 'function') {
               const out = defaultCallback(proxy, resolved)
               return out !== undefined ? out : proxy
             }
+
             return proxy
           }
         }
+
         const member = Reflect.get(obj, prop, obj)
         if (typeof member !== 'function') return member
+
         const propName = typeof prop === 'string' ? prop : ''
 
         if (PRETEND_TERMINALS.has(propName)) {
@@ -3399,6 +3616,7 @@ function wrapPretendQuery<T>(value: T): T {
         return (...args: unknown[]) => {
           if (propName === 'values' && args[0]) {
             const rows = Array.isArray(args[0]) ? args[0] : [args[0]]
+
             for (const row of rows) {
               if (row && typeof row === 'object') trackedBindings.push(...Object.values(row as Record<string, unknown>))
             }
@@ -3421,9 +3639,11 @@ function wrapPretendQuery<T>(value: T): T {
             : arg)
           const res = Reflect.apply(member, obj, mappedArgs)
           if (res === obj) return proxy
+
           if (res && typeof res === 'object' && !isPromise(res)
             && (typeof Reflect.get(res, 'execute') === 'function' || typeof Reflect.get(res, 'toSQL') === 'function'))
             return wrap(res)
+
           return res
         }
       },
@@ -3464,6 +3684,7 @@ function createPretendUnsafeHandle(query: string, params?: unknown[]): UnsafeRet
 function wrapDbBuilder<T>(value: T): T {
   if (isPretending())
     return wrapPretendQuery(value)
+
   return wrapBeforeQueryBuilder(guardTransactionQuery(attachBuilderHelpers(value)))
 }
 
@@ -3472,6 +3693,7 @@ function selectFromDatabase(table: string): unknown {
   const instance = dialect === 'sqlite' ? getDb() : getReadDb()
   if (usesDeferredSqliteSelect(table))
     return guardTransactionQuery(createDeferredSqliteSelect(instance, table))
+
   return wrapDbBuilder(instance.selectFrom(table))
 }
 
@@ -3479,6 +3701,7 @@ function selectFromExplicitReadDatabase(table: string): unknown {
   const instance = getExplicitReadDb()
   if (usesDeferredSqliteSelect(table))
     return guardTransactionQuery(createDeferredSqliteSelect(instance, table))
+
   return wrapDbBuilder(instance.selectFrom(table))
 }
 
@@ -3533,23 +3756,30 @@ export function isReadOnlyRawSql(query: string): boolean {
   if (!stripped) return true
   if (READ_ONLY_MUTATING_FN_RE.test(stripped))
     return false
+
   if (/^(?:SELECT|SHOW|DESCRIBE|DESC|EXPLAIN)\b/i.test(stripped)) {
     // Reject SELECT ... FOR UPDATE / FOR SHARE / LOCK IN SHARE MODE or SELECT INTO writes
     return !READ_ONLY_LOCKING_OR_WRITE_SELECT_RE.test(stripped)
   }
+
   if (/^PRAGMA\b/i.test(stripped)) {
     if (stripped.includes('=')) return false
+
     const pragmaMatch = /^PRAGMA\s+(?:["'`\[]?[\w$]+["'`\]]?\.)?["'`\[]?([\w$]+)["'`\]]?\s*(\([^)]*\))?\s*$/i.exec(stripped)
     if (!pragmaMatch?.[1]) return false
+
     const pragmaName = pragmaMatch[1].toLowerCase()
     if (!SAFE_READ_ONLY_PRAGMA_NAMES.has(pragmaName)) return false
     // Function-call PRAGMA syntax `PRAGMA query_only(0)` mutates settings unless it's a schema introspection PRAGMA.
     if (pragmaMatch[2] && !pragmaName.startsWith('table_') && !pragmaName.startsWith('index_') && !pragmaName.startsWith('foreign_key_'))
       return false
+
     return true
   }
+
   if (/^WITH\b/i.test(stripped))
     return !READ_ONLY_CTE_MUTATION_RE.test(stripped)
+
   return false
 }
 
@@ -3583,9 +3813,11 @@ function wrapSqliteWriteBuilder<T>(value: T): T {
       get(obj, prop) {
         const member = Reflect.get(obj, prop, obj)
         if (typeof member !== 'function') return member
+
         if (typeof prop === 'string' && SQLITE_WRITE_TERMINALS.has(prop)) {
           return (...args: unknown[]) => serializeSqliteWrite(() => Reflect.apply(member, obj, args))
         }
+
         return (...args: unknown[]) => {
           const mappedArgs = args.map(arg => typeof arg === 'function'
             ? function (this: unknown, ...inner: unknown[]) {
@@ -3594,9 +3826,11 @@ function wrapSqliteWriteBuilder<T>(value: T): T {
             : arg)
           const res = Reflect.apply(member, obj, mappedArgs)
           if (res === obj) return proxy
+
           if (res && typeof res === 'object' && !isPromise(res)
             && (typeof Reflect.get(res, 'execute') === 'function' || typeof Reflect.get(res, 'toSQL') === 'function'))
             return wrap(res)
+
           return res
         }
       },
@@ -3611,6 +3845,7 @@ function wrapSqliteWriteBuilder<T>(value: T): T {
 function wrapDbWriteBuilder<T>(value: T): T {
   if (isPretending())
     return wrapPretendQuery(value)
+
   return wrapBeforeQueryBuilder(guardTransactionQuery(wrapSqliteWriteBuilder(attachBuilderHelpers(value))))
 }
 
@@ -3618,14 +3853,17 @@ function wrapSqliteWriteUnsafe<TRow = UnsafeRow>(query: string, params?: unknown
   const base = getDb().unsafe(query, params)
   if (!isLocalSqliteDialect())
     return base as unknown as UnsafeReturn<TRow>
+
   const runWrite = () => serializeSqliteWrite(() => {
     const handle = activeTransactionConnection() ? base : getDb().unsafe(query, params)
     return (handle as unknown as { execute: () => unknown }).execute()
   })
+
   return new Proxy(base as unknown as Record<string | symbol, unknown>, {
     get(obj, prop) {
       if (prop === 'execute')
         return runWrite
+
       if (prop === 'then') {
         return (onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) => {
           try {
@@ -3636,6 +3874,7 @@ function wrapSqliteWriteUnsafe<TRow = UnsafeRow>(query: string, params?: unknown
           }
         }
       }
+
       const member = Reflect.get(obj, prop, obj)
       return typeof member === 'function' ? member.bind(obj) : member
     },
@@ -3645,6 +3884,7 @@ function wrapSqliteWriteUnsafe<TRow = UnsafeRow>(query: string, params?: unknown
 function unsafeDatabase<TRow = UnsafeRow>(query: string, params?: unknown[]): UnsafeReturn<TRow> {
   if (isPretending())
     return createPretendUnsafeHandle(query, params) as unknown as UnsafeReturn<TRow>
+
   const readOnly = isReadOnlyRawSql(query)
   if (!readOnly)
     markContextWrote()
@@ -3655,6 +3895,7 @@ function unsafeDatabase<TRow = UnsafeRow>(query: string, params?: unknown[]): Un
 function unsafeExplicitReadDatabase<TRow = UnsafeRow>(query: string, params?: unknown[]): UnsafeReturn<TRow> {
   if (isPretending())
     return createPretendUnsafeHandle(query, params) as unknown as UnsafeReturn<TRow>
+
   return wrapBeforeQueryBuilder(guardTransactionQuery(getExplicitReadDb().unsafe(query, params))) as unknown as UnsafeReturn<TRow>
 }
 
@@ -3723,6 +3964,7 @@ const dbFallback = new Proxy({} as Db, {
     if (typeof value === 'function') {
       return forwardDatabaseMethod(prop, resolveInstance)
     }
+
     return value
   },
 })
@@ -3736,28 +3978,35 @@ function forwardDatabaseMethod(prop: string | symbol, resolveInstance: () => Raw
       if (transactionConnection.getStore() !== scope)
         throw new Error('A transaction query must execute in the callback that created it.')
     }
+
     const instance = resolveInstance()
     const isWriteProp = typeof prop === 'string' && WRITE_ENTRY_POINTS.has(prop)
     if (isWriteProp)
       markContextWrote()
+
     if (prop === 'transaction' && hasBeforeQueryHooks()) {
       return runBeforeQueryHooks().then(() =>
         guardTransactionQuery(Reflect.apply(Reflect.get(instance, prop), instance, args)),
       )
     }
+
     if (prop === 'unsafe' && typeof args[0] === 'string' && !isReadOnlyRawSql(args[0])) {
       if (isPretending())
         return createPretendUnsafeHandle(args[0], args[1] as unknown[] | undefined)
+
       markContextWrote()
       return wrapBeforeQueryBuilder(guardTransactionQuery(wrapSqliteWriteUnsafe(args[0], args[1] as unknown[] | undefined)))
     }
+
     if (isWriteProp) {
       if (WRITE_CHAIN_ENTRY_POINTS.has(prop as string))
         return wrapDbWriteBuilder(Reflect.apply(Reflect.get(instance, prop), instance, args))
+
       return serializeSqliteWrite(() =>
         wrapBeforeQueryBuilder(guardTransactionQuery(Reflect.apply(Reflect.get(instance, prop), instance, args))),
       )
     }
+
     return wrapBeforeQueryBuilder(guardTransactionQuery(Reflect.apply(Reflect.get(instance, prop), instance, args)))
   }
 }
@@ -3804,6 +4053,7 @@ const readDbFallback = new Proxy({} as Db, {
     if (typeof value === 'function') {
       return forwardDatabaseMethod(prop, getExplicitReadDb)
     }
+
     return value
   },
 })

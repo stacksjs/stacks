@@ -84,16 +84,21 @@ type WidenDefault<TValue> = TValue extends string
     : TValue extends boolean ? boolean
       : TValue
 
+type AttributeValidationOrDefault<TAttribute> = TAttribute extends { readonly validation: { readonly rule: infer TRule } }
+  ? TRule extends Validator<infer TValue> ? TValue : unknown
+  : TAttribute extends { readonly default: infer TDefault } ? WidenDefault<TDefault>
+    : unknown
+
 type AttributeValue<TAttribute> = TAttribute extends { readonly type: infer TType }
   ? PrimitiveType<TType>
   // A factory often returns string even when validation admits only an enum.
   // Keep that declared set of values, rather than widening it to the factory.
   : TAttribute extends { readonly validation: { readonly rule: { readonly name: 'enum' } & Validator<infer TValue> } } ? TValue
-    : TAttribute extends { readonly factory: (...args: never[]) => infer TValue } ? TValue
-    : TAttribute extends { readonly validation: { readonly rule: infer TRule } }
-      ? TRule extends Validator<infer TValue> ? TValue : unknown
-      : TAttribute extends { readonly default: infer TDefault } ? WidenDefault<TDefault>
-        : unknown
+    : TAttribute extends { readonly factory: (...args: never[]) => infer TValue }
+      ? [Exclude<TValue, null | undefined>] extends [never]
+          ? AttributeValidationOrDefault<TAttribute> | Extract<TValue, null>
+          : TValue
+      : AttributeValidationOrDefault<TAttribute>
 
 /**
  * An attribute is nullable when it says so outright, or when `required: false`
@@ -284,3 +289,50 @@ export type InferNumericColumns<T> = {
     ? TKey
     : never
 }[AttributeKeys<Def<T>>]
+
+export type RawDbDialect = 'sqlite' | 'mysql' | 'postgres'
+
+type RawDbColumnValue<TValue, TDialect extends RawDbDialect = 'sqlite'> =
+  TValue extends null
+    ? null
+    : TValue extends boolean
+      ? (TDialect extends 'postgres' ? boolean : number)
+      : TValue extends Date
+        ? string
+        : TValue
+
+type RawSnakeCaseAttributes<TDef, TDialect extends RawDbDialect> = {
+  [TKey in AttributeKeys<TDef> as SnakeCase<Uncapitalize<TKey>>]: RawDbColumnValue<DeclaredAttributes<TDef>[TKey], TDialect>
+}
+
+/**
+ * Raw database row shape derived directly from a `defineModel()` definition
+ * with zero codegen: snake_case columns only, dialect-accurate booleans
+ * (`number` on sqlite/mysql, `boolean` on postgres), trait system columns,
+ * and `belongsTo` foreign keys.
+ */
+export type ModelRawDbRow<TModel, TDialect extends RawDbDialect = 'sqlite'> =
+  RawSnakeCaseAttributes<Def<TModel>, TDialect>
+  & Omit<TraitFields<Def<TModel>>, SnakeCase<Uncapitalize<AttributeKeys<Def<TModel>>>>>
+  & Omit<BelongsToForeignKeys<Def<TModel>>, SnakeCase<Uncapitalize<AttributeKeys<Def<TModel>>>>>
+
+type ModelTableName<TName extends string, TModel> =
+  Def<TModel> extends { readonly table: infer TTable extends string }
+    ? TTable
+    : TModel extends { readonly table: infer TTable extends string }
+      ? TTable
+      : `${SnakeCase<Uncapitalize<TName>>}s`
+
+/**
+ * Map a models barrel (`typeof import('~/storage/framework/auto-imports/models')`)
+ * directly into `@stacksjs/database`'s `ModelSchema` shape so model-owned
+ * tables narrow `db.selectFrom(...)` and writes live with no codegen step.
+ */
+export type ModelDatabaseTables<
+  TModels,
+  TDialect extends RawDbDialect = 'sqlite',
+> = 0 extends 1 & TModels
+  ? {}
+  : {
+      [K in keyof TModels & string as [Def<TModels[K]>] extends [never] ? never : ModelTableName<K, TModels[K]>]: ModelRawDbRow<TModels[K], TDialect>
+    }

@@ -67,7 +67,7 @@ const definition = {
       order: 3,
       fillable: true,
       validation: {
-        rule: schema.enum(['text', 'textarea', 'email', 'phone', 'select', 'checkbox', 'radio', 'date', 'file', 'currency', 'section_break'] as const) as InferredEnumValidator<'text' | 'textarea' | 'email' | 'phone' | 'select' | 'checkbox' | 'radio' | 'date' | 'file' | 'currency' | 'section_break'>,
+        rule: schema.enum(['text', 'textarea', 'email', 'phone', 'select', 'checkbox', 'radio', 'date', 'file', 'currency', 'section_break', 'number', 'url', 'time', 'multiselect', 'rating', 'hidden', 'signature'] as const) as InferredEnumValidator<'text' | 'textarea' | 'email' | 'phone' | 'select' | 'checkbox' | 'radio' | 'date' | 'file' | 'currency' | 'section_break' | 'number' | 'url' | 'time' | 'multiselect' | 'rating' | 'hidden' | 'signature'>,
       },
       factory: (faker: Faker): string => faker.helpers.arrayElement(['text', 'email', 'select']),
     },
