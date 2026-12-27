@@ -119,8 +119,28 @@ export async function lighthouseTargets(options: { url?: string, sitemap?: strin
   return [...new Set(values.map(value => pageUrl(value, base)))]
 }
 
+export interface LighthouseReportInput {
+  runtimeError?: { message?: string, code?: string }
+  categories?: Partial<Record<LighthouseCategory, {
+    score?: number | null
+    auditRefs?: ReadonlyArray<{ id: string, weight: number }>
+  }>>
+  audits?: Record<string, {
+    score?: number | null
+    title?: string
+    displayValue?: string
+    details?: {
+      items?: ReadonlyArray<{
+        duration?: number
+        items?: ReadonlyArray<{ subpart?: string, duration?: number }>
+      }>
+    }
+  }>
+  environment?: { benchmarkIndex?: number }
+}
+
 /** Missing or malformed categories must never produce a passing receipt. */
-export function lighthouseScores(report: any): Record<LighthouseCategory, number> {
+export function lighthouseScores(report: LighthouseReportInput): Record<LighthouseCategory, number> {
   if (report.runtimeError) throw new Error(`Lighthouse could not measure the page: ${[report.runtimeError.message, report.runtimeError.code && `(${report.runtimeError.code})`].filter(Boolean).join(' ')}`)
   return Object.fromEntries(lighthouseCategories.map((category) => {
     const value = report.categories?.[category]?.score
@@ -131,7 +151,7 @@ export function lighthouseScores(report: any): Record<LighthouseCategory, number
 }
 
 /** Identify the measured metric with the largest penalty under Lighthouse's own weights. */
-function largestPerformanceLoss(report: any): LighthousePerformanceLoss | undefined {
+function largestPerformanceLoss(report: LighthouseReportInput): LighthousePerformanceLoss | undefined {
   const references = report.categories?.performance?.auditRefs
   if (!Array.isArray(references)) return undefined
   let totalWeight = 0
@@ -139,17 +159,17 @@ function largestPerformanceLoss(report: any): LighthousePerformanceLoss | undefi
   for (const { id, weight } of references) {
     const audit = report.audits?.[id]
     const score = audit?.score
-    if (!Number.isFinite(weight) || weight <= 0 || !Number.isFinite(score) || score < 0 || score > 1) continue
+    if (!Number.isFinite(weight) || weight <= 0 || typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > 1) continue
     totalWeight += weight
     const loss = weight * (1 - score)
     if (loss > (largest?.pointsLost ?? 0))
-      largest = { id, title: audit.title, value: audit.displayValue, pointsLost: loss }
+      largest = { id, title: audit?.title ?? id, value: audit?.displayValue, pointsLost: loss }
   }
   if (largest) largest.pointsLost = 100 * largest.pointsLost / totalWeight
   return largest
 }
 
-function lcpTraceMs(report: any): LighthouseResult['lcpTraceMs'] {
+function lcpTraceMs(report: LighthouseReportInput): LighthouseResult['lcpTraceMs'] {
   const phases = report.audits?.['lcp-breakdown-insight']?.details?.items?.[0]?.items
   if (!Array.isArray(phases)) return undefined
 
@@ -164,7 +184,7 @@ function lcpTraceMs(report: any): LighthouseResult['lcpTraceMs'] {
   return Object.keys(timings).length ? timings : undefined
 }
 
-function mainThreadDiagnostics(report: any): LighthouseMainThread | undefined {
+function mainThreadDiagnostics(report: LighthouseReportInput): LighthouseMainThread | undefined {
   const diagnostics: LighthouseMainThread = {}
   const benchmarkIndex = report.environment?.benchmarkIndex
   if (typeof benchmarkIndex === 'number' && Number.isFinite(benchmarkIndex) && benchmarkIndex > 0)

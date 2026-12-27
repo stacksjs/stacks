@@ -844,13 +844,23 @@ export interface ImageTransformRouteOptions {
   now?: () => number
 }
 
+export interface TusCompletedUpload {
+  id: string
+  length: number
+  offset: number
+  metadata: Record<string, string>
+  bytes?: Uint8Array
+  path?: string
+  [key: string]: unknown
+}
+
 export interface TusRouteOptions {
   /** Custom tus upload store (defaults to `MemoryTusUploadStore`). */
   store?: unknown
   /** Optional Storage disk to persist completed uploads into. */
   storage?: unknown
   /** Optional function to map a completed upload to a storage key. */
-  storageKey?: (upload: any) => string
+  storageKey?: (upload: TusCompletedUpload) => string
   /** Override URL path prefix reported in Location headers (defaults to route prefix). */
   pathPrefix?: string
   /** Maximum permitted upload length in bytes (returns 413 when exceeded). */
@@ -862,21 +872,21 @@ export interface TusRouteOptions {
   /** Deterministic clock override for tests. */
   now?: () => number
   /** Hook invoked once an upload completes and is finalized. */
-  onUploadComplete?: (upload: any, context: { request: StacksRequest, store: any }) => void | Promise<void>
+  onUploadComplete?: (upload: TusCompletedUpload, context: { request: StacksRequest, store: unknown }) => void | Promise<void>
 }
 
 export interface OhDearHealthRouteOptions {
   /** Shared secret verified against the `oh-dear-health-check-secret` header (defaults to `OHDEAR_HEALTH_CHECK_SECRET`). */
   secret?: string
   /** Optional HealthRegistry instance (defaults to the global `Health` registry from `@stacksjs/health`). */
-  registry?: { run: (options?: Record<string, unknown>) => Promise<any> }
+  registry?: { run: (options?: Record<string, unknown>) => Promise<unknown> }
   /** Optional run options forwarded to `registry.run(...)`. */
   runOptions?: Record<string, unknown>
 }
 
 // eslint-disable-next-line pickier/no-unused-vars
-export type ControllerClass = new (...args: any[]) => Record<string, any>
-export type ControllerReference = string | ControllerClass | Record<string, any>
+export type ControllerClass = new (...args: never[]) => object
+export type ControllerReference = string | ControllerClass | object
 
 export type ControllerMethodName<TController> =
   [TController] extends [undefined]
@@ -884,14 +894,14 @@ export type ControllerMethodName<TController> =
     : TController extends string
       ? string
       // eslint-disable-next-line pickier/no-unused-vars
-      : TController extends abstract new (...args: any[]) => infer TInstance
+      : TController extends abstract new (...args: never[]) => infer TInstance
         // eslint-disable-next-line pickier/no-unused-vars
-        ? ({ [K in keyof TInstance & string]: TInstance[K] extends (...args: any[]) => any ? K : never }[keyof TInstance & string]
+        ? ({ [K in keyof TInstance & string]: TInstance[K] extends (...args: never[]) => unknown ? K : never }[keyof TInstance & string]
           // eslint-disable-next-line pickier/no-unused-vars
-          | { [K in keyof TController & string]: TController[K] extends (...args: any[]) => any ? K : never }[keyof TController & string])
-        : TController extends Record<string, any>
+          | { [K in keyof TController & string]: TController[K] extends (...args: never[]) => unknown ? K : never }[keyof TController & string])
+        : TController extends object
           // eslint-disable-next-line pickier/no-unused-vars
-          ? { [K in keyof TController & string]: TController[K] extends (...args: any[]) => any ? K : never }[keyof TController & string]
+          ? { [K in keyof TController & string]: TController[K] extends (...args: never[]) => unknown ? K : never }[keyof TController & string]
           : never
 
 interface GroupOptions<
@@ -5668,27 +5678,27 @@ function resolveGroupControllerHandler(handler: StacksHandler, controller: Contr
   }
 
   // Class constructor or object instance
-  let cachedInstance: Record<string, any> | undefined
+  let cachedInstance: Record<string, unknown> | undefined
   const methodName = handler
   return (req: EnhancedRequest) => {
     if (typeof controller === 'function') {
       const staticMethod = (controller as unknown as Record<string, unknown>)[methodName]
       if (typeof staticMethod === 'function')
-        return (staticMethod as (r: EnhancedRequest) => unknown).call(controller, req)
+        return (staticMethod as InlineRouteHandler).call(controller, req)
 
-      const instance = cachedInstance ?? (cachedInstance = new (controller as ControllerClass)())
+      const instance = cachedInstance ?? (cachedInstance = new (controller as new () => object)() as Record<string, unknown>)
       const method = instance[methodName]
       if (typeof method !== 'function')
         throw new TypeError(`[Router] Controller '${controller.name || 'Anonymous'}' has no method '${methodName}'`)
 
-      return method.call(instance, req)
+      return (method as InlineRouteHandler).call(instance, req)
     }
 
-    const method = controller[methodName]
+    const method = (controller as Record<string, unknown>)[methodName]
     if (typeof method !== 'function')
       throw new TypeError(`[Router] Controller object has no method '${methodName}'`)
 
-    return method.call(controller, req)
+    return (method as InlineRouteHandler).call(controller, req)
   }
 }
 

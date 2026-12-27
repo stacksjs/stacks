@@ -312,19 +312,19 @@ export function assertNothingDispatched(): void {
  */
 export function assertEventListening(
   event: FakeableEventName,
-  listener?: ((...args: any[]) => any) | string,
+  listener?: ((...args: never[]) => unknown) | string,
 ): void {
-  let handlers: Array<(...args: any[]) => any> = []
+  let handlers: Array<(...args: never[]) => unknown> = []
 
   if (displaced) {
     const entry = displaced.find(([key]) => String(key) === event)
     if (entry && Array.isArray(entry[1]))
-      handlers = entry[1] as Array<(...args: any[]) => any>
+      handlers = entry[1] as Array<(...args: never[]) => unknown>
   }
   else {
     const live = events.all.get(event as never)
     if (Array.isArray(live))
-      handlers = live as Array<(...args: any[]) => any>
+      handlers = live as Array<(...args: never[]) => unknown>
   }
 
   if (listener === undefined) {

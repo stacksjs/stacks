@@ -136,7 +136,7 @@ export interface MiddlewareClasses {}
 // Export Stacks-specific action resolver and URL helper
 export { assertRouteMiddlewareResolvable,
   clearUrlDefaults, configureViewDirectories, clearCsrfModuleCache, clearMiddlewareCache, createStacksRouter, disableViewRouting, enhanceRequest, findUnresolvableRouteMiddleware, getUrlDefaults, installMiddlewareHotReload, loadMiddlewareHandlers, resetBootHooks, resetRouterIdempotencyStore, resetShutdownHooks, route, runBootHooks, runShutdownHooks, serve, serverResponse, setUrlDefaults, url, bundleRouteUrl, warnOnMultipleRouterInstances } from './stacks-router'
-export type { BootHook, ControllerClass, ControllerReference, ImageTransformRouteOptions, OhDearHealthRouteOptions, ShutdownHook, SingletonAction, SingletonRouteOptions, StacksRouterConfig, TusRouteOptions, UrlParamValue, UrlRouteKeyObject } from './stacks-router'
+export type { BootHook, ControllerClass, ControllerMethodName, ControllerReference, ImageTransformRouteOptions, OhDearHealthRouteOptions, ShutdownHook, SingletonAction, SingletonRouteOptions, StacksRouterConfig, TusCompletedUpload, TusRouteOptions, UrlParamValue, UrlRouteKeyObject } from './stacks-router'
 
 // Export request context helpers
 export { cacheRequestQuery, clearCurrentRequest, getCurrentRequest, getTraceId, request, runWithRequest, setCurrentRequest, withTraceId } from './request-context'

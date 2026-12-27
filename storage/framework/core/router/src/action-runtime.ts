@@ -28,20 +28,24 @@ import type {
 export type RouteHandlerFn = (_req: EnhancedRequest) => Response | Promise<Response>
 export type ValidationResponder = (errors: Record<string, string[]>, request: StacksRequest) => Response
 
+export type ActionNoticeCallback = {
+  bivarianceHack(result: unknown, req: StacksRequest): string | null | undefined
+}['bivarianceHack']
+
 export interface RouterAction {
-  handle: (req: any) => unknown
+  handle(req: StacksRequest): unknown
   validations?: ActionValidations
-  authorize?: (req: any) => unknown
-  before?: (req: any) => unknown
+  authorize?(req: StacksRequest): unknown
+  before?(req: StacksRequest): unknown
   skipCsrf?: boolean
   csrf?: boolean
   apiResponse?: boolean
   /** How this action answers a failed `validations` block (stacksjs/stacks#3588). */
-  validationResponse?: (errors: Record<string, string[]>, request: any) => Response
+  validationResponse?(errors: Record<string, string[]>, request: StacksRequest): Response
   /** What to tell a person whose browser form this action carried out (stacksjs/stacks#3312). */
-  notice?: string | ((result: any, req: any) => string | null | undefined)
+  notice?: string | ActionNoticeCallback
   /** Where a browser form this action carried out goes next (stacksjs/stacks#3312). */
-  next?: string | ((result: any, req: any) => string | null | undefined)
+  next?: string | ActionNoticeCallback
   model?: unknown
   modelDefinition?: unknown
   name?: string
@@ -434,9 +438,10 @@ function actionAnswer(result: unknown, req: EnhancedRequest, action: RouterActio
   if (!answeredWithData(result))
     return formatResult(result, req)
 
-  const declared = typeof action.notice === 'function' ? action.notice(result, req) : action.notice
+  const stacksReq = req as unknown as StacksRequest
+  const declared = typeof action.notice === 'function' ? action.notice(result, stacksReq) : action.notice
   const notice = typeof declared === 'string' ? declared.trim() : ''
-  const onward = typeof action.next === 'function' ? action.next(result, req) : action.next
+  const onward = typeof action.next === 'function' ? action.next(result, stacksReq) : action.next
   const page = (typeof onward === 'string' && isLocalPagePath(onward) ? onward : null) ?? formPage(req as unknown as Request)
   if (!page)
     return notice ? noticeDocument(notice) : formatResult(result, req)
@@ -785,7 +790,7 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
       if (earlyResponse instanceof Response)
         return earlyResponse
 
-      const result = action.handle(req)
+      const result = action.handle(req as unknown as StacksRequest)
       return result instanceof Promise
         ? result.then(value => actionAnswer(value, req, action))
         : actionAnswer(result, req, action)
@@ -822,7 +827,7 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     }
 
     if (typeof action.authorize === 'function') {
-      const pendingAuth = action.authorize(req)
+      const pendingAuth = action.authorize(req as unknown as StacksRequest)
       const auth = pendingAuth !== null && (typeof pendingAuth === 'object' || typeof pendingAuth === 'function')
         ? await pendingAuth
         : pendingAuth
@@ -839,14 +844,14 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     }
 
     if (typeof action.before === 'function') {
-      const pendingBefore = action.before(req)
+      const pendingBefore = action.before(req as unknown as StacksRequest)
       const pre = pendingBefore !== null && (typeof pendingBefore === 'object' || typeof pendingBefore === 'function')
         ? await pendingBefore
         : pendingBefore
       if (pre instanceof Response) return hookAnswer(pre, req)
     }
 
-    const pendingResult = action.handle(req)
+    const pendingResult = action.handle(req as unknown as StacksRequest)
     const result = pendingResult instanceof Promise ? await pendingResult : pendingResult
     return actionAnswer(result, req, action)
   }
