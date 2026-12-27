@@ -10,6 +10,7 @@ import type {
   I18nInstance,
   InterpolationValues,
   InterpolationValuesFor,
+  LocaleCode,
   TranslationKey,
   TranslationMessages,
   Translations,
@@ -293,7 +294,7 @@ export class I18n implements I18nInstance {
 /**
  * Set the current locale
  */
-export function setLocale(locale: string): void {
+export function setLocale(locale: LocaleCode): void {
   currentLocale = locale
 }
 
@@ -307,7 +308,7 @@ export function getLocale(): string {
 /**
  * Set the fallback locale
  */
-export function setFallbackLocale(locale: string): void {
+export function setFallbackLocale(locale: LocaleCode): void {
   fallbackLocale = locale
 }
 
@@ -321,7 +322,7 @@ export function getAvailableLocales(): string[] {
 /**
  * Add translations for a locale
  */
-export function addTranslations(locale: string, messages: TranslationMessages): void {
+export function addTranslations(locale: LocaleCode, messages: TranslationMessages): void {
   if (UNSAFE_TRANSLATION_KEYS.has(locale)) return
   const existing = Object.hasOwn(translations, locale) ? translations[locale] : undefined
   translations[locale] = deepMerge(existing ?? {}, messages)
@@ -339,7 +340,7 @@ export function loadTranslations(messages: Translations): void {
 /**
  * Check if a translation exists
  */
-export function hasTranslation(key: string, locale?: string): boolean {
+export function hasTranslation(key: TranslationKey, locale?: LocaleCode): boolean {
   const targetLocale = locale || currentLocale
   return getMessage(key, targetLocale) !== undefined
 }
@@ -395,7 +396,7 @@ function interpolate(message: string, values?: InterpolationValues): string {
 export function t<K extends TranslationKey>(
   key: K,
   values?: InterpolationValuesFor<K>,
-  locale?: string,
+  locale?: LocaleCode,
   defaultMessage?: string,
 ): string {
   const targetLocale = locale || currentLocale
@@ -423,7 +424,7 @@ export function t<K extends TranslationKey>(
 /**
  * Alias for t()
  */
-export const trans: (key: string, values?: InterpolationValues, locale?: string) => string = t
+export const trans: typeof t = t
 
 /**
  * Translate with pluralization
@@ -432,7 +433,7 @@ export function tc<K extends TranslationKey>(
   key: K,
   count: number,
   values?: InterpolationValuesFor<K>,
-  locale?: string,
+  locale?: LocaleCode,
 ): string {
   const targetLocale = locale || currentLocale
   const resolved = resolveGlobalMessage(key, targetLocale)
@@ -458,14 +459,14 @@ export function tc<K extends TranslationKey>(
 /**
  * Check if translation exists
  */
-export function te(key: TranslationKey, locale?: string): boolean {
+export function te(key: TranslationKey, locale?: LocaleCode): boolean {
   return hasTranslation(key, locale)
 }
 
 /**
  * Get translation message object
  */
-export function tm(key: TranslationKey, locale?: string): TranslationMessages | string | undefined {
+export function tm(key: TranslationKey, locale?: LocaleCode): TranslationMessages | string | undefined {
   return getMessage(key, locale || currentLocale)
 }
 

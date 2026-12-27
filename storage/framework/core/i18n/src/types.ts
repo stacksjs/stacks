@@ -32,6 +32,34 @@ export type InterpolationValuesFor<K extends string> =
       : InterpolationValues
     : InterpolationValues
 
+/** Known BCP-47 locale codes with literal autocomplete while accepting any locale string. */
+export type LocaleCode =
+  | 'en'
+  | 'en-US'
+  | 'en-GB'
+  | 'es'
+  | 'fr'
+  | 'de'
+  | 'it'
+  | 'pt'
+  | 'pt-BR'
+  | 'zh'
+  | 'zh-CN'
+  | 'zh-TW'
+  | 'ja'
+  | 'ko'
+  | 'ar'
+  | 'he'
+  | 'ru'
+  | 'nl'
+  | 'pl'
+  | 'tr'
+  | 'vi'
+  | 'th'
+  | 'hi'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 /**
  * Translation messages - can be nested objects or strings
  */
@@ -153,7 +181,7 @@ export type NumberFormats = {
 export type TranslateFunction = <K extends TranslationKey>(
   key: K,
   values?: InterpolationValuesFor<K>,
-  locale?: string,
+  locale?: LocaleCode,
 ) => string
 
 /**
@@ -163,7 +191,7 @@ export type TranslatePluralFunction = <K extends TranslationKey>(
   key: K,
   count: number,
   values?: InterpolationValuesFor<K>,
-  locale?: string,
+  locale?: LocaleCode,
 ) => string
 
 /**
@@ -173,12 +201,12 @@ export interface I18nInstance {
   /**
    * Current locale
    */
-  locale: string
+  locale: LocaleCode
 
   /**
    * Fallback locale
    */
-  fallbackLocale: string
+  fallbackLocale: LocaleCode
 
   /**
    * Available locales
@@ -198,17 +226,17 @@ export interface I18nInstance {
   /**
    * Check if translation exists
    */
-  te: (key: TranslationKey, locale?: string) => boolean
+  te: (key: TranslationKey, locale?: LocaleCode) => boolean
 
   /**
    * Get translation message object
    */
-  tm: (key: TranslationKey, locale?: string) => TranslationMessages | string | undefined
+  tm: (key: TranslationKey, locale?: LocaleCode) => TranslationMessages | string | undefined
 
   /**
    * Set locale
    */
-  setLocale: (locale: string) => void
+  setLocale: (locale: LocaleCode) => void
 
   /** Subscribe to locale or message changes; call the return value to unsubscribe. */
   subscribe: (listener: () => void) => () => void
@@ -216,7 +244,7 @@ export interface I18nInstance {
   /**
    * Add translations for a locale
    */
-  addTranslations: (locale: string, messages: TranslationMessages) => void
+  addTranslations: (locale: LocaleCode, messages: TranslationMessages) => void
 
   /**
    * Format a date
