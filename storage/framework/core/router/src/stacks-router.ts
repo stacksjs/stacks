@@ -831,9 +831,9 @@ export interface ImageTransformRouteOptions {
   /** Optional Storage disk name used by the default source resolver. */
   disk?: string
   /** Custom source resolver overriding the default Storage disk lookup. */
-  resolveSource?: (path: string, request: Request) => Promise<Uint8Array | string | null | undefined> | Uint8Array | string | null | undefined
+  resolveSource?: (path: string, request: StacksRequest) => Promise<Uint8Array | string | null | undefined> | Uint8Array | string | null | undefined
   /** Optional custom image transform pipeline. */
-  transform?: (source: Uint8Array, params: Record<string, unknown>, request: Request) => Promise<{ bytes: Uint8Array, mimeType?: string, format?: string, width?: number, height?: number, etag?: string }> | { bytes: Uint8Array, mimeType?: string, format?: string, width?: number, height?: number, etag?: string }
+  transform?: (source: Uint8Array, params: Record<string, unknown>, request: StacksRequest) => Promise<{ bytes: Uint8Array, mimeType?: string, format?: string, width?: number, height?: number, etag?: string }> | { bytes: Uint8Array, mimeType?: string, format?: string, width?: number, height?: number, etag?: string }
   /** Cache-Control header value for transformed responses. */
   cacheControl?: string
   /** Maximum allowed output width in pixels. */
@@ -862,7 +862,7 @@ export interface TusRouteOptions {
   /** Deterministic clock override for tests. */
   now?: () => number
   /** Hook invoked once an upload completes and is finalized. */
-  onUploadComplete?: (upload: any, context: { request: Request, store: any }) => void | Promise<void>
+  onUploadComplete?: (upload: any, context: { request: StacksRequest, store: any }) => void | Promise<void>
 }
 
 export interface OhDearHealthRouteOptions {
@@ -878,15 +878,35 @@ export interface OhDearHealthRouteOptions {
 export type ControllerClass = new (...args: any[]) => Record<string, any>
 export type ControllerReference = string | ControllerClass | Record<string, any>
 
-interface GroupOptions<TPrefix extends string = string> {
+export type ControllerMethodName<TController> =
+  [TController] extends [undefined]
+    ? never
+    : TController extends string
+      ? string
+      // eslint-disable-next-line pickier/no-unused-vars
+      : TController extends abstract new (...args: any[]) => infer TInstance
+        // eslint-disable-next-line pickier/no-unused-vars
+        ? ({ [K in keyof TInstance & string]: TInstance[K] extends (...args: any[]) => any ? K : never }[keyof TInstance & string]
+          // eslint-disable-next-line pickier/no-unused-vars
+          | { [K in keyof TController & string]: TController[K] extends (...args: any[]) => any ? K : never }[keyof TController & string])
+        : TController extends Record<string, any>
+          // eslint-disable-next-line pickier/no-unused-vars
+          ? { [K in keyof TController & string]: TController[K] extends (...args: any[]) => any ? K : never }[keyof TController & string]
+          : never
+
+interface GroupOptions<
+  TPrefix extends string = string,
+  TDomain extends string = string,
+  TController extends ControllerReference | undefined = ControllerReference | undefined,
+> {
   prefix?: TPrefix
   middleware?: MiddlewareReference | MiddlewareReference[]
   /** Domain pattern (e.g. `'{tenant}.example.com'` or `'api.example.com'`). */
-  domain?: string
+  domain?: TDomain
   /** Route name prefix applied to `.name(...)` inside the group (e.g. `'admin.'`). */
   as?: string
   /** Shared controller class, instance, or action prefix for routes in the group. */
-  controller?: ControllerReference
+  controller?: TController
   /**
    * Default body-parsing flag for every route registered inside the group.
    * Set to `false` when protocol handlers own bounded body parsing and error envelopes.
@@ -7000,54 +7020,73 @@ export interface HealthRouteOptions {
 }
 
 /**
- * Prefix-carrying router handed to `route.group({ prefix: '/orgs/{orgId}' }, (group) => ...)`
- * callbacks. Every route registered on `group` automatically inherits the enclosing
- * prefix's route parameters in `req.params`, `req.getParam(...)`, `req.getParamAsInt(...)`,
- * and `.whereNumber(...)` - with zero annotations and zero runtime overhead.
+ * Prefix-, domain-, and controller-carrying router handed to `route.group(...)`,
+ * `route.domain(...)`, `route.controller(...)`, and `route.version(...)` callbacks.
+ * Every route registered on it automatically inherits enclosing prefix/domain
+ * parameters in `req.params`, `req.getParam(...)`, `req.getParamAsInt(...)`, and
+ * `.whereNumber(...)`, and narrows controller method strings when a controller is
+ * active - with zero annotations and zero runtime overhead.
  */
-export interface ScopedStacksRouter<TPrefix extends string = ''> extends Omit<
+export interface ScopedStacksRouter<
+  TPrefix extends string = '',
+  TControllerHandler extends string = never,
+> extends Omit<
   StacksRouterInstance,
-  'get' | 'post' | 'put' | 'patch' | 'delete' | 'options' | 'head' | 'any' | 'match' | 'group'
+  'get' | 'post' | 'put' | 'patch' | 'delete' | 'options' | 'head' | 'any' | 'match' | 'group' | 'domain' | 'controller'
 > {
   get: {
     <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<JoinRoutePath<TPrefix, TPath>>): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
-    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
+    <TPath extends string>(path: TPath, handler: TControllerHandler | StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
   }
   post: {
     <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<JoinRoutePath<TPrefix, TPath>>): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
-    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
+    <TPath extends string>(path: TPath, handler: TControllerHandler | StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
   }
   put: {
     <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<JoinRoutePath<TPrefix, TPath>>): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
-    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
+    <TPath extends string>(path: TPath, handler: TControllerHandler | StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
   }
   patch: {
     <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<JoinRoutePath<TPrefix, TPath>>): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
-    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
+    <TPath extends string>(path: TPath, handler: TControllerHandler | StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
   }
   delete: {
     <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<JoinRoutePath<TPrefix, TPath>>): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
-    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
+    <TPath extends string>(path: TPath, handler: TControllerHandler | StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
   }
   options: {
     <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<JoinRoutePath<TPrefix, TPath>>): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
-    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
+    <TPath extends string>(path: TPath, handler: TControllerHandler | StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
   }
   head: {
     <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<JoinRoutePath<TPrefix, TPath>>): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
-    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
+    <TPath extends string>(path: TPath, handler: TControllerHandler | StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
   }
   any: {
     <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<JoinRoutePath<TPrefix, TPath>>): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
-    <TPath extends string>(path: TPath, handler: StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
+    <TPath extends string>(path: TPath, handler: TControllerHandler | StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
   }
   match: {
     <TPath extends string>(methods: readonly ('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD')[], path: TPath, handler: TypedInlineRouteHandler<JoinRoutePath<TPrefix, TPath>>): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
-    <TPath extends string>(methods: readonly ('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD')[], path: TPath, handler: StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
+    <TPath extends string>(methods: readonly ('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD')[], path: TPath, handler: TControllerHandler | StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
+  }
+  domain: {
+    <TDomain extends string>(pattern: TDomain, callback: (router: ScopedStacksRouter<JoinRoutePath<TDomain, TPrefix>, TControllerHandler>) => Promise<void>): Promise<StacksRouterInstance>
+    <TDomain extends string>(pattern: TDomain, callback: (router: ScopedStacksRouter<JoinRoutePath<TDomain, TPrefix>, TControllerHandler>) => void): StacksRouterInstance
+  }
+  controller: {
+    <TController extends ControllerReference>(controller: TController, callback: (router: ScopedStacksRouter<TPrefix, ControllerMethodName<TController>>) => Promise<void>): Promise<StacksRouterInstance>
+    <TController extends ControllerReference>(controller: TController, callback: (router: ScopedStacksRouter<TPrefix, ControllerMethodName<TController>>) => void): StacksRouterInstance
   }
   group: {
-    <TInnerPrefix extends string = ''>(options: GroupOptions<TInnerPrefix>, callback: (router: ScopedStacksRouter<JoinRoutePath<TPrefix, TInnerPrefix>>) => Promise<void>): Promise<StacksRouterInstance>
-    <TInnerPrefix extends string = ''>(options: GroupOptions<TInnerPrefix>, callback: (router: ScopedStacksRouter<JoinRoutePath<TPrefix, TInnerPrefix>>) => void): StacksRouterInstance
+    <TInnerPrefix extends string = '', TInnerDomain extends string = '', TInnerController extends ControllerReference | undefined = undefined>(
+      options: GroupOptions<TInnerPrefix, TInnerDomain, TInnerController>,
+      callback: (router: ScopedStacksRouter<JoinRoutePath<TInnerDomain, JoinRoutePath<TPrefix, TInnerPrefix>>, [TInnerController] extends [undefined] ? TControllerHandler : ControllerMethodName<TInnerController>>) => Promise<void>,
+    ): Promise<StacksRouterInstance>
+    <TInnerPrefix extends string = '', TInnerDomain extends string = '', TInnerController extends ControllerReference | undefined = undefined>(
+      options: GroupOptions<TInnerPrefix, TInnerDomain, TInnerController>,
+      callback: (router: ScopedStacksRouter<JoinRoutePath<TInnerDomain, JoinRoutePath<TPrefix, TInnerPrefix>>, [TInnerController] extends [undefined] ? TControllerHandler : ControllerMethodName<TInnerController>>) => void,
+    ): StacksRouterInstance
   }
 }
 
@@ -7113,13 +7152,13 @@ export interface StacksRouterInstance {
   patterns: (map: Record<string, string | RegExp>) => StacksRouterInstance
   /** Group routes restricted to a hostname pattern (e.g. `'{tenant}.example.com'`). */
   domain: {
-    (pattern: string, callback: (router: StacksRouterInstance) => Promise<void>): Promise<StacksRouterInstance>
-    (pattern: string, callback: (router: StacksRouterInstance) => void): StacksRouterInstance
+    <TDomain extends string>(pattern: TDomain, callback: (router: ScopedStacksRouter<TDomain>) => Promise<void>): Promise<StacksRouterInstance>
+    <TDomain extends string>(pattern: TDomain, callback: (router: ScopedStacksRouter<TDomain>) => void): StacksRouterInstance
   }
   /** Group routes sharing a controller class, object, or action prefix. */
   controller: {
-    (controller: ControllerReference, callback: (router: StacksRouterInstance) => Promise<void>): Promise<StacksRouterInstance>
-    (controller: ControllerReference, callback: (router: StacksRouterInstance) => void): StacksRouterInstance
+    <TController extends ControllerReference>(controller: TController, callback: (router: ScopedStacksRouter<'', ControllerMethodName<TController>>) => Promise<void>): Promise<StacksRouterInstance>
+    <TController extends ControllerReference>(controller: TController, callback: (router: ScopedStacksRouter<'', ControllerMethodName<TController>>) => void): StacksRouterInstance
   }
   /**
    * Send `from` to `to` (Laravel's `Route::redirect`), 302 unless a status is
@@ -7131,8 +7170,14 @@ export interface StacksRouterInstance {
   /** `redirect(from, to, 301)`: Laravel's `Route::permanentRedirect`. */
   permanentRedirect: <TPath extends string>(from: TPath, to: string) => ChainableRoute<TPath>
   group: {
-    <TPrefix extends string = ''>(options: GroupOptions<TPrefix>, callback: (router: ScopedStacksRouter<TPrefix>) => Promise<void>): Promise<StacksRouterInstance>
-    <TPrefix extends string = ''>(options: GroupOptions<TPrefix>, callback: (router: ScopedStacksRouter<TPrefix>) => void): StacksRouterInstance
+    <TPrefix extends string = '', TDomain extends string = '', TController extends ControllerReference | undefined = undefined>(
+      options: GroupOptions<TPrefix, TDomain, TController>,
+      callback: (router: ScopedStacksRouter<JoinRoutePath<TDomain, TPrefix>, ControllerMethodName<TController>>) => Promise<void>,
+    ): Promise<StacksRouterInstance>
+    <TPrefix extends string = '', TDomain extends string = '', TController extends ControllerReference | undefined = undefined>(
+      options: GroupOptions<TPrefix, TDomain, TController>,
+      callback: (router: ScopedStacksRouter<JoinRoutePath<TDomain, TPrefix>, ControllerMethodName<TController>>) => void,
+    ): StacksRouterInstance
   }
   /**
    * Register a versioned API route group (e.g. `route.version('v1', () => { ... })`
@@ -7141,8 +7186,16 @@ export interface StacksRouterInstance {
   version: {
     (version: string, callback: (router: StacksRouterInstance) => Promise<void>): Promise<StacksRouterInstance>
     (version: string, callback: (router: StacksRouterInstance) => void): StacksRouterInstance
-    <TPrefix extends string = ''>(version: string, options: Omit<GroupOptions<TPrefix>, 'version'>, callback: (router: ScopedStacksRouter<TPrefix>) => Promise<void>): Promise<StacksRouterInstance>
-    <TPrefix extends string = ''>(version: string, options: Omit<GroupOptions<TPrefix>, 'version'>, callback: (router: ScopedStacksRouter<TPrefix>) => void): StacksRouterInstance
+    <TPrefix extends string = '', TDomain extends string = '', TController extends ControllerReference | undefined = undefined>(
+      version: string,
+      options: Omit<GroupOptions<TPrefix, TDomain, TController>, 'version'>,
+      callback: (router: ScopedStacksRouter<JoinRoutePath<TDomain, TPrefix>, ControllerMethodName<TController>>) => Promise<void>,
+    ): Promise<StacksRouterInstance>
+    <TPrefix extends string = '', TDomain extends string = '', TController extends ControllerReference | undefined = undefined>(
+      version: string,
+      options: Omit<GroupOptions<TPrefix, TDomain, TController>, 'version'>,
+      callback: (router: ScopedStacksRouter<JoinRoutePath<TDomain, TPrefix>, ControllerMethodName<TController>>) => void,
+    ): StacksRouterInstance
   }
   resource: <TBase extends string, TOnly extends ResourceAction = never, TExcept extends ResourceAction = never>(
     name: string,

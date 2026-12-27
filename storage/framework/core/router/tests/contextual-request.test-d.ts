@@ -113,3 +113,50 @@ export function negativeChecks(): void {
     })
   })
 }
+
+// ── route.domain(), route.controller(), and route.bind() narrowing ────────
+
+class OrderController {
+  index() {
+    return []
+  }
+
+  show() {
+    return { id: 1 }
+  }
+}
+
+route.domain('{tenant}.example.com', (domain) => {
+  domain.get('/orders/{orderId}', (request) => {
+    const tenant: string = request.params.tenant
+    const orderId: string = request.params.orderId
+    const tenantParam: string = request.getParam('tenant')
+    return { tenant, orderId, tenantParam }
+  })
+})
+
+route.group({ domain: '{tenant}.example.com', prefix: '/orgs/{orgId}', controller: OrderController }, (group) => {
+  group.get('/orders/{orderId}', 'show')
+  group.get('/orders', 'index')
+  group.post('/orders/{orderId}', (request) => {
+    const tenant: string = request.params.tenant
+    const orgId: string = request.params.orgId
+    const orderId: string = request.params.orderId
+    return { tenant, orgId, orderId }
+  })
+  // @ts-expect-error `shwo` is not a method on OrderController nor a registered ActionPath
+  group.get('/orders/{orderId}/bad', 'shwo')
+})
+
+route.controller(OrderController, (ctrl) => {
+  ctrl.get('/ctrl/orders', 'index')
+  ctrl.get('/ctrl/orders/{id}', 'show')
+  // @ts-expect-error `missingMethod` does not exist on OrderController
+  ctrl.get('/ctrl/orders/bad', 'missingMethod')
+})
+
+route.bind('order', async (value, ctx) => {
+  const user = await ctx.request?.user()
+  const wantsJson: boolean | undefined = ctx.request?.expectsJson()
+  return { value, user, wantsJson }
+})

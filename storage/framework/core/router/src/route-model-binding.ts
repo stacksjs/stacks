@@ -7,11 +7,13 @@
  * for a parameter no one has bound.
  */
 
+import type { StacksRequest } from './middleware'
+
 export interface RouteModelContext {
   /** The route parameter's name, e.g. `site` in `/sites/:site` or `post` in `/posts/{post:slug}`. */
   param: string
   /** The request being authorized/dispatched, when the caller has one. */
-  request?: unknown
+  request?: StacksRequest
   /** Optional custom lookup column parsed from `{param:column}`, e.g. `slug`. */
   column?: string
   /** Whether `.withTrashed()` was declared on the matched route. */
@@ -82,12 +84,15 @@ let cachedBindingState: SharedRouteModelBindingState | undefined
 function getBindingState(): SharedRouteModelBindingState {
   if (cachedBindingState)
     return cachedBindingState
+
   const g = globalThis as Record<symbol, unknown>
   let state = g[ROUTE_MODEL_BINDING_STATE_KEY] as SharedRouteModelBindingState | undefined
+
   if (!state) {
     state = { fallbackResolver: null }
     g[ROUTE_MODEL_BINDING_STATE_KEY] = state
   }
+
   cachedBindingState = state
   return state
 }
@@ -150,6 +155,7 @@ export function createModelClassResolver(model: BindableModelLike): RouteModelRe
 
     if (column && typeof queryable.where === 'function') {
       const builder = queryable.where(column, value)
+
       if (builder && typeof builder.first === 'function') {
         const row = await builder.first()
         return row ?? null
@@ -165,6 +171,7 @@ export function createModelClassResolver(model: BindableModelLike): RouteModelRe
 
     if (typeof queryable.where === 'function') {
       const builder = queryable.where(column ?? 'id', value)
+
       if (builder && typeof builder.first === 'function') {
         const row = await builder.first()
         return row ?? null
@@ -238,6 +245,7 @@ export function clearRouteModelBindings(): void {
 export function isSoftDeletedModel(model: unknown): boolean {
   if (!model || typeof model !== 'object')
     return false
+
   const record = model as Record<string, unknown>
   const deletedAt = record.deleted_at !== undefined ? record.deleted_at : record.deletedAt
   return deletedAt !== null && deletedAt !== undefined && deletedAt !== '' && deletedAt !== false
@@ -254,6 +262,7 @@ function toSnakeCase(str: string): string {
 function extractModelId(model: unknown): string | number | undefined {
   if (!model || typeof model !== 'object')
     return undefined
+
   const record = model as Record<string, unknown> & {
     _definition?: { primaryKey?: string }
     getKeyName?: () => string
@@ -264,6 +273,7 @@ function extractModelId(model: unknown): string | number | undefined {
   const id = record[pkName] ?? record.id
   if (typeof id === 'string' || typeof id === 'number')
     return id
+
   return undefined
 }
 
@@ -297,6 +307,7 @@ export function verifyScopedBinding(
       const fkVal = childRecord[snakeFk]
       return fkVal !== null && fkVal !== undefined && String(fkVal) === String(parentId)
     }
+
     if (Object.prototype.hasOwnProperty.call(childRecord, camelFk)) {
       const fkVal = childRecord[camelFk]
       return fkVal !== null && fkVal !== undefined && String(fkVal) === String(parentId)
@@ -304,6 +315,7 @@ export function verifyScopedBinding(
 
     // Check child.<parent>.id relation object
     const relatedParent = childRecord[parentParam] ?? childRecord[toCamelCase(parentParam)]
+
     if (relatedParent && typeof relatedParent === 'object') {
       const relId = extractModelId(relatedParent)
       if (relId !== undefined)
@@ -318,19 +330,23 @@ export function verifyScopedBinding(
     childParam,
     toCamelCase(childParam),
   ]
+
   for (const relName of pluralCandidates) {
     const rel = parentRecord[relName]
     if (Array.isArray(rel)) {
       return rel.some((item) => {
         if (item === childModel)
           return true
+
         const itemId = extractModelId(item)
         return childId !== undefined && itemId !== undefined && String(itemId) === String(childId)
       })
     }
+
     if (rel && typeof rel === 'object') {
       if (rel === childModel)
         return true
+
       const relId = extractModelId(rel)
       if (childId !== undefined && relId !== undefined && String(relId) === String(childId))
         return true
@@ -365,7 +381,7 @@ export async function resolveRouteModel(
     : state.paramColumns?.get(param)
   const context: RouteModelContext = {
     param,
-    request,
+    request: request as StacksRequest | undefined,
     ...(column !== undefined ? { column } : {}),
     ...(options?.withTrashed !== undefined ? { withTrashed: options.withTrashed } : {}),
     ...(options?.parentModels !== undefined ? { parentModels: options.parentModels } : {}),
