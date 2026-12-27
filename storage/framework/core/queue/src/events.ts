@@ -415,6 +415,30 @@ export async function raiseQueueEvent(
     await emitQueueEvent(event, payload)
 }
 
+const QUEUE_ERROR_INTERVAL_MS = 60_000
+const queueErrorRaisedAt = new Map<string, number>()
+
+/**
+ * Raise `queue:error`: the queue itself could not be reached, whatever the
+ * driver. A worker meets the same failure on every poll, so it is raised at
+ * most once a minute for each queue.
+ */
+export async function raiseQueueError(queueName: string, error: unknown, now: number = Date.now()): Promise<void> {
+  if (!hasQueueEventListeners('queue:error'))
+    return
+
+  for (const [name, at] of queueErrorRaisedAt) {
+    if (now - at >= QUEUE_ERROR_INTERVAL_MS)
+      queueErrorRaisedAt.delete(name)
+  }
+
+  if (queueErrorRaisedAt.has(queueName))
+    return
+
+  queueErrorRaisedAt.set(queueName, now)
+  await emitQueueEvent('queue:error', { queueName, error: error instanceof Error ? error : new Error(String(error)) })
+}
+
 /**
  * Event-aware job wrapper
  *

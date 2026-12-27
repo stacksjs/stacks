@@ -28,7 +28,7 @@ import { getReservationTtlSec, readJobLeaseSec } from './lease'
 import { JobSlots, rotate } from './job-slots'
 import { backoffConfigDelayMs, backoffSettings, retryDelaySeconds } from './backoff'
 import { deliverPayload, payloadForRetry, storedConnection } from './delivery'
-import { raiseQueueEvent } from './events'
+import { hasQueueEventListeners, raiseQueueError, raiseQueueEvent } from './events'
 import { recordJobObservability, runInJobScopes } from './observability'
 import type { QueueRestartOptions } from './restart'
 import { shouldWorkerRestart } from './restart'
@@ -671,6 +671,7 @@ async function startDatabaseJobs(queueName: string, slots: JobSlots): Promise<bo
       recordReserveErrorLogged(queueName, now)
       log.error(`[queue] Could not reserve jobs on "${queueName}" - retrying each cycle:`, error)
     }
+    await raiseQueueError(queueName, error)
     return false
   }
 
@@ -1853,10 +1854,31 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
   queue.process(concurrency, (bunJob: any) => trackInFlight(handleRedisJob(bunJob)))
 
   log.info(`Listening for Redis jobs on queue "${queueName}" with concurrency ${concurrency}...`)
+  // bun-queue polls by itself and only prints when Redis is gone, so ask here.
+  // Not awaited: a client that is reconnecting holds the answer back, and the
+  // worker still has to stop when it is told to.
+  let asking = false
+  const checkConnection = async (): Promise<void> => {
+    if (asking || !hasQueueEventListeners('queue:error')) return
+
+    asking = true
+
+    try {
+      if (!await queue.ping() && workerRunning)
+        await raiseQueueError(queueName, new Error(`Redis does not answer for queue "${queueName}"`))
+    }
+    catch (error) {
+      await raiseQueueError(queueName, error)
+    }
+    finally {
+      asking = false
+    }
+  }
 
   // Keep the worker alive
   while (workerRunning) {
     if (await checkRestartSignal()) break
+    void checkConnection()
     if (await stopsNow(activeJobCount > 0, () => redisJobsLeft(queue))) break
     await sleep(pollIntervalMs)
   }
@@ -2496,6 +2518,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
       }
       catch (err) {
         log.error(`[queue/sqs] Poll error on queue "${q}":`, err)
+        await raiseQueueError(q, err)
         await sleep(1000)
       }
     }

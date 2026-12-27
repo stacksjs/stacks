@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import process from 'node:process'
 import { backoffConfigDelayMs, backoffConfigSchedule, backoffSettings, retryDelaySeconds } from '../src/backoff'
 import { RedisQueue } from '../src/drivers/redis'
-import { onQueueEvent } from '../src/events'
+import { onQueueEvent, raiseQueueError } from '../src/events'
 import { scheduledDispatchOptions } from '../src/scheduler'
 import { buildScheduledJobRow } from '../src/utils'
 
@@ -150,4 +150,18 @@ describe('Redis', () => {
       await Promise.race([queue.close().catch(() => {}), Bun.sleep(500)])
     }
   })
+})
+
+test('queue:error is raised at most once a minute for each queue', async () => {
+  const seen: string[] = []
+  const stop = onQueueEvent('queue:error', (payload) => { seen.push(`${payload.queueName} ${payload.error?.message}`) })
+  try {
+    const now = Date.now()
+    await raiseQueueError('mail', new Error('gone'), now)
+    await raiseQueueError('mail', new Error('gone'), now + 59_000)
+    await raiseQueueError('reports', 'refused', now + 59_000)
+    await raiseQueueError('mail', new Error('still gone'), now + 60_000)
+    expect(seen).toEqual(['mail gone', 'reports refused', 'mail still gone'])
+  }
+  finally { stop() }
 })

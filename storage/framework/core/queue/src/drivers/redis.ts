@@ -21,7 +21,7 @@ import {
 } from '@stacksjs/bun-queue'
 import { log } from '@stacksjs/logging'
 import { backoffConfigSchedule } from '../backoff'
-import { raiseQueueEvent } from '../events'
+import { raiseQueueError, raiseQueueEvent } from '../events'
 
 // Re-export bun-queue types and utilities
 export {
@@ -144,6 +144,7 @@ export class RedisQueue<T = any> {
     this.queue.events.on('jobStalled', (jobId: string) => {
       void raiseQueueEvent('job:stalled', { jobId: String(jobId), queueName: name })
     })
+    this.queue.events.on('error', (error: Error) => { void raiseQueueError(name, error) })
 
     log.debug(`Redis queue "${name}" initialized`)
   }
