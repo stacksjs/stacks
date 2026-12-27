@@ -35,7 +35,7 @@ Never implement redemptions or refunds as read-check-write; always use the atomi
 
 - **Coupons:** `const res = await commerce.coupons.redeem(couponId)` (`!res.ok` -> `'not-found' | 'inactive' | 'expired' | 'limit-reached'`).
 - **Gift cards:** `await commerce.giftCards.updateBalance(cardId, -25)` (redeem, requires `ACTIVE`, floors at 0 -> `USED`) or `+50` (reload, requires `ACTIVE` or `isReloadable` `USED`; `deactivate(id)` is terminal).
-- **Refunds (integer minor units / cents):** `orders.refundOrder(input)` refunds an order through the gateway. When the gateway gives no answer it throws `RefundUnconfirmedError` and keeps the amount reserved: schedule `orders.retryUnconfirmedRefunds({ refundPayment })`, and settle one too old to repeat with `orders.resolveRefund(id, outcome)`. `payments.recordRefund(id, amount, { idempotencyKey, providerRefundId })` records a refund already made at the processor, in the same ledger. An order status of `REFUNDED` cannot be written directly.
+- **Refunds (integer minor units / cents):** `orders.refundOrder(input)` refunds an order through the gateway. When the gateway gives no answer it throws `RefundUnconfirmedError` and keeps the amount reserved: the default `Commerce/RetryUnconfirmedRefundsJob` repeats it under its key, so pass `refundPayment: orders.refundWith(paymentDriver())` or send `idempotencyKey` on unchanged. Settle one that cannot be repeated (Paddle, Lemon Squeezy, older than 23 hours) with `orders.resolveRefund(id, outcome)`. `payments.recordRefund(id, amount, { idempotencyKey, providerRefundId })` records a refund already made at the processor, in the same ledger. An order status of `REFUNDED` cannot be written directly.
 
 ## Gotchas
 

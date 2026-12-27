@@ -20,7 +20,7 @@
  * idempotency key, and repeating it under that key is how the outcome is found
  * out: call `refundOrder()` again with the key, or let
  * `retryUnconfirmedRefunds()` do it, which also picks up refunds whose process
- * died before the gateway was asked.
+ * died before the gateway was asked. A default job runs it.
  */
 
 import type { OrderStatus } from './events'
@@ -66,6 +66,15 @@ export interface RefundPaymentContext {
   reason?: string
   /** Pass it to the gateway: a refund whose answer was lost is asked for again under the same key. */
   idempotencyKey: string
+  /** ISO 4217, as stored on the payment, or on the order when the payment has none. */
+  currency: string | null
+  /** The provider that took the payment, when it was recorded. */
+  paymentProvider: string | null
+  /**
+   * The gateway was asked for this refund before and never answered. Only ask
+   * again if it recognises the key, or the refund may be made twice.
+   */
+  repeated: boolean
 }
 
 export interface RefundPaymentResponse {
@@ -238,6 +247,8 @@ async function resolveRestockPlan(
   return plan
 }
 
+const textOrNull = (value: unknown): string | null => typeof value === 'string' && value.trim() ? value.trim() : null
+
 const cents = (value: unknown): number => Math.max(0, Math.round(Number(value ?? 0)))
 
 /** Every key a refund's parts are stored under, whichever payments it drew on. */
@@ -298,6 +309,7 @@ function repeatedPart(row: RefundRow, payments: readonly PaymentRow[]): Reserved
     recordId: Number(row.id),
     providerRefundId: null,
     status: 'succeeded',
+    repeated: true,
   }
 }
 
@@ -366,6 +378,8 @@ interface ReservedPart {
   recordId: number | null
   providerRefundId: string | null
   status: 'pending' | 'succeeded'
+  /** The gateway was asked for it before, and its answer was lost. */
+  repeated?: boolean
 }
 
 interface Reservation {
@@ -604,6 +618,9 @@ async function carryOut(input: Pick<RefundOrderInput, 'orderId' | 'reason' | 're
           taxDeltaCents: part.taxDeltaCents,
           reason: input.reason,
           idempotencyKey: part.idempotencyKey,
+          currency: textOrNull(part.payment?.currency) ?? textOrNull(reservation.order?.currency),
+          paymentProvider: textOrNull(part.payment?.payment_provider),
+          repeated: part.repeated === true,
         })
         if (answer) {
           part.status = gatewayStatus(answer.status)
@@ -611,7 +628,7 @@ async function carryOut(input: Pick<RefundOrderInput, 'orderId' | 'reason' | 're
         }
       }
       catch (error) {
-        if (!(error instanceof RefundNotMadeError) && !wasRefusedByProvider(error)) {
+        if (!(error instanceof RefundNotMadeError) && !wasRefusedByProvider(error, { repeated: part.repeated })) {
           await releaseReservedParts(reservation.parts.slice(index + 1))
           part.status = 'pending'
           unanswered = { error, key: idempotencyKey }
@@ -737,7 +754,9 @@ async function carryOut(input: Pick<RefundOrderInput, 'orderId' | 'reason' | 're
  * Ask the gateway again about refunds it never answered for: a timeout, or a
  * process that died before or during the request. Each is repeated under its
  * own idempotency key, so one that was made is confirmed rather than made
- * twice. Schedule it, or run it by hand after an outage.
+ * twice. `refundPayment` must pass that key on, as {@link refundWith} does.
+ * The default `Commerce/RetryUnconfirmedRefundsJob` runs this every ten
+ * minutes; call it yourself to retry at once after an outage.
  *
  * A refund too old to repeat safely is listed in `tooOld`: look it up at the
  * provider and record the outcome with {@link resolveRefund}.

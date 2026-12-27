@@ -590,8 +590,8 @@ async function insertUpsellPayment(trx: any, order: Record<string, any>, respons
 /**
  * Fail acceptances left `pending` for longer than `olderThanMinutes` (default
  * 60) and put their stock back: a 3-D Secure prompt the shopper walked away
- * from would otherwise hold the items forever. Schedule it like the abandoned
- * cart sweeper. A payment that settles after this is recorded on the order and
+ * from would otherwise hold the items forever. The default
+ * `Commerce/ReleaseStaleUpsellsJob` runs it every ten minutes. A payment that settles after this is recorded on the order and
  * reported with `order:payment_needs_refund`.
  */
 export async function releaseStalePending(options: { olderThanMinutes?: number, now?: Date } = {}): Promise<number> {

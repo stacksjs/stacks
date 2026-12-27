@@ -71,6 +71,7 @@ export type {
   RefundPaymentResponse,
   RefundRestockItem,
 } from './refund'
+export { refundWith } from './refund-with'
 
 // Abandoned cart recovery discovery, signed tokens, and dispatch.
 export {

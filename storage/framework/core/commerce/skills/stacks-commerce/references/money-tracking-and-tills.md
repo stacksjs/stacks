@@ -36,14 +36,14 @@ Key built-in models under `storage/framework/defaults/app/Models/commerce/`:
     charge: commerce.upsells.chargeDefaultMethod(paymentDriver(), payer), // or chargeWith, or 'collect-later'
   })
   ```
-  Claims pending row + reserves stock in one tx (unique `(order, offer, product)`), charges outside the tx with a per-claim idempotency key, then commits order item/payment/totals in one tx. `requires_action` (3DS) completes via `handleCommercePaymentEvent`; schedule `releaseStalePending()` for abandoned prompts.
+  Claims pending row + reserves stock in one tx (unique `(order, offer, product)`), charges outside the tx with a per-claim idempotency key, then commits order item/payment/totals in one tx. `requires_action` (3DS) completes via `handleCommercePaymentEvent`; the default `Commerce/ReleaseStaleUpsellsJob` calls `releaseStalePending()` for abandoned prompts.
 - Dashboard pages: `/commerce/discounts` and `/commerce/upsells` (dedicated pages; answered offers return 409 on delete).
 
 ## Default storefront and carts
 
 - Pricing runs through `app/Storefront/StorefrontPricing.ts`; `PlaceOrderAction` uses `orders.placeOrder` (atomic, stock-guarded, idempotent per cart).
 - `/orders/{id}` requires `?key=<orders.tracking_token>` (`app/Storefront/OrderKey.ts`) - never link by ID alone.
-- `commerce.orders` (`orders/guards.ts`) includes `cleanupAbandonedCarts({ olderThanDays, limit })` for daily scheduling.
+- `commerce.orders` (`orders/guards.ts`) includes `cleanupAbandonedCarts({ olderThanDays, limit })`, run nightly by the default `Commerce/CleanupAbandonedCartsJob` for `commerce.cartRetentionDays` (90; `false` keeps all).
 
 ## Live delivery tracking (`commerce.shippings.tracking`)
 

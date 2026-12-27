@@ -181,24 +181,9 @@ export interface CleanupAbandonedCartsResult {
  * doesn't hold a long write lock on a busy database. Returns the
  * count + cutoff so callers can log or loop.
  *
- * Schedule via `@stacksjs/scheduler` (now fully wired since
- * #1877's scheduler audit closed) to run nightly:
- *
- * @example
- * ```ts
- * // app/Scheduler.ts
- * import { cleanupAbandonedCarts } from '@stacksjs/commerce'
- *
- * schedule.job(async () => {
- *   let total = 0
- *   while (true) {
- *     const r = await cleanupAbandonedCarts({ olderThanDays: 30, limit: 1000 })
- *     total += r.deleted
- *     if (r.deleted < 1000) break
- *   }
- *   log.info(`Cleaned up ${total} abandoned carts`)
- * }).daily().setTimeZone('UTC').withName('CleanupAbandonedCarts')
- * ```
+ * The default `Commerce/CleanupAbandonedCartsJob` runs this nightly for carts
+ * older than `commerce.cartRetentionDays` (90), so call it yourself only for a
+ * one-off.
  */
 export async function cleanupAbandonedCarts(
   options: CleanupAbandonedCartsOptions = {},
