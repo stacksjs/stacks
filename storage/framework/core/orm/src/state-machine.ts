@@ -19,13 +19,13 @@ export type StateGuardResult =
   | string
   | { allowed: boolean, reason?: string }
 
-export type StateGuardFn<TModel = any, TContext = StateTransitionContext> = (
+export type StateGuardFn<TModel = Record<string, unknown>, TContext = StateTransitionContext> = (
   model: TModel,
   context?: TContext,
 ) => StateGuardResult | Promise<StateGuardResult>
 
 export interface StateTransitionHookPayload<
-  TModel = any,
+  TModel = Record<string, unknown>,
   TState extends string = string,
   TContext = StateTransitionContext,
 > {
@@ -37,10 +37,10 @@ export interface StateTransitionHookPayload<
 }
 
 // eslint-disable-next-line pickier/no-unused-vars
-export type StateTransitionHookFn<TModel = any, TState extends string = string, TContext = StateTransitionContext> = (payload: StateTransitionHookPayload<TModel, TState, TContext>) => void | Promise<void>
+export type StateTransitionHookFn<TModel = Record<string, unknown>, TState extends string = string, TContext = StateTransitionContext> = (payload: StateTransitionHookPayload<TModel, TState, TContext>) => void | Promise<void>
 
 export type StateTransitionHooks<
-  TModel = any,
+  TModel = Record<string, unknown>,
   TState extends string = string,
   TContext = StateTransitionContext,
 > =
@@ -49,7 +49,7 @@ export type StateTransitionHooks<
 
 export interface StateMachineConfig<
   TState extends string = string,
-  TModel = any,
+  TModel = Record<string, unknown>,
   TContext = StateTransitionContext,
 > {
   /** Optional field name when using a standalone state machine (defaults to `'status'`). */
@@ -112,7 +112,7 @@ export class InvalidTransitionError extends Error {
 
 export interface StateMachine<
   TState extends string = string,
-  TModel = any,
+  TModel = Record<string, unknown>,
   TContext = StateTransitionContext,
 > extends StateMachineConfig<TState, TModel, TContext> {
   readonly _isStateMachine: true
@@ -126,13 +126,22 @@ export interface StateMachine<
   history: (model: TModel) => StateTransitionHistoryEntry<TState>[]
 }
 
-export interface ModelStateMachineMethods {
+export interface ModelStateMachineMethods<TModel = Record<string, unknown>> {
   canTransitionTo: (target: string, context?: StateTransitionContext) => Promise<boolean>
   canTransitionFieldTo: (field: string, target: string, context?: StateTransitionContext) => Promise<boolean>
   availableTransitions: (field?: string) => string[]
-  transitionTo: (target: string, context?: StateTransitionContext) => Promise<any>
-  transitionFieldTo: (field: string, target: string, context?: StateTransitionContext) => Promise<any>
+  transitionTo: (target: string, context?: StateTransitionContext) => Promise<TModel>
+  transitionFieldTo: (field: string, target: string, context?: StateTransitionContext) => Promise<TModel>
   stateHistory: (field?: string) => StateTransitionHistoryEntry[]
+}
+
+interface StateMachineModelRecord {
+  _definition?: { table?: string, name?: string, primaryKey?: string }
+  _attributes?: Record<string, unknown>
+  _original?: Record<string, unknown>
+  _exists?: boolean
+  save?: () => unknown
+  [key: string]: unknown
 }
 
 const MAX_TRACKED_RECORDS = 2000
@@ -147,20 +156,21 @@ export function clearStateHistory(): void {
   persistedRecordHistory.clear()
 }
 
-function recordHistoryKey(model: any, field: string): string | null {
+function recordHistoryKey(model: unknown, field: string): string | null {
   if (!model || typeof model !== 'object') return null
-  const def = model._definition as { table?: string, name?: string, primaryKey?: string } | undefined
+  const record = model as StateMachineModelRecord
+  const def = record._definition
   if (!def) return null
   const table = def.table || def.name
   if (!table) return null
   const pkName = def.primaryKey || 'id'
-  const attrs = model._attributes as Record<string, unknown> | undefined
-  const pkVal = attrs?.[pkName] ?? model[pkName]
+  const attrs = record._attributes
+  const pkVal = attrs?.[pkName] ?? record[pkName]
   if (pkVal === undefined || pkVal === null) return null
   return `${table}:${String(pkVal)}:${field}`
 }
 
-function appendHistoryEntry(model: any, field: string, entry: StateTransitionHistoryEntry): void {
+function appendHistoryEntry(model: unknown, field: string, entry: StateTransitionHistoryEntry): void {
   const key = recordHistoryKey(model, field)
   if (key) {
     let list = persistedRecordHistory.get(key)
@@ -198,7 +208,7 @@ function appendHistoryEntry(model: any, field: string, entry: StateTransitionHis
 }
 
 export function getRecordedStateHistory<TState extends string = string>(
-  model: any,
+  model: unknown,
   field: string,
 ): StateTransitionHistoryEntry<TState>[] {
   const key = recordHistoryKey(model, field)
@@ -289,32 +299,34 @@ function normalizeGuardResult(result: StateGuardResult): StateTransitionCheckRes
   return { allowed: Boolean(result), reason: result ? undefined : 'Transition blocked by guard' }
 }
 
-function readModelStateValue(model: any, field: string, fallback?: string): string {
+function readModelStateValue(model: unknown, field: string, fallback?: string): string {
   if (!model || typeof model !== 'object') return fallback ?? ''
-  const attrs = model._attributes as Record<string, unknown> | undefined
+  const record = model as StateMachineModelRecord
+  const attrs = record._attributes
   const snake = snakeCase(field)
   const raw = (attrs && (Object.hasOwn(attrs, field) ? attrs[field] : Object.hasOwn(attrs, snake) ? attrs[snake] : undefined))
-    ?? model[field]
-    ?? (snake !== field ? model[snake] : undefined)
+    ?? record[field]
+    ?? (snake !== field ? record[snake] : undefined)
   if (raw === undefined || raw === null) return fallback ?? ''
   return String(raw)
 }
 
-function writeModelStateValue(model: any, field: string, value: string): void {
+function writeModelStateValue(model: unknown, field: string, value: string): void {
   if (!model || typeof model !== 'object') return
-  const attrs = model._attributes as Record<string, unknown> | undefined
+  const record = model as StateMachineModelRecord
+  const attrs = record._attributes
   const snake = snakeCase(field)
   if (attrs) {
     if (Object.hasOwn(attrs, field)) {
-      model[field] = value
+      record[field] = value
       return
     }
     if (snake !== field && Object.hasOwn(attrs, snake)) {
-      model[snake] = value
+      record[snake] = value
       return
     }
   }
-  model[field] = value
+  record[field] = value
 }
 
 async function evaluateTransition<TState extends string, TModel, TContext>(
@@ -356,9 +368,10 @@ async function evaluateTransition<TState extends string, TModel, TContext>(
  * Returns how to put the row back, for a save that then fails, or `null` when
  * there is no stored state to compare with.
  */
-async function claimStoredState(model: any, field: string, from: string, to: string): Promise<(() => Promise<void>) | null> {
-  const def = model._definition as { table?: string, primaryKey?: string } | undefined
-  const original = model._original as Record<string, unknown> | undefined
+async function claimStoredState(model: unknown, field: string, from: string, to: string): Promise<(() => Promise<void>) | null> {
+  const record = model as StateMachineModelRecord
+  const def = record._definition
+  const original = record._original
   const pk = def?.primaryKey || 'id'
   const pkVal = original?.[pk]
   const column = original && [snakeCase(field), field].find(name => Object.hasOwn(original, name))
@@ -449,7 +462,7 @@ async function executeTransition<TState extends string, TModel, TContext>(
  */
 export function defineStateMachine<
   TState extends string = string,
-  TModel = any,
+  TModel = Record<string, unknown>,
   TContext = StateTransitionContext,
 >(config: StateMachineConfig<TState, TModel, TContext>): StateMachine<TState, TModel, TContext> {
   const field = config.field || 'status'
@@ -546,13 +559,16 @@ export function applyStateDefaultsToPayload(
 /**
  * Build the state machine instance methods for a wrapped `ModelInstance`.
  */
-export function createModelStateMachineHelper(
-  instance: any,
+export function createModelStateMachineHelper<TModel = Record<string, unknown>>(
+  instance: TModel,
   states: ModelStatesConfig,
-): ModelStateMachineMethods {
-  const getMachine = (field?: string): { field: string, config: StateMachineConfig<any, any, any> } => {
+): ModelStateMachineMethods<TModel> {
+  const getMachine = (field?: string): { field: string, config: StateMachineConfig<string, TModel, StateTransitionContext> } => {
     const resolvedField = resolveDefaultStateField(states, field)
-    return { field: resolvedField, config: states[resolvedField]! }
+    return {
+      field: resolvedField,
+      config: states[resolvedField]! as StateMachineConfig<string, TModel, StateTransitionContext>,
+    }
   }
 
   return {
@@ -573,11 +589,11 @@ export function createModelStateMachineHelper(
       const from = readModelStateValue(instance, resolvedField, config.initial)
       return allowedTargetsFor(config, from)
     },
-    async transitionTo(target: string, context?: StateTransitionContext): Promise<any> {
+    async transitionTo(target: string, context?: StateTransitionContext): Promise<TModel> {
       const { field, config } = getMachine()
       return await executeTransition(config, field, instance, target, context)
     },
-    async transitionFieldTo(field: string, target: string, context?: StateTransitionContext): Promise<any> {
+    async transitionFieldTo(field: string, target: string, context?: StateTransitionContext): Promise<TModel> {
       const { field: resolvedField, config } = getMachine(field)
       return await executeTransition(config, resolvedField, instance, target, context)
     },

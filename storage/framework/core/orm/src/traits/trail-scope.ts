@@ -31,26 +31,37 @@ export function inStaticTrailWrite(modelName: string): boolean {
   return staticWrites.getStore()?.has(modelName) ?? false
 }
 
+/** A hydrated model instance or plain record passed into trail lifecycle hooks. */
+export interface TrailModel {
+  _attributes?: Record<string, unknown>
+  attributes?: Record<string, unknown>
+  getOriginal?: (key: string) => unknown
+  [key: string]: unknown
+}
+
 /** The lifecycle hooks a trail installs for instance writes. */
 export interface TrailHooks {
-  afterCreate?: (model: any) => void | Promise<void>
-  beforeUpdate?: (model: any, data: Record<string, unknown>) => void
-  afterUpdate?: (model: any) => void | Promise<void>
-  afterDelete?: (model: any) => void | Promise<void>
+  afterCreate?: (model: TrailModel) => void | Promise<void>
+  beforeUpdate?: (model: TrailModel, data: Record<string, unknown>) => void
+  afterUpdate?: (model: TrailModel) => void | Promise<void>
+  afterDelete?: (model: TrailModel) => void | Promise<void>
 }
 
 /**
  * The attributes an instance held before the write in progress: what
  * `getOriginal()` answers for each column, which is the stored row.
  */
-export function originalAttributes(model: any): Record<string, unknown> | null {
-  const current = model?._attributes ?? model?.attributes
+export function originalAttributes(model: unknown): Record<string, unknown> | null {
+  if (!model || typeof model !== 'object')
+    return null
+  const record = model as TrailModel
+  const current = record._attributes ?? record.attributes
   if (!current || typeof current !== 'object')
     return null
-  if (typeof model.getOriginal !== 'function')
+  if (typeof record.getOriginal !== 'function')
     return { ...current }
   const original: Record<string, unknown> = {}
   for (const key of Object.keys(current))
-    original[key] = model.getOriginal(key)
+    original[key] = record.getOriginal(key)
   return original
 }

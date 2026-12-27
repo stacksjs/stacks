@@ -9,9 +9,9 @@
  *   - `preventSilentlyDiscardingAttributes(true)`
  */
 
-export type LazyLoadingViolationHandler = (model: any, relation: string) => void
-export type MissingAttributeViolationHandler = (model: any, key: string) => void
-export type DiscardedAttributeViolationHandler = (model: any, keys: string[]) => void
+export type LazyLoadingViolationHandler = (model: unknown, relation: string) => void
+export type MissingAttributeViolationHandler = (model: unknown, key: string) => void
+export type DiscardedAttributeViolationHandler = (model: unknown, keys: string[]) => void
 
 interface StrictModeState {
   preventLazyLoading: boolean
@@ -126,7 +126,7 @@ export function handleDiscardedAttributeViolationUsing(callback: DiscardedAttrib
 }
 
 /** Report a lazy-loading violation via custom handler or by throwing. */
-export function triggerLazyLoadingViolation(model: any, modelName: string, relation: string): void {
+export function triggerLazyLoadingViolation(model: unknown, modelName: string, relation: string): void {
   const handler = getState().lazyLoadingHandler
   if (handler) {
     handler(model, relation)
@@ -136,7 +136,7 @@ export function triggerLazyLoadingViolation(model: any, modelName: string, relat
 }
 
 /** Report a missing-attribute violation via custom handler or by throwing. */
-export function triggerMissingAttributeViolation(model: any, modelName: string, attribute: string): void {
+export function triggerMissingAttributeViolation(model: unknown, modelName: string, attribute: string): void {
   const handler = getState().missingAttributeHandler
   if (handler) {
     handler(model, attribute)
@@ -146,7 +146,7 @@ export function triggerMissingAttributeViolation(model: any, modelName: string, 
 }
 
 /** Report silently-discarded fill attributes via custom handler or by throwing. */
-export function triggerDiscardedAttributeViolation(model: any, modelName: string, attributes: string[]): void {
+export function triggerDiscardedAttributeViolation(model: unknown, modelName: string, attributes: string[]): void {
   const handler = getState().discardedAttributeHandler
   if (handler) {
     handler(model, attributes)

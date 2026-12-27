@@ -108,8 +108,8 @@ export function toSnakeCase(s: string): string {
 }
 
 /** Map every key of a write payload to its snake_case column spelling. */
-export function toSnakeCaseKeys(data: Record<string, any>): Record<string, any> {
-  const out: Record<string, any> = {}
+export function toSnakeCaseKeys(data: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(data)) out[toSnakeCase(k)] = v
   return out
 }
@@ -225,10 +225,10 @@ export function ownershipDeclaredUnscoped(model: { ownership?: unknown } | null 
  * the allowed values in that case.
  */
 export function stampOwnership(
-  data: Record<string, any>,
+  data: Record<string, unknown>,
   field: string,
   value: unknown,
-): { data: Record<string, any>, error?: string } {
+): { data: Record<string, unknown>, error?: string } {
   const ownerKey = Object.keys(data).find(key => toSnakeCase(key) === toSnakeCase(field))
 
   if (Array.isArray(value)) {
@@ -395,9 +395,9 @@ function resolveFieldSpellingMap(fields: string[]): Map<string, string> {
  * without this would let `payment_intent_id` sneak past a camelCase hidden
  * marker.
  */
-export function dropHiddenInputs(data: Record<string, any>, hiddenFields: string[]): Record<string, any> {
+export function dropHiddenInputs(data: Record<string, unknown>, hiddenFields: string[]): Record<string, unknown> {
   if (!hiddenFields.length) return data
-  const out: Record<string, any> = { ...data }
+  const out: Record<string, unknown> = { ...data }
   for (const { field, snake } of resolveFieldSpellings(hiddenFields)) {
     delete out[field]
     if (snake !== field) delete out[snake]
@@ -428,7 +428,9 @@ export const FRAMEWORK_SECRET_COLUMNS = [
  * (such as `users.two_factor_secret`) that may exist on the table without
  * being declared on the model's `attributes` map.
  */
-export function hiddenFieldsForModel(model: { attributes?: Record<string, any> } | null | undefined): string[] {
+export function hiddenFieldsForModel(
+  model: { attributes?: Record<string, { hidden?: boolean, sensitive?: boolean } | undefined> } | null | undefined,
+): string[] {
   const fields = new Set<string>(FRAMEWORK_SECRET_COLUMNS)
   if (model?.attributes) {
     for (const [name, attr] of Object.entries(model.attributes)) {
@@ -615,17 +617,17 @@ function safeJSON(s: string): unknown { try { return JSON.parse(s) } catch { ret
  * (the write path) behaves exactly as before; a snake-keyed DB row (the
  * read path) now gets its casts instead of leaking raw SQLite `"1"`s.
  */
-export function applyCasts(
-  record: Record<string, any> | null | undefined,
+export function applyCasts<T extends Record<string, unknown> | null | undefined>(
+  record: T,
   casts: Record<string, string | { get: (v: unknown) => unknown, set: (v: unknown) => unknown }> | null | undefined,
   direction: 'get' | 'set',
-): any {
+): T {
   if (!record || typeof record !== 'object' || !casts) return record
   const attrs = Object.keys(casts)
   if (attrs.length === 0) return record
   const resolvedCasts = resolveAutoCrudCasts(casts, attrs)
   if (resolvedCasts.length === 0) return record
-  const out: Record<string, any> = { ...record }
+  const out: Record<string, unknown> = { ...record }
   for (const { attr, caster, snake } of resolvedCasts) {
     if (!caster) continue
     const cast = caster[direction]
@@ -633,7 +635,7 @@ export function applyCasts(
     if (Object.prototype.hasOwnProperty.call(out, attr)) out[attr] = cast.call(caster, out[attr])
     if (snake !== attr && Object.prototype.hasOwnProperty.call(out, snake)) out[snake] = cast.call(caster, out[snake])
   }
-  return out
+  return out as T
 }
 
 /**
