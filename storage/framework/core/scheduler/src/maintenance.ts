@@ -201,27 +201,93 @@ export function scheduleFrameworkMaintenance(config: { auth?: MaintenanceAuthCon
     Schedule.command(`${shellWord(config.backups.buddy)} db:restore-test`).monthly().at(RESTORE_TEST_TIME).onFailure(maintenanceFailureAlert('Database restore test'))
 }
 
-interface DefaultJob {
+/** Which of the features that own a default job the app uses. */
+export interface FrameworkJobUses {
+  commerce: boolean
+  /** `commerce.cartRecovery`. */
+  cartRecovery: boolean
+  /** The CMS, with pages or posts on. */
+  cms: boolean
+  /** `database.outbox.relay`. */
+  outboxRelay: boolean
+  /** Something writes `analytics_events`, or deletes old ones. */
+  analyticsRollup: boolean
+  /** `analytics.retentionDays`. */
+  analyticsPrune: boolean
+}
+
+interface FrameworkJob {
   /** Names the file: `Commerce/X` is app/Jobs/Commerce/X.ts, else the framework's. */
   name: string
   rate: string
-  /** Other names an app may have scheduled the same work under. */
-  aliases: string[]
+  /** The feature that has to be in use. Without one the job is always scheduled. */
+  uses?: keyof FrameworkJobUses
+  /** The zone `rate` is read in. Default: the app's. */
+  timeZone?: 'UTC'
+  /** Asked before each run. While it answers no, nothing is claimed, run or logged. */
+  when?: () => Promise<boolean>
+}
+
+const WORKFLOWS_JOB = 'Workflows/ResumeSleepingWorkflowsJob'
+
+/** An app's copy of the job may find its workflows some other way, so it always runs. */
+async function hasScheduledWorkflows(): Promise<boolean> {
+  const file = await resolveJobFile(WORKFLOWS_JOB)
+  if (!file)
+    return false
+  const { getScheduledWorkflowRegistry } = await import(file) as { getScheduledWorkflowRegistry?: () => ReadonlyMap<string, unknown> }
+  return getScheduledWorkflowRegistry ? getScheduledWorkflowRegistry().size > 0 : true
 }
 
 /**
- * Commerce work that only happens if something runs it: refunds and
- * post-purchase charges whose outcome a crash or a timeout left unknown, and
- * carts nobody came back for. The functions existed, and an app recovered only
- * if it scheduled them itself.
+ * The default jobs that only happen if something runs them, and when they run.
+ *
+ * Three wait for the app to ask, because turning them on could hurt one that
+ * has not: cart recovery announces shoppers' carts to listeners that may email
+ * them, the outbox relay takes messages an app's own relay is waiting for, and
+ * the analytics prune deletes rows.
  */
-export const COMMERCE_JOBS: readonly DefaultJob[] = [
+export const FRAMEWORK_JOBS: readonly FrameworkJob[] = [
+  { name: 'PublishScheduledPagesJob', rate: '* * * * *', uses: 'cms' },
+  { name: WORKFLOWS_JOB, rate: '* * * * *', when: hasScheduledWorkflows },
+  { name: 'Database/RelayOutboxJob', rate: '* * * * *', uses: 'outboxRelay' },
+  { name: 'Commerce/ReleaseExpiredHoldsJob', rate: '*/5 * * * *', uses: 'commerce' },
   // Well inside the 23 hours a refund can safely be repeated for.
-  { name: 'Commerce/RetryUnconfirmedRefundsJob', rate: '*/10 * * * *', aliases: ['RetryUnconfirmedRefundsJob', 'RetryUnconfirmedRefunds'] },
-  { name: 'Commerce/ReleaseStaleUpsellsJob', rate: '*/10 * * * *', aliases: ['ReleaseStaleUpsellsJob', 'ReleaseStaleUpsells'] },
-  // After the other daily prunes. The last alias is the name the docs scheduled it under.
-  { name: 'Commerce/CleanupAbandonedCartsJob', rate: '15 4 * * *', aliases: ['CleanupAbandonedCartsJob', 'CleanupAbandonedCarts'] },
+  { name: 'Commerce/RetryUnconfirmedRefundsJob', rate: '*/10 * * * *', uses: 'commerce' },
+  { name: 'Commerce/ReleaseStaleUpsellsJob', rate: '*/10 * * * *', uses: 'commerce' },
+  { name: 'Commerce/DispatchAbandonedCartRecoveryJob', rate: '0 * * * *', uses: 'cartRecovery' },
+  // After the other daily prunes.
+  { name: 'Commerce/CleanupAbandonedCartsJob', rate: '15 4 * * *', uses: 'commerce' },
+  // A rollup covers a UTC day, so both follow that clock: in the app's zone, the
+  // prune could reach a day the rollup before it had not summed up yet.
+  { name: 'Analytics/RollupDailyAnalyticsJob', rate: '0 1 * * *', timeZone: 'UTC', uses: 'analyticsRollup' },
+  { name: 'Analytics/PruneAnalyticsEventsJob', rate: '30 2 * * *', timeZone: 'UTC', uses: 'analyticsPrune' },
 ]
+
+/** What the app's config, once loaded, says about the features that own a job. */
+export function frameworkJobUses(config: unknown, enabled: { commerce: boolean, cms: boolean }): FrameworkJobUses {
+  const { analytics, commerce, database } = (config ?? {}) as {
+    analytics?: { capturePageviews?: boolean, retentionDays?: number | false }
+    commerce?: { cartRecovery?: boolean }
+    database?: { outbox?: { relay?: boolean } }
+  }
+  // Anything but `false` counts, so that the job reports a value it cannot use.
+  const prunes = (analytics?.retentionDays ?? false) !== false
+  return {
+    commerce: enabled.commerce,
+    cartRecovery: enabled.commerce && commerce?.cartRecovery === true,
+    cms: enabled.cms,
+    outboxRelay: database?.outbox?.relay === true,
+    analyticsRollup: prunes || analytics?.capturePageviews === true,
+    analyticsPrune: prunes,
+  }
+}
+
+/** The names `schedule.job()` finds a job by: with or without its folder, and `Job`. */
+function namesOf(job: string): string[] {
+  const file = job.slice(job.lastIndexOf('/') + 1)
+  return [job, file].flatMap(name => [name, name.replace(/Job$/, '')])
+}
 
 /** What an app's own copy of a default job says about running it. */
 async function appJobOptions(name: string): Promise<{ rate?: string, enabled?: boolean }> {
@@ -232,26 +298,28 @@ async function appJobOptions(name: string): Promise<{ rate?: string, enabled?: b
 }
 
 /**
- * Schedule the commerce jobs, called by `runScheduler()` after the app's own
- * tasks. Nothing is scheduled while commerce is off. An app that schedules one
- * itself keeps its own timing, and its copy in `app/Jobs/Commerce` runs instead
- * of the default, at its own `rate` if it declares one, or not at all with
+ * Schedule the default jobs whose feature is in use, called by `runScheduler()`
+ * after the app's own tasks. An app that schedules one itself keeps its own
+ * timing, and its copy at the same path in `app/Jobs` runs instead of the
+ * default, at its own `rate` if it declares one, or not at all with
  * `enabled: false`.
  */
-export async function scheduleCommerceJobs(options: {
-  enabled: boolean
+export async function scheduleFrameworkJobs(options: {
+  uses: FrameworkJobUses
   jobOptions?: (name: string) => Promise<{ rate?: string, enabled?: boolean }>
 }): Promise<void> {
-  if (!options.enabled)
-    return
-  for (const { name, rate, aliases } of COMMERCE_JOBS) {
-    if ([name, ...aliases].some(scheduled => Schedule.isScheduled(scheduled)))
+  for (const { name, rate, uses, timeZone, when } of FRAMEWORK_JOBS) {
+    if ((uses && !options.uses[uses]) || namesOf(name).some(scheduled => Schedule.isScheduled(scheduled)))
       continue
     try {
       const own = await (options.jobOptions ?? appJobOptions)(name)
       if (own.enabled === false)
         continue
-      Schedule.job(name as SchedulableJobName).cron(own.rate ?? rate).withoutOverlapping().onOneServer()
+      const task = Schedule.job(name as SchedulableJobName).cron(own.rate ?? rate).withoutOverlapping().onOneServer()
+      if (timeZone && !own.rate)
+        task.setTimeZone(timeZone)
+      if (when)
+        task.when(when)
     }
     catch (error) {
       log.error(`[scheduler] could not schedule ${name}: ${error instanceof Error ? error.message : String(error)}`)

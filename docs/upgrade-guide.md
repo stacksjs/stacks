@@ -825,6 +825,55 @@ Use the date 90 days before you deploy.
 - To turn a job off, add `app/Jobs/Commerce/<name>.ts` with `enabled: false`. See [Commerce Jobs](/guide/commerce/orders#commerce-jobs).
 - Remove your own schedule for the same work. One named after the job, or `CleanupAbandonedCarts`, keeps its timing and replaces the framework's. Under any other name both run, which is harmless but redundant.
 
+## Scheduled pages, expired holds and other default jobs now run
+
+### What changed
+
+The framework ships jobs that were listed in a scheduler file nothing loaded, so none ever ran unless your app scheduled it. The scheduler now runs each one while its feature is in use:
+
+- `PublishScheduledPagesJob`, every minute while the CMS is enabled, **publishes pages and posts whose scheduled time has come**, including those overdue today.
+- `Commerce/ReleaseExpiredHoldsJob`, every five minutes while commerce is enabled, marks checkout stock holds whose time is up as expired. They already stopped counting against stock.
+- `Workflows/ResumeSleepingWorkflowsJob`, every minute, resumes the workflows you registered with `registerScheduledWorkflow()`.
+- `Analytics/RollupDailyAnalyticsJob`, daily while `analytics.capturePageviews` is on, sums the day up in `analytics_daily_rollups` and creates that table.
+
+Three more stay off until you ask, because they could hurt an app that is not expecting them:
+
+| Job | Turned on by | Why you have to ask |
+|---|---|---|
+| `Commerce/DispatchAbandonedCartRecoveryJob` | `commerce.cartRecovery: true` | A listener of yours may email shoppers, and the event repeats hourly |
+| `Analytics/PruneAnalyticsEventsJob` | `analytics.retentionDays` | It deletes events |
+| `Database/RelayOutboxJob` | `database.outbox.relay: true` | It would take messages from a relay of your own |
+
+`storage/framework/defaults/app/Scheduler.ts`, the file nothing loaded, is gone.
+
+### Who is affected
+
+Apps that run the scheduler and have the CMS or commerce enabled, capture pageviews, or register workflows. Check two things before you deploy:
+
+- Pages and posts left on `scheduled` with a time in the past go live within a minute.
+- `config/analytics.ts` already sets `retentionDays`. It did nothing on its own, and now deletes older events.
+
+### Detect
+
+```sql
+SELECT id, title, scheduled_at FROM pages WHERE status = 'scheduled';
+SELECT id, title, published_at FROM posts WHERE status = 'scheduled';
+```
+
+With `tablePrefix` set in `config/cms.ts`, put it before both table names.
+
+```bash
+grep -n "retentionDays" config/analytics.ts
+grep -rn "defaults/app/Scheduler" app config routes
+```
+
+### Remediate
+
+- Set content that must not go live back to `draft`.
+- If `posts` is a table of your own, set `posts: false` in `config/cms.ts`. The job then leaves it alone.
+- To turn a job off, add it at the same path under `app/Jobs` with `enabled: false`. See [Default Jobs](/packages/scheduler#default-jobs).
+- Remove your own schedule for the same work. One named after the job keeps its timing and replaces the framework's.
+
 ## Serverless environments have stacks of their own
 
 ### What changed

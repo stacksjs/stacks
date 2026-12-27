@@ -85,6 +85,8 @@ export interface UpdateHoldStatusGuard {
 }
 
 export interface InventoryHoldStore {
+  /** The database table the holds are kept in, for a store that has one. */
+  readonly table?: string
   /** Units on hand, `'untracked'` for a product sold without counting stock, null for no such product. */
   getPhysicalStock: (productId: number) => Promise<number | 'untracked' | null>
   /** Return true only after deduction. False or rejection must leave stock unchanged.
@@ -276,6 +278,7 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
   }
 
   return {
+    table: 'inventory_holds',
     async getPhysicalStock(productId: number) {
       const row = await db
         .selectFrom('products')

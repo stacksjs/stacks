@@ -1,8 +1,8 @@
 import type { InventoryHoldStore } from '@stacksjs/commerce'
-import { releaseExpiredHolds } from '@stacksjs/commerce'
+import { getInventoryHoldStore, releaseExpiredHolds } from '@stacksjs/commerce'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-import { jobDate, missingJobTable } from '../Support'
+import { jobDate, jobTablesExist, missingJobTable } from '../Support'
 
 export interface ReleaseExpiredHoldsJobPayload {
   now?: number | Date
@@ -13,7 +13,8 @@ export interface ReleaseExpiredHoldsJobPayload {
  * Sweep expired checkout inventory holds and mark them `'expired'` so reserved
  * units immediately return to `availableStock()`.
  *
- * Cleanly no-ops when the `inventory_holds` table has not been migrated yet.
+ * Does nothing without the table the holds are kept in. The framework schedules
+ * it every five minutes while commerce is enabled.
  */
 export default new Job({
   name: 'Commerce/ReleaseExpiredHoldsJob',
@@ -23,11 +24,15 @@ export default new Job({
   backoff: [30],
 
   async handle(payload?: ReleaseExpiredHoldsJobPayload) {
+    const store = payload?.store ?? getInventoryHoldStore()
+    // Asked first, because the store creates its table when it is missing.
+    if (store.table && !await jobTablesExist(store.table)) {
+      log.debug(`[commerce] ReleaseExpiredHoldsJob skipped: ${store.table} table not migrated yet`)
+      return { released: 0, holdIds: [], skipped: true }
+    }
+
     try {
-      const result = await releaseExpiredHolds(
-        jobDate(payload?.now),
-        payload?.store ? { store: payload.store } : {},
-      )
+      const result = await releaseExpiredHolds(jobDate(payload?.now), { store })
       if (result.released > 0)
         log.info(`[commerce] released ${result.released} expired inventory hold(s)`)
       return result

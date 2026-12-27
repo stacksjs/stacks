@@ -46,8 +46,9 @@ provide the redirect layer. Route ids and CMS paths are distinct identifiers.
 ## Publish, render and navigate
 
 Statuses are draft, published, scheduled and archived. `publishDuePages`
-publishes due scheduled rows; schedule that operation in an enabled scheduler
-instead of assuming a scheduled_at value wakes a worker by itself.
+publishes due scheduled rows. The framework's PublishScheduledPagesJob calls it
+every minute while the CMS is enabled, but only where `buddy schedule:run` is up:
+a scheduled_at value does not wake a worker by itself.
 
 `resolvePublishedPage(siteId, path)` resolves published content and normalizes
 a trailing slash. Draft/scheduled rows are invisible. `renderCmsPage` renders

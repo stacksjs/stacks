@@ -1,8 +1,7 @@
 import { cleanupAbandonedCarts } from '@stacksjs/commerce'
-import { awaitConfig, configSource } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-import { jobTablesExist } from '../Support'
+import { jobConfig, jobTablesExist } from '../Support'
 
 export interface CleanupAbandonedCartsJobPayload {
   /** Overrides `commerce.cartRetentionDays`. */
@@ -16,16 +15,8 @@ export interface CleanupAbandonedCartsJobPayload {
 /** Long enough that a returning shopper, or a recovery email, still finds the cart. */
 const DEFAULT_RETENTION_DAYS = 90
 
-/**
- * What the app asks for, once its config has loaded. Read any earlier, or after
- * `config/commerce.ts` failed to load, the default would stand in for it, and
- * an app that keeps every cart would lose them.
- */
 async function configuredRetention(): Promise<number | false> {
-  const { commerce } = await awaitConfig() as { commerce?: { cartRetentionDays?: number | false } }
-  const failure = configSource()?.failed.find(file => file.name === 'commerce')
-  if (failure)
-    throw new Error(`config/commerce.ts did not load, so how long to keep carts is unknown: ${failure.error}`)
+  const commerce = await jobConfig<{ cartRetentionDays?: number | false }>('commerce', 'how long to keep carts')
   return commerce?.cartRetentionDays ?? DEFAULT_RETENTION_DAYS
 }
 

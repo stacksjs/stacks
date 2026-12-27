@@ -230,6 +230,17 @@ export interface DatabaseOptions {
   logging?: boolean
   /** Where dumps go so they outlive the instance. Unset means local-only. */
   backups?: DatabaseBackupOptions
+  /** The transactional outbox (`Outbox.record()`). */
+  outbox?: {
+    /**
+     * Have the scheduler relay `outbox_messages` every minute: to the listeners
+     * of the event each topic names, or to `setDefaultOutboxRelayHandler()`. A
+     * message nothing takes fails after its last attempt. Leave it off when the
+     * app calls `Outbox.relay()` itself, or the two compete for messages.
+     * @default false
+     */
+    relay?: boolean
+  }
   /**
    * The driver-keyed connections, plus any named connections: another key
    * whose value names a `driver` (see {@link NamedDatabaseConnectionOptions}),

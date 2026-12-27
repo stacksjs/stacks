@@ -569,6 +569,8 @@ const scheduledPosts = await cms.posts.fetch({
 // The scheduler automatically publishes when time arrives
 ```
 
+While the CMS is enabled, the scheduler publishes due pages and posts every minute. A page goes live at its `scheduledAt`, a post at its `publishedAt`. Times without a zone are UTC. See [Default Jobs](/packages/scheduler#default-jobs).
+
 ## Content API
 
 ```typescript

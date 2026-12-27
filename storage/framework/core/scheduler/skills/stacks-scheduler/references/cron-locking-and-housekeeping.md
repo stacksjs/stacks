@@ -37,9 +37,14 @@ Deep reference for `stacks-scheduler`. Load when checking full timing/configurat
 - `auth/prune` daily 03:15 (disable via `config/auth.ts` `pruneTokens: false`).
 - `gdpr/prune` daily 03:30 (model `traits.gdpr.retention` + `logging.{activity,request}RetentionDays`; no-op without profile or retention).
 - `buddy db:backup` daily 02:30 and `buddy db:restore-test` monthly 05:00 when `database.backups.{schedule,restoreTest}` is enabled (defaults on under compliance profiles in deployed envs only).
-- While `feature('commerce')` is on: `Commerce/RetryUnconfirmedRefundsJob` and `Commerce/ReleaseStaleUpsellsJob` every 10 minutes, `Commerce/CleanupAbandonedCartsJob` daily 04:15 (`COMMERCE_JOBS`). A copy in `app/Jobs/Commerce/` replaces the default (its `rate` and `enabled: false` are honoured).
+- Default jobs whose feature is in use (`FRAMEWORK_JOBS`, decided by `frameworkJobUses()`):
+  - Commerce on: `Commerce/ReleaseExpiredHoldsJob` every 5 minutes, `Commerce/RetryUnconfirmedRefundsJob` and `Commerce/ReleaseStaleUpsellsJob` every 10, `Commerce/CleanupAbandonedCartsJob` daily 04:15.
+  - CMS on with `pages` or `posts`: `PublishScheduledPagesJob` every minute.
+  - A workflow registered with `registerScheduledWorkflow()`: `Workflows/ResumeSleepingWorkflowsJob` every minute.
+  - `analytics.capturePageviews` or `retentionDays`: `Analytics/RollupDailyAnalyticsJob` daily 01:00 UTC.
+  - Opt-in, because they can email, delete or take messages: `commerce.cartRecovery` (hourly, repeats per cart), `analytics.retentionDays` (prune daily 02:30 UTC), `database.outbox.relay` (every minute).
 
-`storage/framework/defaults/app/Scheduler.ts` is never loaded: a default job runs on its own only if `maintenance.ts` schedules it.
+A copy at the same path in `app/Jobs/` replaces a default job (its `rate` and `enabled: false` are honoured). A default job runs on its own only if `FRAMEWORK_JOBS` lists it; nested files in `app/Jobs/` are not scheduled by `rate` otherwise.
 
 ## Catch-up (`runMissed`), notifications, and CLI controls
 

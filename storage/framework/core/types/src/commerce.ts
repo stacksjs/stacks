@@ -63,6 +63,15 @@ export interface CommerceOptions {
    */
   cartRetentionDays?: number | false
   /**
+   * Emit `commerce:cart.abandoned` every hour for each cart left idle for more
+   * than an hour, with a signed recovery token, for a listener of yours to win
+   * the shopper back. A cart is emitted again each hour until it is touched,
+   * converted or 72 hours old, so a listener that sends email has to remember
+   * whom it wrote to.
+   * @default false
+   */
+  cartRecovery?: boolean
+  /**
    * Benefit auctions: lots, proxy bidding, anti-sniping, pledges and
    * settlement. Part of commerce because everything downstream of the hammer -
    * what sold, for how much, who owes it - is ordinary commerce.

@@ -1,9 +1,11 @@
-import type { WorkflowDefinition, WorkflowRegistry, WorkflowStore } from '@stacksjs/queue'
+import type { DatabaseWorkflowStore, WorkflowDefinition, WorkflowRegistry, WorkflowStore } from '@stacksjs/queue'
 import { log } from '@stacksjs/logging'
 import { Job, Workflow } from '@stacksjs/queue'
-import { missingJobTable } from '../Support'
+import { jobTablesExist } from '../Support'
 
-const defaultWorkflowRegistry = new Map<string, WorkflowDefinition<any, any>>()
+/** On `globalThis`: the app and the scheduler can load this file from different copies of the defaults. */
+const REGISTRY = Symbol.for('@stacksjs/defaults:scheduledWorkflows')
+const defaultWorkflowRegistry = (globalThis as { [REGISTRY]?: Map<string, WorkflowDefinition<any, any>> })[REGISTRY] ??= new Map()
 
 /**
  * Register a durable workflow definition so `ResumeSleepingWorkflowsJob` can
@@ -28,8 +30,9 @@ export interface ResumeSleepingWorkflowsJobPayload {
  * Resume durable workflows whose sleep is over, whose signal arrived or timed
  * out, or whose process stopped before they finished.
  *
- * Cleanly no-ops when the `workflow_executions` / `workflow_steps` tables have
- * not been migrated yet.
+ * Does nothing without the tables a `DatabaseWorkflowStore` keeps them in. The
+ * framework runs it every minute once a workflow is registered with
+ * `registerScheduledWorkflow()`.
  */
 export default new Job({
   name: 'Workflows/ResumeSleepingWorkflowsJob',
@@ -40,24 +43,23 @@ export default new Job({
 
   async handle(payload?: ResumeSleepingWorkflowsJobPayload) {
     const registry = payload?.registry ?? defaultWorkflowRegistry
-    try {
-      const resumed = await Workflow.resumeDue(registry, {
-        ...(payload?.store ? { store: payload.store } : {}),
-        ...(payload?.now !== undefined ? { now: payload.now } : {}),
-      })
-      if (resumed.length > 0)
-        log.info(`[workflows] resumed ${resumed.length} workflow(s)`)
-      return {
-        resumed: resumed.length,
-        executions: resumed,
-      }
+    const store = payload?.store ?? Workflow.getDefaultStore()
+    // Asked first, because the store creates its tables when they are missing.
+    const { executionsTable, stepsTable } = store as Partial<DatabaseWorkflowStore>
+    if (executionsTable && stepsTable && !await jobTablesExist(executionsTable, stepsTable)) {
+      log.debug('[workflows] ResumeSleepingWorkflowsJob skipped: workflow tables not migrated yet')
+      return { resumed: 0, executions: [], skipped: true }
     }
-    catch (err) {
-      if (missingJobTable(err, 'workflow_executions', 'workflow_steps')) {
-        log.debug('[workflows] ResumeSleepingWorkflowsJob skipped: workflow tables not migrated yet')
-        return { resumed: 0, executions: [], skipped: true }
-      }
-      throw err
+
+    const resumed = await Workflow.resumeDue(registry, {
+      store,
+      ...(payload?.now !== undefined ? { now: payload.now } : {}),
+    })
+    if (resumed.length > 0)
+      log.info(`[workflows] resumed ${resumed.length} workflow(s)`)
+    return {
+      resumed: resumed.length,
+      executions: resumed,
     }
   },
 })

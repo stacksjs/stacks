@@ -32,6 +32,8 @@ test('a serialized hold sweep releases only holds due at the scheduled time', as
 test('queued cart recovery keeps the intended idle-time window', async () => {
   const commerce = await import('@stacksjs/commerce')
   const { default: recover } = await import('../../../defaults/app/Jobs/Commerce/DispatchAbandonedCartRecoveryJob')
+  const support = await import('../../../defaults/app/Jobs/Support')
+  const migrated = spyOn(support, 'jobTablesExist').mockResolvedValue(true)
   const scan = spyOn(commerce, 'dispatchAbandonedCartRecovery').mockResolvedValue({ scanned: 0, dispatched: 0, failed: 0, results: [] })
   try {
     await recover.handle!({ ...queued, secret: 'fixture' })
@@ -39,6 +41,7 @@ test('queued cart recovery keeps the intended idle-time window', async () => {
   }
   finally {
     scan.mockRestore()
+    migrated.mockRestore()
   }
 })
 
@@ -103,6 +106,20 @@ test('the commerce recovery jobs do nothing, quietly, in an app without commerce
 
 test('the commerce recovery jobs act on the config of the app, not on defaults read too early', async () => {
   const result = await runIsolated(join(import.meta.dir, 'fixtures/commerce-recovery-late-config.ts'), {
+    mode: 'test', envFile: false, inheritEnv: false, preload: [], timeoutMs: 20_000,
+  })
+  assertIsolatedOk(result)
+}, 25_000)
+
+test('the other default jobs do nothing, quietly, without their tables', async () => {
+  const result = await runIsolated(join(import.meta.dir, 'fixtures/default-jobs-no-tables.ts'), {
+    mode: 'test', envFile: false, inheritEnv: false, preload: [], timeoutMs: 20_000,
+  })
+  assertIsolatedOk(result)
+}, 25_000)
+
+test('analytics events are deleted only as the app asks', async () => {
+  const result = await runIsolated(join(import.meta.dir, 'fixtures/analytics-retention.ts'), {
     mode: 'test', envFile: false, inheritEnv: false, preload: [], timeoutMs: 20_000,
   })
   assertIsolatedOk(result)

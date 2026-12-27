@@ -3,7 +3,7 @@ import process from 'node:process'
 import { dispatchAbandonedCartRecovery } from '@stacksjs/commerce'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-import { deliverJobEvent, jobDate, missingJobTable } from '../Support'
+import { deliverJobEvent, jobDate, jobTablesExist } from '../Support'
 
 export interface DispatchAbandonedCartRecoveryJobPayload {
   olderThanMinutes?: number
@@ -21,10 +21,16 @@ async function defaultOnRecoverable(recoverable: RecoverableCartDispatchPayload)
 }
 
 /**
- * Scan for idle, non-converted shopping carts and emit signed recovery tokens.
+ * Emit `commerce:cart.abandoned`, with a signed recovery token, for every cart
+ * idle for an hour and not yet for 72.
  *
- * Cleanly no-ops when the `carts` table is not migrated yet or when no signing
- * secret (`CART_RECOVERY_SECRET` / `APP_KEY`) is configured.
+ * Which carts it announced is not recorded, so each run emits a cart again
+ * until it is touched, converted or too old. A listener that emails the
+ * shopper has to remember whom it wrote to.
+ *
+ * Does nothing without the `carts` table or a signing secret
+ * (`CART_RECOVERY_SECRET` / `APP_KEY`). The framework schedules it hourly once
+ * the app sets `commerce.cartRecovery`.
  */
 export default new Job({
   name: 'Commerce/DispatchAbandonedCartRecoveryJob',
@@ -40,28 +46,28 @@ export default new Job({
       return { scanned: 0, dispatched: 0, failed: 0, results: [], skipped: true }
     }
 
-    try {
-      const result = await dispatchAbandonedCartRecovery({
-        olderThanMinutes: payload?.olderThanMinutes,
-        maxAgeHours: payload?.maxAgeHours,
-        limit: payload?.limit,
-        requireItems: payload?.requireItems,
-        ttlHours: payload?.ttlHours,
-        secret,
-        now: jobDate(payload?.now),
-        onRecoverable: payload?.onRecoverable ?? defaultOnRecoverable,
-      })
+    if (!await jobTablesExist('carts')) {
+      log.debug('[commerce] DispatchAbandonedCartRecoveryJob skipped: carts table not migrated yet')
+      return { scanned: 0, dispatched: 0, failed: 0, results: [], skipped: true }
+    }
 
-      if (result.dispatched > 0)
-        log.info(`[commerce] dispatched ${result.dispatched} abandoned cart recovery token(s) (scanned=${result.scanned}, failed=${result.failed})`)
-      return result
-    }
-    catch (err) {
-      if (missingJobTable(err, 'carts')) {
-        log.debug('[commerce] DispatchAbandonedCartRecoveryJob skipped: carts table not migrated yet')
-        return { scanned: 0, dispatched: 0, failed: 0, results: [], skipped: true }
-      }
-      throw err
-    }
+    const result = await dispatchAbandonedCartRecovery({
+      olderThanMinutes: payload?.olderThanMinutes,
+      maxAgeHours: payload?.maxAgeHours,
+      limit: payload?.limit,
+      requireItems: payload?.requireItems,
+      ttlHours: payload?.ttlHours,
+      secret,
+      now: jobDate(payload?.now),
+      onRecoverable: payload?.onRecoverable ?? defaultOnRecoverable,
+    })
+
+    if (result.dispatched > 0)
+      log.info(`[commerce] dispatched ${result.dispatched} abandoned cart recovery token(s) (scanned=${result.scanned}, failed=${result.failed})`)
+    // Nothing else reports these: a missing listener would otherwise be silence.
+    const failure = result.results.find(cart => !cart.ok)
+    if (failure && !failure.ok)
+      log.warn(`[commerce] could not announce ${result.failed} abandoned cart(s): ${failure.error}`)
+    return result
   },
 })

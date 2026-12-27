@@ -40,6 +40,20 @@ export async function jobTablesExist(...tables: string[]): Promise<boolean> {
   return true
 }
 
+/**
+ * One section of the app's config, once it has loaded. Read any earlier, or
+ * after its file failed to load, the framework's default would stand in for
+ * it, and a job that deletes would delete what the app asked to keep.
+ */
+export async function jobConfig<T>(section: string, unknown: string): Promise<T | undefined> {
+  const { awaitConfig, configSource } = await import('@stacksjs/config')
+  const config = await awaitConfig() as unknown as Record<string, unknown>
+  const failure = configSource()?.failed.find(file => file.name === section)
+  if (failure)
+    throw new Error(`config/${section}.ts did not load, so ${unknown} is unknown: ${failure.error}`)
+  return config[section] as T | undefined
+}
+
 /** A fire-and-forget dispatch would acknowledge delivery before listeners settle. */
 export async function deliverJobEvent(topic: string, payload: unknown): Promise<void> {
   const { dispatchAndCollect } = await import('@stacksjs/events')

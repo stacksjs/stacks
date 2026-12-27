@@ -53,7 +53,7 @@ schedule.job('SyncInventory')
   })
 ```
 
-While commerce is enabled, the framework also schedules its own [commerce jobs](/guide/commerce/orders#commerce-jobs), unless your app schedules them itself.
+The framework also schedules [jobs of its own](#default-jobs) for the features your app uses.
 
 ### Action Scheduling
 
@@ -329,6 +329,67 @@ process.on('SIGTERM', async () => {
   process.exit(0)
 })
 ```
+
+## Default Jobs
+
+The scheduler runs these jobs of the framework's, each only while its feature is in use:
+
+| Job | Runs | While |
+|---|---|---|
+| `PublishScheduledPagesJob` | Every minute | The CMS is enabled, with `pages` or `posts` on |
+| `Workflows/ResumeSleepingWorkflowsJob` | Every minute | A workflow is registered with `registerScheduledWorkflow()` |
+| `Database/RelayOutboxJob` | Every minute | `database.outbox.relay` is `true` |
+| `Commerce/ReleaseExpiredHoldsJob` | Every 5 minutes | Commerce is enabled |
+| `Commerce/RetryUnconfirmedRefundsJob` | Every 10 minutes | Commerce is enabled |
+| `Commerce/ReleaseStaleUpsellsJob` | Every 10 minutes | Commerce is enabled |
+| `Commerce/DispatchAbandonedCartRecoveryJob` | Hourly | Commerce is enabled and `commerce.cartRecovery` is `true` |
+| `Commerce/CleanupAbandonedCartsJob` | Daily at 04:15 | Commerce is enabled |
+| `Analytics/RollupDailyAnalyticsJob` | Daily at 01:00 UTC | `analytics.capturePageviews` is on, or `analytics.retentionDays` is set |
+| `Analytics/PruneAnalyticsEventsJob` | Daily at 02:30 UTC | `analytics.retentionDays` is set |
+
+A run is skipped while the last one is still going, on this server or another. A job does nothing when its tables are not migrated. The [commerce guide](/guide/commerce/orders#commerce-jobs) says what the commerce jobs do.
+
+To change a job, put your own at the same path under `app/Jobs`. It replaces the default: `rate` changes when it runs, and `enabled: false` turns it off. Scheduling the job by name in `app/Scheduler.ts` also replaces the framework's timing.
+
+`buddy deploy` starts the scheduler on the server when `app/Scheduler.ts` schedules something or scheduled backups are on. If neither is true of your app, set `scheduler: true` on one site in `config/cloud.ts`, or none of these jobs run there.
+
+### Analytics Retention
+
+```ts
+// config/analytics.ts
+export default {
+  capturePageviews: true,
+  retentionDays: 90,
+} satisfies AnalyticsConfig
+```
+
+`retentionDays` deletes every row of `analytics_events` older than that, whatever wrote it. The dashboards read those rows, so they go back no further. Each UTC day is summed up in `analytics_daily_rollups` first, a table the job creates and nothing deletes from. Without `retentionDays`, or with `false`, every event is kept.
+
+### Outbox Relay
+
+```ts
+// config/database.ts
+outbox: { relay: true },
+```
+
+Messages written with `Outbox.record()` are then delivered to the listeners of the event their `topic` names. A message that nothing listens for is retried and then marked `failed`. Leave this off if your app calls `Outbox.relay()` itself: both would claim messages, and each message is delivered only once.
+
+### Durable Workflows
+
+The job resumes workflows it knows by name, from a store it shares with the process that started them. Set up both in `app/Scheduler.ts`:
+
+```ts
+import { registerScheduledWorkflow } from '@stacksjs/defaults/app/Jobs/Workflows/ResumeSleepingWorkflowsJob.ts'
+import { DatabaseWorkflowStore, Workflow } from '@stacksjs/queue'
+import { orderFollowUp } from './Workflows/OrderFollowUp'
+
+export default function (): void {
+  Workflow.setDefaultStore(new DatabaseWorkflowStore())
+  registerScheduledWorkflow(orderFollowUp)
+}
+```
+
+The process that starts the workflow needs the same store. The default one lives in the memory of a single process.
 
 ## Running the Scheduler
 

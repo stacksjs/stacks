@@ -175,6 +175,9 @@ Separate from the drivers, and no script at all: `capturePageviews: true` has th
 stx servers record page GETs into `analytics_events`, which is what feeds the
 native `/analytics/pages`, `/referrers` and `/devices` dashboards.
 
+The scheduler sums each UTC day up in `analytics_daily_rollups`. Rows are kept
+forever unless `retentionDays` is set, which deletes older ones daily.
+
 ## Dashboard Integration
 
 Analytics dashboard at `/dashboard/analytics` displays:

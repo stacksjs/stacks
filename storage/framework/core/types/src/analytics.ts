@@ -19,6 +19,15 @@ export interface AnalyticsOptions {
   capturePageviews?: boolean
 
   /**
+   * Days a raw `analytics_events` row is kept. Setting it turns on a daily job
+   * that **deletes** older rows, whatever wrote them, and one that first sums
+   * each UTC day up in `analytics_daily_rollups`. The dashboards read the raw
+   * rows, so they show no more than this many days. Unset or `false` keeps
+   * every row.
+   */
+  retentionDays?: number | false
+
+  /**
    * Put the driver's tag in the `<head>` of every page `buddy dev` and
    * `buddy serve` render, so a layout does not have to (stacksjs/stacks#3578).
    * `enabled` and `environments` still decide whether there is a tag. A page

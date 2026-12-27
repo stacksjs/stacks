@@ -131,9 +131,11 @@ The scheduler (`buddy schedule:run`) runs these while `enabled` is `true` in `co
 
 | Job | Runs | What it does |
 |---|---|---|
+| `Commerce/ReleaseExpiredHoldsJob` | Every 5 minutes | Marks checkout stock holds whose time is up as expired |
 | `Commerce/RetryUnconfirmedRefundsJob` | Every 10 minutes | Settles refunds the provider never answered for |
 | `Commerce/ReleaseStaleUpsellsJob` | Every 10 minutes | Gives up on [post-purchase offers](/guide/commerce/upsells) unpaid for an hour and puts their stock back |
 | `Commerce/CleanupAbandonedCartsJob` | Daily at 04:15 | Deletes carts untouched for `cartRetentionDays` (90) |
+| `Commerce/DispatchAbandonedCartRecoveryJob` | Hourly, once `cartRecovery` is `true` | Announces [abandoned carts](#abandoned-cart-recovery) |
 
 A run is skipped while the last one is still going, on this server or another. Each job does nothing when its tables are not migrated, and the refund job does nothing without a payment provider.
 
@@ -152,6 +154,12 @@ export default new Job({
 ```
 
 Scheduling a job by name in `app/Scheduler.ts` also replaces the framework's timing.
+
+#### Abandoned Cart Recovery
+
+Set `cartRecovery: true` in `config/commerce.ts` to have `commerce:cart.abandoned` emitted for carts with items that nobody has touched for an hour. The event carries the `cart`, a signed recovery `token` and when it `expiresAt`. The framework sends nothing itself: listen for the event and write to the shopper.
+
+The event repeats every hour until the cart is touched, converted or 72 hours old. Record which carts you wrote to, or a shopper gets the same email about 70 times. The job needs `CART_RECOVERY_SECRET` or `APP_KEY` to sign tokens.
 
 ### Update Delivery Information
 

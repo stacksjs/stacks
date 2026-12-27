@@ -37,7 +37,6 @@ const {
   resolveTenantId,
   withTenantContext,
 } = await import('../../storage/framework/defaults/app/Middleware/ResolveTenant')
-const { default: defaultScheduler } = await import('../../storage/framework/defaults/app/Scheduler')
 
 const analyticsModule = await import('@stacksjs/analytics')
 const {
@@ -501,9 +500,9 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
   })
 
   // -------------------------------------------------------------------------
-  // 4. Maintenance jobs & Scheduler.ts
+  // 4. Maintenance jobs
   // -------------------------------------------------------------------------
-  describe('Default maintenance jobs & Scheduler.ts', () => {
+  describe('Default maintenance jobs', () => {
     it('ReleaseExpiredHoldsJob sweeps expired holds', async () => {
       const store = createMemoryInventoryHoldStore({ 1: 10 })
       const t0 = 1_700_000_000_000
@@ -597,40 +596,6 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
       const emptyDb = new Database(':memory:')
       const skipped = await RelayOutboxJob.handle!({ db: emptyDb })
       expect(skipped).toMatchObject({ claimed: 0, published: 0, skipped: true })
-    })
-
-    it('Scheduler.ts registers maintenance jobs without throwing and all scheduled jobs resolve on disk', async () => {
-      const scheduledNames: string[] = []
-      const jobSpy = spyOn(schedule, 'job').mockImplementation((name: any) => {
-        scheduledNames.push(String(name))
-        const chain: any = {
-          hourly: () => chain,
-          everyMinute: () => chain,
-          everyFiveMinutes: () => chain,
-          dailyAt: () => chain,
-          setTimeZone: () => chain,
-        }
-        return chain
-      })
-
-      try {
-        expect(() => defaultScheduler()).not.toThrow()
-        expect(scheduledNames).toContain('PublishScheduledPagesJob')
-        expect(scheduledNames).toContain('Database/RelayOutboxJob')
-        expect(scheduledNames).toContain('Workflows/ResumeSleepingWorkflowsJob')
-        expect(scheduledNames).toContain('Commerce/ReleaseExpiredHoldsJob')
-        expect(scheduledNames).toContain('Commerce/DispatchAbandonedCartRecoveryJob')
-        expect(scheduledNames).toContain('Analytics/RollupDailyAnalyticsJob')
-        expect(scheduledNames).toContain('Analytics/PruneAnalyticsEventsJob')
-
-        for (const name of scheduledNames) {
-          const resolved = await resolveJobFile(name)
-          expect(resolved, `resolveJobFile(${name})`).toBeTruthy()
-        }
-      }
-      finally {
-        jobSpy.mockRestore()
-      }
     })
   })
 
