@@ -25,5 +25,6 @@ export function checkReadonlyJobOptions(): void {
 export function checkFakeQueueNarrowing(fake: FakeQueue): void {
   fake.assertDispatched('ExampleJob')
   fake.assertDispatched('AdHocTestJob', j => Boolean(j.name))
+  fake.assertDispatched('AdHocTestJob', j => j.data.userId === 1)
   fake.assertChained(['ExampleJob', 'AdHocTestJob'] as const)
 }

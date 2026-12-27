@@ -203,7 +203,9 @@ class JobBuilder {
    * Set backoff delays (in seconds)
    */
   backoff(delays: readonly number[]): this {
-    this.options.backoff = [...delays]
+    // Not a copy: `dispatch` takes one, so a builder used twice sends each job
+    // the delays as they stand then.
+    this.options.backoff = delays as number[]
     return this
   }
 

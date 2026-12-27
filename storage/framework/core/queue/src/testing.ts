@@ -15,6 +15,13 @@ type OpenJobName = JobName | (string & {})
 type OpenQueueConnectionName = QueueConnectionName | (string & {})
 
 /**
+ * What a test reads back for `N`. `any` where the job says nothing about its
+ * payload, and for every job until `generate:types` has run: `unknown` would
+ * refuse `job.data.userId` in an ordinary assertion.
+ */
+type RecordedPayload<N extends JobName> = unknown extends JobPayload<N> ? any : JobPayload<N>
+
+/**
  * Dispatched job record for assertions
  */
 export interface DispatchedJob<T = any> {
@@ -88,7 +95,7 @@ export class FakeQueue {
   /**
    * Get all dispatched jobs
    */
-  dispatched<N extends JobName>(name: N): DispatchedJob<JobPayload<N>>[]
+  dispatched<N extends JobName>(name: N): DispatchedJob<RecordedPayload<N>>[]
   dispatched(name?: OpenJobName): DispatchedJob[]
   dispatched(name?: string): DispatchedJob[] {
     if (name) {
@@ -100,7 +107,7 @@ export class FakeQueue {
   /**
    * Get all pushed jobs
    */
-  pushed<N extends JobName>(name: N): DispatchedJob<JobPayload<N>>[]
+  pushed<N extends JobName>(name: N): DispatchedJob<RecordedPayload<N>>[]
   pushed(name?: OpenJobName): DispatchedJob[]
   pushed(name?: string): DispatchedJob[] {
     if (name) {
@@ -112,7 +119,7 @@ export class FakeQueue {
   /**
    * Check if a job was dispatched
    */
-  assertDispatched<N extends JobName>(name: N, callback?: (job: DispatchedJob<JobPayload<N>>) => boolean): void
+  assertDispatched<N extends JobName>(name: N, callback?: (job: DispatchedJob<RecordedPayload<N>>) => boolean): void
   assertDispatched(name: OpenJobName, callback?: (job: DispatchedJob) => boolean): void
   assertDispatched(name: string, callback?: (job: DispatchedJob) => boolean): void {
     const jobs = this.dispatched(name)
@@ -164,7 +171,7 @@ export class FakeQueue {
   /**
    * Check if a job was pushed (delayed)
    */
-  assertPushed<N extends JobName>(name: N, callback?: (job: DispatchedJob<JobPayload<N>>) => boolean): void
+  assertPushed<N extends JobName>(name: N, callback?: (job: DispatchedJob<RecordedPayload<N>>) => boolean): void
   assertPushed(name: OpenJobName, callback?: (job: DispatchedJob) => boolean): void
   assertPushed(name: string, callback?: (job: DispatchedJob) => boolean): void {
     const jobs = this.pushed(name)
