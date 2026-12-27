@@ -120,14 +120,17 @@ export function stripeRest(options: StripeRestOptions): StripeRest {
         throw new StripeApiError(`Could not reach Stripe: ${error instanceof Error ? error.message : String(error)}`, 0)
       }
       const text = await res.text()
-      let json: any = null
+      let json: unknown = null
       try { json = text ? JSON.parse(text) : null }
       catch { json = null }
       if (!res.ok) {
-        const error = json?.error && typeof json.error === 'object' ? json.error : {}
+        const record = json && typeof json === 'object' ? json as { error?: unknown } : undefined
+        const error = record?.error && typeof record.error === 'object'
+          ? record.error as { message?: string, type?: string, code?: string, decline_code?: string, param?: string }
+          : {}
         throw new StripeApiError(typeof error.message === 'string' && error.message ? error.message : `Stripe answered ${res.status}`, res.status, error)
       }
-      return json
+      return json as never
     },
   }
 }
@@ -191,6 +194,31 @@ export interface CardPresentPaymentIntentInput {
   statementDescriptorSuffix?: string
 }
 
+export interface TerminalPaymentIntent {
+  id: string
+  object?: 'payment_intent'
+  amount: number
+  currency: string
+  status: string
+  client_secret?: string | null
+  latest_charge?: string | Record<string, unknown> | null
+  charges?: { data?: Array<Record<string, unknown>> }
+  metadata?: Record<string, string>
+  [key: string]: unknown
+}
+
+export interface TerminalRefund {
+  id: string
+  object?: 'refund'
+  amount: number
+  currency: string
+  status: string | null
+  payment_intent?: string | null
+  reason?: string | null
+  metadata?: Record<string, string>
+  [key: string]: unknown
+}
+
 export interface StripeTerminal {
   connectionToken: (location?: string) => Promise<{ object: 'terminal.connection_token', secret: string, location?: string }>
   createLocation: (input: { displayName: string, address: TerminalAddress, metadata?: Record<string, string> }, idempotencyKey?: string) => Promise<TerminalLocation>
@@ -199,9 +227,9 @@ export interface StripeTerminal {
   retrieveReader: (id: string) => Promise<TerminalReader>
   listReaders: (filter?: { location?: string, limit?: number }) => Promise<TerminalReader[]>
   deleteReader: (id: string) => Promise<{ id: string, deleted: boolean }>
-  createPaymentIntent: (input: CardPresentPaymentIntentInput, idempotencyKey: string) => Promise<any>
-  retrievePaymentIntent: (id: string) => Promise<any>
-  cancelPaymentIntent: (id: string) => Promise<any>
+  createPaymentIntent: (input: CardPresentPaymentIntentInput, idempotencyKey: string) => Promise<TerminalPaymentIntent>
+  retrievePaymentIntent: (id: string) => Promise<TerminalPaymentIntent>
+  cancelPaymentIntent: (id: string) => Promise<TerminalPaymentIntent>
   /** Puts the charge on the reader's screen; the answer is the reader, its action in progress. */
   processPaymentIntent: (readerId: string, paymentIntentId: string, idempotencyKey?: string) => Promise<TerminalReader>
   /** Takes whatever the reader is doing off its screen. */
@@ -209,7 +237,7 @@ export interface StripeTerminal {
   /** Test mode only: a simulated reader "reads" a card (a test card number picks the outcome). */
   presentPaymentMethod: (readerId: string, card?: { number?: string, type?: 'card_present' | 'interac_present' }) => Promise<TerminalReader>
   /** A refund of a card-present charge, back to the card. */
-  refund: (input: { paymentIntent: string, amount?: number, reverseTransfer?: boolean, refundApplicationFee?: boolean, metadata?: Record<string, string>, reason?: 'duplicate' | 'fraudulent' | 'requested_by_customer' }, idempotencyKey: string) => Promise<any>
+  refund: (input: { paymentIntent: string, amount?: number, reverseTransfer?: boolean, refundApplicationFee?: boolean, metadata?: Record<string, string>, reason?: 'duplicate' | 'fraudulent' | 'requested_by_customer' }, idempotencyKey: string) => Promise<TerminalRefund>
 }
 
 const path = (value: string): string => encodeURIComponent(value)
@@ -321,13 +349,19 @@ export interface CardPresentDetails {
 }
 
 /** The card details of a charge (or of a PaymentIntent with `latest_charge` expanded). */
-export function cardPresentDetails(chargeOrIntent: any): CardPresentDetails | null {
-  const charge = chargeOrIntent?.object === 'payment_intent'
-    ? (typeof chargeOrIntent.latest_charge === 'object' && chargeOrIntent.latest_charge ? chargeOrIntent.latest_charge : chargeOrIntent.charges?.data?.[0])
-    : chargeOrIntent
-  const card = charge?.payment_method_details?.card_present ?? charge?.payment_method_details?.interac_present
-  if (!card) return null
-  const receipt = card.receipt ?? {}
+export function cardPresentDetails(chargeOrIntent: unknown): CardPresentDetails | null {
+  const input = chargeOrIntent && typeof chargeOrIntent === 'object' ? chargeOrIntent as Record<string, unknown> : null
+  if (!input) return null
+  const legacyCharges = (input.charges as { data?: unknown[] } | undefined)?.data
+  const charge = (input.object === 'payment_intent'
+    ? (input.latest_charge && typeof input.latest_charge === 'object' ? input.latest_charge : legacyCharges?.[0])
+    : input) as Record<string, unknown> | undefined
+  const pmd = charge?.payment_method_details && typeof charge.payment_method_details === 'object'
+    ? charge.payment_method_details as Record<string, unknown>
+    : undefined
+  const card = (pmd?.card_present ?? pmd?.interac_present) as Record<string, unknown> | undefined
+  if (!card || typeof card !== 'object') return null
+  const receipt = (card.receipt && typeof card.receipt === 'object' ? card.receipt : {}) as Record<string, unknown>
   const text = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)
   return {
     brand: text(card.brand),
@@ -336,7 +370,7 @@ export function cardPresentDetails(chargeOrIntent: any): CardPresentDetails | nu
     readMethod: text(card.read_method),
     applicationName: text(receipt.application_preferred_name),
     applicationId: text(receipt.dedicated_file_name),
-    authorizationCode: text(charge.authorization_code ?? receipt.authorization_code),
+    authorizationCode: text(charge?.authorization_code ?? receipt.authorization_code),
     authorizationResponseCode: text(receipt.authorization_response_code),
     accountType: text(receipt.account_type),
     cardholderVerification: text(receipt.cardholder_verification_method),
@@ -344,11 +378,14 @@ export function cardPresentDetails(chargeOrIntent: any): CardPresentDetails | nu
 }
 
 /** The charge id behind a PaymentIntent (`latest_charge`, expanded or not). */
-export function latestChargeId(paymentIntent: any): string | null {
-  const charge = paymentIntent?.latest_charge
+export function latestChargeId(paymentIntent: unknown): string | null {
+  const pi = paymentIntent && typeof paymentIntent === 'object' ? paymentIntent as Record<string, unknown> : null
+  if (!pi) return null
+  const charge = pi.latest_charge
   if (typeof charge === 'string' && charge) return charge
-  if (charge && typeof charge.id === 'string') return charge.id
-  const legacy = paymentIntent?.charges?.data?.[0]?.id
+  if (charge && typeof charge === 'object' && typeof (charge as { id?: unknown }).id === 'string')
+    return (charge as { id: string }).id
+  const legacy = (pi.charges as { data?: Array<{ id?: unknown }> } | undefined)?.data?.[0]?.id
   return typeof legacy === 'string' ? legacy : null
 }
 

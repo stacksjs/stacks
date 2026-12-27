@@ -133,9 +133,28 @@ interface SubscriptionRow {
   trial_ends_at?: unknown
 }
 
+interface SubscriptionQueryLike {
+  orderBy: (column: string, direction: 'asc' | 'desc') => {
+    select: (columns: readonly string[]) => {
+      execute: () => Promise<SubscriptionRow[]>
+    }
+  }
+}
+
 async function entitlingSubscription(owner: { type: string, id: string }, nowMs: number): Promise<SubscriptionRow | undefined> {
-  const base = () => (db as any).selectFrom('subscriptions').whereIn('provider_status', [...entitlingStatuses()])
-  const newest = async (query: any): Promise<SubscriptionRow | undefined> => {
+  const base = () => (db as unknown as {
+    selectFrom: (table: string) => {
+      whereIn: (column: string, values: string[]) => SubscriptionQueryLike & {
+        where: (col: string, op: string, val: unknown) => SubscriptionQueryLike & {
+          where: (col2: string, op2: string, val2: unknown) => SubscriptionQueryLike
+        }
+        whereNull: (col: string) => {
+          where: (col2: string, op2: string, val2: unknown) => SubscriptionQueryLike
+        }
+      }
+    }
+  }).selectFrom('subscriptions').whereIn('provider_status', [...entitlingStatuses()])
+  const newest = async (query: SubscriptionQueryLike): Promise<SubscriptionRow | undefined> => {
     const rows: SubscriptionRow[] = await query.orderBy('id', 'desc')
       .select(['id', 'plan', 'type', 'provider_status', 'ends_at', 'trial_ends_at']).execute()
     return rows.find(row => (subscriptionExpiry(row)?.getTime() ?? Infinity) > nowMs)

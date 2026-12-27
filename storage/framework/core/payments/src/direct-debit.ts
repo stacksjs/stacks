@@ -52,8 +52,10 @@ export function isPaymentMethodType(value: unknown): value is PaymentMethodType 
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(PAYMENT_METHODS, value)
 }
 
+export type DelayedPaymentMethodType = Exclude<PaymentMethodType, 'card'>
+
 /** Whether a payment method's outcome arrives later, by webhook (a bank debit). */
-export function isDelayedPaymentMethod(type: unknown): boolean {
+export function isDelayedPaymentMethod(type: unknown): type is DelayedPaymentMethodType {
   return isPaymentMethodType(type) && PAYMENT_METHODS[type].delayed
 }
 
@@ -166,15 +168,21 @@ function ymdOf(value: unknown): string | null {
  * last four digits and the mandate. Null for a card or anything else that is
  * not a bank debit.
  */
-export function debitDetailsOf(source: any): DebitDetails | null {
-  const details = source?.payment_method_details ?? source
+export function debitDetailsOf(source: unknown): DebitDetails | null {
+  const record = source && typeof source === 'object' ? source as Record<string, unknown> : null
+  const details = (record?.payment_method_details && typeof record.payment_method_details === 'object'
+    ? record.payment_method_details
+    : record) as Record<string, unknown> | null
   const type = details?.type
   if (!isDelayedPaymentMethod(type)) return null
-  const block = details[type] ?? {}
+  const block = (details?.[type] && typeof details[type] === 'object'
+    ? details[type]
+    : {}) as Record<string, unknown>
   const str = (value: unknown): string | null => typeof value === 'string' && value ? value : null
+  const mandateVal = block.mandate
   return {
     type,
-    mandateId: str(typeof block.mandate === 'object' ? block.mandate?.id : block.mandate),
+    mandateId: str(mandateVal && typeof mandateVal === 'object' ? (mandateVal as { id?: unknown }).id : mandateVal),
     last4: str(block.last4),
     bankCode: str(block.bank_code ?? block.sort_code ?? block.routing_number ?? block.bsb_number),
     country: str(block.country),
@@ -194,21 +202,31 @@ export interface MandateReference {
 }
 
 /** What a Stripe Mandate says about itself: its reference, page and status. */
-export function mandateReferenceOf(mandate: any): MandateReference | null {
-  if (!mandate?.id) return null
-  const type = mandate.payment_method_details?.type ?? null
-  const block = type ? mandate.payment_method_details?.[type] ?? {} : {}
+export function mandateReferenceOf(mandate: unknown): MandateReference | null {
+  if (!mandate || typeof mandate !== 'object') return null
+  const m = mandate as Record<string, unknown>
+  if (!m.id) return null
+  const pmd = m.payment_method_details && typeof m.payment_method_details === 'object'
+    ? m.payment_method_details as Record<string, unknown>
+    : undefined
+  const type = typeof pmd?.type === 'string' ? pmd.type : null
+  const block = (type && pmd?.[type] && typeof pmd[type] === 'object'
+    ? pmd[type]
+    : {}) as Record<string, unknown>
   return {
-    id: String(mandate.id),
+    id: String(m.id),
     reference: block.reference ? String(block.reference) : null,
     url: block.url ? String(block.url) : null,
-    status: String(mandate.status || 'active'),
-    type: type ? String(type) : null,
+    status: String(m.status || 'active'),
+    type,
   }
 }
 
 /** The mandate's reference and status, from Stripe. `stripe` is the client (`@stacksjs/payments`' `stripe`). */
-export async function retrieveDebitMandate(stripe: { mandates: { retrieve: (id: string) => Promise<any> } }, mandateId: string): Promise<MandateReference | null> {
+export async function retrieveDebitMandate(
+  stripe: { mandates: { retrieve: (id: string) => Promise<unknown> } },
+  mandateId: string,
+): Promise<MandateReference | null> {
   if (!mandateId) return null
   return mandateReferenceOf(await stripe.mandates.retrieve(mandateId))
 }
@@ -238,7 +256,14 @@ export interface DebitEvent {
   metadata: Record<string, string>
 }
 
-const idOf = (value: any): string | null => value ? String(typeof value === 'object' ? value.id : value) : null
+const idOf = (value: unknown): string | null => {
+  if (!value) return null
+  if (typeof value === 'object') {
+    const id = (value as { id?: unknown }).id
+    return id ? String(id) : null
+  }
+  return String(value)
+}
 
 /**
  * A Stripe event, read as a step in a bank debit's life; null when it is not
@@ -248,9 +273,11 @@ const idOf = (value: any): string | null => value ? String(typeof value === 'obj
  * caller: `invoice.paid` and `invoice.payment_failed` mean the same for a
  * card and a debit.
  */
-export function debitEventOf(event: { type?: string, data?: { object?: any } } | null | undefined): DebitEvent | null {
+export function debitEventOf(event: { type?: string, data?: { object?: unknown } } | null | undefined): DebitEvent | null {
   const type = String(event?.type || '')
-  const object: any = event?.data?.object ?? {}
+  const rawObject = event?.data?.object
+  const object: Record<string, unknown> = rawObject && typeof rawObject === 'object' ? rawObject as Record<string, unknown> : {}
+  const rawMeta = object.metadata && typeof object.metadata === 'object' ? object.metadata as Record<string, string> : undefined
   const base = (outcome: DebitOutcome, extra: Partial<DebitEvent> = {}): DebitEvent => ({
     outcome,
     method: null,
@@ -263,7 +290,7 @@ export function debitEventOf(event: { type?: string, data?: { object?: any } } |
     failureCode: null,
     failureMessage: null,
     details: null,
-    metadata: object?.metadata && typeof object.metadata === 'object' ? { ...object.metadata } : {},
+    metadata: rawMeta ? { ...rawMeta } : {},
     ...extra,
   })
 
@@ -302,7 +329,10 @@ export function debitEventOf(event: { type?: string, data?: { object?: any } } |
   }
 
   if (type === 'charge.dispute.created') {
-    const method = object.payment_method_details?.type
+    const pmd = object.payment_method_details && typeof object.payment_method_details === 'object'
+      ? object.payment_method_details as Record<string, unknown>
+      : undefined
+    const method = pmd?.type
     // A card dispute can be fought; it is not a debit's return.
     if (method === 'card') return null
     return base('returned', {
@@ -317,7 +347,10 @@ export function debitEventOf(event: { type?: string, data?: { object?: any } } |
 
   if (type === 'mandate.updated') {
     if (object.status !== 'inactive') return null
-    const method = object.payment_method_details?.type
+    const pmd = object.payment_method_details && typeof object.payment_method_details === 'object'
+      ? object.payment_method_details as Record<string, unknown>
+      : undefined
+    const method = pmd?.type
     return base('mandate_inactive', {
       method: isDelayedPaymentMethod(method) ? method : null,
       mandateId: idOf(object.id),

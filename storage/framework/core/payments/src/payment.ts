@@ -396,8 +396,14 @@ export function minorUnitExponent(currency: string, driver: string = configuredP
  * when nothing else is set. Locale follows the same pattern via
  * `config.app.locale` so EU merchants see €1.234,56 not $1,234.56.
  */
+interface GlobalPaymentConfig {
+  payment?: { currency?: string }
+  billing?: { currency?: string }
+  app?: { locale?: string }
+}
+
 export function formatAmount(amount: number, currency?: string): string {
-  const cfg = ((globalThis as { config?: any }).config) || {}
+  const cfg = ((globalThis as { config?: GlobalPaymentConfig }).config) ?? {}
   const ccy = (currency
     || cfg.payment?.currency
     || cfg.billing?.currency
