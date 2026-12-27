@@ -43,6 +43,7 @@ import type {
   AzureDiskConfig,
   DiskConfig,
   DiskName,
+  DiskPathRef,
   FilesystemConfig,
   GcsDiskConfig,
   LocalDiskConfig,
@@ -503,7 +504,7 @@ class StorageManager {
    * CopyObject (no transit) — tracked alongside the streaming work
    * in #1886.
    */
-  async copyAcross(source: string, dest: string): Promise<PutResult> {
+  async copyAcross(source: DiskPathRef, dest: DiskPathRef): Promise<PutResult> {
     return this.transfer(source, dest, 'copy')
   }
 
@@ -533,7 +534,7 @@ class StorageManager {
    * await Storage.moveAcross('s3:user-uploads/foo.jpg', 'r2:archive/foo.jpg')
    * ```
    */
-  async moveAcross(source: string, dest: string): Promise<PutResult> {
+  async moveAcross(source: DiskPathRef, dest: DiskPathRef): Promise<PutResult> {
     return this.transfer(source, dest, 'move')
   }
 
@@ -862,7 +863,7 @@ class StorageManager {
   // Configuration Methods
   // ===========================================================================
 
-  configure(name: string, config: DiskConfig): this {
+  configure(name: DiskName, config: DiskConfig): this {
     // Ensure config is loaded
     const currentConfig = this.config
     currentConfig.disks[name] = config
@@ -871,7 +872,7 @@ class StorageManager {
     return this
   }
 
-  setDefaultDisk(name: string): this {
+  setDefaultDisk(name: DiskName): this {
     if (!this.config.disks[name]) {
       throw new Error(`Disk [${name}] is not configured`)
     }
@@ -879,16 +880,16 @@ class StorageManager {
     return this
   }
 
-  getDiskConfig(name?: string): DiskConfig | undefined {
+  getDiskConfig(name?: DiskName): DiskConfig | undefined {
     return this.config.disks[name || this.config.default]
   }
 
-  getConfiguredDisks(): string[] {
-    return Object.keys(this.config.disks)
+  getConfiguredDisks(): DiskName[] {
+    return Object.keys(this.config.disks) as DiskName[]
   }
 
-  getDefaultDisk(): string {
-    return this.config.default
+  getDefaultDisk(): DiskName {
+    return this.config.default as DiskName
   }
 
   /**
@@ -914,6 +915,7 @@ export { FakeStorageDisk, StorageManager }
 export type {
   AzureDiskConfig,
   DiskConfig,
+  DiskPathRef,
   FilesystemConfig,
   GcsDiskConfig,
   LocalDiskConfig,

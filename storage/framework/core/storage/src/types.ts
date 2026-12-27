@@ -1,4 +1,5 @@
 import type { Buffer } from 'node:buffer'
+import type { DiskName } from './types/filesystem'
 
 /**
  * File contents can be a string, Buffer, Uint8Array, or ReadableStream
@@ -197,7 +198,7 @@ export interface SignedUrlOptions {
    * The disk the file is on, signed into the token so `/__storage` reads it
    * from there. A disk's own `signedUrl()` fills this in.
    */
-  disk?: string
+  disk?: DiskName
 }
 
 /**

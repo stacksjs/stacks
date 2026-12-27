@@ -172,6 +172,13 @@ export type { KnownDisks }
 export type DiskName = (keyof KnownDisks & string) | (string & {})
 
 /**
+ * Cross-disk path reference in `<disk>:<path>` form (e.g. `'s3:uploads/a.png'`),
+ * with autocomplete for configured {@link KnownDisks} prefixes.
+ */
+// eslint-disable-next-line ts/no-empty-object-type
+export type DiskPathRef = `${keyof KnownDisks & string}:${string}` | (string & {})
+
+/**
  * Main filesystem configuration
  *
  * @example

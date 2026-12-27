@@ -12,11 +12,11 @@ export interface LogChannelConfig {
   /** Single transport attached to this channel. */
   transport?: LogTransport
   /** Multiple transports attached to this channel. */
-  transports?: LogTransport[]
+  transports?: readonly LogTransport[]
   /** Output format preference for this channel (`'json'` | `'text'`). */
   format?: ChannelLogFormat
   /** Channel-scoped record processors run after global processors. */
-  processors?: LogProcessor[]
+  processors?: readonly LogProcessor[]
   /** Override global sensitive-key scrubbing for this channel. */
   scrub?: boolean
 }
@@ -97,7 +97,8 @@ export function getSharedContext(): LogContext | undefined {
 /**
  * Register (or replace) a named logging channel.
  */
-export function registerChannel(name: string, config: LogChannelConfig): void {
+// eslint-disable-next-line ts/no-empty-object-type
+export function registerChannel(name: LogChannelName | (string & {}), config: LogChannelConfig): void {
   if (!name || typeof name !== 'string')
     throw new Error('[logging] Channel name must be a non-empty string.')
 
@@ -107,21 +108,24 @@ export function registerChannel(name: string, config: LogChannelConfig): void {
 /**
  * Check whether a named channel is registered.
  */
-export function hasChannel(name: string): boolean {
+// eslint-disable-next-line ts/no-empty-object-type
+export function hasChannel(name: LogChannelName | (string & {})): boolean {
   return registeredChannels.has(name)
 }
 
 /**
  * Get a registered channel's configuration.
  */
-export function getChannel(name: string): LogChannelConfig | undefined {
+// eslint-disable-next-line ts/no-empty-object-type
+export function getChannel(name: LogChannelName | (string & {})): LogChannelConfig | undefined {
   return registeredChannels.get(name)
 }
 
 /**
  * Remove a registered channel by name.
  */
-export function unregisterChannel(name: string): boolean {
+// eslint-disable-next-line ts/no-empty-object-type
+export function unregisterChannel(name: LogChannelName | (string & {})): boolean {
   return registeredChannels.delete(name)
 }
 

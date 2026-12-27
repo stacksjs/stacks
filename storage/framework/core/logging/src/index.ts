@@ -1,5 +1,5 @@
 /* eslint no-console: 0 */
-import type { LogContext, LogLevel, LogRecord, LogTransport } from '@stacksjs/types'
+import type { HttpMethod, LogContext, LogLevel, LogRecord, LogTransport } from '@stacksjs/types'
 import type { Logger } from '@stacksjs/ts-logs'
 import { Exceptions } from '@stacksjs/error-handling/exceptions'
 import { captureError, flushErrorReporters } from '@stacksjs/error-handling/reporters'
@@ -1340,11 +1340,12 @@ export interface Log {
   /** Remove all registered global log processors. */
   clearProcessors: () => void
   /** Register a named logging channel with its own level, transports, and processors. */
-  registerChannel: (name: string, config: LogChannelConfig) => void
+  // eslint-disable-next-line ts/no-empty-object-type
+  registerChannel: (name: LogChannelName | (string & {}), config: LogChannelConfig) => void
   /** Get a channel-scoped logger writing exclusively to the named channel. */
-  channel: (name: string) => ChannelLogger
+  channel: (name: LogChannelName) => ChannelLogger
   /** Create an ad-hoc composite logger fanning out to multiple named channels. */
-  stack: (channelNames: readonly string[]) => ChannelLogger
+  stack: (channelNames: readonly LogChannelName[]) => ChannelLogger
   /** Merge keys into persistent shared log context attached to all subsequent logs. */
   shareContext: (ctx: LogContext) => void
   /** Clear persistent shared log context. */
@@ -1921,7 +1922,8 @@ export const struct = {
    * HTTP request completed. `status` is the response status code,
    * `durationMs` the wall time from request start to response sent.
    */
-  request(method: string, path: string, status: number, durationMs: number, fields: StructuredFields = {}): void {
+  // eslint-disable-next-line ts/no-empty-object-type
+  request(method: HttpMethod | (string & {}), path: string, status: number, durationMs: number, fields: StructuredFields = {}): void {
     const level = status >= 500 ? 'error' : status >= 400 ? 'warn' : 'info'
     emit(level, 'http.request', { method, path, status, durationMs, ...fields })
   },
