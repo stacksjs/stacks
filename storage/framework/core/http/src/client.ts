@@ -18,6 +18,70 @@ import { DEFAULT_MAX_RETRY_AFTER_MS, retryAfterMilliseconds } from './retry-afte
 
 export const HTTP_INTERCEPTOR_SYMBOL: unique symbol = Symbol.for('stacks.http.interceptor')
 
+/** HTTP methods accepted by outbound HTTP client builders with literal autocomplete. */
+export type HttpMethod =
+  | 'GET'
+  | 'POST'
+  | 'PUT'
+  | 'PATCH'
+  | 'DELETE'
+  | 'HEAD'
+  | 'OPTIONS'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+/** Common authentication schemes for `withToken(token, type)`. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type HttpTokenType = 'Bearer' | 'Basic' | 'Token' | (string & {})
+
+/** Common HTTP request header names with literal autocomplete. */
+export type KnownHttpRequestHeader =
+  | 'Accept'
+  | 'Accept-Encoding'
+  | 'Accept-Language'
+  | 'Authorization'
+  | 'Cache-Control'
+  | 'Content-Length'
+  | 'Content-Type'
+  | 'Cookie'
+  | 'Idempotency-Key'
+  | 'If-Modified-Since'
+  | 'If-None-Match'
+  | 'Origin'
+  | 'Referer'
+  | 'User-Agent'
+  | 'X-API-Key'
+  | 'X-CSRF-Token'
+  | 'X-Forwarded-For'
+  | 'X-Request-Id'
+  | 'X-Requested-With'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+/** Common HTTP response header names with literal autocomplete. */
+export type KnownHttpResponseHeader =
+  | 'Cache-Control'
+  | 'Content-Disposition'
+  | 'Content-Encoding'
+  | 'Content-Length'
+  | 'Content-Type'
+  | 'Date'
+  | 'ETag'
+  | 'Expires'
+  | 'Last-Modified'
+  | 'Link'
+  | 'Location'
+  | 'Retry-After'
+  | 'Server'
+  | 'Set-Cookie'
+  | 'Vary'
+  | 'X-RateLimit-Limit'
+  | 'X-RateLimit-Remaining'
+  | 'X-RateLimit-Reset'
+  | 'X-Request-Id'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 export interface HttpInterceptor {
   isActive: () => boolean
   handle: (request: globalThis.Request, rawBody?: Uint8Array | string | FormData) => Promise<globalThis.Response | null>
@@ -513,11 +577,11 @@ export class HttpRequest {
     return { ...this._headers }
   }
 
-  header(name: string): string | null {
+  header(name: KnownHttpRequestHeader): string | null {
     return this._headers[name.toLowerCase()] ?? null
   }
 
-  hasHeader(name: string, value?: string): boolean {
+  hasHeader(name: KnownHttpRequestHeader, value?: string): boolean {
     const actual = this._headers[name.toLowerCase()]
     if (actual === undefined)
       return false
@@ -741,7 +805,7 @@ export class HttpResponse {
     return this._url
   }
 
-  header(name: string): string | null {
+  header(name: KnownHttpResponseHeader): string | null {
     return this._headers.get(name)
   }
 
@@ -781,6 +845,9 @@ export class HttpResponse {
     return new Uint8Array(this.ensureSinkBytes())
   }
 
+  json<T = any>(): T
+  json<T>(key: string, defaultValue: T): T
+  json<T = any>(key?: string, defaultValue?: T): T
   json<T = any>(key?: string, defaultValue?: T): T {
     if (!this._jsonCache) {
       const text = this.body()
@@ -1156,7 +1223,7 @@ export class PendingRequest {
     return this.withHeaders(headers)
   }
 
-  withToken(token: string, type = 'Bearer'): this {
+  withToken(token: string, type: HttpTokenType = 'Bearer'): this {
     this._headers.authorization = `${type} ${token}`
     return this
   }
@@ -1318,7 +1385,7 @@ export class PendingRequest {
     return this.send('DELETE', url, data !== undefined ? { body: data } : undefined)
   }
 
-  send(method: string, url: string, options: SendOptions = {}): Promise<HttpResponse> {
+  send(method: HttpMethod, url: string, options: SendOptions = {}): Promise<HttpResponse> {
     const promise = this.execute(method, url, options)
     this._onPromiseCreated?.(promise)
     return promise
@@ -1796,7 +1863,7 @@ export class Pool {
 
   baseUrl(url: string): PendingRequest { return this.unnamed().baseUrl(url) }
   withHeaders(headers: Record<string, string>): PendingRequest { return this.unnamed().withHeaders(headers) }
-  withToken(token: string, type?: string): PendingRequest { return this.unnamed().withToken(token, type) }
+  withToken(token: string, type?: HttpTokenType): PendingRequest { return this.unnamed().withToken(token, type) }
   withBasicAuth(user: string, pass: string): PendingRequest { return this.unnamed().withBasicAuth(user, pass) }
   maxRetryAfter(ms: number): PendingRequest { return this.unnamed().maxRetryAfter(ms) }
   timeout(seconds: number): PendingRequest { return this.unnamed().timeout(seconds) }
@@ -1848,7 +1915,7 @@ export class Http {
   static connectTimeout(seconds: number): PendingRequest { return new PendingRequest().connectTimeout(seconds) }
   static withHeaders(headers: Record<string, string>): PendingRequest { return new PendingRequest().withHeaders(headers) }
   static replaceHeaders(headers: Record<string, string>): PendingRequest { return new PendingRequest().replaceHeaders(headers) }
-  static withToken(token: string, type = 'Bearer'): PendingRequest { return new PendingRequest().withToken(token, type) }
+  static withToken(token: string, type: HttpTokenType = 'Bearer'): PendingRequest { return new PendingRequest().withToken(token, type) }
   static withBasicAuth(username: string, password: string): PendingRequest { return new PendingRequest().withBasicAuth(username, password) }
   static withQueryParameters(params: Record<string, unknown>): PendingRequest { return new PendingRequest().withQueryParameters(params) }
   static accept(contentType: string): PendingRequest { return new PendingRequest().accept(contentType) }
@@ -1885,7 +1952,7 @@ export class Http {
   static put(url: string, data?: unknown): Promise<HttpResponse> { return new PendingRequest().put(url, data) }
   static patch(url: string, data?: unknown): Promise<HttpResponse> { return new PendingRequest().patch(url, data) }
   static delete(url: string, data?: unknown): Promise<HttpResponse> { return new PendingRequest().delete(url, data) }
-  static send(method: string, url: string, options?: SendOptions): Promise<HttpResponse> { return new PendingRequest().send(method, url, options) }
+  static send(method: HttpMethod, url: string, options?: SendOptions): Promise<HttpResponse> { return new PendingRequest().send(method, url, options) }
 
   // --- Concurrency ---
   static async pool(
@@ -1931,7 +1998,7 @@ export class Http {
     return Http
   }
 
-  static allowStrayRequests(patterns?: string[]): typeof Http {
+  static allowStrayRequests(patterns?: readonly string[]): typeof Http {
     if (!patterns || patterns.length === 0) {
       fakeState.preventStray = false
       fakeState.allowedStrayPatterns = []
@@ -1974,7 +2041,7 @@ export class Http {
     }
   }
 
-  static assertSentInOrder(predicates: RecordedPredicate[]): void {
+  static assertSentInOrder(predicates: readonly RecordedPredicate[]): void {
     Http.assertSentCount(predicates.length)
     for (let i = 0; i < predicates.length; i++) {
       const [req, res] = fakeState.recorded[i]!

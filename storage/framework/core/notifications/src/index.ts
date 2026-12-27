@@ -174,7 +174,7 @@ export interface NotificationPayload extends NotificationFrameLocale {
   /** Default queue name when queued. */
   queue?: string
   /** Queue connection name when queued. */
-  connection?: string
+  connection?: QueueConnectionName
   /**
    * Per-channel queue mapping (either a plain object or a method returning
    * a map, e.g. `viaQueues: { email: 'emails', sms: 'sms' }`).
@@ -488,7 +488,7 @@ async function dispatchToQueue(dispatch: QueuedNotificationDispatch): Promise<vo
 export async function notifyQueue(
   recipient: NotificationRecipient,
   payload: NotificationPayload,
-  channels: NotificationChannel[] = ['email'],
+  channels: readonly NotificationChannel[] = ['email'],
   options: NotifyQueueOptions = {},
 ): Promise<NotifyResult[]> {
   const effectiveChannels = [...new Set(channels)]
@@ -573,7 +573,7 @@ export async function notifyLater(
   delaySeconds: number,
   recipient: NotificationRecipient,
   payload: NotificationPayload,
-  channels: NotificationChannel[] = ['email'],
+  channels: readonly NotificationChannel[] = ['email'],
   options: NotifyQueueOptions = {},
 ): Promise<NotifyResult[]> {
   return notifyQueue(recipient, payload, channels, {
@@ -585,7 +585,7 @@ export async function notifyLater(
 async function notifyImpl(
   recipient: NotificationRecipient,
   payload: NotificationPayload,
-  channels: NotificationChannel[] = ['email'],
+  channels: readonly NotificationChannel[] = ['email'],
   options: NotifyOptions = {},
 ): Promise<NotifyResult[]> {
   // Auto-resolve recipient's preferred locale when payload.locale isn't set
@@ -778,7 +778,7 @@ export interface NotifyFunction {
   (
     recipient: NotificationRecipient,
     payload: NotificationPayload,
-    channels?: NotificationChannel[],
+    channels?: readonly NotificationChannel[],
     options?: NotifyOptions,
   ): Promise<NotifyResult[]>
   queue: typeof notifyQueue
