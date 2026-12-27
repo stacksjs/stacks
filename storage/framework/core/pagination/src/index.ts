@@ -374,6 +374,11 @@ function decodeCursorValue(value: unknown): unknown {
  * object) into an opaque base64url versioned JSON envelope (`{ v: 1, c: ... }`).
  * Returns `null` for `null` / `undefined`.
  */
+export function serializeCursor(cursor: null | undefined): null
+export function serializeCursor(
+  cursor: string | number | boolean | bigint | Date | readonly unknown[] | Readonly<Record<string, unknown>>,
+): string
+export function serializeCursor(cursor: unknown): string | null
 export function serializeCursor(cursor: unknown): string | null {
   if (cursor === null || cursor === undefined) return null
   const encodedValue = encodeCursorValue(cursor, new WeakSet<object>())
@@ -475,11 +480,26 @@ function formatLink(
   return `${path}?${params.toString()}${hash}`
 }
 
+export type SimplePaginationLinks = Omit<PaginationLinks, 'first_page_url' | 'last_page_url'>
+export type FullPaginationLinks = Required<PaginationLinks>
+
 /**
  * Build pagination URL metadata (`path`, `prev_page_url`, `next_page_url`,
  * and `first_page_url` / `last_page_url` for full {@link Paginator} instances)
  * without mutating the input paginator.
  */
+export function buildPaginationLinks<T>(
+  paginator: Paginator<T>,
+  options: string | PaginationUrlOptions,
+): FullPaginationLinks
+export function buildPaginationLinks<T>(
+  paginator: SimplePaginator<T> | CursorPaginator<T>,
+  options: string | PaginationUrlOptions,
+): SimplePaginationLinks
+export function buildPaginationLinks<T>(
+  paginator: Paginator<T> | SimplePaginator<T> | CursorPaginator<T>,
+  options: string | PaginationUrlOptions,
+): PaginationLinks
 export function buildPaginationLinks<T>(
   paginator: Paginator<T> | SimplePaginator<T> | CursorPaginator<T>,
   options: string | PaginationUrlOptions,
@@ -534,13 +554,13 @@ export function buildPaginationLinks<T>(
 /**
  * Return a copy of `paginator` with its URL link fields populated from `options`.
  */
-export function withPaginationUrls<T>(paginator: Paginator<T>, options: string | PaginationUrlOptions): Paginator<T>
-export function withPaginationUrls<T>(paginator: SimplePaginator<T>, options: string | PaginationUrlOptions): SimplePaginator<T>
-export function withPaginationUrls<T>(paginator: CursorPaginator<T>, options: string | PaginationUrlOptions): CursorPaginator<T>
+export function withPaginationUrls<T>(paginator: Paginator<T>, options: string | PaginationUrlOptions): Paginator<T> & FullPaginationLinks
+export function withPaginationUrls<T>(paginator: SimplePaginator<T>, options: string | PaginationUrlOptions): SimplePaginator<T> & SimplePaginationLinks
+export function withPaginationUrls<T>(paginator: CursorPaginator<T>, options: string | PaginationUrlOptions): CursorPaginator<T> & SimplePaginationLinks
 export function withPaginationUrls<T>(
   paginator: Paginator<T> | SimplePaginator<T> | CursorPaginator<T>,
   options: string | PaginationUrlOptions,
-): Paginator<T> | SimplePaginator<T> | CursorPaginator<T> {
+): (Paginator<T> & FullPaginationLinks) | (SimplePaginator<T> & SimplePaginationLinks) | (CursorPaginator<T> & SimplePaginationLinks) {
   const links = buildPaginationLinks(paginator, options)
-  return { ...paginator, ...links }
+  return { ...paginator, ...links } as (Paginator<T> & FullPaginationLinks) | (SimplePaginator<T> & SimplePaginationLinks) | (CursorPaginator<T> & SimplePaginationLinks)
 }

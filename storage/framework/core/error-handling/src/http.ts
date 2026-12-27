@@ -12,6 +12,7 @@ import { createProblemDetailsResponse } from './exceptions'
 import { HttpError, resolveErrorStatus } from './http-error'
 
 export { HttpError } from './http-error'
+export type { HttpErrorStatus } from './http-error'
 
 const ERROR_RESPONSE_HEADERS: Readonly<Record<string, string>> = {
   'Cache-Control': 'private, no-store',

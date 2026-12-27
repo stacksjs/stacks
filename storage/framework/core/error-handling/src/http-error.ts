@@ -1,3 +1,38 @@
+/**
+ * Standard 4xx/5xx HTTP error status codes with an open number branch so
+ * custom status codes still type-check while standard error codes autocomplete.
+ */
+// eslint-disable-next-line ts/no-empty-object-type
+export type HttpErrorStatus =
+  | 400
+  | 401
+  | 402
+  | 403
+  | 404
+  | 405
+  | 408
+  | 409
+  | 410
+  | 413
+  | 415
+  | 422
+  | 423
+  | 425
+  | 426
+  | 428
+  | 429
+  | 431
+  | 451
+  | 500
+  | 501
+  | 502
+  | 503
+  | 504
+  | 507
+  | 508
+  | 511
+  | (number & {})
+
 export class HttpError<TDetails = unknown> extends Error {
   /**
    * Optional structured payload that will be serialized into the JSON
@@ -7,7 +42,7 @@ export class HttpError<TDetails = unknown> extends Error {
    */
   public details?: TDetails
 
-  constructor(public status: number, message: string, details?: TDetails) {
+  constructor(public status: HttpErrorStatus, message: string, details?: TDetails) {
     super(message)
     // Name maps to the standard HTTP reason phrase so clients see
     // `{ "error": "Unauthorized" }` for 401, `"Forbidden"` for 403, etc.
@@ -19,7 +54,7 @@ export class HttpError<TDetails = unknown> extends Error {
 }
 
 /** HTTP error pages need a 4xx or 5xx status and a response body. */
-export function resolveErrorStatus(error: Error, status?: number): number {
+export function resolveErrorStatus(error: Error, status?: HttpErrorStatus): number {
   let candidate: unknown = status
   if (candidate === undefined) {
     if ('status' in error && typeof error.status === 'number')

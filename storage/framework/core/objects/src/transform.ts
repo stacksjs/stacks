@@ -457,6 +457,15 @@ function deleteAtSteps(source: object, steps: readonly PathStep[]): unknown {
  * deletePath({ a: [10, 20, 30] }, ['a', 1])    // { a: [10, 30] }
  * ```
  */
+export function deletePath<T extends object, const K extends keyof T & string>(
+  source: T,
+  path: K extends `${string}.${string}` ? never : K,
+): Omit<T, K>
+export function deletePath<T extends object, const K extends keyof T & PathStep>(
+  source: T,
+  path: readonly [K],
+): Omit<T, K>
+export function deletePath<T extends object>(source: T, path: ObjectPath): T
 export function deletePath<T extends object>(source: T, path: ObjectPath): T {
   const steps = normalizePathSteps(path)
   if (steps.length === 0 || steps.some(isForbiddenPathStep))
@@ -489,7 +498,7 @@ export interface FlattenObjectOptions {
  * ```
  */
 export function flattenObject(
-  obj: Record<string, unknown>,
+  obj: Readonly<Record<string, unknown>>,
   options?: FlattenObjectOptions | string,
 ): Record<string, unknown> {
   const delimiter = typeof options === 'string' ? options : (options?.delimiter ?? '.')

@@ -1,6 +1,7 @@
 import type { ErrorReportContext } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
+import type { HttpErrorStatus } from './http-error'
 import { HttpError } from './http-error'
 import { redactSensitiveData } from './error-page-template'
 import { captureError } from './reporters'
@@ -39,7 +40,7 @@ export interface ProblemDetailsOptions {
   /** Override the `title` (defaults to the HTTP reason phrase). */
   title?: string
   /** Override the HTTP status code. */
-  status?: number
+  status?: HttpErrorStatus
   /** Override the `instance` URI (defaults to `request` pathname when available). */
   instance?: string
   /** Include exception detail text for 5xx errors (default: `true`). */
