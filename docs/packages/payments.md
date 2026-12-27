@@ -53,7 +53,9 @@ return payments.acknowledgeWebhook()
 | `cancelSubscription`, `subscriptions` | Yes | No | Yes | Yes, at period end only; listed by email |
 | `verifyWebhook` | `Stripe-Signature` | HMAC per notification item | `Paddle-Signature` | `X-Signature` |
 
-An operation a driver cannot do throws `PaymentUnsupportedError`, naming the driver and the operation; a provider's rejection throws `PaymentProviderError` with its status and code. `driver.capabilities` lists what a driver supports.
+An operation a driver cannot do throws `PaymentUnsupportedError`, naming the driver and the operation; a provider's rejection throws `PaymentProviderError` with its status and code. `driver.capabilities` lists what a driver supports. `idempotentRefunds` means a refund repeated under the same `idempotencyKey` is made once: Stripe and Adyen have it, Paddle and Lemon Squeezy take no key.
+
+`isPaymentDriverConfigured(name?)` says whether a provider, or the configured one, has the credentials it needs.
 
 ### Adyen
 

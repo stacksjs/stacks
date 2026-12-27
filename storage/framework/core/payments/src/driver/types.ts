@@ -49,6 +49,11 @@ export type PaymentOperation =
   | 'invoices'
   | 'subscriptionQuantity'
   | 'coupons'
+  /**
+   * A refund repeated under the same `idempotencyKey` is recognised by the
+   * provider, which answers for the first one instead of refunding again.
+   */
+  | 'idempotentRefunds'
 
 export interface Customer {
   /** The provider's id for this payer: a Stripe customer, an Adyen shopper reference, a Paddle customer. */
@@ -296,6 +301,7 @@ export interface RefundOptions {
   /** Part of the payment; omit to refund all of it. */
   amount?: Money
   reason?: 'duplicate' | 'fraudulent' | 'requested_by_customer'
+  /** Protects a repeat only where `capabilities` has `idempotentRefunds`: Paddle and Lemon Squeezy take no key. */
   idempotencyKey?: string
 }
 

@@ -17,7 +17,7 @@ import type {
   StoredPaymentMethod,
   WebhookRequest,
 } from './types'
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { assertMoney, PaymentProviderError, PaymentUnsupportedError, WebhookNotConfiguredError, WebhookSignatureError } from './types'
 
 /**
@@ -65,7 +65,13 @@ const CAPABILITIES: ReadonlySet<PaymentOperation> = new Set<PaymentOperation>([
   'checkout',
   'paymentMethods',
   'webhooks',
+  'idempotentRefunds',
 ])
+
+/** Adyen allows a reference 80 characters. */
+function refundReference(idempotencyKey: string): string {
+  return idempotencyKey.length <= 80 ? idempotencyKey : createHash('sha256').update(idempotencyKey).digest('hex')
+}
 
 /**
  * Adyen's `resultCode` in our terms. Only `Authorised`, `Refused`, `Error`
@@ -300,7 +306,8 @@ export class AdyenDriver implements PaymentDriver {
   }
 
   async refund(paymentId: string, options: RefundOptions = {}): Promise<RefundResult> {
-    const reference = randomUUID()
+    // A repeat has to be the same request, not the same key on a new one.
+    const reference = options.idempotencyKey ? refundReference(options.idempotencyKey) : randomUUID()
     // A partial refund names its amount. A full one is a reversal, which needs
     // none - and also cancels a payment that was authorised but not captured.
     const response = options.amount

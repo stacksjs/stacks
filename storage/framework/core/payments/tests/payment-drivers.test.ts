@@ -1,12 +1,16 @@
 import type Stripe from 'stripe'
 import type { Payer, StripeOperations } from '../src/driver'
-import { describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it } from 'bun:test'
+import { config } from '@stacksjs/config'
 import {
   AdyenDriver,
   adyenConfig,
   adyenSignature,
   adyenSigningPayload,
   adyenStatus,
+  isPaymentDriverConfigured,
+  LemonSqueezyDriver,
+  PaddleDriver,
   PaymentProviderError,
   PaymentUnsupportedError,
   refundedThisTime,
@@ -160,6 +164,17 @@ describe('Adyen payments', () => {
     expect((await full.driver.refund('PSP9')).amount).toBeNull()
     expect(full.sent[0]!.url.pathname).toBe('/v72/payments/PSP9/reversals')
     expect(full.sent[0]!.body.amount).toBeUndefined()
+  })
+
+  it('repeats a refund as the same request, under a reference Adyen accepts', async () => {
+    const { driver, sent } = adyen({ body: { pspReference: 'R1' } }, { body: { pspReference: 'R1' } }, { body: { pspReference: 'R2' } })
+    const amount = { amount: 500, currency: 'eur' }
+    await driver.refund('PSP9', { amount, idempotencyKey: 'refund-1' })
+    await driver.refund('PSP9', { amount, idempotencyKey: 'refund-1' })
+    expect(sent[1]!.body).toEqual(sent[0]!.body)
+    expect(sent[0]!.body.reference).toBe('refund-1')
+    await driver.refund('PSP9', { amount, idempotencyKey: 'k'.repeat(200) })
+    expect(sent[2]!.body.reference).toHaveLength(64)
   })
 
   it('opens a hosted checkout priced line by line', async () => {
@@ -493,3 +508,38 @@ describe('registerPaymentDriver', () => {
     expect(() => registerPaymentDriver('stripe', () => stripeDriver().driver)).toThrow('built-in')
   })
 })
+
+describe('isPaymentDriverConfigured', () => {
+  const settings = config as unknown as { payment: unknown }
+  const saved = settings.payment
+  afterEach(() => { settings.payment = saved })
+
+  it('asks for the credentials each provider needs, of the configured one by default', () => {
+    settings.payment = { driver: 'adyen', adyen: { apiKey: 'k', merchantAccount: 'm' }, paddle: { apiKey: 'k' }, lemonsqueezy: { apiKey: 'k', storeId: '1' } }
+    expect(isPaymentDriverConfigured()).toBe(true)
+    expect(isPaymentDriverConfigured('paddle')).toBe(true)
+    expect(isPaymentDriverConfigured('lemonsqueezy')).toBe(true)
+
+    settings.payment = { driver: 'adyen', adyen: { apiKey: 'k' }, lemonsqueezy: { apiKey: 'k' } }
+    expect(isPaymentDriverConfigured()).toBe(false)
+    expect(isPaymentDriverConfigured('paddle')).toBe(false)
+    expect(isPaymentDriverConfigured('lemonsqueezy')).toBe(false)
+  })
+
+  it('takes a driver of the app\'s own to be set up', () => {
+    expect(isPaymentDriverConfigured('acme-pay')).toBe(true)
+  })
+})
+
+it('only the drivers that send the idempotency key say a refund can be repeated', () => {
+  const capabilities = (name: string) => paymentDriverOf(name).capabilities.has('idempotentRefunds')
+  expect([capabilities('stripe'), capabilities('adyen'), capabilities('paddle'), capabilities('lemonsqueezy')]).toEqual([true, true, false, false])
+})
+
+function paymentDriverOf(name: string) {
+  if (name === 'stripe')
+    return stripeDriver().driver
+  if (name === 'adyen')
+    return adyen().driver
+  return name === 'paddle' ? new PaddleDriver({ apiKey: 'k', environment: 'sandbox' }) : new LemonSqueezyDriver({ apiKey: 'k', storeId: '1' })
+}

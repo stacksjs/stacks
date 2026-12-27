@@ -14,7 +14,7 @@ import { manageBillingPortal } from '../billable/portal'
 import { manageSubscription } from '../billable/subscription'
 import { licensedItem } from '../billable/subscription-sync'
 import { constructEvent } from '../billable/webhook'
-import { stripe } from '../drivers/stripe'
+import { isStripeConfigured, stripe } from '../drivers/stripe'
 import { freshIdempotencyKey } from '../idempotency'
 import { AdyenDriver } from './adyen'
 import { LemonSqueezyDriver } from './lemonsqueezy'
@@ -137,6 +137,31 @@ export function lemonSqueezyConfig(settings: Partial<LemonSqueezyConfig> = {}, e
 /** The driver `config.payment.driver` names: `stripe` unless it says otherwise. */
 export function configuredPaymentDriver(): string {
   return ((config as { payment?: PaymentSettings }).payment ?? {}).driver ?? 'stripe'
+}
+
+/**
+ * Whether the named provider, or the configured one, has the credentials it
+ * needs to be asked anything. A driver of your own holds its own settings, so
+ * it counts as set up; `paymentDriver()` says so when it was never registered.
+ */
+export function isPaymentDriverConfigured(name: string = configuredPaymentDriver()): boolean {
+  const settings = ((config as { payment?: PaymentSettings }).payment ?? {})
+  switch (name) {
+    case 'stripe':
+      return isStripeConfigured()
+    case 'adyen': {
+      const { apiKey, merchantAccount } = adyenConfig(settings.adyen)
+      return Boolean(apiKey && merchantAccount)
+    }
+    case 'paddle':
+      return Boolean(paddleConfig(settings.paddle).apiKey)
+    case 'lemonsqueezy': {
+      const { apiKey, storeId } = lemonSqueezyConfig(settings.lemonsqueezy)
+      return Boolean(apiKey && storeId)
+    }
+    default:
+      return true
+  }
 }
 
 /**

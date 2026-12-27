@@ -13,6 +13,7 @@
 `paymentDriver()` (`Payment.driver()`) resolves `config.payment.driver` (`'stripe'` default, `'adyen'`, `'paddle'`, `'lemonsqueezy'`, or custom via `registerPaymentDriver(name, factory)`). Source: `storage/framework/core/payments/src/driver/`.
 
 Common surface: `customer`, `charge(payer, money, paymentMethodId)`, `createPayment` (`clientConfirmation` = Stripe client secret, Adyen session, or Paddle transaction), `refund`, `checkout(payer, { mode, lines, successUrl, ... })`, `paymentMethods`, `removePaymentMethod`, `subscribe`, `cancelSubscription`, `subscriptions`, `verifyWebhook({ payload, headers }) -> PaymentEvent[]`, `acknowledgeWebhook()`.
+- `isPaymentDriverConfigured(name?)` says whether a provider has its credentials. `capabilities.has('idempotentRefunds')` (Stripe, Adyen) says a refund may be repeated under its `idempotencyKey`; Paddle and Lemon Squeezy would refund twice.
 - Money is `{ amount, currency }` in ISO 4217 minor units (`assertMoney` rejects floats).
 - `checkout` propagates `reference` and `metadata` onto created payment/subscription/setup intents (`payment_intent_data`, `subscription_data`, `setup_intent_data` on Stripe). `allowPromotionCodes` and `automaticTax` are Stripe-only (Adyen refuses them). Unsupported calls throw `PaymentUnsupportedError`.
 - **Stripe:** delegates to existing billable modules (idempotency keys and `stripe_id` unchanged). Neutral facade methods go through the driver; Stripe-only methods return raw Stripe objects.

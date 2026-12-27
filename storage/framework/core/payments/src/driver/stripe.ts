@@ -66,6 +66,7 @@ const CAPABILITIES: ReadonlySet<PaymentOperation> = new Set<PaymentOperation>([
   'invoices',
   'subscriptionQuantity',
   'coupons',
+  'idempotentRefunds',
 ])
 
 /**
