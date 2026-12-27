@@ -1,5 +1,91 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.19...v0.76.20)
+
+## ✨ Features
+
+- **types**: narrow HttpErrorStatus, pagination links, and deletePath ([3b31f07](https://github.com/stacksjs/stacks/commit/3b31f07)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cache**: narrow driver options, defaults, readonly ops, and observer ([3e41e4c](https://github.com/stacksjs/stacks/commit/3e41e4c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cli**: infer literal choice unions in prompts and FormBuilder ([0d11e71](https://github.com/stacksjs/stacks/commit/0d11e71)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: narrow DispatchResult, driver, and FakeQueue assertions ([f0c26a6](https://github.com/stacksjs/stacks/commit/f0c26a6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **env**: derive FrameworkEnv enum unions from envEnum ([f56de0f](https://github.com/stacksjs/stacks/commit/f56de0f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: narrow env requireEnv/providers, security keys, and health ([99a3d96](https://github.com/stacksjs/stacks/commit/99a3d96)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **ai**: narrow model ids, embed overloads, and JSON schema inference ([b0bd170](https://github.com/stacksjs/stacks/commit/b0bd170)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: narrow datetime zones/weekdays and string indent/newline ([d635ad2](https://github.com/stacksjs/stacks/commit/d635ad2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: narrow storage disk refs and logging channel APIs ([8d4f45d](https://github.com/stacksjs/stacks/commit/8d4f45d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **events**: narrow glob payloads, facade wildcards, and defer lists ([7e9604b](https://github.com/stacksjs/stacks/commit/7e9604b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **i18n**: preserve trans() typing and narrow LocaleCode ([561aa50](https://github.com/stacksjs/stacks/commit/561aa50)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: narrow collections pipeThrough and arrays partition/sample ([03e11c5](https://github.com/stacksjs/stacks/commit/03e11c5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: narrow Schema/Blueprint FK actions, tables, and columns ([0967dc3](https://github.com/stacksjs/stacks/commit/0967dc3)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: narrow HTTP headers/methods/json and NotificationPayload ([90cf520](https://github.com/stacksjs/stacks/commit/90cf520)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **settings**: add SettingsRegistry and narrow string group lookups ([74f1996](https://github.com/stacksjs/stacks/commit/74f1996)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **feature-flags**: narrow manager, rollout, override, and when/unless ([558371f](https://github.com/stacksjs/stacks/commit/558371f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: narrow broadcast payloads and RedirectResponse helpers ([0e9b570](https://github.com/stacksjs/stacks/commit/0e9b570)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: narrow mail/chain connections and scheduler days/envs ([b20a298](https://github.com/stacksjs/stacks/commit/b20a298)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **utils**: narrow Context, Benchmark, Conditionable, and Pipeline ([2436a40](https://github.com/stacksjs/stacks/commit/2436a40)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: wire RoleName, PermissionName, and RbacGuardName in RBAC ([bdffa7e](https://github.com/stacksjs/stacks/commit/bdffa7e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **validation**: narrow Rule.unique/exists columns and FormRequest ([90d4fd6](https://github.com/stacksjs/stacks/commit/90d4fd6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **testing**: narrow database assertions, factory states, and headers ([0f71649](https://github.com/stacksjs/stacks/commit/0f71649)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: narrow cache defaults, auth guards, and route monitor ([557a61a](https://github.com/stacksjs/stacks/commit/557a61a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: narrow FluentChain having, addSelect, when, and raw ([f62609d](https://github.com/stacksjs/stacks/commit/f62609d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **error-handling**: class-narrow Exceptions renderable and reportable ([4557d75](https://github.com/stacksjs/stacks/commit/4557d75)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: narrow RequestInstance helpers, defaults, and headers ([7763294](https://github.com/stacksjs/stacks/commit/7763294)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: narrow chained query builder and extendModel scopes/casts ([eea8001](https://github.com/stacksjs/stacks/commit/eea8001)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **scheduler**: run the framework's other default jobs ([4616fe7](https://github.com/stacksjs/stacks/commit/4616fe7)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: narrow domain, controller, bind, and hook request types ([b89de37](https://github.com/stacksjs/stacks/commit/b89de37)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **actions**: infer request body from model and validationResponse ([a4e96e0](https://github.com/stacksjs/stacks/commit/a4e96e0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: narrow defineModel, observers, null factories, SelectedQuery ([25717fe](https://github.com/stacksjs/stacks/commit/25717fe)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: narrow FluentChain where, select, returning, and join ([a3383d3](https://github.com/stacksjs/stacks/commit/a3383d3)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: narrow inline requests, route.head, route.use, and groups ([61c0518](https://github.com/stacksjs/stacks/commit/61c0518)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: raise worker:started and worker:stopped ([8822d74](https://github.com/stacksjs/stacks/commit/8822d74)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: raise queue:error when a queue is unreachable ([11a6168](https://github.com/stacksjs/stacks/commit/11a6168)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: raise queue:paused and queue:resumed ([f98de58](https://github.com/stacksjs/stacks/commit/f98de58)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: raise job:progress when progress is stored ([f65215e](https://github.com/stacksjs/stacks/commit/f65215e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: raise job:retrying and job:stalled ([9690470](https://github.com/stacksjs/stacks/commit/9690470)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: raise job events in the SQS worker ([e9049f8](https://github.com/stacksjs/stacks/commit/e9049f8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: improve background watcher triggers and daemon watch CLI ([a5e9f5f](https://github.com/stacksjs/stacks/commit/a5e9f5f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: narrow connections, log channels, and controller actions ([d0d48b9](https://github.com/stacksjs/stacks/commit/d0d48b9)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: derive model DB schema live from defineModel ([85ee1a8](https://github.com/stacksjs/stacks/commit/85ee1a8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: run refund, upsell and cart recovery by default ([fb210f1](https://github.com/stacksjs/stacks/commit/fb210f1)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: refund through the payment driver with refundWith() ([65582fd](https://github.com/stacksjs/stacks/commit/65582fd)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **payments**: say which providers recognise a repeated refund ([3b3a5d8](https://github.com/stacksjs/stacks/commit/3b3a5d8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **queue**: keep untyped job data and late backoff changes working ([c075585](https://github.com/stacksjs/stacks/commit/c075585)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **desktop**: image the app as HFS+ ([e436a17](https://github.com/stacksjs/stacks/commit/e436a17)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: keep paused Redis queues paused after an upgrade ([d9f26a5](https://github.com/stacksjs/stacks/commit/d9f26a5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: move to bun-queue 0.1.11 so a job runs once ([6acb3b5](https://github.com/stacksjs/stacks/commit/6acb3b5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cms**: publish due posts and pages on the right day ([e62a8f0](https://github.com/stacksjs/stacks/commit/e62a8f0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: stop every worker from taking jobs of a paused queue ([14bf373](https://github.com/stacksjs/stacks/commit/14bf373)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: add the migration for the new form field types ([c448a0a](https://github.com/stacksjs/stacks/commit/c448a0a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: raise batch:failed once, when the batch ends ([03472dd](https://github.com/stacksjs/stacks/commit/03472dd)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: let Redis jobs use all of their tries ([b68f671](https://github.com/stacksjs/stacks/commit/b68f671)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: keep the Redis retry schedule when a job is put back ([4e3d2e1](https://github.com/stacksjs/stacks/commit/4e3d2e1)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: compute retry delays from backoffConfig ([61ce26e](https://github.com/stacksjs/stacks/commit/61ce26e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: cast a row's attributes once when it is saved ([08cffd4](https://github.com/stacksjs/stacks/commit/08cffd4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: run create and update hooks for generated API writes ([99e139d](https://github.com/stacksjs/stacks/commit/99e139d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- **queue**: explain backoffConfig and every queue event ([acd84b3](https://github.com/stacksjs/stacks/commit/acd84b3)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ✅ Tests
+
+- **types**: check request narrowing with the compiler ([a2e1378](https://github.com/stacksjs/stacks/commit/a2e1378)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: check retry delays and events on every driver ([aa05d48](https://github.com/stacksjs/stacks/commit/aa05d48)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🔧 Chores
+
+- **deps**: upgrade ts-cloud to 0.17.14 ([17aaabb](https://github.com/stacksjs/stacks/commit/17aaabb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: describe backoffConfig in the job template and example ([f49f019](https://github.com/stacksjs/stacks/commit/f49f019)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- merge main into the commerce recovery jobs ([ded4666](https://github.com/stacksjs/stacks/commit/ded4666)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- merge main into the commerce recovery jobs ([384a65b](https://github.com/stacksjs/stacks/commit/384a65b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.18...v0.76.19)
 
 ## ✨ Features
