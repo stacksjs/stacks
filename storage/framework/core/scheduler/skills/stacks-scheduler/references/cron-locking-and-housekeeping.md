@@ -46,8 +46,10 @@ Deep reference for `stacks-scheduler`. Load when checking full timing/configurat
 
 A copy at the same path in `app/Jobs/` replaces a default job (its `rate` and `enabled: false` are honoured). A default job runs on its own only if `FRAMEWORK_JOBS` lists it; nested files in `app/Jobs/` are not scheduled by `rate` otherwise.
 
+`buddy deploy` and `buddy dev` ask `neededFrameworkJobs()` whether those jobs alone are reason to run the scheduler. A deploy starts one (about 170 MB, on the migrating site) for them, for anything `app/Scheduler.ts` schedules or registers, or for scheduled backups. `scheduler` on any site in `config/cloud.ts` overrides that: `false` runs none and removes an existing one, `{ memoryHigh: '512M' }` limits it.
+
 ## Catch-up (`runMissed`), notifications, and CLI controls
 
 - `runMissed({ since, max? })` replays missed slots synchronously through active locks, `between()`, pause state, and `onOneServer()` slot claims.
 - `schedule.notification(recipient, payload, channels?, options?)` schedules multi-channel notify fan-out (fails if any channel fails).
-- CLI: `buddy schedule:run`, `schedule:list`, `schedule:status`, `schedule:run-one <name>`, `schedule:enable`, `schedule:disable`. `buddy dev` runs `schedule:run` automatically when `app/Scheduler.ts` or `app/Jobs/` exists (`--no-schedule` or `STACKS_DEV_SCHEDULE=0` disables).
+- CLI: `buddy schedule:run`, `schedule:list`, `schedule:status`, `schedule:run-one <name>`, `schedule:enable`, `schedule:disable`. `buddy dev` runs `schedule:run` automatically when `app/Scheduler.ts` or a job in `app/Jobs/` exists, or a default job is in use (`--no-schedule` or `STACKS_DEV_SCHEDULE=0` disables).

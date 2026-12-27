@@ -283,16 +283,34 @@ export function frameworkJobUses(config: unknown, enabled: { commerce: boolean, 
   }
 }
 
+/** {@link frameworkJobUses} for the app this process runs in, once its config has loaded. */
+export async function appJobUses(): Promise<FrameworkJobUses> {
+  const { awaitConfig, feature } = await import('@stacksjs/config')
+  const { cmsSubsystem } = await import('@stacksjs/config/cms')
+  // Every feature reads as off until the app's config has loaded.
+  const config = await awaitConfig()
+  return frameworkJobUses(config, {
+    commerce: feature('commerce'),
+    cms: cmsSubsystem('pages') || cmsSubsystem('posts'),
+  })
+}
+
 /** The names `schedule.job()` finds a job by: with or without its folder, and `Job`. */
 function namesOf(job: string): string[] {
   const file = job.slice(job.lastIndexOf('/') + 1)
   return [job, file].flatMap(name => [name, name.replace(/Job$/, '')])
 }
 
+/** The app's own copy of a default job, if it has one. */
+async function appJobFile(name: string): Promise<string | undefined> {
+  const file = await resolveJobFile(name)
+  return file?.startsWith(appPath('Jobs')) ? file : undefined
+}
+
 /** What an app's own copy of a default job says about running it. */
 async function appJobOptions(name: string): Promise<{ rate?: string, enabled?: boolean }> {
-  const file = await resolveJobFile(name)
-  if (!file?.startsWith(appPath('Jobs')))
+  const file = await appJobFile(name)
+  if (!file)
     return {}
   return ((await import(file)) as { default?: { rate?: string, enabled?: boolean } }).default ?? {}
 }
@@ -325,4 +343,29 @@ export async function scheduleFrameworkJobs(options: {
       log.error(`[scheduler] could not schedule ${name}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
+}
+
+/**
+ * The default jobs that are reason enough to run a scheduler: the ones
+ * {@link scheduleFrameworkJobs} would schedule, asked by `buddy deploy` and
+ * `buddy dev` before they start one.
+ *
+ * The workflows job is scheduled in every app and does nothing until a workflow
+ * is registered in `app/Scheduler.ts`, so it only counts when the app has a copy.
+ */
+export async function neededFrameworkJobs(options: {
+  uses?: FrameworkJobUses
+  jobOptions?: (name: string) => Promise<{ rate?: string, enabled?: boolean }>
+} = {}): Promise<string[]> {
+  const inUse = options.uses ?? await appJobUses()
+  const needed: string[] = []
+  for (const { name, uses } of FRAMEWORK_JOBS) {
+    if (uses ? !inUse[uses] : !await appJobFile(name))
+      continue
+    // A copy that only loads inside the app, with its auto-imports, still runs there.
+    const own = await (options.jobOptions ?? appJobOptions)(name).catch((): { enabled?: boolean } => ({}))
+    if (own.enabled !== false)
+      needed.push(name)
+  }
+  return needed
 }

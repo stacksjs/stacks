@@ -2,6 +2,7 @@ import type { Result } from '@stacksjs/error-handling'
 import type { JobOptions } from '@stacksjs/types'
 import type { ScheduleInterruptOptions } from './interrupt'
 import type { SchedulableJobName } from './schedule'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { ok } from '@stacksjs/error-handling'
@@ -9,7 +10,7 @@ import { log } from '@stacksjs/logging'
 import { path } from '@stacksjs/path'
 import { schedule } from '@stacksjs/scheduler'
 import { globSync } from '@stacksjs/storage'
-import { frameworkJobUses, isDeployedEnvironment, scheduleFrameworkJobs, scheduleFrameworkMaintenance } from './maintenance'
+import { appJobUses, isDeployedEnvironment, scheduleFrameworkJobs, scheduleFrameworkMaintenance } from './maintenance'
 import { emitScheduleHeartbeat } from './observability'
 
 export interface RunSchedulerOptions {
@@ -117,16 +118,7 @@ export async function runScheduler(options: RunSchedulerOptions = {}): Promise<R
   }
 
   try {
-    const { awaitConfig, feature } = await import('@stacksjs/config')
-    const { cmsSubsystem } = await import('@stacksjs/config/cms')
-    // Every feature reads as off until the app's config has loaded.
-    const config = await awaitConfig()
-    await scheduleFrameworkJobs({
-      uses: frameworkJobUses(config, {
-        commerce: feature('commerce'),
-        cms: cmsSubsystem('pages') || cmsSubsystem('posts'),
-      }),
-    })
+    await scheduleFrameworkJobs({ uses: await appJobUses() })
   }
   catch (error) {
     log.error(`[scheduler] could not schedule the framework's jobs: ${error instanceof Error ? error.message : String(error)}`)
@@ -137,6 +129,10 @@ export async function runScheduler(options: RunSchedulerOptions = {}): Promise<R
 
 async function runSchedulerInstance(): Promise<void> {
   const schedulerFile = path.appPath('Scheduler.ts')
+  // Nothing to load is not a problem: the scheduler also runs for the
+  // framework's default jobs alone.
+  if (!existsSync(schedulerFile))
+    return
 
   try {
     const scheduleInstance = await import(schedulerFile)

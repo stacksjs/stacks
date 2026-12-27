@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { appPath, frameworkPath } from '@stacksjs/path'
 import { registerInlineJob, resolveJobFile, unregisterInlineJob } from '@stacksjs/queue'
 import type { FrameworkJobUses } from '../src/maintenance'
-import { FRAMEWORK_JOBS, frameworkJobUses, scheduleFrameworkJobs } from '../src/maintenance'
+import { FRAMEWORK_JOBS, frameworkJobUses, neededFrameworkJobs, scheduleFrameworkJobs } from '../src/maintenance'
 import { Schedule } from '../src/schedule'
 
 const REFUNDS = 'Commerce/RetryUnconfirmedRefundsJob'
@@ -224,11 +224,53 @@ describe('which features are in use', () => {
   })
 })
 
+describe('the jobs that are reason enough to run a scheduler', () => {
+  test('none, in an app that uses none of the features', async () => {
+    expect(await neededFrameworkJobs({ uses: using() })).toEqual([])
+  })
+
+  for (const use of Object.keys(using()) as Array<keyof FrameworkJobUses>) {
+    test(`${use}: exactly the ones the scheduler goes on to schedule`, async () => {
+      const uses = using({ [use]: true })
+      const needed = await neededFrameworkJobs({ uses })
+      expect(needed.length).toBeGreaterThan(0)
+      await scheduleFrameworkJobs({ uses })
+      expect(Object.keys(await scheduled())).toEqual(needed)
+    })
+  }
+
+  test('not one the app turned off', async () => {
+    const off = (names: string[]) => ({ uses: commerce, jobOptions: async (name: string) => ({ enabled: !names.includes(name) }) })
+    expect(await neededFrameworkJobs(off([HOLDS, CARTS]))).toEqual([REFUNDS, UPSELLS])
+    expect(await neededFrameworkJobs(off([HOLDS, CARTS, REFUNDS, UPSELLS]))).toEqual([])
+  })
+
+  test('one whose copy cannot be loaded here still counts', async () => {
+    const jobOptions = async (): Promise<never> => { throw new ReferenceError('Job is not defined') }
+    expect(await neededFrameworkJobs({ uses: using({ cms: true }), jobOptions })).toEqual([PUBLISH])
+  })
+
+  test('the workflows job only as a copy of the app\'s own', async () => {
+    const file = appPath(`Jobs/${WORKFLOWS}.ts`)
+    if (existsSync(file))
+      throw new Error(`${file} exists; this test would overwrite it`)
+    const madeDirectory = !existsSync(dirname(file))
+    mkdirSync(dirname(file), { recursive: true })
+    try {
+      writeFileSync(file, 'export default { handle: () => {} }\n')
+      expect(await neededFrameworkJobs({ uses: using() })).toEqual([WORKFLOWS])
+    }
+    finally {
+      rmSync(file, { force: true })
+      if (madeDirectory)
+        rmdirSync(dirname(file))
+    }
+  })
+})
+
 test('runScheduler adds them after the app\'s own tasks, from the config of the app', () => {
   const source = readFileSync(join(import.meta.dir, '../src/run.ts'), 'utf8')
   const own = source.indexOf('await runSchedulerInstance()')
-  const config = source.indexOf('await awaitConfig()')
   expect(own).toBeGreaterThan(-1)
-  expect(config).toBeGreaterThan(own)
-  expect(source.indexOf('await scheduleFrameworkJobs({')).toBeGreaterThan(config)
+  expect(source.indexOf('await scheduleFrameworkJobs({ uses: await appJobUses() })')).toBeGreaterThan(own)
 })

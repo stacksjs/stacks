@@ -1020,7 +1020,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
   const includeDashboard = process.env.STACKS_DEV_DASHBOARD === '1'
   // On by default, unlike the dashboard: scheduled work that never runs locally
   // is a bug nobody notices until production (#3366).
-  const includeSchedule = devSchedulerEnabled({ flag: options.schedule, env: process.env.STACKS_DEV_SCHEDULE, hasScheduledWork: hasScheduledWork(projectPath()) })
+  const includeSchedule = devSchedulerEnabled({ flag: options.schedule, env: process.env.STACKS_DEV_SCHEDULE, hasScheduledWork: await hasScheduledWork(projectPath()) })
   // New apps have no docs/ folder, which left BunPress answering 500 (#3678).
   const includeDocs = existsSync(projectPath('docs'))
   const domain = resolvePrettyDevDomain(appUrl, nativeMode)
