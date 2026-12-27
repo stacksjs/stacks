@@ -1,5 +1,6 @@
-import type { StorageDriver } from '@stacksjs/types'
+import type { ChecksumOptions, FileContents, MimeTypeOptions, PublicUrlOptions, StorageDriver, TemporaryUrlOptions, Visibility } from '@stacksjs/types'
 import type { InMemoryStorageAdapter } from '../adapters/memory'
+import type { Visibility as AdapterVisibility } from '../types'
 import { createMemoryStorage } from '../adapters/memory'
 
 const adapter = createMemoryStorage()
@@ -7,7 +8,7 @@ const adapter = createMemoryStorage()
 export const memoryStorage: InMemoryStorageAdapter = adapter
 
 export const memory: StorageDriver = {
-  async write(path: string, contents: any): Promise<void> {
+  async write(path: string, contents: FileContents): Promise<void> {
     await adapter.write(path, contents)
   },
 
@@ -35,8 +36,8 @@ export const memory: StorageDriver = {
     return adapter.list(path, options)
   },
 
-  async changeVisibility(path: string, visibility: any): Promise<void> {
-    await adapter.changeVisibility(path, visibility)
+  async changeVisibility(path: string, visibility: Visibility): Promise<void> {
+    await adapter.changeVisibility(path, visibility as AdapterVisibility)
   },
 
   async visibility(path: string) {
@@ -51,19 +52,19 @@ export const memory: StorageDriver = {
     return await adapter.directoryExists(path)
   },
 
-  async publicUrl(path: string, options: any) {
+  async publicUrl(path: string, options?: PublicUrlOptions) {
     return await adapter.publicUrl(path, options)
   },
 
-  async temporaryUrl(path: string, options: any) {
+  async temporaryUrl(path: string, options: TemporaryUrlOptions) {
     return await adapter.temporaryUrl(path, options)
   },
 
-  async checksum(path: string, options: any) {
+  async checksum(path: string, options?: ChecksumOptions) {
     return await adapter.checksum(path, options)
   },
 
-  async mimeType(path: string, options: any) {
+  async mimeType(path: string, options?: MimeTypeOptions) {
     return await adapter.mimeType(path, options)
   },
 
