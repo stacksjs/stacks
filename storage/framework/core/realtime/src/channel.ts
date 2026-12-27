@@ -34,7 +34,7 @@ export class Channel {
   /**
    * Broadcast to a private channel
    */
-  async private(event: string, data?: any): Promise<void> {
+  async private(event: string, data?: unknown): Promise<void> {
     const server = getServer()
     if (!server) {
       throw new Error('Broadcast server not initialized')
@@ -46,7 +46,7 @@ export class Channel {
   /**
    * Broadcast to a public channel
    */
-  async public(event: string, data?: any): Promise<void> {
+  async public(event: string, data?: unknown): Promise<void> {
     const server = getServer()
     if (!server) {
       throw new Error('Broadcast server not initialized')
@@ -61,7 +61,7 @@ export class Channel {
   /**
    * Broadcast to a presence channel
    */
-  async presence(event: string, data?: any): Promise<void> {
+  async presence(event: string, data?: unknown): Promise<void> {
     const server = getServer()
     if (!server) {
       throw new Error('Broadcast server not initialized')
@@ -73,7 +73,7 @@ export class Channel {
   /**
    * Broadcast to a channel with explicit type
    */
-  async broadcast(event: string, data?: any, type: ChannelType = 'public'): Promise<void> {
+  async broadcast(event: string, data?: unknown, type: ChannelType = 'public'): Promise<void> {
     switch (type) {
       case 'private':
         return this.private(event, data)

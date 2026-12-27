@@ -358,7 +358,7 @@ export class Limit {
   }
 
   /** Attach a custom response generator when this limit is exceeded. */
-  response<TRequest = any>(callback: LimitResponseCallback<TRequest>): this {
+  response<TRequest = Request>(callback: LimitResponseCallback<TRequest>): this {
     this.responseCallback = callback as LimitResponseCallback
     return this
   }
@@ -585,7 +585,7 @@ export class RateLimiterManager {
   /**
    * Register a named rate limiter.
    */
-  for<TContext = any>(name: string, limiter: NamedLimiterCallback<TContext>): this {
+  for<TContext = unknown>(name: string, limiter: NamedLimiterCallback<TContext>): this {
     this.limiters.set(name, limiter as NamedLimiterCallback)
     return this
   }
@@ -593,7 +593,7 @@ export class RateLimiterManager {
   /**
    * Retrieve a previously registered named rate limiter callback.
    */
-  limiter<TContext = any>(name: string): NamedLimiterCallback<TContext> | undefined {
+  limiter<TContext = unknown>(name: string): NamedLimiterCallback<TContext> | undefined {
     return this.limiters.get(name) as NamedLimiterCallback<TContext> | undefined
   }
 
@@ -631,8 +631,8 @@ export interface RateLimiterFacade {
   availableIn: (key: string) => Promise<number>
   clear: (key: string) => Promise<void>
   resetAttempts: (key: string) => Promise<void>
-  for: <TContext = any>(name: string, limiter: NamedLimiterCallback<TContext>) => RateLimiterFacade
-  limiter: <TContext = any>(name: string) => NamedLimiterCallback<TContext> | undefined
+  for: <TContext = unknown>(name: string, limiter: NamedLimiterCallback<TContext>) => RateLimiterFacade
+  limiter: <TContext = unknown>(name: string) => NamedLimiterCallback<TContext> | undefined
   useStore: (store: RateLimitStore) => void
   getStore: () => RateLimitStore
   resetStore: (options?: RateLimiterManagerOptions) => void
@@ -693,12 +693,12 @@ export const RateLimiter: RateLimiterFacade = {
     return defaultRateLimiter.resetAttempts(key)
   },
 
-  for<TContext = any>(name: string, limiter: NamedLimiterCallback<TContext>): RateLimiterFacade {
+  for<TContext = unknown>(name: string, limiter: NamedLimiterCallback<TContext>): RateLimiterFacade {
     defaultRateLimiter.for(name, limiter)
     return RateLimiter
   },
 
-  limiter<TContext = any>(name: string): NamedLimiterCallback<TContext> | undefined {
+  limiter<TContext = unknown>(name: string): NamedLimiterCallback<TContext> | undefined {
     return defaultRateLimiter.limiter<TContext>(name)
   },
 

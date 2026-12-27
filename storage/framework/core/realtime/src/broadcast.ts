@@ -182,9 +182,9 @@ export async function runBroadcast(name: string, payload?: unknown): Promise<voi
   if (!broadcastFile)
     throw new Error(`Broadcast ${name} not found`)
 
-  let broadcastModule: any
+  let broadcastModule: { default?: BroadcastInstance }
   try {
-    broadcastModule = await import(broadcastFile)
+    broadcastModule = await import(broadcastFile) as { default?: BroadcastInstance }
   }
   catch (error) {
     throw new Error(`Failed to import broadcast '${name}': ${error instanceof Error ? error.message : String(error)}`)
