@@ -58,10 +58,10 @@ export interface RbacScope {
 }
 
 export interface RbacCheckOptions extends RbacScope {
-  guardName?: string
+  guardName?: RbacGuardName
 }
 
-export type RbacGuardOrOptions = string | RbacCheckOptions
+export type RbacGuardOrOptions = RbacGuardName | RbacCheckOptions
 
 export type RbacCacheInvalidationListener = (userId?: number) => void
 
@@ -460,7 +460,7 @@ function getUserId(user: UserModel | { id: number } | number): number {
 /**
  * Create a new role
  */
-export async function createRole(name: string, guardName: string = 'web', description?: string): Promise<RoleRecord> {
+export async function createRole(name: RoleName, guardName: RbacGuardName = 'web', description?: string): Promise<RoleRecord> {
   const role = await getStore().createRole(name, guardName, description)
   cache.roles.set(`${name}:${guardName}`, role)
   return role
@@ -469,7 +469,7 @@ export async function createRole(name: string, guardName: string = 'web', descri
 /**
  * Find a role by name
  */
-export async function findRole(name: string, guardName: string = 'web'): Promise<RoleRecord | null> {
+export async function findRole(name: RoleName, guardName: RbacGuardName = 'web'): Promise<RoleRecord | null> {
   const cacheKey = `${name}:${guardName}`
   const cachedRole = cache.roles.get(cacheKey)
   if (cachedRole) return cachedRole
@@ -483,7 +483,7 @@ export async function findRole(name: string, guardName: string = 'web'): Promise
 /**
  * Delete a role
  */
-export async function deleteRole(name: string, guardName: string = 'web'): Promise<void> {
+export async function deleteRole(name: RoleName, guardName: RbacGuardName = 'web'): Promise<void> {
   const role = await findRole(name, guardName)
   if (role) {
     await getStore().deleteRole(role.id)
@@ -495,7 +495,7 @@ export async function deleteRole(name: string, guardName: string = 'web'): Promi
 /**
  * Get all roles
  */
-export async function getAllRoles(guardName?: string): Promise<RoleRecord[]> {
+export async function getAllRoles(guardName?: RbacGuardName): Promise<RoleRecord[]> {
   return getStore().getAllRoles(guardName)
 }
 
@@ -504,7 +504,7 @@ export async function getAllRoles(guardName?: string): Promise<RoleRecord[]> {
 /**
  * Create a new permission
  */
-export async function createPermission(name: string, guardName: string = 'web', description?: string): Promise<PermissionRecord> {
+export async function createPermission(name: PermissionName, guardName: RbacGuardName = 'web', description?: string): Promise<PermissionRecord> {
   const permission = await getStore().createPermission(name, guardName, description)
   cache.permissions.set(`${name}:${guardName}`, permission)
   return permission
@@ -513,7 +513,7 @@ export async function createPermission(name: string, guardName: string = 'web', 
 /**
  * Find a permission by name
  */
-export async function findPermission(name: string, guardName: string = 'web'): Promise<PermissionRecord | null> {
+export async function findPermission(name: PermissionName, guardName: RbacGuardName = 'web'): Promise<PermissionRecord | null> {
   const cacheKey = `${name}:${guardName}`
   const cachedPermission = cache.permissions.get(cacheKey)
   if (cachedPermission) return cachedPermission
@@ -527,7 +527,7 @@ export async function findPermission(name: string, guardName: string = 'web'): P
 /**
  * Delete a permission
  */
-export async function deletePermission(name: string, guardName: string = 'web'): Promise<void> {
+export async function deletePermission(name: PermissionName, guardName: RbacGuardName = 'web'): Promise<void> {
   const permission = await findPermission(name, guardName)
   if (permission) {
     await getStore().deletePermission(permission.id)
@@ -539,7 +539,7 @@ export async function deletePermission(name: string, guardName: string = 'web'):
 /**
  * Get all permissions
  */
-export async function getAllPermissions(guardName?: string): Promise<PermissionRecord[]> {
+export async function getAllPermissions(guardName?: RbacGuardName): Promise<PermissionRecord[]> {
   return getStore().getAllPermissions(guardName)
 }
 
@@ -707,7 +707,7 @@ export const getRoles: typeof getUserRoles = getUserRoles
  */
 export async function assignRole(
   user: UserModel | { id: number } | number,
-  roleName: string,
+  roleName: RoleName,
   guardOrOptions: RbacGuardOrOptions = 'web',
 ): Promise<void> {
   const userId = getUserId(user)
@@ -728,7 +728,7 @@ export async function assignRole(
  */
 export async function removeRole(
   user: UserModel | { id: number } | number,
-  roleName: string,
+  roleName: RoleName,
   guardOrOptions: RbacGuardOrOptions = 'web',
 ): Promise<void> {
   const userId = getUserId(user)
@@ -768,7 +768,7 @@ export async function removeAllRoles(user: UserModel | { id: number } | number, 
  * resolved the requested names within `guardName`, then replaced the complete
  * pivot set, which silently removed assignments from every other guard.
  */
-export async function syncRoles(user: UserModel | { id: number } | number, roleNames: string[], guardName: string = 'web'): Promise<void> {
+export async function syncRoles(user: UserModel | { id: number } | number, roleNames: readonly RoleName[], guardName: RbacGuardName = 'web'): Promise<void> {
   const userId = getUserId(user)
   // Bypass the process-local cache so roles assigned on another guard by a
   // sibling worker within the 30s cache window are never silently wiped.
@@ -799,7 +799,7 @@ export async function syncRoles(user: UserModel | { id: number } | number, roleN
  */
 export async function hasRole(
   user: UserModel | { id: number } | number,
-  roleName: string,
+  roleName: RoleName,
   guardOrOptions: RbacGuardOrOptions = 'web',
 ): Promise<boolean> {
   const { guardName, scopeKey } = parseGuardAndScope(guardOrOptions)
@@ -814,7 +814,7 @@ export async function hasRole(
  */
 export async function hasFreshRole(
   user: UserModel | { id: number } | number,
-  roleName: string,
+  roleName: RoleName,
   guardOrOptions: RbacGuardOrOptions = 'web',
 ): Promise<boolean> {
   const { guardName, scopeKey } = parseGuardAndScope(guardOrOptions)
@@ -827,7 +827,7 @@ export async function hasFreshRole(
  */
 export async function hasAnyRole(
   user: UserModel | { id: number } | number,
-  roleNames: string[],
+  roleNames: readonly RoleName[],
   guardOrOptions: RbacGuardOrOptions = 'web',
 ): Promise<boolean> {
   const { guardName, scopeKey } = parseGuardAndScope(guardOrOptions)
@@ -840,7 +840,7 @@ export async function hasAnyRole(
  */
 export async function hasAllRoles(
   user: UserModel | { id: number } | number,
-  roleNames: string[],
+  roleNames: readonly RoleName[],
   guardOrOptions: RbacGuardOrOptions = 'web',
 ): Promise<boolean> {
   if (roleNames.length === 0) return false
@@ -929,7 +929,7 @@ export async function getUserDirectPermissions(user: UserModel | { id: number } 
 /**
  * Give a direct permission to a user
  */
-export async function givePermission(user: UserModel | { id: number } | number, permissionName: string, guardName: string = 'web'): Promise<void> {
+export async function givePermission(user: UserModel | { id: number } | number, permissionName: PermissionName, guardName: RbacGuardName = 'web'): Promise<void> {
   const userId = getUserId(user)
   const permission = await findPermission(permissionName, guardName)
   if (!permission) throw new RbacEntityNotFoundError('permission', permissionName, guardName)
@@ -945,7 +945,7 @@ export async function givePermission(user: UserModel | { id: number } | number, 
 /**
  * Revoke a direct permission from a user
  */
-export async function revokePermission(user: UserModel | { id: number } | number, permissionName: string, guardName: string = 'web'): Promise<void> {
+export async function revokePermission(user: UserModel | { id: number } | number, permissionName: PermissionName, guardName: RbacGuardName = 'web'): Promise<void> {
   const userId = getUserId(user)
   const permission = await findPermission(permissionName, guardName)
   if (!permission) return
@@ -976,7 +976,7 @@ export async function revokeAllPermissions(user: UserModel | { id: number } | nu
  *
  * Direct permissions belonging to other guards are preserved.
  */
-export async function syncPermissions(user: UserModel | { id: number } | number, permissionNames: string[], guardName: string = 'web'): Promise<void> {
+export async function syncPermissions(user: UserModel | { id: number } | number, permissionNames: readonly PermissionName[], guardName: RbacGuardName = 'web'): Promise<void> {
   const userId = getUserId(user)
   const currentPermissions = await getStore().getUserDirectPermissions(userId)
   const preservedPermissionIds = currentPermissions
@@ -1005,7 +1005,7 @@ export async function syncPermissions(user: UserModel | { id: number } | number,
  */
 export async function hasPermission(
   user: UserModel | { id: number } | number,
-  permissionName: string,
+  permissionName: PermissionName,
   guardOrOptions: RbacGuardOrOptions = 'web',
 ): Promise<boolean> {
   const { guardName, scopeKey } = parseGuardAndScope(guardOrOptions)
@@ -1021,7 +1021,7 @@ export async function hasPermission(
  */
 export async function hasFreshPermission(
   user: UserModel | { id: number } | number,
-  permissionName: string,
+  permissionName: PermissionName,
   guardOrOptions: RbacGuardOrOptions = 'web',
 ): Promise<boolean> {
   const { guardName, scopeKey } = parseGuardAndScope(guardOrOptions)
@@ -1034,7 +1034,7 @@ export async function hasFreshPermission(
  */
 export async function hasAnyPermission(
   user: UserModel | { id: number } | number,
-  permissionNames: string[],
+  permissionNames: readonly PermissionName[],
   guardOrOptions: RbacGuardOrOptions = 'web',
 ): Promise<boolean> {
   const { guardName, scopeKey } = parseGuardAndScope(guardOrOptions)
@@ -1047,7 +1047,7 @@ export async function hasAnyPermission(
  */
 export async function hasAllPermissions(
   user: UserModel | { id: number } | number,
-  permissionNames: string[],
+  permissionNames: readonly PermissionName[],
   guardOrOptions: RbacGuardOrOptions = 'web',
 ): Promise<boolean> {
   if (permissionNames.length === 0) return false
@@ -1074,7 +1074,7 @@ export async function getRolePermissions(roleId: number): Promise<PermissionReco
 /**
  * Assign a permission to a role
  */
-export async function givePermissionToRole(roleName: string, permissionName: string, guardName: string = 'web'): Promise<void> {
+export async function givePermissionToRole(roleName: RoleName, permissionName: PermissionName, guardName: RbacGuardName = 'web'): Promise<void> {
   const role = await findRole(roleName, guardName)
   if (!role) throw new RbacEntityNotFoundError('role', roleName, guardName)
 
@@ -1094,7 +1094,7 @@ export async function givePermissionToRole(roleName: string, permissionName: str
 /**
  * Remove a permission from a role
  */
-export async function revokePermissionFromRole(roleName: string, permissionName: string, guardName: string = 'web'): Promise<void> {
+export async function revokePermissionFromRole(roleName: RoleName, permissionName: PermissionName, guardName: RbacGuardName = 'web'): Promise<void> {
   const role = await findRole(roleName, guardName)
   if (!role) return
 
@@ -1113,7 +1113,7 @@ export async function revokePermissionFromRole(roleName: string, permissionName:
 /**
  * Sync permissions for a role
  */
-export async function syncRolePermissions(roleName: string, permissionNames: string[], guardName: string = 'web'): Promise<void> {
+export async function syncRolePermissions(roleName: RoleName, permissionNames: readonly PermissionName[], guardName: RbacGuardName = 'web'): Promise<void> {
   const role = await findRole(roleName, guardName)
   if (!role) throw new RbacEntityNotFoundError('role', roleName, guardName)
 
@@ -1140,23 +1140,23 @@ export async function syncRolePermissions(roleName: string, permissionNames: str
 // ─── Authorizable Mixin (add to user objects) ───────────────────
 
 export interface RbacMethods {
-  hasRole(roleName: string, guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
-  hasFreshRole(roleName: string, guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
-  hasAnyRole(roleNames: string[], guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
-  hasAllRoles(roleNames: string[], guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
-  hasPermission(permissionName: string, guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
-  hasFreshPermission(permissionName: string, guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
-  hasAnyPermission(permissionNames: string[], guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
-  hasAllPermissions(permissionNames: string[], guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
+  hasRole(roleName: RoleName, guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
+  hasFreshRole(roleName: RoleName, guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
+  hasAnyRole(roleNames: readonly RoleName[], guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
+  hasAllRoles(roleNames: readonly RoleName[], guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
+  hasPermission(permissionName: PermissionName, guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
+  hasFreshPermission(permissionName: PermissionName, guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
+  hasAnyPermission(permissionNames: readonly PermissionName[], guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
+  hasAllPermissions(permissionNames: readonly PermissionName[], guardOrOptions?: RbacGuardOrOptions): Promise<boolean>
   getRoles(scope?: RbacScope): Promise<RoleRecord[]>
   getPermissions(scope?: RbacScope): Promise<PermissionRecord[]>
-  assignRole(roleName: string, guardOrOptions?: RbacGuardOrOptions): Promise<void>
-  removeRole(roleName: string, guardOrOptions?: RbacGuardOrOptions): Promise<void>
-  revokeRole(roleName: string, guardOrOptions?: RbacGuardOrOptions): Promise<void>
-  syncRoles(roleNames: string[], guardName?: string): Promise<void>
-  givePermission(permissionName: string, guardName?: string): Promise<void>
-  revokePermission(permissionName: string, guardName?: string): Promise<void>
-  syncPermissions(permissionNames: string[], guardName?: string): Promise<void>
+  assignRole(roleName: RoleName, guardOrOptions?: RbacGuardOrOptions): Promise<void>
+  removeRole(roleName: RoleName, guardOrOptions?: RbacGuardOrOptions): Promise<void>
+  revokeRole(roleName: RoleName, guardOrOptions?: RbacGuardOrOptions): Promise<void>
+  syncRoles(roleNames: readonly RoleName[], guardName?: RbacGuardName): Promise<void>
+  givePermission(permissionName: PermissionName, guardName?: RbacGuardName): Promise<void>
+  revokePermission(permissionName: PermissionName, guardName?: RbacGuardName): Promise<void>
+  syncPermissions(permissionNames: readonly PermissionName[], guardName?: RbacGuardName): Promise<void>
 }
 
 /**
@@ -1171,23 +1171,23 @@ export function withRbac<T extends UserModel | { id: number }>(user: T): T & Rba
   const userId = getUserId(user)
 
   const methods: RbacMethods = {
-    hasRole: (roleName: string, guardOrOptions?: RbacGuardOrOptions) => hasRole(userId, roleName, guardOrOptions),
-    hasFreshRole: (roleName: string, guardOrOptions?: RbacGuardOrOptions) => hasFreshRole(userId, roleName, guardOrOptions),
-    hasAnyRole: (roleNames: string[], guardOrOptions?: RbacGuardOrOptions) => hasAnyRole(userId, roleNames, guardOrOptions),
-    hasAllRoles: (roleNames: string[], guardOrOptions?: RbacGuardOrOptions) => hasAllRoles(userId, roleNames, guardOrOptions),
-    hasPermission: (permissionName: string, guardOrOptions?: RbacGuardOrOptions) => hasPermission(userId, permissionName, guardOrOptions),
-    hasFreshPermission: (permissionName: string, guardOrOptions?: RbacGuardOrOptions) => hasFreshPermission(userId, permissionName, guardOrOptions),
-    hasAnyPermission: (permissionNames: string[], guardOrOptions?: RbacGuardOrOptions) => hasAnyPermission(userId, permissionNames, guardOrOptions),
-    hasAllPermissions: (permissionNames: string[], guardOrOptions?: RbacGuardOrOptions) => hasAllPermissions(userId, permissionNames, guardOrOptions),
+    hasRole: (roleName: RoleName, guardOrOptions?: RbacGuardOrOptions) => hasRole(userId, roleName, guardOrOptions),
+    hasFreshRole: (roleName: RoleName, guardOrOptions?: RbacGuardOrOptions) => hasFreshRole(userId, roleName, guardOrOptions),
+    hasAnyRole: (roleNames: readonly RoleName[], guardOrOptions?: RbacGuardOrOptions) => hasAnyRole(userId, roleNames, guardOrOptions),
+    hasAllRoles: (roleNames: readonly RoleName[], guardOrOptions?: RbacGuardOrOptions) => hasAllRoles(userId, roleNames, guardOrOptions),
+    hasPermission: (permissionName: PermissionName, guardOrOptions?: RbacGuardOrOptions) => hasPermission(userId, permissionName, guardOrOptions),
+    hasFreshPermission: (permissionName: PermissionName, guardOrOptions?: RbacGuardOrOptions) => hasFreshPermission(userId, permissionName, guardOrOptions),
+    hasAnyPermission: (permissionNames: readonly PermissionName[], guardOrOptions?: RbacGuardOrOptions) => hasAnyPermission(userId, permissionNames, guardOrOptions),
+    hasAllPermissions: (permissionNames: readonly PermissionName[], guardOrOptions?: RbacGuardOrOptions) => hasAllPermissions(userId, permissionNames, guardOrOptions),
     getRoles: (scope?: RbacScope) => getUserRoles(userId, scope),
     getPermissions: (scope?: RbacScope) => getUserPermissions(userId, scope),
-    assignRole: (roleName: string, guardOrOptions?: RbacGuardOrOptions) => assignRole(userId, roleName, guardOrOptions),
-    removeRole: (roleName: string, guardOrOptions?: RbacGuardOrOptions) => removeRole(userId, roleName, guardOrOptions),
-    revokeRole: (roleName: string, guardOrOptions?: RbacGuardOrOptions) => revokeRole(userId, roleName, guardOrOptions),
-    syncRoles: (roleNames: string[], guardName?: string) => syncRoles(userId, roleNames, guardName),
-    givePermission: (permissionName: string, guardName?: string) => givePermission(userId, permissionName, guardName),
-    revokePermission: (permissionName: string, guardName?: string) => revokePermission(userId, permissionName, guardName),
-    syncPermissions: (permissionNames: string[], guardName?: string) => syncPermissions(userId, permissionNames, guardName),
+    assignRole: (roleName: RoleName, guardOrOptions?: RbacGuardOrOptions) => assignRole(userId, roleName, guardOrOptions),
+    removeRole: (roleName: RoleName, guardOrOptions?: RbacGuardOrOptions) => removeRole(userId, roleName, guardOrOptions),
+    revokeRole: (roleName: RoleName, guardOrOptions?: RbacGuardOrOptions) => revokeRole(userId, roleName, guardOrOptions),
+    syncRoles: (roleNames: readonly RoleName[], guardName?: RbacGuardName) => syncRoles(userId, roleNames, guardName),
+    givePermission: (permissionName: PermissionName, guardName?: RbacGuardName) => givePermission(userId, permissionName, guardName),
+    revokePermission: (permissionName: PermissionName, guardName?: RbacGuardName) => revokePermission(userId, permissionName, guardName),
+    syncPermissions: (permissionNames: readonly PermissionName[], guardName?: RbacGuardName) => syncPermissions(userId, permissionNames, guardName),
   }
   // Cast: Object.assign cannot infer the precise intersection when T is a
   // generic union, but at runtime the merge is well-defined.
