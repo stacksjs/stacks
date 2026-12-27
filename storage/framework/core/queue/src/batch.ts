@@ -61,10 +61,19 @@ export type BatchStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'c
  * payload). Build entries with {@link batchable} to have the payload checked
  * against the job.
  */
-export interface BatchableJob<T = any> {
+export interface BatchableJob<T = unknown> {
   job: Job<T>
   payload?: T
 }
+
+/** Normalized job + payload entry stored inside a batch regardless of per-job payload type. */
+export interface StoredBatchJob {
+  readonly job: Job<never>
+  readonly payload?: unknown
+}
+
+/** Any typed job or batchable job entry accepted by `Batch.create`, `PendingBatch`, and `DispatchedBatch.add`. */
+export type BatchEntry = Job<never> | StoredBatchJob
 
 /**
  * One batch entry whose payload is type-checked against its job:
@@ -154,7 +163,7 @@ export interface BatchOptions {
  * PendingBatch - a batch that has been configured but not yet dispatched
  */
 export class PendingBatch {
-  private jobs: BatchableJob[]
+  private jobs: StoredBatchJob[]
   private options: BatchOptions = {
     thenCallbacks: [],
     catchCallbacks: [],
@@ -162,7 +171,7 @@ export class PendingBatch {
     progressCallbacks: [],
   }
 
-  constructor(jobs: Array<Job<any> | BatchableJob>) {
+  constructor(jobs: readonly BatchEntry[]) {
     this.jobs = jobs.map(j => 'job' in j ? j : { job: j })
   }
 
@@ -357,7 +366,7 @@ export class PendingBatch {
           break
         // For sync driver, execute immediately and track
         try {
-          await targetJob.dispatchNow(jobPayload)
+          await targetJob.dispatchNow(jobPayload as never)
           await recordBatchJobCompletion(batchId)
         }
         catch (error) {
@@ -366,7 +375,7 @@ export class PendingBatch {
       }
       else {
         try {
-          await targetJob.dispatch(jobPayload)
+          await targetJob.dispatch(jobPayload as never)
         }
         catch (error) {
           // The record counts every member, so without the missing ones the
@@ -388,7 +397,7 @@ export class PendingBatch {
   /**
    * Get the jobs in this pending batch
    */
-  getJobs(): BatchableJob[] {
+  getJobs(): StoredBatchJob[] {
     return [...this.jobs]
   }
 
@@ -545,7 +554,7 @@ export class DispatchedBatch {
   /**
    * Add more jobs to the batch
    */
-  async add(jobs: Array<Job<any> | BatchableJob>): Promise<void> {
+  async add(jobs: readonly BatchEntry[]): Promise<void> {
     const record = await this.fresh()
     if (!record) throw new Error(`Batch ${this.id} not found`)
     if (record.cancelled_at) throw new Error(`Batch ${this.id} has been cancelled`)
@@ -575,7 +584,7 @@ export class DispatchedBatch {
         : job
 
       try {
-        await targetJob.dispatch(jobPayload)
+        await targetJob.dispatch(jobPayload as never)
       }
       catch (error) {
         // These were already counted as pending. Record the ones that never
@@ -614,7 +623,7 @@ export class Batch {
   /**
    * Create a new pending batch from an array of jobs
    */
-  static create(jobs: Array<Job<any> | BatchableJob>): PendingBatch {
+  static create(jobs: readonly BatchEntry[]): PendingBatch {
     return new PendingBatch(jobs)
   }
 

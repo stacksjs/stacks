@@ -9,6 +9,19 @@ import type { JobOptions } from '@stacksjs/types'
 import { log } from '@stacksjs/logging'
 import * as p from '@stacksjs/path'
 
+export interface DiscoveredJobClass {
+  new (): { handle: (payload?: unknown) => unknown }
+  handle?: (payload?: unknown) => unknown
+  config?: JobConfig
+}
+
+export interface DiscoveredJobFunction extends JobConfig {
+  handle?: (payload?: unknown) => unknown
+  action?: string
+}
+
+export type DiscoveredJobModule = DiscoveredJobClass | DiscoveredJobFunction
+
 /**
  * Discovered job metadata
  */
@@ -22,7 +35,7 @@ export interface DiscoveredJob {
   /** Whether it's a class-based or function-based job */
   type: 'class' | 'function'
   /** The job module */
-  module: any
+  module: DiscoveredJobModule
 }
 
 /**
@@ -259,7 +272,7 @@ export function getScheduledJobs(): DiscoveredJob[] {
 /**
  * Execute a job by name
  */
-export async function executeJob<T = any>(name: string, payload?: any): Promise<T> {
+export async function executeJob<T = unknown>(name: string, payload?: unknown): Promise<T> {
   const job = jobRegistry.get(name)
 
   if (!job) {
@@ -268,18 +281,20 @@ export async function executeJob<T = any>(name: string, payload?: any): Promise<
 
   try {
     if (job.type === 'class') {
+      const JobClass = job.module as DiscoveredJobClass
       // Class-based job
-      if (typeof job.module.handle === 'function') {
-        return await job.module.handle(payload)
+      if (typeof JobClass.handle === 'function') {
+        return await JobClass.handle(payload) as T
       }
       // Instantiate and call handle
-      const instance = new job.module()
-      return await instance.handle(payload)
+      const instance = new JobClass()
+      return await instance.handle(payload) as T
     }
     else {
+      const fnJob = job.module as DiscoveredJobFunction
       // Function-based job
-      if (typeof job.module.handle === 'function') {
-        return await job.module.handle(payload)
+      if (typeof fnJob.handle === 'function') {
+        return await fnJob.handle(payload) as T
       }
       throw new Error(`Job "${name}" does not have a handle method`)
     }

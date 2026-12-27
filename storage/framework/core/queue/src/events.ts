@@ -446,18 +446,20 @@ export async function raiseQueueError(queueName: string, error: unknown, now: nu
  *
  * Wraps a job handler to automatically emit events
  */
-export function withEvents<T extends (...args: any[]) => Promise<any>>(
+// eslint-disable-next-line pickier/no-unused-vars
+export function withEvents<T extends (...args: never[]) => Promise<unknown>>(
   queueName: string,
   handler: T,
 ): T {
   return (async (...args: Parameters<T>) => {
-    const jobId = args[0]?.id || 'unknown'
+    const first = args[0] as { id?: string, data?: unknown } | undefined
+    const jobId = first?.id || 'unknown'
     const startTime = Date.now()
 
     await emitQueueEvent('job:processing', {
       jobId,
       queueName,
-      data: args[0]?.data,
+      data: first?.data,
     })
 
     try {

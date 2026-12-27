@@ -100,7 +100,7 @@ export function remainingBackoff(backoff: BunJobOptions['backoff'], used: number
 /**
  * Redis Queue Driver class
  */
-export class RedisQueue<T = any> {
+export class RedisQueue<T = unknown> {
   private queue: BunQueue<T>
   private config: RedisConnectionConfig
   private isProcessing = false
@@ -262,7 +262,7 @@ export class RedisQueue<T = any> {
   /**
    * Process jobs with a handler
    */
-  process(concurrency: number, handler: (job: BunJob<T>) => Promise<any>): void {
+  process(concurrency: number, handler: (job: BunJob<T>) => Promise<unknown>): void {
     if (this.isProcessing) {
       log.warn('Queue is already processing')
       return
@@ -368,7 +368,7 @@ export class RedisQueue<T = any> {
   /**
    * Get queue metrics
    */
-  async getMetrics(): Promise<any> {
+  async getMetrics(): ReturnType<BunQueue<T>['getMetrics']> {
     return this.queue.getMetrics()
   }
 
@@ -437,7 +437,7 @@ export class RedisQueue<T = any> {
   /**
    * Get cluster info (for horizontal scaling)
    */
-  async getClusterInfo(): Promise<Record<string, any> | null> {
+  async getClusterInfo(): Promise<Record<string, unknown> | null> {
     return this.queue.getClusterInfo()
   }
 
@@ -468,7 +468,7 @@ export class RedisQueue<T = any> {
  */
 interface QueueEvents {
   jobAdded: (jobId: string, name: string) => void
-  jobCompleted: (jobId: string, result: any) => void
+  jobCompleted: (jobId: string, result: unknown) => void
   jobFailed: (jobId: string, error: Error) => void
   jobProgress: (jobId: string, progress: number) => void
   jobActive: (jobId: string) => void
@@ -487,17 +487,17 @@ interface QueueEvents {
  * queued job until Redis refused connections. Dispatches now share one queue
  * per name, as a worker does.
  */
-const sharedQueues = new Map<string, RedisQueue<any>>()
+const sharedQueues = new Map<string, RedisQueue<unknown>>()
 
 /** The RedisQueue for `name` on this connection, opened once and reused. */
-export function sharedRedisQueue<T = any>(name: string, config: RedisConnectionConfig): RedisQueue<T> {
+export function sharedRedisQueue<T = unknown>(name: string, config: RedisConnectionConfig): RedisQueue<T> {
   const key = `${name}\u0000${JSON.stringify(config)}`
   let queue = sharedQueues.get(key)
   if (!queue) {
-    queue = new RedisQueue<T>(name, config)
+    queue = new RedisQueue<T>(name, config) as unknown as RedisQueue<unknown>
     sharedQueues.set(key, queue)
   }
-  return queue as RedisQueue<T>
+  return queue as unknown as RedisQueue<T>
 }
 
 /** Close every shared queue: at shutdown, or in a test. */
@@ -511,7 +511,7 @@ export async function closeSharedRedisQueues(): Promise<void> {
  * Queue Manager for multiple queue connections
  */
 export class StacksQueueManager {
-  private queues = new Map<string, RedisQueue<any>>()
+  private queues = new Map<string, RedisQueue<unknown>>()
   private defaultConnection: string = 'default'
 
   constructor(private config: Record<string, RedisConnectionConfig>) {
@@ -526,7 +526,7 @@ export class StacksQueueManager {
   /**
    * Get a queue by name
    */
-  queue<T = any>(name?: string): RedisQueue<T> {
+  queue<T = unknown>(name?: string): RedisQueue<T> {
     const queueName = name || this.defaultConnection
     let queue = this.queues.get(queueName)
 
@@ -539,7 +539,7 @@ export class StacksQueueManager {
       this.queues.set(queueName, queue)
     }
 
-    return queue as RedisQueue<T>
+    return queue as unknown as RedisQueue<T>
   }
 
   /**
@@ -562,7 +562,7 @@ export class StacksQueueManager {
 /**
  * Create a Redis queue dispatcher
  */
-export function createRedisDispatcher<T = any>(
+export function createRedisDispatcher<T = unknown>(
   queueName: string,
   config: RedisConnectionConfig,
 ): (data: T, options?: QueueOption) => Promise<BunJob<T>> {
@@ -575,7 +575,7 @@ export function createRedisDispatcher<T = any>(
 /**
  * Dispatchable job wrapper for Redis queue
  */
-export class RedisJob<T = any> implements Dispatchable {
+export class RedisJob<T = unknown> implements Dispatchable {
   protected options: QueueOption = {}
 
   constructor(

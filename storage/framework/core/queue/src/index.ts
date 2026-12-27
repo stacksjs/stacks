@@ -314,9 +314,11 @@ export {
   recordBatchJobCompletion,
   recordBatchJobFailure,
   type BatchableJob,
+  type BatchEntry,
   type BatchOptions,
   type BatchRecord,
   type BatchStatus,
+  type StoredBatchJob,
 } from './batch'
 
 // =============================================================================

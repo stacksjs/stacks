@@ -214,7 +214,7 @@ export class FakeQueue {
   /**
    * Simulate processing a job
    */
-  async processJob<T>(name: string, handler: (data: T) => Promise<any>): Promise<void> {
+  async processJob<T = unknown>(name: string, handler: (data: T) => Promise<unknown>): Promise<void> {
     const job = this.dispatchedJobs.find(j => j.name === name)
     if (!job) {
       throw new Error(`No dispatched job found with name "${name}"`)
@@ -546,7 +546,7 @@ export async function runJob<T, R>(
  * Test helper to expect a job to fail
  */
 export async function expectJobToFail<T>(
-  jobModule: { handle: (data: T) => Promise<any> },
+  jobModule: { handle: (data: T) => Promise<unknown> },
   data: T,
   expectedError?: string | RegExp,
 ): Promise<Error> {

@@ -700,7 +700,7 @@ export const Bus = {
   /**
    * Create a fluent job batch (`Bus.batch([...]).dispatch()`).
    */
-  batch(jobs: Array<Job<any> | import('./batch').BatchableJob>): import('./batch').PendingBatch {
+  batch(jobs: readonly import('./batch').BatchEntry[]): import('./batch').PendingBatch {
     // eslint-disable-next-line ts/no-require-imports
     const { PendingBatch } = require('./batch') as typeof import('./batch')
     return new PendingBatch(jobs)

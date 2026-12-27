@@ -717,7 +717,7 @@ export const Skip = {
 // =============================================================================
 
 // eslint-disable-next-line pickier/no-unused-vars
-export type ErrorConstructor<T extends Error = Error> = abstract new (...args: any[]) => T
+export type ErrorConstructor<T extends Error = Error> = abstract new (...args: never[]) => T
 export type ErrorMatcher = ErrorConstructor | ((error: unknown) => boolean)
 
 export class FailOnExceptionMiddlewareImpl implements JobMiddlewareObject {
@@ -732,13 +732,13 @@ export class FailOnExceptionMiddlewareImpl implements JobMiddlewareObject {
       // Distinguish class constructors from predicate functions
       if (matcher.prototype && (matcher.prototype instanceof Error || matcher === Error)) {
         // eslint-disable-next-line pickier/no-unused-vars
-        if (error instanceof (matcher as new (...args: any[]) => Error))
+        if (error instanceof (matcher as new (...args: never[]) => Error))
           return true
       }
       else {
         try {
           // eslint-disable-next-line pickier/no-unused-vars
-          if (error instanceof (matcher as new (...args: any[]) => unknown))
+          if (error instanceof (matcher as new (...args: never[]) => unknown))
             return true
         }
         catch {
