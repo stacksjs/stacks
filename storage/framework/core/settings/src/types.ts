@@ -13,7 +13,7 @@ export type SettingFieldKind = 'string' | 'number' | 'boolean' | 'json' | 'array
 interface BaseSettingFieldSchema<T> {
   default: T
   nullable?: boolean
-  validate?: (value: T) => boolean | string
+  validate?(value: T): boolean | string
   description?: string
 }
 
@@ -52,12 +52,12 @@ export type SettingFieldSchema<T = unknown> =
   | ArraySettingFieldSchema<Extract<T, readonly unknown[] | null> extends never ? readonly unknown[] | null : Extract<T, readonly unknown[] | null>>
   | JsonSettingFieldSchema<T>
 
-export type SettingsFieldMap = Record<string, SettingFieldSchema<any>>
+export type SettingsFieldMap = Record<string, SettingFieldSchema<unknown>>
 
 /**
  * External schema adapter (compatible with Zod, ts-validation, or custom validators).
  */
-export interface SettingsCustomSchema<T extends Record<string, unknown>> {
+export interface SettingsCustomSchema<T extends Record<string, unknown> = Record<string, unknown>> {
   defaults: T
   parse?: (input: unknown) => T
   safeParse?: (input: unknown) => { success: true, data: T } | { success: false, error: unknown }

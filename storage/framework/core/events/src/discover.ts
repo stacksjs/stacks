@@ -202,28 +202,30 @@ interface OptionalQueueModule {
   }
 }
 
+interface QueuedListenerLike {
+  name?: string
+  handle: (_payload: never, _eventName?: EventName) => unknown | Promise<unknown>
+  shouldQueue?: boolean
+  queue?: string
+  delay?: number
+  tries?: number
+  backoff?: number | number[]
+  afterCommit?: boolean
+  shouldQueueWhen?: (_payload: never, _eventName?: EventName) => boolean | Promise<boolean>
+}
+
 /**
  * Enqueue a `shouldQueue: true` listener onto `@stacksjs/queue`, preserving
  * `Context`, respecting `shouldQueueWhen`, `afterCommit`, and `queue.fake()`.
  */
 async function dispatchQueuedListener(
-  listener: {
-    name?: string
-    handle: (_payload: any, _eventName?: EventName) => unknown | Promise<unknown>
-    shouldQueue?: boolean
-    queue?: string
-    delay?: number
-    tries?: number
-    backoff?: number | number[]
-    afterCommit?: boolean
-    shouldQueueWhen?: (_payload: any, _eventName?: EventName) => boolean | Promise<boolean>
-  },
+  listener: QueuedListenerLike,
   payload: unknown,
   eventName: EventName,
   modulePath?: string,
 ): Promise<void> {
   if (typeof listener.shouldQueueWhen === 'function') {
-    const allowed = await listener.shouldQueueWhen(payload, eventName)
+    const allowed = await listener.shouldQueueWhen(payload as never, eventName)
     if (!allowed)
       return
   }
@@ -241,7 +243,7 @@ async function dispatchQueuedListener(
   }
   catch {
     // Graceful fallback if `@stacksjs/queue` is unavailable in a minimal runtime
-    await listener.handle(payload, eventName)
+    await listener.handle(payload as never, eventName)
     return
   }
 
@@ -314,7 +316,7 @@ async function dispatchQueuedListener(
     backoff: listener.backoff,
     afterCommit: listener.afterCommit,
     handle: async (data) => {
-      await listener.handle(data.payload, data.event)
+      await listener.handle(data.payload as never, data.event)
     },
   })
 
@@ -327,17 +329,7 @@ async function dispatchQueuedListener(
 }
 
 function createListenerCallback(
-  listener: {
-    name?: string
-    handle: (_payload: any, _eventName?: EventName) => unknown | Promise<unknown>
-    shouldQueue?: boolean
-    queue?: string
-    delay?: number
-    tries?: number
-    backoff?: number | number[]
-    afterCommit?: boolean
-    shouldQueueWhen?: (_payload: any, _eventName?: EventName) => boolean | Promise<boolean>
-  },
+  listener: QueuedListenerLike,
   eventName: string,
   modulePath?: string,
 ): (_payload: unknown) => unknown | Promise<unknown> {

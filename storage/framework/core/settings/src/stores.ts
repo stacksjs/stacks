@@ -63,11 +63,11 @@ export class MemorySettingsStore implements SettingsStore {
 /** Structural slice of `bun:sqlite`'s `Database` so SQLite works with zero adapter boilerplate. */
 export interface SqliteDatabaseLike {
   query: (sql: string) => {
-    all: (...params: any[]) => unknown[]
-    run: (...params: any[]) => unknown
+    all: (...params: never[]) => unknown[]
+    run: (...params: never[]) => unknown
   }
   exec?: (sql: string) => unknown
-  run?: (sql: string, ...params: any[]) => unknown
+  run?: (sql: string, ...params: never[]) => unknown
 }
 
 export interface DatabaseSettingsStoreOptions {
@@ -85,13 +85,13 @@ function wrapSqliteDatabase(db: SqliteDatabaseLike): SettingsSqlExecutor {
   return {
     dialect: 'sqlite',
     query<Row = Record<string, unknown>>(sql: string, params: unknown[] = []): Row[] {
-      return db.query(sql).all(...params) as Row[]
+      return db.query(sql).all(...(params as never[])) as Row[]
     },
     execute(sql: string, params: unknown[] = []): unknown {
       if (params.length === 0 && typeof db.exec === 'function') {
         return db.exec(sql)
       }
-      return db.query(sql).run(...params)
+      return db.query(sql).run(...(params as never[]))
     },
   }
 }

@@ -147,9 +147,16 @@ export interface Emitter<Events extends EventMap> {
   getMaxListeners?: () => number
 }
 
+interface DeferrableEmitter {
+  emit: (type: never, event: never) => void
+  emitAsync: (type: never, event: never) => Promise<unknown>
+  emitAndCollect: (type: never, event: never) => Promise<unknown>
+  emitAndCollectInPlace: (type: never, event: never) => unknown
+}
+
 interface DeferredDispatch {
   sequence: number
-  emitter: Emitter<any>
+  emitter: DeferrableEmitter
   type: EventType
   event: unknown
   mode: 'emit' | 'emitAsync' | 'emitAndCollect' | 'emitAndCollectInPlace'
@@ -159,7 +166,7 @@ interface DeferFrame {
   order: { next: number }
   closed?: boolean
   filter: Set<EventType> | null
-  targetEmitter: Emitter<any> | null
+  targetEmitter: DeferrableEmitter | null
   queue: DeferredDispatch[]
 }
 
@@ -170,7 +177,7 @@ function getDeferStorage(): AsyncLocalStorage<DeferFrame[]> {
   return g[DEFER_STORAGE_SLOT] ??= new AsyncLocalStorage<DeferFrame[]>()
 }
 
-function frameMatches(frame: DeferFrame, target: Emitter<any>, type: EventType): boolean {
+function frameMatches(frame: DeferFrame, target: DeferrableEmitter, type: EventType): boolean {
   if (frame.closed) return false
   if (frame.targetEmitter !== null && frame.targetEmitter !== target)
     return false
@@ -181,7 +188,7 @@ function frameMatches(frame: DeferFrame, target: Emitter<any>, type: EventType):
 
 function findMatchingDeferFrame(
   frames: DeferFrame[] | undefined,
-  target: Emitter<any>,
+  target: DeferrableEmitter,
   type: EventType,
 ): DeferFrame | undefined {
   if (!frames || frames.length === 0)
@@ -201,7 +208,7 @@ function isSynchronousVetoEvent(type: EventType): boolean {
 }
 
 function tryDeferDispatch(
-  target: Emitter<any>,
+  target: DeferrableEmitter,
   type: EventType,
   event: unknown,
   mode: DeferredDispatch['mode'],
@@ -222,7 +229,7 @@ function tryDeferDispatch(
 async function runDeferredScope<T>(
   callback: () => T | Promise<T>,
   eventsToDefer: readonly EventType[] | undefined,
-  targetEmitter: Emitter<any> | null,
+  targetEmitter: DeferrableEmitter | null,
 ): Promise<T> {
   const storage = getDeferStorage()
   const parentFrames = storage.getStore() ?? []

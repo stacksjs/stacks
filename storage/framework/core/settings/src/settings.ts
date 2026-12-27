@@ -104,7 +104,7 @@ function getDefaults<T extends Record<string, unknown>>(def: SettingsDefinition<
   return out as T
 }
 
-function validateField(key: string, value: unknown, field: SettingFieldSchema<any>): string | null {
+function validateField(key: string, value: unknown, field: SettingFieldSchema): string | null {
   if (value === null) {
     return field.nullable ? null : `"${key}" cannot be null`
   }
@@ -150,7 +150,7 @@ function validateField(key: string, value: unknown, field: SettingFieldSchema<an
   }
 
   if (field.validate) {
-    const verdict = field.validate(value)
+    const verdict = field.validate(value as never)
     if (verdict === false) return `"${key}" failed validation`
     if (typeof verdict === 'string') return `"${key}": ${verdict}`
   }
@@ -489,11 +489,11 @@ export class SettingsManager {
     options?: SettingsReadOptions,
   ): Promise<T>
   async get(
-    groupOrDef: string | SettingsDefinition<string, any>,
+    groupOrDef: string | SettingsDefinition<string, Record<string, unknown>>,
     key?: string,
     options: SettingsReadOptions = {},
-  ): Promise<any> {
-    const groupValues = await this.all(groupOrDef as any, options)
+  ): Promise<unknown> {
+    const groupValues = await this.all(groupOrDef as SettingsDefinition<string, Record<string, unknown>>, options)
     if (key === undefined) {
       return groupValues
     }
@@ -681,7 +681,7 @@ export const Settings: SettingsManager = new SettingsManager()
 /**
  * Define and register a strongly-typed runtime settings group.
  */
-export function defineSettings<Group extends string, const S extends SettingsFieldMap | SettingsCustomSchema<any>>(
+export function defineSettings<Group extends string, const S extends SettingsFieldMap | SettingsCustomSchema>(
   group: Group,
   options: DefineSettingsOptions<S>,
 ): SettingsDefinition<Group, InferSettingsValues<S>> {
