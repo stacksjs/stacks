@@ -513,6 +513,41 @@ describe('CMS revisions race safety, diffing, post revisions & scheduled publish
     // Second run is idempotent
     expect(await publishDuePosts()).toBe(0)
   })
+
+  it('publishes at the minute a time names, however it was written', async () => {
+    const now = new Date('2026-03-04T10:00:00.000Z')
+    for (const [title, scheduledAt] of [
+      ['Iso Due', '2026-03-04T09:59:00.000Z'],
+      ['Offset Due', '2026-03-04T10:59:00+01:00'],
+      ['Sql Due', '2026-03-04 10:00:00'],
+      ['Iso Later', '2026-03-04T10:01:00.000Z'],
+      ['Not A Time', 'soon'],
+    ] as const)
+      await createPageDocument(SITE.id, { title, status: 'scheduled', scheduledAt })
+
+    expect(await publishDueContent(now)).toEqual({ pages: 3, posts: 0, total: 3 })
+  })
+
+  it('reads published_at in a posts table without scheduled_at, and leaves a part that is off alone', async () => {
+    const db = await getDb()
+    await db.unsafe('ALTER TABLE posts RENAME TO posts_with_schedule').execute()
+    try {
+      await db.unsafe('CREATE TABLE posts (id INTEGER PRIMARY KEY, title TEXT, status TEXT, published_at TEXT, updated_at TEXT)').execute()
+      await db.unsafe(`INSERT INTO posts (id, title, status, published_at) VALUES (1, 'Due', 'scheduled', '2020-01-01 00:00:00'), (2, 'Later', 'scheduled', '2999-01-01 00:00:00'), (3, 'No time', 'scheduled', NULL)`).execute()
+      expect(await publishDueContent(new Date(), { pages: false, posts: false })).toEqual({ pages: 0, posts: 0, total: 0, skipped: true })
+      expect(await publishDueContent(new Date(), { posts: false })).toEqual({ pages: 0, posts: 0, total: 0 })
+      expect(await publishDueContent()).toEqual({ pages: 0, posts: 1, total: 1 })
+
+      // An app's own `posts`, which schedules nothing.
+      await db.unsafe('DROP TABLE posts').execute()
+      await db.unsafe('CREATE TABLE posts (id INTEGER PRIMARY KEY, headline TEXT)').execute()
+      expect(await publishDueContent()).toEqual({ pages: 0, posts: 0, total: 0 })
+    }
+    finally {
+      await db.unsafe('DROP TABLE IF EXISTS posts').execute()
+      await db.unsafe('ALTER TABLE posts_with_schedule RENAME TO posts').execute()
+    }
+  })
 })
 
 describe('CMS HMAC-signed draft preview links (public/preview.ts & resolve.ts)', () => {
