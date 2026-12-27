@@ -256,6 +256,31 @@ scoping. A missing queue value is rejected. `queue:clear --queue name --force`
 removes only that queue's control messages; `queue:flush` applies the same
 filter to failed-job records. Omitting `--force` refuses either deletion.
 
+### Pausing a Queue
+
+A paused queue keeps its jobs, and accepts new ones, while no worker starts any of them:
+
+```bash
+buddy queue:pause --queue=emails # for five minutes
+buddy queue:pause --queue=emails --for=3600
+buddy queue:resume --queue=emails
+```
+
+```typescript
+import { pauseQueue, resumeQueue } from '@stacksjs/queue'
+
+await pauseQueue('emails', 3600) // seconds, 300 by default
+await resumeQueue('emails')
+```
+
+The database, Redis, SQS and memory workers all follow it. A worker stops taking jobs the next time it looks for one, at most a second later for Redis and the database, and finishes the jobs it is running. The queue goes on by itself when the time is up. A worker started with `--stop-when-empty` waits for a paused queue that still holds jobs.
+
+A pause goes by the name of the queue, whatever connection it is on, and is stored in the `queue_circuit_state` table of the app's database. So Redis and SQS workers need that database too: `buddy migrate` creates the table, and without it nothing can be paused. While the database cannot be reached, a worker leaves each queue as it last saw it.
+
+**The circuit breaker** pauses a queue in the same way, for five minutes, when at least half of the jobs that ended within five minutes failed for good, and at least ten ended. Workers on every connection count towards it. A failure that is tried again does not count, and `resumeQueue()` starts the count again.
+
+**`RedisQueue.pause()`** is another pause: a flag in Redis that belongs to bun-queue, without an end. The two do not touch each other. A queue runs when neither is set, and each is lifted only by its own `resume`. Use `pauseQueue()` unless something other than Stacks takes jobs from the same Redis queue.
+
 ## Failed Jobs
 
 ### Managing Failed Jobs
@@ -421,7 +446,7 @@ const { counts, averageDuration, throughputPerMinute, recentErrors } = metrics.g
 | `job:retrying` | A failed job went back on the queue, with the `error`, the tries used (`attemptsMade`) and the wait in seconds (`delay`) |
 | `job:stalled` | A job came back because its worker disappeared (see below) |
 | `job:progress` | `setJobProgress()` stored a new value, in `progress` |
-| `queue:paused`, `queue:resumed` | A queue was paused or resumed by hand or by the circuit breaker |
+| `queue:paused`, `queue:resumed` | A queue was [paused or resumed](#pausing-a-queue), by hand or by the circuit breaker. Once for each change, however many workers follow it |
 | `queue:error` | A worker could not reach its queue. At most once a minute for each queue |
 | `worker:started`, `worker:stopped` | A worker began, and stopped after its last job, with its `workerId` |
 | `batch:added` | A batch was dispatched |

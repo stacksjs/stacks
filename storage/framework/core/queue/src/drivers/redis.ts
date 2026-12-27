@@ -10,6 +10,7 @@ import type { Dispatchable, QueueOption, RedisConnectionConfig } from '@stacksjs
 import {
   Queue as BunQueue,
   type Job as BunJob,
+  type Worker as BunWorker,
   batch,
   chain,
   dispatch,
@@ -301,7 +302,39 @@ export class RedisQueue<T = any> {
   }
 
   /**
-   * Pause the queue
+   * Stop taking jobs in this process, and only here; a job being handled
+   * finishes. For a queue Stacks has paused in its database (`pauseQueue()`,
+   * the circuit breaker), as opposed to {@link pause}. bun-queue cannot hold a
+   * worker without ending it, which waits for its jobs and then aborts them, so
+   * its polling is halted as `stop()` halts it, and `start()` carries on.
+   */
+  holdWorker(): void {
+    const worker = this.bunWorker()
+    if (!worker?.running)
+      return
+
+    worker.running = false
+
+    if (worker.timer)
+      clearTimeout(worker.timer)
+
+    worker.timer = null
+  }
+
+  /** Take jobs again after {@link holdWorker}. */
+  releaseWorker(): void {
+    this.bunWorker()?.start()
+  }
+
+  /** The poller behind `process()`, which starts late with horizontal scaling. */
+  private bunWorker(): Pick<BunWorker, 'running' | 'timer' | 'start'> | null | undefined {
+    return (this.queue as unknown as { worker?: BunWorker | null }).worker
+  }
+
+  /**
+   * Pause the queue in Redis, for every process that polls it, until
+   * {@link resume}. This is bun-queue's own pause: it has no end time, the
+   * dashboard does not show it, and `resumeQueue()` does not lift it.
    */
   async pause(): Promise<void> {
     await this.queue.pause()
@@ -309,7 +342,8 @@ export class RedisQueue<T = any> {
   }
 
   /**
-   * Resume the queue
+   * Lift {@link pause}. A queue that `pauseQueue()` or the circuit breaker
+   * paused as well stays paused until that ends.
    */
   async resume(): Promise<void> {
     await this.queue.resume()

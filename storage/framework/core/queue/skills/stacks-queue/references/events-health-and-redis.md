@@ -40,7 +40,7 @@ Raised in the process that does the work, by the database, Redis, SQS and memory
 - `job:failed` is raised for every failed try, then `job:retrying` (`attemptsMade`, `error`, `delay` in seconds) when the job goes back on the queue.
 - `job:stalled`: a job taken back from a dead worker. On SQS only when it is received after its last try; never on memory.
 - `job:progress`: from `setJobProgress()`.
-- `queue:paused` / `queue:resumed`: `pauseQueue()`, `resumeQueue()`, the circuit breaker and `RedisQueue.pause()` / `resume()`, on a change only.
+- `queue:paused` / `queue:resumed`: `pauseQueue()`, `resumeQueue()`, and the circuit breaker, on a change only, in the process that made it: workers that follow a pause raise nothing. `RedisQueue.pause()` / `resume()` raise them on every call.
 - `queue:error`: a worker cannot reach its queue, at most once a minute for each queue.
 - `worker:started` / `worker:stopped`: with `workerId`.
 - `batch:completed` or `batch:failed`: once, for how the batch ended.
@@ -235,7 +235,7 @@ await queue.getJob(jobId)
 await queue.getJobs('waiting' | 'active' | 'completed' | 'failed' | 'delayed')
 await queue.getJobCounts()              // { waiting, active, completed, failed, delayed }
 await queue.removeJob(jobId)
-await queue.pause() / queue.resume()
+await queue.pause() / queue.resume()    // bun-queue's own flag in Redis, apart from pauseQueue()
 await queue.empty() / queue.close()
 await queue.getMetrics()
 await queue.ping()                      // health check

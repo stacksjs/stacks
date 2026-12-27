@@ -981,6 +981,20 @@ Check that the values are what you want: `initialDelay` and `maxDelay` are in mi
 
 Use `job:failed` to hear about each failing job of a batch. Check listeners on `*`, which now receive more events.
 
+## A paused queue is paused on every connection
+
+### What changed
+
+`pauseQueue()`, `buddy queue:pause` and the circuit breaker stopped only database workers. Redis, SQS and memory workers went on taking jobs from the paused queue, and their jobs did not count for the breaker. Now all of them stop until the queue is resumed, and all of them count.
+
+### Who is affected
+
+Apps with Redis, SQS or memory workers and a `queue_circuit_state` table. A queue on which at least half of the jobs fail for good, ten or more within five minutes, is now paused for five minutes there too.
+
+### Remediate
+
+Listen for `queue:paused` to hear about it, and run `buddy queue:resume --queue=<name>` to go on sooner. [Pausing a Queue](/packages/queue#pausing-a-queue) has the details.
+
 ## Verifying the upgrade
 
 Run through this checklist after upgrading:

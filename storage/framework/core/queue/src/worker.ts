@@ -30,6 +30,7 @@ import { backoffConfigDelayMs, backoffSettings, retryDelaySeconds } from './back
 import { deliverPayload, payloadForRetry, storedConnection } from './delivery'
 import { hasQueueEventListeners, raiseQueueError, raiseQueueEvent } from './events'
 import { recordJobObservability, runInJobScopes } from './observability'
+import { createPauseCheck, recordCircuitOutcome } from './pause'
 import type { QueueRestartOptions } from './restart'
 import { shouldWorkerRestart } from './restart'
 
@@ -568,6 +569,7 @@ async function processJobsFromDatabase(initialQueues: string[], concurrency: num
   const sweepIntervalMs = getSweepIntervalMs()
 
   const slots = new JobSlots(concurrency, error => log.error('[queue] Unexpected error processing a job:', error), remainingWorkerJobs)
+  const isPaused = createPauseCheck()
   let nextQueue = 0
 
   // Run an initial sweep before the polling loop starts. Without this
@@ -612,11 +614,7 @@ async function processJobsFromDatabase(initialQueues: string[], concurrency: num
         // is paused (auto-trip or manual `queue:pause`), skip its
         // job claim entirely until the cooldown expires. The breaker
         // itself auto-clears once `resume_at` has passed.
-        try {
-          const { isCircuitOpen } = await import('./circuit-breaker')
-          if (await isCircuitOpen(queueName)) continue
-        }
-        catch { /* table missing or read failure — proceed without gating */ }
+        if (await isPaused(queueName)) continue
 
         // The circuit-breaker read may have yielded to shutdown. Do not begin
         // a fresh claim after the drain has already inspected its pending work.
@@ -986,11 +984,7 @@ async function processJob(job: any): Promise<void> {
         tracker.recordCompletion(workerId)
         // Feed the circuit breaker so successful jobs offset failures
         // in the rolling-window failure rate (stacksjs/stacks#1885).
-        try {
-          const { recordCircuitSuccess } = await import('./circuit-breaker')
-          await recordCircuitSuccess(job.queue ?? 'default')
-        }
-        catch { /* best-effort observability */ }
+        await recordCircuitOutcome(queueName, true)
         await emitQueueEvent('job:completed', {
           jobId: String(jobId),
           queueName,
@@ -1158,14 +1152,13 @@ async function processJob(job: any): Promise<void> {
           // aren't affected until they run the migration.
           try {
             const { recordFailureForPoison } = await import('./poison')
-            const { recordCircuitFailure } = await import('./circuit-breaker')
             const jobName = parsedPayload?.jobName ?? 'unknown'
             await recordFailureForPoison(jobName, parsedPayload?.payload)
-            await recordCircuitFailure(job.queue ?? 'default')
           }
           catch {
             // Best-effort; failure-tracking is observability, not source-of-truth
           }
+          await recordCircuitOutcome(queueName, false)
 
           // Track batch failure if this job belongs to a batch
           try {
@@ -1583,6 +1576,12 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
   const { emitQueueEvent, getWorkerTracker } = await import('./events')
   const tracker = getWorkerTracker()
 
+  // The breaker paused the queue on this job: stop now, not at the next look.
+  const recordFailure = async (): Promise<void> => {
+    if (await recordCircuitOutcome(queueName, false))
+      queue.holdWorker()
+  }
+
   const handleRedisJob = async (bunJob: any): Promise<void> => {
     // A job put back on the queue is a new one to bun-queue, so the tries it had
     // used travel in the envelope and are counted on top of bun-queue's own.
@@ -1647,6 +1646,8 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       const recorded = await recordExhausted(unreadable, Date.now() - startTime)
       if (recorded && uniqueClaim)
         await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim.key}: ${String(error)}`))
+      if (recorded)
+        await recordFailure()
       if (retryable && recorded)
         throw unreadable
       return
@@ -1713,6 +1714,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
 
       const durationMs = Date.now() - startTime
       tracker.recordCompletion(workerId)
+      await recordCircuitOutcome(queueName, true)
       await emitQueueEvent('job:completed', {
         jobId: String(bunJob.id),
         queueName,
@@ -1813,6 +1815,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
         // its batch and chain wait for the outcome that is recorded.
         if (!await recordExhausted(errObj, failureDurationMs))
           return
+        await recordFailure()
         if (batchId)
           await recordBatchOutcome(batchId, String(bunJob.id), errObj)
       }
@@ -1863,9 +1866,32 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
   // Wrapping at the registration rather than inside the handler keeps the
   // tracked promise the SAME one bun-queue awaits, so a throw still reaches its
   // retry logic unchanged.
-  queue.process(concurrency, (bunJob: any) => trackInFlight(handleRedisJob(bunJob)))
+  const startTaking = (): void => {
+    queue.process(concurrency, (bunJob: any) => trackInFlight(handleRedisJob(bunJob)))
+    log.info(`Listening for Redis jobs on queue "${queueName}" with concurrency ${concurrency}...`)
+  }
 
-  log.info(`Listening for Redis jobs on queue "${queueName}" with concurrency ${concurrency}...`)
+  // bun-queue takes jobs by itself, so a paused queue is not skipped here but
+  // its polling held, in this process only. bun-queue's own pause, a flag in
+  // Redis that `RedisQueue.pause()` sets, is left alone: a queue somebody
+  // paused with that stays paused when this one ends, and the other way round.
+  const isPaused = createPauseCheck()
+  let taking = false
+  const followPause = async (): Promise<void> => {
+    const paused = await isPaused(queueName)
+    if (!workerRunning) return
+    if (paused) {
+      queue.holdWorker()
+    }
+    else if (taking) {
+      queue.releaseWorker()
+    }
+    else {
+      taking = true
+      startTaking()
+    }
+  }
+
   // bun-queue polls by itself and only prints when Redis is gone, so ask here.
   // Not awaited: a client that is reconnecting holds the answer back, and the
   // worker still has to stop when it is told to.
@@ -1891,6 +1917,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
   while (workerRunning) {
     if (await checkRestartSignal()) break
     void checkConnection()
+    await followPause()
     if (await stopsNow(activeJobCount > 0, () => redisJobsLeft(queue))) break
     await sleep(pollIntervalMs)
   }
@@ -2110,6 +2137,8 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
     const durationMs = Date.now() - startTime
     const acknowledged = mem.ack(item.id)
     await releaseProcessedLock()
+    if (acknowledged)
+      await recordCircuitOutcome(queueName, true)
     if (batchId && acknowledged)
       await recordBatchOutcome(batchId, item.id)
     await emitQueueEvent('job:completed', {
@@ -2188,6 +2217,8 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
         })
         const failed = mem.fail(item.id, errObj)
         await releaseProcessedLock()
+        if (failed)
+          await recordCircuitOutcome(queueName, false)
         if (batchId && failed)
           await recordBatchOutcome(batchId, item.id, errObj)
         if (parsedEnvelope?.chain) {
@@ -2263,6 +2294,7 @@ async function processJobsFromMemory(queues: string[], concurrency: number, poll
   log.info(`Listening for Memory jobs on queues: ${queues.join(', ')}...`)
   const { getMemoryQueue } = await import('./drivers/memory')
   const mem = getMemoryQueue()
+  const isPaused = createPauseCheck()
   const slots = new JobSlots(concurrency, error => log.error('[queue/memory] Unexpected error processing a job:', error), remainingWorkerJobs)
   let nextQueue = 0
   while (workerRunning) {
@@ -2270,6 +2302,9 @@ async function processJobsFromMemory(queues: string[], concurrency: number, poll
     let anyProcessed = false
     for (const { queue: q, next } of rotate(queues, nextQueue)) {
       if (!workerRunning || slots.free === 0) break
+      // Asked only when there is a job to take: this loop turns too often to ask each time.
+      if (mem.readySize(q) === 0 || await isPaused(q)) continue
+      if (!workerRunning) break
       const ready = Math.min(slots.free, mem.readySize(q))
       for (let i = 0; i < ready; i++)
         slots.start(() => trackInFlight(processNextMemoryJob(q)))
@@ -2304,6 +2339,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
   }
 
   log.info(`Listening for SQS jobs on queues: ${queues.join(', ')}...`)
+  const isPaused = createPauseCheck()
   const slots = new JobSlots(concurrency, error => log.error('[queue/sqs] Unexpected error processing a message:', error), remainingWorkerJobs)
   let nextQueue = 0
 
@@ -2312,6 +2348,8 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
     let anyProcessed = false
     for (const { queue: q, next } of rotate(queues, nextQueue)) {
       if (!workerRunning || slots.free === 0) break
+      if (await isPaused(q)) continue
+      if (!workerRunning) break
       try {
         const sqs = await getSqsClient(q)
         const receiveVisibilitySec = Math.min(43_200, Math.max(30, Math.floor(getReservationTtlSec())))
@@ -2321,6 +2359,15 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
           visibilityTimeout: receiveVisibilitySec,
         })
         if (messages.length === 0) continue
+        // A long poll waits up to 20 seconds, and the queue may have been paused
+        // meanwhile. SQS counts the receive, so it is recorded as a hold.
+        if (await isPaused(q)) {
+          await Promise.all(messages.map(async (msg) => {
+            await recordMessageHold(msg.messageId).catch(error => log.warn(`[queue/sqs] Could not record that message ${msg.messageId} was held back, so this counts as one of its tries:`, error))
+            await sqs.changeMessageVisibility(msg.receiptHandle, 0, q).catch(error => log.warn(`[queue/sqs] Could not put message ${msg.messageId} back on its paused queue; it returns by itself in ${receiveVisibilitySec}s:`, error))
+          }))
+          continue
+        }
         anyProcessed = true
         nextQueue = next
 
@@ -2426,6 +2473,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                   `SQS job ${msg.messageId} exceeded ${timeoutSec}s timeout`,
                 )
             await acknowledge()
+            await recordCircuitOutcome(q, true)
             if (batchId)
               await recordBatchOutcome(batchId, msg.messageId)
             await emitQueueEvent('job:completed', { ...event, duration: Date.now() - startTime })
@@ -2500,6 +2548,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                 ).catch(() => false)
                 if (persisted) {
                   await acknowledge()
+                  await recordCircuitOutcome(q, false)
                   if (batchId)
                     await recordBatchOutcome(batchId, msg.messageId, errObj)
                   if (parsedEnvelope?.chain) {

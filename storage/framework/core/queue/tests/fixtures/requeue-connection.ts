@@ -18,6 +18,8 @@ function accept(queue: string, envelope: any, options: any): void {
 mock.module('../../src/drivers/redis', () => ({
   RedisQueue: class {
     process(_: number, fn: typeof handler): void { handler = fn }
+    holdWorker(): void {}
+    releaseWorker(): void {}
     async requeue(_job: any, options: any): Promise<void> {
       if (refuse)
         throw new Error('queue unreachable')
