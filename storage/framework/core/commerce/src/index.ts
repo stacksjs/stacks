@@ -308,6 +308,7 @@ export { refundWith } from './orders/refund-with'
 export { cleanupAbandonedCarts } from './orders/guards'
 export type { CleanupAbandonedCartsOptions, CleanupAbandonedCartsResult } from './orders/guards'
 export {
+  CartRecoveryNotMigratedError,
   createCartRecoveryToken,
   dispatchAbandonedCartRecovery,
   findRecoverableCarts,

@@ -42,7 +42,7 @@ Deep reference for `stacks-scheduler`. Load when checking full timing/configurat
   - CMS on with `pages` or `posts`: `PublishScheduledPagesJob` every minute.
   - A workflow registered with `registerScheduledWorkflow()`: `Workflows/ResumeSleepingWorkflowsJob` every minute.
   - `analytics.capturePageviews` or `retentionDays`: `Analytics/RollupDailyAnalyticsJob` daily 01:00 UTC.
-  - Opt-in, because they can email, delete or take messages: `commerce.cartRecovery` (hourly, repeats per cart), `analytics.retentionDays` (prune daily 02:30 UTC), `database.outbox.relay` (every minute).
+  - Opt-in, because they can email, delete or take messages: `commerce.cartRecovery` (hourly, each cart once per abandonment), `analytics.retentionDays` (prune daily 02:30 UTC), `database.outbox.relay` (every minute).
 
 A copy at the same path in `app/Jobs/` replaces a default job (its `rate` and `enabled: false` are honoured). A default job runs on its own only if `FRAMEWORK_JOBS` lists it; nested files in `app/Jobs/` are not scheduled by `rate` otherwise.
 

@@ -442,7 +442,7 @@ export default {
   /** Days a cart is kept after it was last touched. Older ones are deleted nightly; \`false\` keeps them all. */
   cartRetentionDays: 90,
 
-  /** Emit \`commerce:cart.abandoned\` hourly for idle carts, so a listener of yours can email the shopper. */
+  /** Emit \`commerce:cart.abandoned\` once for each idle cart, checked hourly, so a listener of yours can email the shopper. */
   cartRecovery: false,
 } satisfies CommerceConfig
 `,

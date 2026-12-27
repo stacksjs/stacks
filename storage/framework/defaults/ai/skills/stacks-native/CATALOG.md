@@ -208,30 +208,31 @@ collections modules: extensions, lazy-collection
 ## @stacksjs/commerce
 
 commerce skill: `stacks-commerce`
-commerce exports: DEFAULT_CART_MAX_AGE_MS, DEFAULT_DELIVERY_FEE_SCHEDULE, DEFAULT_PRIORITY_FEE_CENTS, DEFAULT_RIDE_MINUTES, INVENTORY_HOLDS_SCHEMA_SQL
-commerce exports: InvalidOrderTransitionError, MINUTES_PER_DAY, PIN_RANGE_METERS, PriceFormatError, REFUNDS_SCHEMA_SQL, RefundIncompleteError
-commerce exports: RefundNotMadeError, RefundUnconfirmedError, addCalendarDays, aggregateDishSentiment, allocateByWeight, allocateSequentialShares
-commerce exports: applyModifierPreset, arrival, arrivalWindow, auctions, availability, availableStock, bayesianRating, boundingBox, breakdownFor
-commerce exports: buildConfiguredLine, buildCourierOfferSummary, buildReservationQuery, cadence, calculateDistanceDeliveryFee, calculateLineItemRefund
-commerce exports: calculatePeakIncentiveCents, calculatePromoDiscount, calculateReceiptsSummary, calculateSubstitutionDelta, carts, catalog, catalogImport
-commerce exports: classifyModifierGroupLayout, cleanupAbandonedCarts, commerce, configuredLineCents, configuredSelectionCents, confirmInventoryHold, coupons
-commerce exports: createCartRecoveryToken, createDatabaseInventoryHoldStore, createMemoryInventoryHoldStore, currencyExponent, customers, decimalToMinor
-commerce exports: decodeAvailabilityWindows, default, defaultModifierChoices, deliveryPins, devices, discounts, dispatch, dispatchAbandonedCartRecovery
-commerce exports: distanceInMeters, downloadReceipts, encodeStoredPins, errors, evaluateBatchEligibility, evaluateBuyerIssueRisk, evaluateCatalogAvailability
-commerce exports: evaluateKitchenTiming, evaluateLocalsSeal, evaluateMembershipPass, evaluateMenuPhotoReward, evaluateMerchantReferral, evaluatePromoEligibility
-commerce exports: evaluatePunchCard, evaluateReferralReward, evaluateReservationCashback, evaluateSurplusBag, exportReceipts, exportReceiptsToCsv
-commerce exports: exportReceiptsToJson, faultPartyForIssue, filterUpcomingReservations, findRecoverableCarts, firstEstimateMinutes, firstUnansweredModifierGroup
-commerce exports: formatCurrency, formatDistance, formatMinor, formatMinuteOfDay, formatPopularPresetCount, formatReservationTime, formatStoreNextAvailable
-commerce exports: generateReservationSlots, geo, getInventoryHoldStore, giftCards, hours, indexCatalogItems, isAvailableAt, isEligibleForChaining
-commerce exports: isKitchenPaused, isPickupWindowExpired, isWithinRadius, issues, kitchenStatus, licensing, localMidnightUnixSeconds, localTime, loyalty
-commerce exports: marketplaceLineTotalCents, marketplacePricing, matchTaxRates, menuImport, minorToDecimal, minorToInput, minorToMajor, modifierGroupProgress
-commerce exports: modifiers, money, moneyInputError, moneyInputStep, multiCart, multiplierOf, nextCadenceDate, nextWeekday, nextWeekdayAfter, normalizePromoCode
-commerce exports: openMinutesRemaining, openStatus, orderLedgerShares, orders, overnightClose, parseAvailabilityWindows, parseMoneyInput, parseMoneyTextToCents
-commerce exports: parseOrderInstant, parsePickupMinutes, parseRawMenuText, parseReservationQuery, parseSalesTaxSetup, parseStoredPins, parseTaxRateWriteData
-commerce exports: pauseUntilForMinutes, payments, predictiveDispatchDelaySeconds, prepareReceiptsForExport, priceMarketplaceOrder, priceRangeForTier, products
-commerce exports: promo, rankPopularModifierPresets, ranking, readDeliveryPins, receiptLinesText, receipts, refundOrder, refundWith, register
-commerce exports: releaseExpiredHolds, releaseInventoryHold, releases, reservations, reserveInventory, resolveDiningMetadata, resolveRefund, restaurant
-commerce exports: restockedQuantity, retryUnconfirmedRefunds, sanitizeCsvCell, scoreDiscoveryCandidate, selectCrossSellGroups, setInventoryHoldStore, shippings
+commerce exports: CartRecoveryNotMigratedError, DEFAULT_CART_MAX_AGE_MS, DEFAULT_DELIVERY_FEE_SCHEDULE, DEFAULT_PRIORITY_FEE_CENTS, DEFAULT_RIDE_MINUTES
+commerce exports: INVENTORY_HOLDS_SCHEMA_SQL, InvalidOrderTransitionError, MINUTES_PER_DAY, PIN_RANGE_METERS, PriceFormatError, REFUNDS_SCHEMA_SQL
+commerce exports: RefundIncompleteError, RefundNotMadeError, RefundUnconfirmedError, addCalendarDays, aggregateDishSentiment, allocateByWeight
+commerce exports: allocateSequentialShares, applyModifierPreset, arrival, arrivalWindow, auctions, availability, availableStock, bayesianRating, boundingBox
+commerce exports: breakdownFor, buildConfiguredLine, buildCourierOfferSummary, buildReservationQuery, cadence, calculateDistanceDeliveryFee
+commerce exports: calculateLineItemRefund, calculatePeakIncentiveCents, calculatePromoDiscount, calculateReceiptsSummary, calculateSubstitutionDelta, carts
+commerce exports: catalog, catalogImport, classifyModifierGroupLayout, cleanupAbandonedCarts, commerce, configuredLineCents, configuredSelectionCents
+commerce exports: confirmInventoryHold, coupons, createCartRecoveryToken, createDatabaseInventoryHoldStore, createMemoryInventoryHoldStore, currencyExponent
+commerce exports: customers, decimalToMinor, decodeAvailabilityWindows, default, defaultModifierChoices, deliveryPins, devices, discounts, dispatch
+commerce exports: dispatchAbandonedCartRecovery, distanceInMeters, downloadReceipts, encodeStoredPins, errors, evaluateBatchEligibility, evaluateBuyerIssueRisk
+commerce exports: evaluateCatalogAvailability, evaluateKitchenTiming, evaluateLocalsSeal, evaluateMembershipPass, evaluateMenuPhotoReward
+commerce exports: evaluateMerchantReferral, evaluatePromoEligibility, evaluatePunchCard, evaluateReferralReward, evaluateReservationCashback, evaluateSurplusBag
+commerce exports: exportReceipts, exportReceiptsToCsv, exportReceiptsToJson, faultPartyForIssue, filterUpcomingReservations, findRecoverableCarts
+commerce exports: firstEstimateMinutes, firstUnansweredModifierGroup, formatCurrency, formatDistance, formatMinor, formatMinuteOfDay, formatPopularPresetCount
+commerce exports: formatReservationTime, formatStoreNextAvailable, generateReservationSlots, geo, getInventoryHoldStore, giftCards, hours, indexCatalogItems
+commerce exports: isAvailableAt, isEligibleForChaining, isKitchenPaused, isPickupWindowExpired, isWithinRadius, issues, kitchenStatus, licensing
+commerce exports: localMidnightUnixSeconds, localTime, loyalty, marketplaceLineTotalCents, marketplacePricing, matchTaxRates, menuImport, minorToDecimal
+commerce exports: minorToInput, minorToMajor, modifierGroupProgress, modifiers, money, moneyInputError, moneyInputStep, multiCart, multiplierOf, nextCadenceDate
+commerce exports: nextWeekday, nextWeekdayAfter, normalizePromoCode, openMinutesRemaining, openStatus, orderLedgerShares, orders, overnightClose
+commerce exports: parseAvailabilityWindows, parseMoneyInput, parseMoneyTextToCents, parseOrderInstant, parsePickupMinutes, parseRawMenuText
+commerce exports: parseReservationQuery, parseSalesTaxSetup, parseStoredPins, parseTaxRateWriteData, pauseUntilForMinutes, payments
+commerce exports: predictiveDispatchDelaySeconds, prepareReceiptsForExport, priceMarketplaceOrder, priceRangeForTier, products, promo
+commerce exports: rankPopularModifierPresets, ranking, readDeliveryPins, receiptLinesText, receipts, refundOrder, refundWith, register, releaseExpiredHolds
+commerce exports: releaseInventoryHold, releases, reservations, reserveInventory, resolveDiningMetadata, resolveRefund, restaurant, restockedQuantity
+commerce exports: retryUnconfirmedRefunds, sanitizeCsvCell, scoreDiscoveryCandidate, selectCrossSellGroups, setInventoryHoldStore, shippings
 commerce exports: shouldEscalateUnacknowledgedOrder, splitEvenly, splits, storeReceiptsExport, summarizeCartLines, summarizeMerchantCarts, surplus, tax
 commerce exports: toggleModifierChoice, totalCartItemCount, upsells, validateReservationRequest, verifyCartRecoveryToken, waitLabel, waitlists
 commerce exports: zonedCalendarDate

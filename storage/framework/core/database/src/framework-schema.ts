@@ -362,6 +362,7 @@ export interface FrameworkSchema {
     shipping_state: string
     shipping_zip: string
     discount_code: string | null
+    recovery_announced_for: string | null
     customer_id: number
     coupon_id: number
   }
@@ -560,6 +561,16 @@ export interface FrameworkSchema {
     status: "Active" | "Inactive"
     avatar: string
     user_id: number
+  }
+  dashboard_preferences: {
+    // columns
+    id: number
+    created_at: string
+    updated_at: string | null
+    user_id: number
+    appearance: unknown
+    themes: unknown
+    onboarding: unknown
   }
   dashboard_setup_tokens: {
     // columns
@@ -791,7 +802,7 @@ export interface FrameworkSchema {
     updated_at: string | null
     name: string
     label: string
-    type: "text" | "textarea" | "email" | "phone" | "select" | "checkbox" | "radio" | "date" | "file" | "currency" | "section_break"
+    type: "text" | "textarea" | "email" | "phone" | "select" | "checkbox" | "radio" | "date" | "file" | "currency" | "section_break" | "number" | "url" | "time" | "multiselect" | "rating" | "hidden" | "signature"
     required: number
     position: number
     width: "full" | "half"
