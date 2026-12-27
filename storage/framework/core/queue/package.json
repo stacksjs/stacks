@@ -65,7 +65,7 @@
   },
   "dependencies": {
     "@stacksjs/action-runner": "workspace:*",
-    "@stacksjs/bun-queue": "^0.1.9",
+    "@stacksjs/bun-queue": "^0.1.11",
     "@stacksjs/cache": "workspace:*",
     "@stacksjs/config": "workspace:*",
     "@stacksjs/cron": "workspace:*",
