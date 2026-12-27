@@ -1,6 +1,6 @@
 ---
 name: stacks-migrations
-description: Use for migrations - model diffs, running, fresh/seed, status/align, 274 built-in migration files. Covers database/migrations/.
+description: Use for migrations - model diffs, running, fresh/seed, status/align, 275 built-in migration files. Covers database/migrations/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, SQLite >= 3.47.2
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -14,7 +14,7 @@ For corpus numbering rules, `migrate:align`, drifted-database recovery, feature-
 
 ## Key Paths
 
-- Migration files: `database/migrations/` (274 migration files exist by default for framework models; per-dialect corpora live under `database/migrations/<dialect>/`)
+- Migration files: `database/migrations/` (275 migration files exist by default for framework models; per-dialect corpora live under `database/migrations/<dialect>/`)
 - Model snapshot (differ baseline): `storage/framework/database/model-snapshot.<dialect>.json`
 - Database config: `config/database.ts`
 

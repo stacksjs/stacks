@@ -12350,7 +12350,14 @@
               "date",
               "file",
               "currency",
-              "section_break"
+              "section_break",
+              "number",
+              "url",
+              "time",
+              "multiselect",
+              "rating",
+              "hidden",
+              "signature"
             ]
           },
           {
@@ -15664,7 +15671,7 @@
       }
     ]
   },
-  "hash": "c74850ad0f4ca7072cb271a73ef1d2b8df350ed6c17f3ece93eca401664b218a",
+  "hash": "eaa13a0f4b0997e4b1b9d01bd2e9b940e4e44a4dfda539e06190feb38fae9a4c",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-23T06:27:43.159Z"
+  "updatedAt": "2026-12-27T04:19:36.359Z"
 }
