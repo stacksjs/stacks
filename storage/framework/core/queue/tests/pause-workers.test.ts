@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
-import { Worker } from '@stacksjs/bun-queue'
+import { MemoryStore, Queue } from '@stacksjs/bun-queue'
 import { withDisposableDatabase } from '@stacksjs/testing/disposable-database'
 import { assertIsolatedOk, runIsolated } from '@stacksjs/testing/isolated'
 import { RedisQueue } from '../src/drivers/redis'
@@ -48,26 +48,36 @@ describe('a paused queue', () => {
   test.skipIf(!process.env.REDIS_URL)('redis, against REDIS_URL', () => run('redis', { REDIS_URL: process.env.REDIS_URL! }), 50_000)
 
   test('holds and releases the poller of bun-queue itself', async () => {
-    let asked = 0
-    const redisClient = new Proxy({}, { get: () => async () => { asked++; return null } })
-    const worker = new Worker({ redisClient, getKey: (name: string) => name } as never, 1, async () => {})
-    const queue = Object.assign(Object.create(RedisQueue.prototype), { queue: { worker } }) as RedisQueue
+    const bunQueue = new Queue<{ n: number }>('hold', { driver: 'memory', memory: { store: new MemoryStore() }, logLevel: 'silent' })
+    const queue = Object.assign(Object.create(RedisQueue.prototype), { queue: bunQueue }) as RedisQueue
+    const ran: number[] = []
+    const ranAll = async (count: number) => {
+      for (let i = 0; i < 200 && ran.length < count; i++)
+        await Bun.sleep(10)
+      return ran
+    }
 
-    queue.holdWorker()
-    queue.releaseWorker()
-    await Bun.sleep(150)
-    expect(asked).toBeGreaterThan(0)
+    try {
+      bunQueue.process(1, async (job) => { ran.push(job.data.n) })
+      await bunQueue.add({ n: 1 })
+      expect(await ranAll(1)).toEqual([1])
 
-    queue.holdWorker()
-    queue.holdWorker()
-    await Bun.sleep(20) // a poll already under way ends
-    const before = asked
-    await Bun.sleep(250)
-    expect(asked).toBe(before)
+      queue.holdWorker()
+      queue.holdWorker()
+      await bunQueue.add({ n: 2 })
+      await bunQueue.add({ n: 3 })
+      await Bun.sleep(250)
+      expect(ran).toEqual([1])
 
-    queue.releaseWorker()
-    await Bun.sleep(150)
-    expect(asked).toBeGreaterThan(before)
-    await worker.stop(0)
+      // The worker's loop releases on every pass, not only on the first.
+      for (let i = 0; i < 20; i++)
+        queue.releaseWorker()
+      expect(await ranAll(3)).toEqual([1, 2, 3])
+      await Bun.sleep(150)
+      expect(ran).toEqual([1, 2, 3])
+    }
+    finally {
+      await bunQueue.close()
+    }
   })
 })
