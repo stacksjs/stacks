@@ -1,4 +1,5 @@
 import type { GenerationStatus } from './generation'
+import type { GenerationTask } from './generation-config'
 import type { DashboardLaunch, DashboardProcess, DashboardSnapshot, OpenedDashboard } from './supervisor'
 import { Buffer } from 'node:buffer'
 import { accessSync, chmodSync, closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
@@ -7,6 +8,7 @@ import process from 'node:process'
 import { isProcessAlive, isProjectRoot, projectCliEntry, readProjectService, registerProject, reserveProjectPort } from '@stacksjs/path'
 import { machineEnvironment } from './environment'
 import { GenerationSupervisor } from './generation'
+import { generationTasks } from './generation-config'
 import { dashboardBooting, portAnswers, portIsFree } from './net'
 import { DAEMON_IDLE_EXIT_MS, DAEMON_PROTOCOL, daemonDir, daemonSocket, daemonStateFile, dashboardLogFile } from './paths'
 import { DashboardError, DashboardSupervisor } from './supervisor'
@@ -58,6 +60,7 @@ function log(message: string): void {
  */
 function acquireLock(state: DaemonState): boolean {
   const file = daemonStateFile()
+
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`, { flag: 'wx' })
@@ -69,12 +72,14 @@ function acquireLock(state: DaemonState): boolean {
     }
 
     let holder: number | undefined
+
     try {
       holder = (JSON.parse(readFileSync(file, 'utf8')) as DaemonState).pid
     }
     catch {
       // Unreadable: written by something that crashed halfway.
     }
+
     if (holder !== undefined && holder !== state.pid && isProcessAlive(holder))
       return false
 
@@ -148,10 +153,12 @@ const MAX_LOG_TAIL_BYTES = 32 * 1024
 
 function logTail(root: string, lines = 25): string {
   let fd: number | undefined
+
   try {
     fd = openSync(logFileFor(root), 'r')
     const size = fstatSync(fd).size
     if (size === 0) return ''
+
     const length = Math.min(size, MAX_LOG_TAIL_BYTES)
     const offset = size - length
     const buf = Buffer.allocUnsafe(length)
@@ -239,6 +246,7 @@ export async function runDaemon(options: DaemonOptions = {}): Promise<void> {
   async function shutdown(reason: string): Promise<void> {
     if (stopping)
       return
+
     stopping = true
     if (idleTimer)
       clearTimeout(idleTimer)
@@ -247,6 +255,7 @@ export async function runDaemon(options: DaemonOptions = {}): Promise<void> {
     await Promise.all([supervisor.stopAll(), generation.stop()])
     await server.stop(true)
     rmSync(socket, { force: true })
+
     // Only this daemon's own lock: a replacement may already hold the file.
     try {
       if ((JSON.parse(readFileSync(daemonStateFile(), 'utf8')) as DaemonState).pid === process.pid)
@@ -255,6 +264,7 @@ export async function runDaemon(options: DaemonOptions = {}): Promise<void> {
     catch {
       // Already gone.
     }
+
     finished()
   }
 
@@ -271,6 +281,7 @@ export async function runDaemon(options: DaemonOptions = {}): Promise<void> {
 
   async function answerOpen(root: string): Promise<Response> {
     let start = starts.get(root)
+
     if (!start) {
       const entry: { done: Promise<void>, result?: OpenedDashboard, error?: unknown } = { done: Promise.resolve() }
       entry.done = supervisor.open(root).then(
@@ -297,6 +308,7 @@ export async function runDaemon(options: DaemonOptions = {}): Promise<void> {
     starts.delete(root)
     if (start.error !== undefined)
       throw start.error
+
     return Response.json(start.result)
   }
 
@@ -304,6 +316,7 @@ export async function runDaemon(options: DaemonOptions = {}): Promise<void> {
     const body = await request.json().catch(() => null) as { path?: unknown } | null
     if (typeof body?.path !== 'string' || !body.path)
       throw new DashboardError(400, 'A project path is required.')
+
     return body.path
   }
 
@@ -325,6 +338,21 @@ export async function runDaemon(options: DaemonOptions = {}): Promise<void> {
 
         if (pathname === '/dashboard/stop')
           return Response.json({ stopped: await supervisor.stop(await projectOf(request)) })
+
+        if (pathname === '/generation/trigger') {
+          const body = await request.json().catch(() => null) as { path?: unknown, tasks?: unknown } | null
+          if (typeof body?.path !== 'string' || !body.path)
+            throw new DashboardError(400, 'A project path is required.')
+
+          const tasks = Array.isArray(body.tasks)
+            ? body.tasks.filter((task): task is GenerationTask => typeof task === 'string' && (generationTasks as readonly string[]).includes(task))
+            : undefined
+          const outcome = generation.trigger(body.path, tasks)
+          if (!outcome.queued)
+            throw new DashboardError(400, outcome.reason ?? 'Could not queue generation for this project.')
+
+          return Response.json(outcome)
+        }
 
         if (pathname === '/shutdown') {
           // Answer first: the caller is waiting on this very connection.
@@ -349,12 +377,14 @@ export async function runDaemon(options: DaemonOptions = {}): Promise<void> {
   process.on('SIGINT', () => void shutdown('SIGINT'))
 
   log(`listening on ${socket} (pid ${process.pid})`)
+
   try {
     generation.start()
   }
   catch (error) {
     log(`could not start project generation: ${error}`)
   }
+
   restIfIdle()
   await done
 }

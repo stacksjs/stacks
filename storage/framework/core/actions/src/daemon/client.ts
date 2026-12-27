@@ -1,3 +1,4 @@
+import type { GenerationTask } from './generation-config'
 import type { DaemonState, DaemonStatus } from './server'
 import type { OpenedDashboard } from './supervisor'
 import { closeSync, mkdirSync, openSync, readFileSync } from 'node:fs'
@@ -74,6 +75,7 @@ export async function daemonStatus(): Promise<DaemonStatus | null> {
 /** `--conditions` as this process was given it, for a child that runs the same source. */
 function conditionArgs(execArgv: string[]): string[] {
   const args: string[] = []
+
   for (let index = 0; index < execArgv.length; index++) {
     const arg = execArgv[index]!
     if (arg === '--conditions' && execArgv[index + 1] !== undefined)
@@ -81,15 +83,18 @@ function conditionArgs(execArgv: string[]): string[] {
     else if (arg.startsWith('--conditions='))
       args.push(arg)
   }
+
   return args
 }
 
 async function waitFor<T>(probe: () => Promise<T | null> | T | null, ms: number): Promise<T | null> {
   const deadline = Date.now() + ms
+
   for (;;) {
     const value = await probe()
     if (value !== null || Date.now() >= deadline)
       return value
+
     await new Promise(resolve => setTimeout(resolve, 50))
   }
 }
@@ -169,6 +174,7 @@ export async function stopDaemon(): Promise<boolean> {
   }
 
   const gone = await waitFor(() => (isProcessAlive(state.pid) ? null : true), 10_000)
+
   if (!gone) {
     try {
       process.kill(state.pid, 'SIGKILL')
@@ -191,16 +197,20 @@ export async function openProjectDashboard(root: string): Promise<OpenedDashboar
   // A dashboard that has to start answers `202 starting` until it is up; the
   // daemon keeps the one start going however often it is asked.
   const deadline = Date.now() + OPEN_TIMEOUT_MS
+
   for (;;) {
     const { status, payload } = await send('/dashboard/open', { path: root })
+
     if (status !== 202) {
       if (status < 200 || status >= 300 || payload === null)
         throw new DaemonError(status, typeof payload?.error === 'string' ? payload.error : `The buddy daemon answered ${status}.`)
+
       return payload as unknown as OpenedDashboard
     }
 
     if (Date.now() >= deadline)
       throw new DaemonError(504, `The dashboard for ${root} is still starting after ${OPEN_TIMEOUT_MS / 1000}s. Its log is in ${daemonDir('logs')}.`)
+
     await new Promise(resolve => setTimeout(resolve, 250))
   }
 }
@@ -211,4 +221,13 @@ export async function stopProjectDashboard(root: string): Promise<boolean> {
     return false
 
   return (await request<{ stopped: boolean }>('/dashboard/stop', { path: root })).stopped
+}
+
+/** Trigger an immediate background generation pass for a watched project. */
+export async function triggerProjectGeneration(
+  root: string,
+  tasks?: readonly GenerationTask[],
+): Promise<{ queued: boolean }> {
+  await startDaemon()
+  return await request<{ queued: boolean }>('/generation/trigger', { path: root, ...(tasks ? { tasks } : {}) })
 }

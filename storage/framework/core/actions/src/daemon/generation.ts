@@ -1,7 +1,7 @@
 import type { FSWatcher } from 'node:fs'
-import type { GenerationTask } from './generation-config'
-import { accessSync, constants, existsSync, lstatSync, mkdirSync, watch } from 'node:fs'
-import { dirname, extname, join } from 'node:path'
+import type { GenerationTask, ProjectGenerationConfig } from './generation-config'
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, realpathSync, watch } from 'node:fs'
+import { dirname, extname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { listProjects, projectCliEntry, stacksHome } from '@stacksjs/path'
 import { ApprovalNotifications } from './approval-notifications'
@@ -25,11 +25,15 @@ const directories = new Set<string>([...parentDirectories, ...sourceDirectories]
 const projectInputs = /^(?:package\.json|bun\.lockb?|pantry\.lock|\.env(?:\..+)?|storage\/framework\/discovered-packages\.json)$/
 const installedInputs = /^(?:node_modules|pantry)\/@stacksjs\/(?:buddy|defaults)$/
 
+const ignoredSourceFile = /(?:\.d\.ts|\.(?:test|spec)(?:-d)?\.[cm]?[jt]s)$/
+
 export function generationForPath(file: string): readonly GenerationTask[] {
   if (file === generationConfigPath || projectInputs.test(file) || installedInputs.test(file))
     return generationTasks
+  if (ignoredSourceFile.test(file))
+    return []
   if (file === 'database' || /^database\/migrations(?:\/|$)/.test(file))
-    return file.endsWith('.sql') || !file.split('/').at(-1)?.includes('.') ? ['types'] : []
+    return /\.(?:sql|[cm]?ts)$/.test(file) || !file.split('/').at(-1)?.includes('.') ? ['types'] : []
   if (file === 'routes' || /^(?:routes\/|app\/Routes\.[jt]s$)/.test(file))
     return ['types']
   if (file === 'resources' || /^(?:resources\/functions|storage\/framework\/defaults\/functions|(?:storage\/framework\/defaults\/)?resources\/emails)(?:\/|$)/.test(file))
@@ -39,16 +43,18 @@ export function generationForPath(file: string): readonly GenerationTask[] {
 
   if (/^(?:config\/|(?:storage\/framework\/defaults\/)?app\/(?:Models|Enums)(?:\/|$))/.test(file))
     return /\.[cm]?[jt]s$/.test(file) || !file.split('/').at(-1)?.includes('.') ? generationTasks : []
-  if (/^(?:storage\/framework\/defaults\/)?app\/(?:Actions|Controllers|Jobs|Listeners|Middleware|Policies)(?:\/|$)/.test(file))
+  if (/^(?:storage\/framework\/defaults\/)?app\/(?:Actions|Controllers|Jobs|Listeners|Middleware|Policies|Validators)(?:\/|$)/.test(file))
     return ['imports']
-  if (/^(?:storage\/framework\/defaults\/)?app\/.*\.[cm]?[jt]s$/.test(file))
-    return ['migrations', 'types']
+  if (/^(?:storage\/framework\/defaults\/)?app\/Validators\.[cm]?[jt]s$/.test(file))
+    return ['imports']
+
   return []
 }
 
 interface ProjectWatch {
   root: string
   entry?: string
+  config?: ProjectGenerationConfig
   error?: string
   configError?: string
   watchers: Map<string, { identity: string, watcher: FSWatcher }>
@@ -56,10 +62,18 @@ interface ProjectWatch {
   timer?: ReturnType<typeof setTimeout>
 }
 
+export interface WatchedProjectStatus {
+  path: string
+  tasks: GenerationTask[]
+  autoCommit: boolean
+  commitApproval: boolean
+}
+
 export interface GenerationStatus {
   watched: number
   queued: number
   running: string | null
+  projects: WatchedProjectStatus[]
   failures: Array<{ path: string, error: string }>
   approvals: Array<{ path: string, files: number }>
 }
@@ -80,6 +94,7 @@ function launch(root: string, entry: string, tasks: readonly GenerationTask[]) {
   const shim = join(root, 'buddy')
   let command: string[]
   const env = machineEnvironment()
+
   try {
     accessSync(shim, constants.X_OK)
     command = [shim, ...args]
@@ -119,10 +134,12 @@ async function workerErrors(stream: ReadableStream<Uint8Array>): Promise<string>
   const reader = stream.getReader()
   const decoder = new TextDecoder()
   let tail = ''
+
   for (;;) {
     const { value, done } = await reader.read()
     if (done)
       return (tail + decoder.decode()).trim()
+
     tail = (tail + decoder.decode(value, { stream: true })).slice(-12_000)
   }
 }
@@ -149,6 +166,7 @@ export class GenerationSupervisor {
     this.registry = watch(dir, (_, file) => {
       if (file && !file.endsWith('.json'))
         return
+
       clearTimeout(this.registryTimer)
       this.registryTimer = setTimeout(() => this.syncRegistry(), DEBOUNCE_MS)
     })
@@ -165,6 +183,14 @@ export class GenerationSupervisor {
       watched: this.watched,
       queued: [...this.projects.values()].filter(project => project.pending.size > 0).length,
       running: this.active?.project.root ?? null,
+      projects: [...this.projects.values()]
+        .filter((project): project is ProjectWatch & { entry: string, config: ProjectGenerationConfig } => Boolean(project.entry && project.config))
+        .map(project => ({
+          path: project.root,
+          tasks: [...project.config.tasks],
+          autoCommit: project.config.autoCommit,
+          commitApproval: project.config.commitApproval,
+        })),
       approvals: this.approvals.status(),
       failures: [...this.projects.values()].flatMap(project => {
         const error = project.configError ?? project.error
@@ -173,11 +199,44 @@ export class GenerationSupervisor {
     }
   }
 
+  /** Trigger an immediate generation pass for a registered project. */
+  trigger(root: string, tasks?: readonly GenerationTask[]): { queued: boolean, reason?: string } {
+    if (this.closed)
+      return { queued: false, reason: 'Daemon is shutting down.' }
+
+    let canonical = resolve(root)
+    try {
+      canonical = realpathSync(canonical)
+    }
+    catch {
+      // Fall back to resolved path when the directory does not exist yet.
+    }
+
+    this.syncRegistry()
+    const project = this.projects.get(canonical) ?? this.projects.get(root)
+    if (!project)
+      return { queued: false, reason: `Project ${canonical} is not registered with buddy. Run \`buddy projects:add\` first.` }
+
+    this.configure(project)
+    if (!project.entry)
+      return { queued: false, reason: project.configError ?? `Background generation is not enabled in ${canonical}/${generationConfigPath}.` }
+
+    const requested = tasks && tasks.length > 0 ? tasks : generationTasks
+    for (const task of requested)
+      project.pending.add(task)
+    clearTimeout(project.timer)
+    project.timer = undefined
+    this.ready.add(project)
+    this.pump()
+    return { queued: true }
+  }
+
   private syncRegistry(): void {
     if (this.closed)
       return
 
     const roots = new Set(listProjects().map(project => project.path))
+
     for (const [root, project] of this.projects) {
       if (!roots.has(root)) {
         this.remove(project)
@@ -188,6 +247,7 @@ export class GenerationSupervisor {
     for (const root of roots) {
       if (this.projects.has(root))
         continue
+
       const project: ProjectWatch = { root, watchers: new Map(), pending: new Set() }
       this.projects.set(root, project)
       this.configure(project)
@@ -200,10 +260,12 @@ export class GenerationSupervisor {
     const previous = project.entry
     let optedIn = false
     let approval = false
+
     try {
       const config = readGenerationConfig(project.root)
       optedIn = config !== null
       approval = config?.commitApproval === true
+      project.config = config ?? undefined
       project.entry = optedIn ? generationEntry(project.root) : undefined
       const error = optedIn && !project.entry ? 'Update the project Stacks runtime to enable background generation.' : undefined
       if (error && error !== project.configError)
@@ -211,10 +273,12 @@ export class GenerationSupervisor {
       project.configError = error
     }
     catch (error) {
+      project.config = undefined
       project.entry = undefined
       project.configError = brief(error)
       this.log(`generation config for ${project.root}: ${project.configError}`)
     }
+
     this.approvals.setProject(project.root, !!project.entry && approval)
 
     if (!previous && project.entry)
@@ -229,10 +293,12 @@ export class GenerationSupervisor {
     // Dormant projects need only the root and config directory so adding the
     // policy activates them. Install directories are watched only after opt-in.
     const paths = new Map<string, boolean>([['', false], ['config', Boolean(project.entry)]])
+
     if (optedIn) {
       for (const dir of parentDirectories)
         if (!paths.has(dir)) paths.set(dir, false)
     }
+
     if (project.entry) {
       for (const dir of sourceDirectories)
         paths.set(dir, true)
@@ -241,9 +307,11 @@ export class GenerationSupervisor {
     for (const [dir, entry] of project.watchers) {
       if (paths.has(dir))
         continue
+
       entry.watcher.close()
       project.watchers.delete(dir)
     }
+
     for (const [dir, recursive] of paths)
       this.watchDirectory(project, dir, recursive)
 
@@ -256,6 +324,7 @@ export class GenerationSupervisor {
     const location = join(project.root, dir)
     const previous = project.watchers.get(dir)
     let identity: string | undefined
+
     try {
       const info = lstatSync(location)
       if (info.isDirectory())
@@ -264,8 +333,10 @@ export class GenerationSupervisor {
     catch {
       // A parent remains watched until this directory exists.
     }
+
     if (identity === previous?.identity)
       return
+
     previous?.watcher.close()
     project.watchers.delete(dir)
     if (!identity)
@@ -275,6 +346,7 @@ export class GenerationSupervisor {
       const watcher = watch(location, { recursive }, (_, name) => {
         if (this.closed || this.projects.get(project.root) !== project)
           return
+
         const file = name ? `${dir ? `${dir}/` : ''}${name.replaceAll('\\', '/')}` : dir
         if (!name || directories.has(file) || file === generationConfigPath || installedInputs.test(file) || projectInputs.test(file))
           this.configure(project)
@@ -297,6 +369,7 @@ export class GenerationSupervisor {
   private enqueue(project: ProjectWatch, tasks: readonly GenerationTask[]): void {
     if (tasks.length === 0)
       return
+
     for (const task of tasks)
       project.pending.add(task)
     this.ready.delete(project)
@@ -328,6 +401,7 @@ export class GenerationSupervisor {
           project.error = code === 0 ? undefined : lines.at(-1) || `Generator exited with status ${code}.`
           if (this.closed)
             return
+
           if (code !== 0)
             this.log(`generation failed for ${project.root}: ${stderr || project.error}`)
           else {
@@ -344,6 +418,7 @@ export class GenerationSupervisor {
           this.approvals.setGenerating()
           this.pump()
         })
+
         this.active = { project, child, done }
         return
       }
@@ -372,10 +447,12 @@ export class GenerationSupervisor {
       this.remove(project)
     this.projects.clear()
     const notifications = this.approvals.stop()
+
     if (this.active) {
       killWorker(this.active.child)
       await this.active.done
     }
+
     await notifications
   }
 }
