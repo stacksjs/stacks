@@ -43,19 +43,31 @@ interface Range {
   max: number
 }
 
-export async function deleteMigrationFiles(): Promise<void> {
-  const files = await fs.promises.readdir(path.userMigrationsPath())
-
-  if (files.length) {
-    for (const file of files) {
-      if (file.endsWith('.ts')) {
-        const migrationPath = path.userMigrationsPath(`${file}`)
-
-        if (fs.existsSync(migrationPath))
-          await Bun.$`rm ${migrationPath}`
-      }
-    }
+/**
+ * Delete the TypeScript files directly inside a directory.
+ *
+ * Another process may be doing the same: two test runs that refresh their
+ * databases at once clear one shared `cache/models`. A file, or the whole
+ * directory, that is already gone is what this wanted, so neither is an error.
+ */
+export async function deleteTypeScriptFiles(dir: string): Promise<void> {
+  let files: string[]
+  try {
+    files = await fs.promises.readdir(dir)
   }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+      return
+    throw error
+  }
+
+  await Promise.all(files
+    .filter(file => file.endsWith('.ts'))
+    .map(file => fs.promises.rm(path.join(dir, file), { force: true })))
+}
+
+export async function deleteMigrationFiles(): Promise<void> {
+  await deleteTypeScriptFiles(path.userMigrationsPath())
 }
 
 /**
@@ -110,23 +122,7 @@ export function cacheModelFile(modelPath: string, copiedModelPath: string): void
 }
 
 export async function deleteFrameworkModels(): Promise<void> {
-  const cacheDir = path.frameworkPath('cache/models')
-
-  if (!fs.existsSync(cacheDir))
-    return
-
-  const modelFiles = await fs.promises.readdir(cacheDir)
-
-  if (modelFiles.length) {
-    for (const modelFile of modelFiles) {
-      if (modelFile.endsWith('.ts')) {
-        const modelPath = path.frameworkPath(`cache/models/${modelFile}`)
-
-        if (fs.existsSync(modelPath))
-          await Bun.$`rm ${modelPath}`
-      }
-    }
-  }
+  await deleteTypeScriptFiles(path.frameworkPath('cache/models'))
 }
 
 export async function getLastMigrationFields(modelName: string): Promise<AttributesElements> {

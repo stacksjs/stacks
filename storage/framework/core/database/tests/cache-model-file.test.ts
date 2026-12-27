@@ -3,7 +3,7 @@ import process from 'node:process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cacheModelFile } from '../src/drivers/helpers'
+import { cacheModelFile, deleteTypeScriptFiles } from '../src/drivers/helpers'
 
 // `cache/models` used to be written with `mkdir -p && cp`, and `cp` answers
 // "File exists" when another process creates the destination between its
@@ -61,6 +61,38 @@ describe('cacheModelFile', () => {
 
       const loaded = (await import(`${destination}?t=${Date.now()}`)).default as { name: string, min: number }
       expect(loaded).toEqual({ name: 'User', min: 12 })
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+// Clearing the same directory used to check that a file existed and then spawn
+// `rm`, which failed with "No such file or directory" when another run got there
+// between the two.
+describe('deleteTypeScriptFiles', () => {
+  it('removes only TypeScript files and accepts a missing directory', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'stacks-delete-models-'))
+    try {
+      for (const name of ['A.ts', 'B.ts', 'keep.json'])
+        writeFileSync(join(root, name), '')
+      await deleteTypeScriptFiles(root)
+      expect(readdirSync(root)).toEqual(['keep.json'])
+      await deleteTypeScriptFiles(join(root, 'missing'))
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('lets several callers clear one directory at once', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'stacks-delete-models-'))
+    try {
+      for (let i = 0; i < 100; i++)
+        writeFileSync(join(root, `Model${i}.ts`), '')
+      await Promise.all(Array.from({ length: 6 }, () => deleteTypeScriptFiles(root)))
+      expect(readdirSync(root)).toEqual([])
     }
     finally {
       rmSync(root, { recursive: true, force: true })
