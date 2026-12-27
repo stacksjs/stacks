@@ -18,11 +18,11 @@ export interface ConcurrencyMapOptions {
   concurrency?: number
 }
 
-type TaskResultsArray<T extends readonly ConcurrencyTask<any>[]> = {
+type TaskResultsArray<T extends readonly ConcurrencyTask<unknown>[]> = {
   [K in keyof T]: T[K] extends ConcurrencyTask<infer R> ? Awaited<R> : never
 }
 
-type TaskResultsRecord<T extends Record<string, ConcurrencyTask<any>>> = {
+type TaskResultsRecord<T extends Record<string, ConcurrencyTask<unknown>>> = {
   [K in keyof T]: T[K] extends ConcurrencyTask<infer R> ? Awaited<R> : never
 }
 
@@ -178,16 +178,16 @@ function isInsideDeferScope(): boolean {
  * Run tasks concurrently (array or keyed record), map items with bounded
  * parallelism, or defer fire-and-forget tasks after the current tick/response.
  */
-async function run<const T extends readonly ConcurrencyTask<any>[]>(
+async function run<const T extends readonly ConcurrencyTask<unknown>[]>(
   tasks: T,
   options?: ConcurrencyRunOptions,
 ): Promise<TaskResultsArray<T>>
-async function run<T extends Record<string, ConcurrencyTask<any>>>(
+async function run<T extends Record<string, ConcurrencyTask<unknown>>>(
   tasks: T,
   options?: ConcurrencyRunOptions,
 ): Promise<TaskResultsRecord<T>>
 async function run(
-  tasks: readonly ConcurrencyTask<any>[] | Record<string, ConcurrencyTask<any>>,
+  tasks: readonly ConcurrencyTask<unknown>[] | Record<string, ConcurrencyTask<unknown>>,
   options: ConcurrencyRunOptions = {},
 ): Promise<unknown> {
   if (Array.isArray(tasks)) {
@@ -296,9 +296,9 @@ export interface ConcurrencyDriverHandle {
 
 export function driver(name: ConcurrencyDriver): ConcurrencyDriverHandle {
   const boundRun: typeof run = ((
-    tasks: any,
+    tasks: readonly ConcurrencyTask<unknown>[] | Record<string, ConcurrencyTask<unknown>>,
     options: ConcurrencyRunOptions = {},
-  ) => run(tasks, { ...options, driver: name })) as typeof run
+  ) => run(tasks as readonly ConcurrencyTask<unknown>[], { ...options, driver: name })) as typeof run
 
   return {
     run: boundRun,

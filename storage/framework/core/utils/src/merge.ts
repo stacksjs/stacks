@@ -6,9 +6,9 @@
  */
 
 // eslint-disable-next-line pickier/no-unused-vars
-type DeepPartial<T> = T extends (...args: any[]) => any
+type DeepPartial<T> = T extends (...args: never[]) => unknown
   ? T
-  : T extends Date | RegExp | Map<any, any> | Set<any>
+  : T extends Date | RegExp | Map<unknown, unknown> | Set<unknown>
     ? T
     : T extends readonly (infer U)[]
       ? DeepPartial<U>[]

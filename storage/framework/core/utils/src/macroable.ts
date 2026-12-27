@@ -1,15 +1,15 @@
 /** Dynamic methods with constructor-local registration and reversible overrides. */
 export interface MacroableConstructor {
-  new (...args: any[]): any
+  new (...args: any[]): object
   macro(name: string, fn: Function, replace?: boolean): void
-  mixin(obj: Record<string, any>, replace?: boolean): void
+  mixin(obj: Record<string, unknown>, replace?: boolean): void
   hasMacro(name: string): boolean
   flushMacros(): void
   getMacros(): string[]
 }
 
 // eslint-disable-next-line pickier/no-unused-vars
-type Constructor = new (...args: any[]) => any
+type Constructor = new (...args: any[]) => object
 
 interface MacroTarget { prototype: object }
 interface Registration { fn: Function, original?: PropertyDescriptor }
@@ -46,7 +46,7 @@ export class Macroable {
     registries.set(this, records)
   }
 
-  static mixin(this: MacroTarget & Pick<MacroableConstructor, 'macro'>, obj: Record<string, any>, replace = true): void {
+  static mixin(this: MacroTarget & Pick<MacroableConstructor, 'macro'>, obj: Record<string, unknown>, replace = true): void {
     for (const name of Object.getOwnPropertyNames(obj)) {
       if (name === 'constructor' || (!replace && name in this.prototype)) continue
       const descriptor = Object.getOwnPropertyDescriptor(obj, name)
@@ -78,10 +78,10 @@ export class Macroable {
     return [...names].filter(name => registration(this, name) !== undefined)
   }
 
-  protected callMacro(name: string, ...args: any[]): any {
+  protected callMacro<TReturn = unknown>(name: string, ...args: unknown[]): TReturn {
     const found = registration(this.constructor, name)
     if (!found) throw new Error(`Macro "${name}" is not registered`)
-    return found.fn.apply(this, args)
+    return found.fn.apply(this, args) as TReturn
   }
 }
 

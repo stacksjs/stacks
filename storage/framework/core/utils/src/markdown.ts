@@ -207,8 +207,8 @@ function normalizeAlignment(
  * const table = markdownTableFromObjects(data)
  * ```
  */
-export function markdownTableFromObjects<T extends Record<string, any>>(
-  objects: T[],
+export function markdownTableFromObjects<T extends Record<string, unknown>>(
+  objects: readonly T[],
   options: MarkdownTableOptions = {},
 ): string {
   if (!objects || objects.length === 0) {
@@ -221,7 +221,7 @@ export function markdownTableFromObjects<T extends Record<string, any>>(
   // Build table data
   const table: Table = [
     keys, // Header row
-    ...objects.map(obj => keys.map(key => obj[key])), // Data rows
+    ...objects.map(obj => keys.map(key => obj[key] as CellValue)), // Data rows
   ]
 
   return markdownTable(table, options)

@@ -1,6 +1,9 @@
 import { Benchmark } from '../src/benchmark'
+import { Concurrency } from '../src/concurrency'
 import { unless, when } from '../src/conditionable'
 import { Context } from '../src/context'
+import { debounce, throttle } from '../src/debounce'
+import { markdownTableFromObjects } from '../src/markdown'
 import { Pipeline } from '../src/pipeline'
 
 type Assert<T extends true> = T
@@ -55,5 +58,24 @@ export async function typedUtilsChecks(): Promise<void> {
   // eslint-disable-next-line pickier/no-unused-vars
   type FormattedIsString = Assert<Equal<typeof formatted, string>>
 
-  void [syncSingle, asyncSingle, syncMap, asyncMap, withDefault, withoutDefault, unlessWithDefault, fallback, explicitFallback, picked, formatted]
+  // debounce & throttle preserve exact parameter and return types without any
+  const debounced = debounce((x: number, label: string) => `${label}:${x}`, 10)
+  const throttled = throttle((flag: boolean) => (flag ? 1 : 0), 10)
+  // eslint-disable-next-line pickier/no-unused-vars
+  type DebouncedReturn = Assert<Equal<ReturnType<typeof debounced>, string | undefined>>
+  // eslint-disable-next-line pickier/no-unused-vars
+  type ThrottledReturn = Assert<Equal<ReturnType<typeof throttled>, number | undefined>>
+
+  // Concurrency.run preserves exact tuple and keyed record result types without any
+  const tupleRes = await Concurrency.run([() => 1 as const, async () => 'ok' as const] as const)
+  const mapRes = await Concurrency.run({ count: () => 42, ok: async () => true })
+  // eslint-disable-next-line pickier/no-unused-vars
+  type TupleResExact = Assert<Equal<typeof tupleRes, readonly [1, 'ok']>>
+  // eslint-disable-next-line pickier/no-unused-vars
+  type MapResExact = Assert<Equal<typeof mapRes, { count: number, ok: boolean }>>
+
+  // markdownTableFromObjects accepts readonly arrays of typed objects
+  const table = markdownTableFromObjects([{ name: 'Ada', score: 100 }] as const)
+
+  void [syncSingle, asyncSingle, syncMap, asyncMap, withDefault, withoutDefault, unlessWithDefault, fallback, explicitFallback, picked, formatted, debounced, throttled, tupleRes, mapRes, table]
 }

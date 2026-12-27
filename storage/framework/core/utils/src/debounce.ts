@@ -16,7 +16,7 @@ export interface DebounceOptions {
   trailing?: boolean
 }
 
-type Callback = (...args: any[]) => any
+type Callback = (...args: never[]) => unknown
 type ControlledCall<T extends Callback> = (this: ThisParameterType<T>, ...args: Parameters<T>) => ReturnType<T> | undefined
 export type DebouncedFunction<T extends Callback> = ControlledCall<T> & { cancel: () => void, flush: () => ReturnType<T> | undefined }
 export type ThrottledFunction<T extends Callback> = ControlledCall<T> & { cancel: () => void }
@@ -38,16 +38,16 @@ export function debounce<T extends Callback>(
   const { leading = false, trailing = true } = options
 
   let timeout: ReturnType<typeof setTimeout> | null = null
-  let lastArgs: any[] | null = null
-  let lastThis: any = null
+  let lastArgs: Parameters<T> | null = null
+  let lastThis: ThisParameterType<T> | undefined
   let result: ReturnType<T> | undefined
 
   const invokeFunc = () => {
     if (lastArgs) {
       const args = lastArgs, receiver = lastThis
       lastArgs = null
-      lastThis = null
-      result = fn.apply(receiver, args)
+      lastThis = undefined
+      result = fn.apply(receiver, args) as ReturnType<T>
     }
     return result
   }
@@ -58,7 +58,7 @@ export function debounce<T extends Callback>(
       timeout = null
     }
     lastArgs = null
-    lastThis = null
+    lastThis = undefined
   }
 
   const flush = () => {
@@ -85,7 +85,7 @@ export function debounce<T extends Callback>(
       if (trailing && lastArgs) {
         invokeFunc()
       }
-      else { lastArgs = null; lastThis = null }
+      else { lastArgs = null; lastThis = undefined }
     }, wait)
 
     if (shouldCallNow) {
@@ -115,17 +115,17 @@ export function throttle<T extends Callback>(
 ): ThrottledFunction<T> {
   let timeout: ReturnType<typeof setTimeout> | null = null
   let lastRun: number | undefined
-  let lastArgs: any[] | null = null
-  let lastThis: any = null
+  let lastArgs: Parameters<T> | null = null
+  let lastThis: ThisParameterType<T> | undefined
   let result: ReturnType<T> | undefined
 
   const invokeFunc = () => {
     if (lastArgs) {
       const args = lastArgs, receiver = lastThis
       lastArgs = null
-      lastThis = null
+      lastThis = undefined
       lastRun = Date.now()
-      result = fn.apply(receiver, args)
+      result = fn.apply(receiver, args) as ReturnType<T>
     }
     return result
   }
@@ -136,7 +136,7 @@ export function throttle<T extends Callback>(
       timeout = null
     }
     lastArgs = null
-    lastThis = null
+    lastThis = undefined
     lastRun = undefined
   }
 

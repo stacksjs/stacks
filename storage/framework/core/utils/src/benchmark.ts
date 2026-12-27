@@ -10,21 +10,21 @@ export type BenchmarkInput
     | Record<string, BenchmarkCallback>
 
 type BenchmarkSingleReturn<TReturn, TSync> =
-  [Extract<TReturn, PromiseLike<any>>] extends [never]
+  [Extract<TReturn, PromiseLike<unknown>>] extends [never]
     ? TSync
-    : [Exclude<TReturn, PromiseLike<any>>] extends [never]
+    : [Exclude<TReturn, PromiseLike<unknown>>] extends [never]
       ? Promise<TSync>
       : TSync | Promise<TSync>
 
 type AnyCallbackAsync<TCb> = true extends (TCb extends () => infer R
-  ? [Exclude<R, PromiseLike<any>>] extends [never]
+  ? [Exclude<R, PromiseLike<unknown>>] extends [never]
       ? true
       : false
   : false)
   ? true
   : false
 
-type AllCallbacksSync<TCb> = [Extract<TCb extends () => infer R ? R : never, PromiseLike<any>>] extends [never]
+type AllCallbacksSync<TCb> = [Extract<TCb extends () => infer R ? R : never, PromiseLike<unknown>>] extends [never]
   ? true
   : false
 
@@ -182,9 +182,12 @@ export class Benchmark {
   static dd(
     benchmarkables: BenchmarkInput,
     iterations = 1,
-    // eslint-disable-next-line ts/no-explicit-any -- implementation accepts any narrowed overload writer
-    writer: (output: any) => void = output => console.log(output),
+    writer:
+      | ((output: string) => void)
+      | ((output: string[]) => void)
+      | ((output: Record<string, string>) => void) = (output: string | string[] | Record<string, string>) => console.log(output),
   ): string | string[] | Record<string, string> | Promise<string | string[] | Record<string, string>> {
+    const emit = writer as (output: string | string[] | Record<string, string>) => void
     const measured = Benchmark.measure(benchmarkables as BenchmarkCallback, iterations) as
       | number
       | number[]
@@ -194,13 +197,13 @@ export class Benchmark {
     if (isPromiseLike(measured)) {
       return Promise.resolve(measured).then((resolved) => {
         const formatted = formatResults(resolved)
-        writer(formatted)
+        emit(formatted)
         return formatted
       })
     }
 
     const formatted = formatResults(measured)
-    writer(formatted)
+    emit(formatted)
     return formatted
   }
 }

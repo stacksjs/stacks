@@ -8,7 +8,7 @@ export type Pipe<T, R = T> = PipeFunction<T, R> | PipeClass<T, R>
 
 export class Pipeline<T> {
   private passable!: T
-  private pipes: Pipe<T, any>[] = []
+  private pipes: unknown[] = []
   private method = 'handle'
 
   static send<T>(passable: T): Pipeline<T> {
@@ -17,12 +17,12 @@ export class Pipeline<T> {
     return pipeline
   }
 
-  through(pipes: readonly Pipe<T, any>[]): this {
+  through<R = unknown>(pipes: readonly Pipe<T, R>[]): this {
     this.pipes = [...pipes]
     return this
   }
 
-  pipe(...pipes: Pipe<T, any>[]): this {
+  pipe<R = unknown>(...pipes: Pipe<T, R>[]): this {
     this.pipes.push(...pipes)
     return this
   }
@@ -33,7 +33,7 @@ export class Pipeline<T> {
   }
 
   then<R = T>(destination: (data: T) => R): R {
-    const pipeline = this.pipes.reduceRight(
+    const pipeline = (this.pipes as Pipe<T, R>[]).reduceRight(
       (next: (data: T) => R, pipe: Pipe<T, R>) => {
         return (passable: T) => {
           if (typeof pipe === 'function') {
