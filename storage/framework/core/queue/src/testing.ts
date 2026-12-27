@@ -5,6 +5,14 @@
  */
 
 import type { JobOptions } from '@stacksjs/types'
+import type { QueueConnectionName } from './index'
+import type { JobName, JobPayload } from './job'
+
+// eslint-disable-next-line ts/no-empty-object-type
+type OpenJobName = JobName | (string & {})
+
+// eslint-disable-next-line ts/no-empty-object-type
+type OpenQueueConnectionName = QueueConnectionName | (string & {})
 
 /**
  * Dispatched job record for assertions
@@ -12,7 +20,7 @@ import type { JobOptions } from '@stacksjs/types'
 export interface DispatchedJob<T = any> {
   name: string
   data: T
-  options: Partial<JobOptions> & { delay?: number, encrypted?: boolean, connection?: string }
+  options: Partial<JobOptions> & { delay?: number, encrypted?: boolean, connection?: OpenQueueConnectionName }
   dispatchedAt: Date
   queue: string
 }
@@ -27,7 +35,7 @@ export interface DispatchedChain {
   chainId: string
   jobs: DispatchedChainStep[]
   queue: string
-  connection?: string
+  connection?: OpenQueueConnectionName
   dispatchedAt: Date
 }
 
@@ -54,7 +62,7 @@ export class FakeQueue {
   /**
    * Record a dispatched job
    */
-  dispatch<T>(name: string, data: T, options: Partial<JobOptions> & { delay?: number, encrypted?: boolean, connection?: string } = {}): void {
+  dispatch<T>(name: OpenJobName, data: T, options: Partial<JobOptions> & { delay?: number, encrypted?: boolean, connection?: OpenQueueConnectionName } = {}): void {
     this.dispatchedJobs.push({
       name,
       data,
@@ -67,7 +75,7 @@ export class FakeQueue {
   /**
    * Record a pushed job (for delayed jobs)
    */
-  push<T>(name: string, data: T, options: Partial<JobOptions> & { delay?: number, encrypted?: boolean } = {}): void {
+  push<T>(name: OpenJobName, data: T, options: Partial<JobOptions> & { delay?: number, encrypted?: boolean } = {}): void {
     this.pushedJobs.push({
       name,
       data,
@@ -80,6 +88,8 @@ export class FakeQueue {
   /**
    * Get all dispatched jobs
    */
+  dispatched<N extends JobName>(name: N): DispatchedJob<JobPayload<N>>[]
+  dispatched(name?: OpenJobName): DispatchedJob[]
   dispatched(name?: string): DispatchedJob[] {
     if (name) {
       return this.dispatchedJobs.filter(j => j.name === name)
@@ -90,6 +100,8 @@ export class FakeQueue {
   /**
    * Get all pushed jobs
    */
+  pushed<N extends JobName>(name: N): DispatchedJob<JobPayload<N>>[]
+  pushed(name?: OpenJobName): DispatchedJob[]
   pushed(name?: string): DispatchedJob[] {
     if (name) {
       return this.pushedJobs.filter(j => j.name === name)
@@ -100,6 +112,8 @@ export class FakeQueue {
   /**
    * Check if a job was dispatched
    */
+  assertDispatched<N extends JobName>(name: N, callback?: (job: DispatchedJob<JobPayload<N>>) => boolean): void
+  assertDispatched(name: OpenJobName, callback?: (job: DispatchedJob) => boolean): void
   assertDispatched(name: string, callback?: (job: DispatchedJob) => boolean): void {
     const jobs = this.dispatched(name)
 
@@ -118,7 +132,7 @@ export class FakeQueue {
   /**
    * Check if a job was not dispatched
    */
-  assertNotDispatched(name: string): void {
+  assertNotDispatched(name: OpenJobName): void {
     const jobs = this.dispatched(name)
 
     if (jobs.length > 0) {
@@ -129,7 +143,7 @@ export class FakeQueue {
   /**
    * Check dispatched count
    */
-  assertDispatchedTimes(name: string, times: number): void {
+  assertDispatchedTimes(name: OpenJobName, times: number): void {
     const jobs = this.dispatched(name)
 
     if (jobs.length !== times) {
@@ -150,6 +164,8 @@ export class FakeQueue {
   /**
    * Check if a job was pushed (delayed)
    */
+  assertPushed<N extends JobName>(name: N, callback?: (job: DispatchedJob<JobPayload<N>>) => boolean): void
+  assertPushed(name: OpenJobName, callback?: (job: DispatchedJob) => boolean): void
   assertPushed(name: string, callback?: (job: DispatchedJob) => boolean): void {
     const jobs = this.pushed(name)
 
@@ -168,7 +184,7 @@ export class FakeQueue {
   /**
    * Check if a job was pushed with delay
    */
-  assertPushedWithDelay(name: string, delay: number): void {
+  assertPushedWithDelay(name: OpenJobName, delay: number): void {
     const jobs = this.pushed(name)
     const matching = jobs.filter(j => (j.options as { delay?: number } | undefined)?.delay === delay)
 
@@ -180,7 +196,7 @@ export class FakeQueue {
   /**
    * Check if a job was pushed on a specific queue
    */
-  assertPushedOn(queue: string, name: string): void {
+  assertPushedOn(queue: string, name: OpenJobName): void {
     const jobs = this.pushed(name).filter(j => j.queue === queue)
 
     if (jobs.length === 0) {
@@ -256,7 +272,7 @@ export class FakeQueue {
    * Assert that a chain matching `expectedChain` (names or job objects) was dispatched in order.
    */
   assertChained(
-    expectedChain: Array<string | { name?: string }>,
+    expectedChain: ReadonlyArray<OpenJobName | { name?: string }>,
     callback?: (chain: DispatchedChain) => boolean,
   ): void {
     const expectedNames = expectedChain.map(item =>

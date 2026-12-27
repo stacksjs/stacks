@@ -1,3 +1,4 @@
+import type { AppEnvironment } from '@stacksjs/env'
 import { config, overrides } from '@stacksjs/config/runtime'
 import { env } from '@stacksjs/env'
 
@@ -18,7 +19,8 @@ function configuredQueueDriver(production: boolean): string | undefined {
 }
 
 /** One driver policy for dispatchers and workers, including production durability. */
-export function resolveQueueDriver(driver?: string, environment: string | undefined = env.APP_ENV): QueueDriver {
+// eslint-disable-next-line ts/no-empty-object-type
+export function resolveQueueDriver(driver?: QueueDriver | (string & {}), environment: AppEnvironment | undefined = env.APP_ENV): QueueDriver {
   const production = environment === 'production'
   const effectiveDriver = driver !== undefined
     ? driver

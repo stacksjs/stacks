@@ -127,10 +127,9 @@ export interface JobDispatchOptions {
 }
 
 /** What a dispatch did. `skipped` names why: a used idempotency key, or a held unique lock. */
-export interface DispatchResult {
-  status: 'queued' | 'deferred' | 'skipped'
-  reason?: 'idempotency' | 'unique'
-}
+export type DispatchResult =
+  | { status: 'queued' | 'deferred', reason?: undefined }
+  | { status: 'skipped', reason: 'idempotency' | 'unique' }
 
 /**
  * Per-builder override of the transaction-context default.
@@ -203,8 +202,8 @@ class JobBuilder {
   /**
    * Set backoff delays (in seconds)
    */
-  backoff(delays: number[]): this {
-    this.options.backoff = delays
+  backoff(delays: readonly number[]): this {
+    this.options.backoff = [...delays]
     return this
   }
 
@@ -241,7 +240,7 @@ class JobBuilder {
   /**
    * Attach one or more native job middlewares to run around `handle(payload)`.
    */
-  middleware(middlewares: JobMiddleware | JobMiddleware[]): this {
+  middleware(middlewares: JobMiddleware | readonly JobMiddleware[]): this {
     const list = Array.isArray(middlewares) ? middlewares : [middlewares]
     this.options.middleware = [...(this.options.middleware ?? []), ...list]
     return this
