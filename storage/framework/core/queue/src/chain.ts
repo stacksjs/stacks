@@ -12,6 +12,7 @@ import type { ContextSnapshot } from '@stacksjs/utils'
 import type { Job } from './action'
 import type { QueueDriver } from './driver'
 import type { ChainEnvelopeState, JobEnvelope, SerializableChainStep } from './envelope'
+import type { QueueConnectionName } from './index'
 import type { JobName, JobPayload } from './job'
 import { log } from '@stacksjs/logging'
 import { deliverPayload } from './delivery'
@@ -135,6 +136,7 @@ let warnedAboutLocalCatch = false
 /** Said once: a function cannot reach a worker in another process. */
 function warnAboutLocalCatch(driver: string): void {
   if (warnedAboutLocalCatch) return
+
   warnedAboutLocalCatch = true
   log.warn(
     `[queue] A chain on the '${driver}' queue has a .catch(fn) handler. It runs only if the step fails in the process that `
@@ -184,6 +186,7 @@ function normalizeChainItem(item: ChainableJob): NormalizedChainInput {
         options: item.options,
       }
     }
+
     if (isJobInstance(inner)) {
       return {
         jobName: inner.name || inner.constructor.name || 'AnonymousJob',
@@ -212,6 +215,7 @@ function normalizeChainItem(item: ChainableJob): NormalizedChainInput {
 async function withDeclaredOptions(step: NormalizedChainInput): Promise<NormalizedChainInput> {
   if (step.jobInstance)
     return step
+
   const { jobDefaults } = await import('./job')
   const declared = await jobDefaults(step.jobName)
   return {
@@ -248,10 +252,12 @@ async function dispatchNextStep(envelope: JobEnvelope, driver: QueueDriver, queu
     }
     catch (cause) {
       const pause = CHAIN_DISPATCH_RETRY_MS[attempt]
+
       if (pause !== undefined) {
         await new Promise(resolve => setTimeout(resolve, pause))
         continue
       }
+
       const error = cause instanceof Error ? cause : new Error(String(cause))
       const { moveToFailedJobs } = await import('./worker')
       const payload = serializeEnvelope(await wireChainEnvelope(envelope))
@@ -262,6 +268,7 @@ async function dispatchNextStep(envelope: JobEnvelope, driver: QueueDriver, queu
       )
       if (!kept)
         throw error
+
       await log.error(`[queue/chain] Could not queue "${envelope.jobName}", the next step of chain ${envelope.chain?.chainId}. It is in failed_jobs; run \`buddy queue:retry\` to continue the chain.`, error)
       return
     }
@@ -293,6 +300,7 @@ async function dispatchChainEnvelope(
  */
 export async function advanceJobChain(completedEnvelope: JobEnvelope): Promise<boolean> {
   if (!completedEnvelope.chain) return false
+
   const chain = await openChainState(completedEnvelope.chain)
 
   if (!chain.remaining || chain.remaining.length === 0) {
@@ -301,6 +309,7 @@ export async function advanceJobChain(completedEnvelope: JobEnvelope): Promise<b
   }
 
   const [nextStep, ...rest] = chain.remaining
+
   if (!nextStep) {
     cleanupChainResources(chain.chainId, chain.totalSteps)
     return false
@@ -341,6 +350,7 @@ export async function advanceJobChain(completedEnvelope: JobEnvelope): Promise<b
 
   if (driver === 'sync') {
     const { runJob } = await import('./job')
+
     try {
       await waitForSyncDelay(nextStep.options?.delay)
       await runJob(nextEnvelope.jobName, {
@@ -354,6 +364,7 @@ export async function advanceJobChain(completedEnvelope: JobEnvelope): Promise<b
     catch (error) {
       await failJobChain(nextChainState, error instanceof Error ? error : new Error(String(error)))
     }
+
     return true
   }
 
@@ -364,6 +375,7 @@ export async function advanceJobChain(completedEnvelope: JobEnvelope): Promise<b
     await failJobChain(nextChainState, error instanceof Error ? error : new Error(String(error)))
     throw error
   }
+
   return true
 }
 
@@ -374,6 +386,7 @@ export async function advanceJobChain(completedEnvelope: JobEnvelope): Promise<b
  */
 export async function failJobChain(state: ChainEnvelopeState | undefined, error: Error): Promise<void> {
   if (!state) return
+
   const chain = await openChainState(state)
 
   const chains = getLocalChains()
@@ -441,7 +454,7 @@ export class ChainBuilder {
   /**
    * Set the queue connection/driver for this chain (`'sync' | 'memory' | 'database' | 'redis' | 'sqs'`).
    */
-  onConnection(connection: string): this {
+  onConnection(connection: QueueConnectionName): this {
     this.connectionName = connection
     return this
   }
@@ -483,6 +496,7 @@ export class ChainBuilder {
 
     // Testing fake mode
     const { isFaked, getFakeQueue } = await import('./testing')
+
     if (isFaked()) {
       getFakeQueue()?.recordChain(
         normalized.map(step => ({
@@ -511,12 +525,16 @@ export class ChainBuilder {
     const drivers = normalized.map(step => resolveQueueDriver(step.options?.connection ?? driver))
     const firstQueued = drivers.findIndex(connection => connection !== 'sync')
     const initialDelay = this.delaySeconds ?? normalized[0]!.options?.delay
+
     if (firstQueued !== 0) {
       const syncCount = firstQueued === -1 ? normalized.length : firstQueued
+
       for (let i = 0; i < syncCount; i++) {
         const step = normalized[i]!
+
         try {
           await waitForSyncDelay(i === 0 ? initialDelay : step.options?.delay)
+
           if (step.jobInstance) {
             await runWithContextSnapshot(contextSnapshot, async () => {
               await step.jobInstance!.dispatchNow(step.payload)
@@ -546,9 +564,11 @@ export class ChainBuilder {
             },
             error,
           )
+
           if (!hadHandlers) {
             throw error
           }
+
           return { chainId, status: 'failed' }
         }
       }
@@ -559,6 +579,7 @@ export class ChainBuilder {
     const serializableSteps: SerializableChainStep[] = normalized.slice(firstQueued).map((step, offset) => {
       const index = firstQueued + offset
       let inlineJobKey: string | undefined
+
       if (step.jobInstance && (typeof step.jobInstance.handle === 'function' || step.jobInstance.action)) {
         inlineJobKey = `chain:${chainId}:${index}`
         registerInlineJob(inlineJobKey, {
@@ -594,6 +615,7 @@ export class ChainBuilder {
     // Preserve original indexes for the worker and chain handler cleanup.
     const local: LocalChain = { handlers: [...this.catchHandlers], totalSteps: normalized.length }
     const elsewhere = drivers.slice(firstQueued).find(connection => !isProcessLocalDriver(connection))
+
     if (local.handlers.length > 0 || serializableSteps.some(step => step.inlineJobKey)) {
       if (elsewhere) {
         const waits = normalized.reduce((total, step) => total + (step.options?.delay ?? 0), this.delaySeconds ?? 0)
@@ -603,6 +625,7 @@ export class ChainBuilder {
         getLocalChains().own.set(chainId, local)
       }
     }
+
     if (elsewhere && local.handlers.length > 0)
       warnAboutLocalCatch(elsewhere)
 
@@ -621,6 +644,7 @@ export class ChainBuilder {
     }
 
     let traceId: string | undefined
+
     try {
       const { getTraceId } = await import('@stacksjs/router')
       traceId = getTraceId()
@@ -649,6 +673,7 @@ export class ChainBuilder {
     )
 
     const firstDriver = drivers[firstQueued]!
+
     try {
       await dispatchChainEnvelope(firstEnvelope, firstDriver, firstQueue, firstDelay)
     }

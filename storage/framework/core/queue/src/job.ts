@@ -28,6 +28,7 @@ import { acquireUniqueLock, releaseUniqueLock, uniqueLockClaim } from './unique-
 import { emitQueueEvent, hasQueueEventListeners } from './events'
 import { claimDispatchKey, releaseDispatchKey } from './idempotency'
 import { getInlineJob } from './inline-registry'
+import type { QueueConnectionName } from './index'
 import type { JobMiddleware } from './middleware'
 import { runJobMiddleware } from './middleware'
 import { isMissingTableError, missingJobsTableError } from './missing-table'
@@ -57,8 +58,10 @@ function getQueueDriver(): string {
  * be worse than the noise.
  */
 let _warnedAfterCommitNoTx = false
+
 function warnAfterCommitOutsideTransaction(): void {
   if (_warnedAfterCommitNoTx) return
+
   _warnedAfterCommitNoTx = true
   // eslint-disable-next-line no-console
   console.warn(
@@ -118,7 +121,7 @@ export interface JobDispatchOptions {
   /** Encrypt the serialized job payload with `APP_KEY` before persisting. */
   encrypted?: boolean
   /** Override the queue driver / connection for this dispatch. */
-  connection?: string
+  connection?: QueueConnectionName
 }
 
 /** What a dispatch did. `skipped` names why: a used idempotency key, or a held unique lock. */
@@ -253,7 +256,7 @@ class JobBuilder {
   /**
    * Override the queue connection / driver (`'sync' | 'memory' | 'database' | 'redis' | 'sqs'`).
    */
-  onConnection(connection: string): this {
+  onConnection(connection: QueueConnectionName): this {
     this.options.connection = connection
     return this
   }
@@ -339,6 +342,7 @@ class JobBuilder {
       testingModule = undefined
       throw error
     }))
+
     if (isFaked()) {
       getFakeQueue()?.dispatch(this.name, this.payload, this.options)
       return { status: 'queued' }
@@ -405,10 +409,12 @@ class JobBuilder {
     // key we release it if the dispatch below throws, preserving the "failed
     // dispatches are not recorded" contract so a retry can re-claim.
     let claimedKey = false
+
     if (this.options.idempotencyKey) {
       const claim = await claimDispatchKey(this.options.idempotencyKey, this.name, this.options.queue)
       if (claim === 'duplicate')
         return { status: 'skipped', reason: 'idempotency' }
+
       claimedKey = claim === 'claimed'
     }
 
@@ -424,8 +430,10 @@ class JobBuilder {
             await releaseDispatchKey(this.options.idempotencyKey)
           return { status: 'skipped', reason: 'unique' }
         }
+
         uniqueClaim = requestedLock
       }
+
       this.uniqueClaim = uniqueClaim
 
       // Quarantine short-circuit (stacksjs/stacks#1885 / #1984). A job+payload
@@ -447,11 +455,13 @@ class JobBuilder {
           payload: serializeEnvelope(envelope),
           exception: `quarantined: ${this.name}`,
         }, 'poison-detected')
+
         // Dead-lettered is done with: a new copy may be queued.
         if (moved && uniqueClaim) {
           uniqueReleased = true
           await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner)
         }
+
         if (moved)
           return { status: 'queued' }
       }
@@ -460,6 +470,7 @@ class JobBuilder {
       const activeDriver = this.options.connection ? resolveQueueDriver(this.options.connection) : driver
 
       this.assertMiddlewareSupported(activeDriver)
+
       if (activeDriver === 'database') {
         await this.dispatchToDatabase()
       }
@@ -474,6 +485,7 @@ class JobBuilder {
       }
       else if (activeDriver === 'sync') {
         await waitForSyncDelay(this.options.delay)
+
         /*
          * The ambient trace, carried explicitly.
          *
@@ -488,6 +500,7 @@ class JobBuilder {
             uniqueReleased = true
             await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner)
           }
+
           await runJob(this.name, {
             payload: this.payload,
             context: this.options.context,
@@ -541,6 +554,7 @@ class JobBuilder {
         await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(() => {})
       throw err
     }
+
     return { status: 'queued' }
   }
 
@@ -624,6 +638,7 @@ class JobBuilder {
       // wondering why an email never arrived, not by the code that dispatched.
       if (isMissingTableError(error))
         throw missingJobsTableError(this.name, error)
+
       throw error
     }
   }
@@ -950,6 +965,7 @@ export async function resolveJobFile(name: string): Promise<string | null> {
   }
 
   let packageRoot: string | undefined
+
   try {
     const pkgUrl = import.meta.resolve('@stacksjs/defaults/package.json')
     packageRoot = new URL('.', pkgUrl).pathname
@@ -973,6 +989,7 @@ export async function resolveJobFile(name: string): Promise<string | null> {
     if (declared)
       return declared
   }
+
   return null
 }
 
@@ -986,6 +1003,7 @@ const declaredNamesByDirectory = new Map<string, Promise<Map<string, string>>>()
  */
 function declaredJobNames(directory: string): Promise<Map<string, string>> {
   let index = declaredNamesByDirectory.get(directory)
+
   if (!index) {
     index = (async () => {
       const byName = new Map<string, string>()
@@ -994,11 +1012,14 @@ function declaredJobNames(directory: string): Promise<Map<string, string>> {
         return byName
 
       const glob = new Bun.Glob('*.ts')
+
       for await (const file of glob.scan({ cwd: directory, absolute: true, onlyFiles: true })) {
         if (file.endsWith('.d.ts') || file.includes('.test.'))
           continue
+
         const fileName = basename(file, '.ts')
         let declared: unknown
+
         try {
           declared = ((await import(file)).default as { name?: unknown } | undefined)?.name
         }
@@ -1007,19 +1028,24 @@ function declaredJobNames(directory: string): Promise<Map<string, string>> {
           // with its own error; it has no declared name to offer here.
           continue
         }
+
         if (typeof declared !== 'string' || declared === '' || declared === fileName)
           continue
+
         const existing = byName.get(declared)
         if (existing)
           throw new Error(`Jobs ${existing} and ${file} both declare the name "${declared}"; rename one so a dispatch under it has one job to run`)
+
         byName.set(declared, file)
       }
+
       return byName
     })()
     // A failed scan is not remembered, so the next lookup reports it again.
     index.catch(() => declaredNamesByDirectory.delete(directory))
     declaredNamesByDirectory.set(directory, index)
   }
+
   return index
 }
 
@@ -1051,6 +1077,7 @@ export async function jobDefaults(name: string): Promise<{ queue?: string, tries
     const jobPath = await resolveJobFile(name)
     if (!jobPath)
       return {}
+
     type Declared = { queue?: unknown, tries?: unknown, retries?: unknown, backoff?: unknown, retryAfter?: unknown, timeout?: unknown, timeOut?: unknown, lease?: unknown, unique?: unknown, encrypted?: unknown, shouldBeEncrypted?: unknown }
     const exported = (await import(jobPath)).default as Declared | (((...args: unknown[]) => unknown) & { config?: unknown }) | undefined
     // A class job declares its settings on `static config`, the way the
@@ -1130,6 +1157,7 @@ export async function resolveListenerFile(listenerPath: string): Promise<string 
     return null
 
   let packageRoot: string | undefined
+
   try {
     const pkgUrl = import.meta.resolve('@stacksjs/defaults/package.json')
     packageRoot = new URL('.', pkgUrl).pathname
@@ -1143,8 +1171,10 @@ export async function resolveListenerFile(listenerPath: string): Promise<string 
   ]
 
   const canonicalRoots: string[] = []
+
   for (const root of rawRoots) {
     if (!existsSync(root)) continue
+
     try {
       canonicalRoots.push(realpathSync(root))
     }
@@ -1152,21 +1182,26 @@ export async function resolveListenerFile(listenerPath: string): Promise<string 
       canonicalRoots.push(resolve(root))
     }
   }
+
   if (canonicalRoots.length === 0) return null
 
   const isInsideCanonicalRoot = (candidate: string): string | null => {
     if (!existsSync(candidate)) return null
+
     let realCandidate: string
+
     try {
       realCandidate = realpathSync(candidate)
     }
     catch {
       return null
     }
+
     for (const root of canonicalRoots) {
       if (realCandidate.startsWith(`${root}${sep}`))
         return realCandidate
     }
+
     return null
   }
 
@@ -1182,9 +1217,11 @@ export async function resolveListenerFile(listenerPath: string): Promise<string 
   for (const root of canonicalRoots) {
     const candidate = resolve(root, listenerPath)
     if (!candidate.startsWith(`${root}${sep}`)) continue
+
     const verified = isInsideCanonicalRoot(candidate)
     if (verified) return verified
   }
+
   return null
 }
 
@@ -1198,13 +1235,16 @@ export async function runJob(name: string, options: RunJobOptions = {}): Promise
       // Built-in queued event listener executor (from `@stacksjs/events` `shouldQueue: true`).
       if (name === '__stacks_queued_listener__' && options.payload && typeof options.payload === 'object') {
         const meta = options.payload as { listenerPath?: string, event?: string, payload?: unknown }
+
         if (typeof meta.listenerPath === 'string' && meta.listenerPath) {
           const verifiedPath = await resolveListenerFile(meta.listenerPath)
           if (!verifiedPath) {
             throw new Error(`[queue] Refusing to execute unverified or missing listener path: ${meta.listenerPath}`)
           }
+
           const listenerMod = await import(verifiedPath)
           const exported = listenerMod?.default ?? listenerMod
+
           if (exported && typeof exported.handle === 'function') {
             await exported.handle(meta.payload, meta.event)
             return
@@ -1217,6 +1257,7 @@ export async function runJob(name: string, options: RunJobOptions = {}): Promise
         ?? getInlineJob(name)
 
       let jobConfig: any
+
       if (inlineEntry) {
         jobConfig = inlineEntry
       }

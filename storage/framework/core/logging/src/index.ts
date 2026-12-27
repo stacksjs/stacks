@@ -52,6 +52,7 @@ import {
   markReportedRecord,
 } from './transports'
 import { currentTraceContext, flushTraces } from './tracing'
+
 export {
   buildOtlpTracePayload,
   configureTracing,
@@ -67,6 +68,7 @@ export {
   TRACE_CONTEXT_STORAGE_KEY,
   withSpan,
 } from './tracing'
+
 export type {
   RecordedSpan,
   SpanAttributes,
@@ -80,6 +82,18 @@ export type {
 } from './tracing'
 
 export { DEFAULT_LOG_RETENTION_DAYS, pruneDailyLogs } from './retention'
+/**
+ * Augmentation target for named log channels configured in `config/logging.ts`.
+ * Populated via `storage/framework/types/registries.d.ts` with zero codegen.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface LogChannels {}
+
+/** Narrowed union of configured log channel names, or `string` when unaugmented. */
+export type LogChannelName = keyof LogChannels extends never
+  ? string
+  : keyof LogChannels & string
+
 export {
   channel,
   clearChannels,
@@ -149,6 +163,7 @@ function track<T>(p: Promise<T>): Promise<T> {
   // nothing to drain, and `report()` - the error path - must not throw on it.
   if (!p || typeof (p as { then?: unknown }).then !== 'function')
     return Promise.resolve(p)
+
   pendingWrites.add(p)
   // Always detach on settle so the set doesn't grow unbounded.
   p.finally(() => pendingWrites.delete(p)).catch(() => {})
@@ -156,8 +171,10 @@ function track<T>(p: Promise<T>): Promise<T> {
 }
 
 let _flushOnExitRegistered = false
+
 function registerFlushOnExit(): void {
   if (_flushOnExitRegistered) return
+
   _flushOnExitRegistered = true
   // `beforeExit` fires when the event loop empties (a natural exit),
   // and unlike `process.exit()` it can run async work. We drain there.
@@ -203,8 +220,10 @@ interface UnwrittenLine {
 const unwrittenLines = new Set<UnwrittenLine>()
 
 let _syncFlushOnExitRegistered = false
+
 function registerSyncFlushOnExit(): void {
   if (_syncFlushOnExitRegistered) return
+
   _syncFlushOnExitRegistered = true
   // `exit` listeners must be synchronous: the process ends as they return.
   process.on('exit', writeUnwrittenLinesSync)
@@ -216,6 +235,7 @@ function registerSyncFlushOnExit(): void {
  */
 function writeUnwrittenLinesSync(): void {
   if (unwrittenLines.size === 0) return
+
   const json = parseLogFormat(process.env.LOG_FORMAT) === 'json'
   const lines = [...unwrittenLines].map(({ level, message }) => json
     ? safeJsonStringify({ timestamp: new Date().toISOString(), level, message })
@@ -246,6 +266,7 @@ function writeLine(level: LogLevel, message: string, write: (logger: Logger) => 
   return getLogger().then((logger) => {
     // Already printed by the exit listener: writing it again would double it.
     if (!unwrittenLines.delete(line)) return
+
     return write(logger)
   })
 }
@@ -322,10 +343,12 @@ export function suppressedAtCurrentLevel(level: LogLevel): boolean {
 
 function addTransport(candidate: unknown): (() => void) | null {
   const t = candidate as LogTransport | undefined
+
   if (!t || typeof t !== 'object' || typeof t.log !== 'function') {
     process.stderr.write('[logging] Ignoring a transport without a log() function.\n')
     return null
   }
+
   if (typeof t.name !== 'string' || !t.name) {
     process.stderr.write('[logging] Ignoring a transport without a name.\n')
     return null
@@ -350,6 +373,7 @@ function addTransport(candidate: unknown): (() => void) | null {
 export function registerTransport(transport: LogTransport): () => void {
   const detach = addTransport(transport)
   if (!detach) return () => {}
+
   void initLogger()
   return detach
 }
@@ -374,6 +398,7 @@ function deliverToTransports(
   if (targets.length === 0) return
 
   let record: LogRecord
+
   try {
     const rawRecord: LogRecord = {
       level: entry.level,
@@ -385,6 +410,7 @@ function deliverToTransports(
     const processed = runProcessors(rawRecord)
     if (!processed)
       return
+
     record = scrubRecord(processed)
     if (entry.fromReport)
       markReportedRecord(record)
@@ -397,6 +423,7 @@ function deliverToTransports(
   for (const transport of targets) {
     if (transport.level && LEVEL_RANK[record.level] < LEVEL_RANK[transport.level])
       continue
+
     try {
       transport.log(record)
     }
@@ -422,6 +449,7 @@ function reportEntryToErrorReporters(entry: Omit<BufferedLogEntry, 'deliveredTo'
     const processed = runProcessors(rawRecord)
     if (!processed)
       return
+
     forwardRecordToErrorReporters(processed)
   }
   catch {
@@ -489,9 +517,11 @@ const VALID_LEVELS: ReadonlySet<string> = new Set<LogLevel>(['debug', 'info', 's
  */
 export function parseLogLevel(raw: string | undefined, fallback: LogLevel = 'info'): LogLevel {
   if (!raw) return fallback
+
   const v = raw.toLowerCase()
   if (v === 'warn') return 'warning'
   if (VALID_LEVELS.has(v)) return v as LogLevel
+
   process.stderr.write(`[logging] Ignoring invalid LOG_LEVEL="${raw}" (expected: ${[...VALID_LEVELS].join(', ')}); using "${fallback}".\n`)
   return fallback
 }
@@ -518,19 +548,23 @@ let _envLevelParsed: LogLevel | undefined
  */
 export function currentLevel(): LogLevel {
   const raw = process.env.LOG_LEVEL
+
   if (raw) {
     if (raw !== _envLevelRaw) {
       _envLevelRaw = raw
       _envLevelParsed = parseLogLevel(raw)
     }
+
     return _envLevelParsed!
   }
+
   return _configLevel ?? 'info'
 }
 
 /** Parse + validate `LOG_FORMAT`; defaults to json in prod, text in dev. */
 export function parseLogFormat(raw: string | undefined): LogFormat {
   if (raw === 'json' || raw === 'text') return raw
+
   if (raw)
     process.stderr.write(`[logging] Ignoring invalid LOG_FORMAT="${raw}" (expected "json" or "text").\n`)
   return process.env.NODE_ENV === 'production' ? 'json' : 'text'
@@ -556,6 +590,7 @@ export function resolveLogSettings(input: {
   cfgWriteToFile?: boolean
   isProduction?: boolean
 }): ResolvedLogSettings {
+
   const level: LogLevel = input.envLevel
     ? parseLogLevel(input.envLevel)
     : (input.cfgLevel ? parseLogLevel(input.cfgLevel) : 'info')
@@ -586,6 +621,7 @@ export interface NormalizedError {
 export function normalizeError(err: unknown, depth = 0): NormalizedError {
   if (depth > 8)
     return { name: 'Error', message: '[cause chain truncated]' }
+
   if (err instanceof Error) {
     return {
       name: err.name,
@@ -594,10 +630,12 @@ export function normalizeError(err: unknown, depth = 0): NormalizedError {
       cause: err.cause != null ? normalizeError(err.cause, depth + 1) : undefined,
     }
   }
+
   if (typeof err === 'string')
     return { name: 'Error', message: err }
   if (err == null)
     return { name: 'Error', message: String(err) }
+
   try {
     // Walk the object first so embedded Errors survive — a bare
     // `JSON.stringify` would erase them to `{}` (stacksjs/stacks#1956).
@@ -614,10 +652,12 @@ export function normalizeError(err: unknown, depth = 0): NormalizedError {
 export function renderNormalizedError(n: NormalizedError): string {
   let out = n.stack || `${n.name}: ${n.message}`
   let cause = n.cause
+
   while (cause) {
     out += `\n  caused by: ${cause.stack || `${cause.name}: ${cause.message}`}`
     cause = cause.cause
   }
+
   return out
 }
 
@@ -637,11 +677,13 @@ function normalizeContextValue(value: unknown, depth = 0): unknown {
     return value
   if (Array.isArray(value))
     return value.map(v => normalizeContextValue(v, depth + 1))
+
   // Only walk plain objects — class instances (Date, Map, …) keep
   // their existing JSON.stringify behavior.
   const proto = Object.getPrototypeOf(value)
   if (proto !== Object.prototype && proto !== null)
     return value
+
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(value as Record<string, unknown>))
     out[k] = normalizeContextValue(v, depth + 1)
@@ -837,6 +879,7 @@ function configReadySignal(): Promise<{ logging?: LoggingConfigSection } | undef
   const anchored = (globalThis as Record<symbol, unknown>)[CONFIG_READY_KEY]
   if (!anchored || typeof (anchored as Promise<unknown>).then !== 'function')
     return null
+
   return anchored as Promise<{ logging?: LoggingConfigSection } | undefined>
 }
 
@@ -863,6 +906,7 @@ async function resolveSettings(logging: LoggingConfigSection | null, fallbackDir
   // Resolve the log directory: config's `logsPath` dir wins, else the
   // project's storage/logs, else a relative fallback.
   let logDirectory: string | undefined
+
   if (logging?.logsPath) {
     const np = await import('node:path')
     const dir = np.dirname(logging.logsPath)
@@ -871,6 +915,7 @@ async function resolveSettings(logging: LoggingConfigSection | null, fallbackDir
     // rule as the fallback below rather than landing in the cwd.
     logDirectory = np.isAbsolute(dir) ? dir : await projectLogDirectory(dir)
   }
+
   if (!logDirectory)
     logDirectory = fallbackDirectory
   if (!logDirectory)
@@ -912,7 +957,9 @@ async function projectLogDirectory(relativeDir: string): Promise<string> {
 function attachDeclaredTransports(logging: LoggingConfigSection | null): void {
   if (!Array.isArray(logging?.transports))
     return
+
   const newlyAdded: LogTransport[] = []
+
   for (const transport of logging.transports) {
     // Identity-checked: the first init may already have attached these (when
     // config happened to be loaded by then), and a second copy of a transport
@@ -922,11 +969,13 @@ function attachDeclaredTransports(logging: LoggingConfigSection | null): void {
         newlyAdded.push(transport as LogTransport)
     }
   }
+
   if (newlyAdded.length > 0 && _preConfigBuffer.length > 0) {
     for (const entry of _preConfigBuffer) {
       const targets = newlyAdded.filter(t => !entry.deliveredTo.has(t))
       if (targets.length === 0)
         continue
+
       deliverToTransports(entry, targets)
       for (const t of targets)
         entry.deliveredTo.add(t)
@@ -947,14 +996,17 @@ function applyDeclaredScrubbing(logging: LoggingConfigSection | null): void {
   const scrub = logging?.scrub
   if (!scrub || typeof scrub !== 'object')
     return
+
   if (typeof scrub.enabled === 'boolean')
     setScrubbing(scrub.enabled)
   const settings = readScrubSettings(scrub)
   setScrubPathPrefixes(settings.pathPrefixes)
+
   for (const key of settings.keys) {
     const id = key instanceof RegExp ? `re:${key.source}/${key.flags}` : `s:${key}`
     if (_declaredScrubKeys.has(id))
       continue
+
     _declaredScrubKeys.add(id)
     addScrubKeys(key)
   }
@@ -967,12 +1019,15 @@ function applyDeclaredScrubbing(logging: LoggingConfigSection | null): void {
 function applyDeclaredErrorReporting(logging: LoggingConfigSection | null): void {
   if (typeof logging?.reportErrors !== 'boolean')
     return
+
   _reportErrors = logging.reportErrors
   if (!_reportErrors || _preConfigBuffer.length === 0)
     return
+
   for (const entry of _preConfigBuffer) {
     if (entry.level !== 'error' || entry.fromReport || entry.reportedToErrorReporters)
       continue
+
     reportEntryToErrorReporters(entry)
     entry.reportedToErrorReporters = true
   }
@@ -986,6 +1041,7 @@ function applyDeclaredErrorReporting(logging: LoggingConfigSection | null): void
  * process; failures are swallowed because the config layer reports its own.
  */
 let _configApplied: Promise<void> | null = null
+
 function applyConfigWhenReady(): void {
   if (_configApplied) return
 
@@ -1036,6 +1092,7 @@ function applyConfigWhenReady(): void {
     })
     _builtWith = next
     retainDailyLogs(next, logging)
+
     try {
       await (previous as unknown as { flush?: () => Promise<void> }).flush?.()
       await (previous as unknown as { destroy?: () => Promise<void> }).destroy?.()
@@ -1060,6 +1117,7 @@ function applyConfigWhenReady(): void {
 function retainDailyLogs(settings: BuiltSettings, logging: LoggingConfigSection | null): void {
   if (!settings.writeToFile)
     return
+
   keepDailyLogsFor(settings.logDirectory, resolveRetentionDays({ env: process.env.LOG_RETENTION_DAYS, cfg: logging?.retentionDays }))
 }
 
@@ -1104,6 +1162,7 @@ async function initLogger(): Promise<void> {
   // anchor, so by the time this runs there is something to subscribe to.
   void _loggerInitPromise.then(() => {
     applyConfigWhenReady()
+
     if (!_configApplied) {
       _configSettled = true
       _preConfigBuffer.length = 0
@@ -1145,11 +1204,14 @@ function safeJsonStringify(value: unknown, space?: number): string {
     (_key, val) => {
       if (typeof val === 'bigint')
         return val.toString()
+
       if (typeof val === 'object' && val !== null) {
         if (seen.has(val))
           return '[Circular]'
+
         seen.add(val)
       }
+
       return val
     },
     space,
@@ -1184,6 +1246,7 @@ export function formatMessage(...args: unknown[]): string {
         return renderNormalizedError(normalizeError(safeArg))
       if (typeof safeArg === 'object' && safeArg !== null)
         return safeJsonStringify(normalizeContextValue(safeArg))
+
       return String(safeArg)
     }).join(' ')
 
@@ -1323,6 +1386,7 @@ function isLegacyErrorOptions(v: unknown): v is LogErrorOptions {
   // fatal-exit path.
   if (!('shouldExit' in v || 'silent' in v))
     return false
+
   return Object.keys(v).every(k => LEGACY_ERROR_OPTION_KEYS.has(k))
 }
 
@@ -1341,6 +1405,7 @@ export const log: Log = {
       return
 
     const message = formatMessage(...args)
+
     if (suppressed) {
       dispatch('info', message, args)
       return
@@ -1383,6 +1448,7 @@ export const log: Log = {
 
     dispatch('warning', message, context === undefined ? [message] : [message, context])
     const line = scrubLine(message)
+
     // No context → call with a single arg. Passing a nullish second arg makes
     // clarity stringify it and append a stray " undefined" / " null" to the
     // line (e.g. `log.warn('… All data will be lost.')`, or `log.warn(msg,
@@ -1391,6 +1457,7 @@ export const log: Log = {
       await writeLine('warning', line, logger => logger.warn(line))
       return
     }
+
     // Normalize so Errors in the context survive clarity's JSON.stringify
     // (stacksjs/stacks#1956), and scrub sensitive keys when enabled.
     const safeContext = isScrubbingEnabled() ? scrubValue(context) : context
@@ -1430,6 +1497,7 @@ export const log: Log = {
 
     // Resolve the human-readable line.
     let line: string
+
     if (typeof scrubbedMessage === 'string') {
       line = scrubbedMessage
     }
@@ -1451,6 +1519,7 @@ export const log: Log = {
     const safeCtx = Object.keys(mergedCtx).length > 0
       ? (shouldScrub ? scrubValue(mergedCtx) as LogContext : mergedCtx)
       : undefined
+
     if (safeCtx) {
       try {
         line = `${line} ${safeJsonStringify(normalizeContext(safeCtx))}`
@@ -1517,10 +1586,12 @@ export const log: Log = {
         else if (!_configApplied)
           applyConfigWhenReady()
       }
+
       return
     }
 
     const message = formatMessage(...args)
+
     if (suppressed) {
       dispatch('debug', message, args)
       return
@@ -1607,6 +1678,7 @@ export const log: Log = {
     // would create one we don't need. Same for the init-in-flight case;
     // those callers already have a Promise to await.
     if (!_logger && !_loggerInitPromise) return
+
     try {
       const logger = await getLogger()
       // `clarity`'s Logger exposes a `flush()` for transports that buffer.
@@ -1716,6 +1788,7 @@ function statusOf(error: unknown): number | undefined {
     if (typeof e.status === 'number') return e.status
     if (typeof e.statusCode === 'number') return e.statusCode
   }
+
   return undefined
 }
 
@@ -1754,6 +1827,7 @@ export function report(error: unknown, options: ReportOptions = {}): void {
   // so declarative reporting rules govern HTTP, queue, scheduler, and process failures.
   const captured = { ...getLogContext(), ...context, ...(options.label ? { label: options.label } : {}) }
   const prepared = Exceptions.prepareReport(mapped, captured, { skipMap: true })
+
   if (!prepared.shouldReport) {
     track(log.debug(`${message} (suppressed by Exceptions): ${prepared.error.message}`))
     return
@@ -1786,6 +1860,7 @@ export function report(error: unknown, options: ReportOptions = {}): void {
   if (options.label && logContext.label === options.label && !('label' in context))
     delete logContext.label
   _insideReport++
+
   try {
     track(log.error(message, effectiveError, logContext))
   }
@@ -1825,6 +1900,7 @@ function emit(level: 'debug' | 'info' | 'warn' | 'error', event: string, fields:
     ...(w3c?.spanId ? { spanId: w3c.spanId } : {}),
     ...fields,
   }
+
   // The underlying logger handles the dev vs prod formatting; we just
   // pass a single object so it prints as JSON in prod and as a
   // pretty key=value pairs view in dev. `warn` is typed as

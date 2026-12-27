@@ -29,8 +29,9 @@ route.get('/typed/login', 'Actions/Auth/LoginAction')
 // Not every action file ends in `Action`; the union is the real list, not a
 // pattern, so these have to work too.
 route.get('/typed/models', 'Actions/Dashboard/Models/GetModels')
-// Controllers stay a pattern - the method half is a member name, not a file.
+// Controllers are derived from the controllers barrel (public methods only).
 route.get('/typed/query', 'Controllers/QueryController@getStats')
+route.get('/typed/query-short', 'QueryController@getStats')
 
 export function badActions(): void {
   // @ts-expect-error typo'd action: no such file
@@ -38,6 +39,12 @@ export function badActions(): void {
 
   // @ts-expect-error right shape, still not an action this app has
   route.get('/typed/y', 'Actions/Totally/MadeUpAction')
+
+  // @ts-expect-error typo'd controller method on an existing controller
+  route.get('/typed/z', 'Controllers/QueryController@getStatz')
+
+  // @ts-expect-error controller does not exist in the barrel
+  route.get('/typed/w', 'Controllers/MissingController@index')
 }
 
 // ── middleware aliases ────────────────────────────────────────────────────

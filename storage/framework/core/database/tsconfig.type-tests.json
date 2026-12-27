@@ -1,0 +1,16 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "declaration": false,
+    "declarationMap": false,
+    "isolatedDeclarations": false,
+    "noEmit": true
+  },
+  "include": [
+    "tests/*.test-d.ts",
+    "../../types/**/*.d.ts"
+  ],
+  "exclude": [
+    "dist/**"
+  ]
+}
