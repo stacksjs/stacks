@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { AIModelName } from './models'
 import type {
   AIMessage,
   AIProvider,
@@ -41,7 +42,7 @@ export interface CompleteInput {
   /** Use this driver instead of `ai.completion.driver` / `ai.default`. */
   driver?: AIProvider
   /** Use this model instead of the fast tier. */
-  model?: string
+  model?: AIModelName
   /** Optional tenant/user cache partition key so shared-process caches never bleed across accounts. */
   cacheScope?: string
 }

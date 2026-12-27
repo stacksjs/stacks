@@ -1,0 +1,108 @@
+import type { AIDriver, AIModelName, ConfiguredAIClient, InferJsonSchema } from '../src'
+import { defineTool, getModelPricing } from '../src'
+
+const claude: AIModelName = 'claude-sonnet-5-5'
+const openai: AIModelName = 'gpt-5-mini'
+const bedrock: AIModelName = 'anthropic.claude-haiku-4-5'
+const local: AIModelName = 'llama3.2:latest'
+void [claude, openai, bedrock, local, getModelPricing('claude-opus-5-5')]
+
+// ── AIDriver.embed narrows single vs batch return types ───────────────────
+
+export async function checkEmbed(driver: AIDriver): Promise<void> {
+  if (!driver.embed) return
+  const single: number[] = await driver.embed('hello')
+  const batch: number[][] = await driver.embed(['hello', 'world'] as const)
+  void [single, batch]
+}
+
+// ── defineTool infers args from literal JSON Schema without codegen ───────
+
+const weatherTool = defineTool({
+  description: 'Fetch weather forecast',
+  schema: {
+    type: 'object',
+    properties: {
+      city: { type: 'string' },
+      units: { enum: ['celsius', 'fahrenheit'] },
+      days: { type: 'integer' },
+      tags: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['city'],
+  },
+  execute(args) {
+    const city: string = args.city
+    const units: 'celsius' | 'fahrenheit' | undefined = args.units
+    const days: number | undefined = args.days
+    const tags: string[] | undefined = args.tags
+    // @ts-expect-error misspelled property rejected on inferred schema args
+    void args.ctiy
+    return { city, units, days, tags }
+  },
+})
+
+const paramTool = defineTool({
+  parameters: {
+    type: 'object',
+    properties: {
+      id: { type: 'number' },
+    },
+    required: ['id'],
+  },
+  execute(args) {
+    const id: number = args.id
+    return id
+  },
+})
+
+const explicitTool = defineTool<{ query: string }, number>({
+  schema: { type: 'object' },
+  execute(args) {
+    const q: string = args.query
+    return q.length
+  },
+})
+
+void [weatherTool, paramTool, explicitTool]
+
+// ── generateObject infers data from literal schema or explicit generic ────
+
+export async function checkGenerateObject(client: ConfiguredAIClient, runtimeSchema: Record<string, unknown>): Promise<void> {
+  const inferred = await client.generateObject(
+    [{ role: 'user', content: 'Rate this item' }],
+    {
+      type: 'object',
+      properties: {
+        summary: { type: 'string' },
+        score: { type: 'number' },
+        verdict: { enum: ['pass', 'fail'] },
+      },
+      required: ['summary', 'verdict'],
+    },
+  )
+
+  const summary: string = inferred.data.summary
+  const score: number | undefined = inferred.data.score
+  const verdict: 'pass' | 'fail' = inferred.data.verdict
+  // @ts-expect-error verdict cannot be an arbitrary string
+  const badVerdict: 'maybe' = inferred.data.verdict
+  void [summary, score, verdict, badVerdict]
+
+  const explicit = await client.generateObject<{ ok: boolean }>(
+    [{ role: 'user', content: 'Check' }],
+    runtimeSchema,
+  )
+  const ok: boolean = explicit.data.ok
+  void ok
+}
+
+type SampleInferred = InferJsonSchema<{
+  readonly type: 'object'
+  readonly properties: {
+    readonly kind: { readonly const: 'invoice' }
+    readonly total: { readonly type: 'number' }
+  }
+  readonly required: readonly ['kind', 'total']
+}>
+const sample: SampleInferred = { kind: 'invoice', total: 42 }
+void sample

@@ -5,6 +5,8 @@
  * tool execution, schema-validated tool registries, `AbortSignal`, accumulated
  * token usage, and per-step lifecycle hooks.
  */
+import type { AIModelName } from './models'
+import type { InferJsonSchema, TypedJsonSchema } from './schema'
 import type {
   AIMessage,
   AIResult,
@@ -40,11 +42,32 @@ export interface AgentToolDefinition<TArgs = Record<string, unknown>, TResult = 
 export type AgentToolRegistry = Record<string, AgentToolDefinition<any, any>>
 
 /**
- * Define a typed agent tool without losing `TArgs` or `TResult` inference.
+ * Define a typed agent tool. When a literal JSON Schema is supplied via
+ * `schema` or `parameters` without explicit type arguments, `args` is inferred
+ * directly from the schema via {@link InferJsonSchema}.
  */
+export function defineTool<const TSchema extends TypedJsonSchema, TResult = unknown>(
+  definition: {
+    description?: string
+    schema: TSchema
+    parameters?: never
+    execute: (args: InferJsonSchema<TSchema>, ctx: AgentToolContext) => Promise<TResult> | TResult
+  },
+): AgentToolDefinition<InferJsonSchema<TSchema>, TResult>
+export function defineTool<const TSchema extends TypedJsonSchema, TResult = unknown>(
+  definition: {
+    description?: string
+    parameters: TSchema
+    schema?: never
+    execute: (args: InferJsonSchema<TSchema>, ctx: AgentToolContext) => Promise<TResult> | TResult
+  },
+): AgentToolDefinition<InferJsonSchema<TSchema>, TResult>
 export function defineTool<TArgs = Record<string, unknown>, TResult = unknown>(
   definition: AgentToolDefinition<TArgs, TResult>,
-): AgentToolDefinition<TArgs, TResult> {
+): AgentToolDefinition<TArgs, TResult>
+export function defineTool(
+  definition: AgentToolDefinition<any, any>,
+): AgentToolDefinition<any, any> {
   return definition
 }
 
@@ -92,11 +115,11 @@ export interface RunAgentOptions {
   /** Cancel the agent loop and in-flight calls/tools. */
   signal?: AbortSignal
   /** Model override forwarded to `client.generate`. */
-  model?: string
+  model?: AIModelName
   maxTokens?: number
   temperature?: number
   topP?: number
-  stop?: string | string[]
+  stop?: string | readonly string[]
   usageMetadata?: Record<string, unknown>
   /** Hook fired after every completed step (including the final step). */
   onStepFinish?: (step: AgentStepResult) => void | Promise<void>

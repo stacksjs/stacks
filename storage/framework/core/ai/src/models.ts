@@ -52,7 +52,7 @@ export interface ModelPricingRate {
  *
  * From https://platform.claude.com/docs/en/about-claude/pricing, 2026-12-22.
  */
-export const ANTHROPIC_MODEL_PRICING: Record<string, ModelPricingRate> = {
+export const ANTHROPIC_MODEL_PRICING = {
   'claude-fable-5-2': { inputPerMillion: 8, outputPerMillion: 40 },
   'claude-mythos-5-2': { inputPerMillion: 8, outputPerMillion: 40 },
   'claude-fable-5-1': { inputPerMillion: 10, outputPerMillion: 50 },
@@ -85,4 +85,46 @@ export const ANTHROPIC_MODEL_PRICING: Record<string, ModelPricingRate> = {
   'claude-3-5-haiku': { inputPerMillion: 0.8, outputPerMillion: 4 },
   'claude-3-opus': { inputPerMillion: 15, outputPerMillion: 75 },
   'claude-3-haiku': { inputPerMillion: 0.25, outputPerMillion: 1.25 },
-}
+} as const satisfies Record<string, ModelPricingRate>
+
+export type KnownAnthropicModel = keyof typeof ANTHROPIC_MODEL_PRICING
+
+export type KnownOpenAIModel =
+  | 'gpt-5'
+  | 'gpt-5-mini'
+  | 'gpt-5-nano'
+  | 'gpt-5.4-mini'
+  | 'gpt-5.4-nano'
+  | 'gpt-4.1'
+  | 'gpt-4.1-mini'
+  | 'gpt-4.1-nano'
+  | 'gpt-4o'
+  | 'gpt-4o-mini'
+  | 'gpt-4-turbo'
+  | 'o1'
+  | 'o1-pro'
+  | 'o1-mini'
+  | 'o3'
+  | 'o3-pro'
+  | 'o3-mini'
+  | 'o4-mini'
+  | 'text-embedding-3-small'
+  | 'text-embedding-3-large'
+  | typeof DEFAULT_OPENAI_IMAGE_MODEL
+  | 'gpt-image-2.6-sunburst'
+
+export type KnownBedrockModel =
+  | typeof DEFAULT_BEDROCK_FAST_MODEL
+  | `anthropic.${KnownAnthropicModel}`
+  | 'amazon.nova-pro-v1:0'
+  | 'amazon.nova-lite-v1:0'
+  | 'amazon.nova-micro-v1:0'
+  | 'meta.llama3-70b-instruct-v1:0'
+
+/**
+ * Known AI model identifiers across Anthropic, OpenAI, and Bedrock, with an
+ * open string branch so custom, dated, or local Ollama model ids continue to
+ * type-check while built-in ids autocomplete.
+ */
+// eslint-disable-next-line ts/no-empty-object-type
+export type AIModelName = KnownAnthropicModel | KnownOpenAIModel | KnownBedrockModel | (string & {})

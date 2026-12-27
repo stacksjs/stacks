@@ -5,7 +5,7 @@
  * Supports chat completions, streaming, and embeddings.
  */
 
-import type { AIDriver, AIDriverConfig, AIMessage, AIResult, AIStreamEvent, AIToolCall, ChatCompletionOptions, EmbeddingsResponse, OpenAIAPIResponse } from '../../types'
+import type { AIDriver, AIDriverConfig, AIEmbedFn, AIMessage, AIResult, AIStreamEvent, AIToolCall, ChatCompletionOptions, EmbeddingsResponse, OpenAIAPIResponse } from '../../types'
 import type { OpenAIImageOptions } from '../../utils/openai-image'
 import { openaiImageParameters } from '../../utils/openai-image'
 import { openaiLimits } from '../../utils/request-shape'
@@ -137,7 +137,7 @@ export function createOpenAIDriver(config: OpenAIDriverConfig): AIDriver {
       }
     },
 
-    async embed(input: string | string[]): Promise<number[] | number[][]> {
+    embed: (async (input: string | readonly string[]): Promise<number[] | number[][]> => {
       if (!apiKey) {
         throw new Error('OpenAI API key not set. Configure your API key in settings.')
       }
@@ -165,7 +165,7 @@ export function createOpenAIDriver(config: OpenAIDriverConfig): AIDriver {
         return orderedEmbeddings(data.data, input.length)
       }
       return data.data[0]!.embedding
-    },
+    }) as AIEmbedFn,
   }
 }
 

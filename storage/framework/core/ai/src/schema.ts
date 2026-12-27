@@ -90,8 +90,10 @@ export function compileSafePattern(pattern: string): RegExp {
   return compiled
 }
 
+export type JsonSchemaType = 'string' | 'number' | 'integer' | 'boolean' | 'null' | 'array' | 'object'
+
 export interface JsonSchemaObject {
-  type?: string | readonly string[]
+  type?: JsonSchemaType | readonly JsonSchemaType[] | (string & {}) | readonly string[]
   const?: unknown
   enum?: readonly unknown[]
   pattern?: string
@@ -104,13 +106,74 @@ export interface JsonSchemaObject {
   maxItems?: number
   items?: JsonSchemaObject
   required?: readonly string[]
-  properties?: Record<string, JsonSchemaObject>
+  properties?: Readonly<Record<string, JsonSchemaObject>>
   additionalProperties?: boolean | JsonSchemaObject
   allOf?: readonly JsonSchemaObject[]
   anyOf?: readonly JsonSchemaObject[]
   oneOf?: readonly JsonSchemaObject[]
   [key: string]: unknown
 }
+
+/**
+ * Constrained JSON Schema literal shape (without a bare index signature) used
+ * to distinguish literal schemas passed for compile-time inference from
+ * explicit target data types in generic overloads like `defineTool` and
+ * `generateObject`.
+ */
+export type TypedJsonSchema =
+  | { readonly type: JsonSchemaType | readonly JsonSchemaType[], readonly description?: string }
+  | { readonly properties: Readonly<Record<string, JsonSchemaObject>>, readonly required?: readonly string[], readonly description?: string }
+  | { readonly enum: readonly unknown[], readonly description?: string }
+  | { readonly const: unknown, readonly description?: string }
+  | { readonly anyOf: readonly JsonSchemaObject[], readonly description?: string }
+  | { readonly oneOf: readonly JsonSchemaObject[], readonly description?: string }
+
+type InferPrimitiveJsonType<T> =
+  T extends 'string' ? string
+    : T extends 'number' | 'integer' ? number
+      : T extends 'boolean' ? boolean
+        : T extends 'null' ? null
+          : T extends 'array' ? unknown[]
+            : T extends 'object' ? Record<string, unknown>
+              : unknown
+
+type SimplifySchema<T> = { [K in keyof T]: T[K] } & {}
+
+type InferObjectSchema<
+  Props extends Readonly<Record<string, JsonSchemaObject>>,
+  Req extends string,
+> = string extends keyof Props
+  ? Record<string, unknown>
+  : SimplifySchema<
+      { [K in keyof Props & Req]: InferJsonSchema<Props[K]> }
+      & { [K in Exclude<keyof Props, Req>]?: InferJsonSchema<Props[K]> }
+    >
+
+/**
+ * Zero-codegen TypeScript type inference for the constrained JSON Schema
+ * vocabulary validated by {@link validateSchema}.
+ */
+export type InferJsonSchema<S> =
+  S extends { readonly const: infer C }
+    ? C
+    : S extends { readonly enum: readonly (infer E)[] }
+      ? E
+      : S extends { readonly anyOf: readonly (infer U)[] }
+        ? InferJsonSchema<U>
+        : S extends { readonly oneOf: readonly (infer U)[] }
+          ? InferJsonSchema<U>
+          : S extends { readonly properties: infer Props extends Readonly<Record<string, JsonSchemaObject>> }
+            ? InferObjectSchema<
+                Props,
+                S extends { readonly required: readonly (infer R extends string)[] } ? R : never
+              >
+            : S extends { readonly type: 'array', readonly items: infer Item }
+              ? Array<InferJsonSchema<Item>>
+              : S extends { readonly type: readonly (infer T)[] }
+                ? InferPrimitiveJsonType<T>
+                : S extends { readonly type: infer T extends JsonSchemaType }
+                  ? InferPrimitiveJsonType<T>
+                  : Record<string, unknown>
 
 export function validateSchema(value: unknown, schema: JsonSchemaObject, path = '$', depth = 0): string[] {
   if (depth > MAX_SCHEMA_DEPTH)

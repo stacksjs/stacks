@@ -256,7 +256,7 @@ export function createAIClient(config: ConfiguredAIOptions, override?: AIProvide
     stream(promptOrMessages, options = {}) {
       return streamText(streamEvents(promptOrMessages, options))
     },
-    async generateObject<T>(messages: AIMessage[], schema: Record<string, unknown>, options: GenerateObjectOptions = {}) {
+    generateObject: (async (messages: AIMessage[], schema: Record<string, unknown>, options: GenerateObjectOptions = {}) => {
       const { attempts = 2, system, ...completionOptions } = options
       const history = [...messages]
       let lastError: Error | undefined
@@ -274,7 +274,7 @@ export function createAIClient(config: ConfiguredAIOptions, override?: AIProvide
           const errors = validateSchema(data, schema)
           if (errors.length)
             throw new Error(`AI response failed schema validation: ${errors.slice(0, 8).join('; ')}`)
-          return { data: data as T, result }
+          return { data, result }
         }
         catch (error) {
           lastError = error instanceof Error ? error : new Error(String(error))
@@ -288,7 +288,7 @@ export function createAIClient(config: ConfiguredAIOptions, override?: AIProvide
         }
       }
       throw lastError ?? new Error('AI object generation failed')
-    },
+    }) as ConfiguredAIClient['generateObject'],
     runAgent(options: Omit<RunAgentOptions, 'client'>): Promise<AgentRunResult> {
       return runAgent({ ...options, client })
     },
@@ -415,9 +415,9 @@ export function createFallbackAIClient(
     generate(messages, callOptions) {
       return tryClients(c => c.generate(messages, callOptions), callOptions?.signal)
     },
-    generateObject<T>(messages: AIMessage[], schema: Record<string, unknown>, callOptions?: GenerateObjectOptions) {
-      return tryClients(c => c.generateObject<T>(messages, schema, callOptions), callOptions?.signal)
-    },
+    generateObject: ((messages: AIMessage[], schema: Record<string, unknown>, callOptions?: GenerateObjectOptions) => {
+      return tryClients(c => c.generateObject(messages, schema, callOptions), callOptions?.signal)
+    }) as ConfiguredAIClient['generateObject'],
     streamEvents: streamEventsWithFallback,
     stream(promptOrMessages, callOptions = {}) {
       return streamText(streamEventsWithFallback(promptOrMessages, callOptions))

@@ -3,6 +3,8 @@
  *
  * Shared type definitions for AI drivers and agents.
  */
+import type { AIModelName } from './models'
+import type { InferJsonSchema, TypedJsonSchema } from './schema'
 
 export interface AIMessage {
   role: 'user' | 'assistant' | 'system'
@@ -37,17 +39,23 @@ export interface AIToolResult {
   isError?: boolean
 }
 
+export interface AIEmbedFn {
+  (input: string): Promise<number[]>
+  (input: readonly string[]): Promise<number[][]>
+  (input: string | readonly string[]): Promise<number[] | number[][]>
+}
+
 export interface AIDriver {
   name: string
   process: (command: string, context: string, history: AIMessage[]) => Promise<string>
   stream?: (command: string, context: string, history: AIMessage[]) => AsyncGenerator<string>
-  embed?: (input: string | string[]) => Promise<number[] | number[][]>
+  embed?: AIEmbedFn
 }
 
 export interface AIDriverConfig {
   apiKey?: string
   baseUrl?: string
-  model?: string
+  model?: AIModelName
   maxTokens?: number
 }
 
@@ -104,7 +112,7 @@ export type AIResponseFormat =
     }
 
 export interface ChatCompletionOptions {
-  model?: string
+  model?: AIModelName
   maxTokens?: number
   /**
    * Cancels the request. The HTTP drivers (Anthropic, OpenAI, Ollama) abort
@@ -125,14 +133,14 @@ export interface ChatCompletionOptions {
   /** Left out for models that refuse sampling settings (Claude since Opus 4.7, OpenAI's reasoning models). */
   temperature?: number
   topP?: number
-  stop?: string | string[]
+  stop?: string | readonly string[]
   stream?: boolean
   /**
    * Tools / functions the model can call (stacksjs/stacks#1878 A-1).
    * OpenAI threads as `tools` directly; Anthropic threads as
    * `tools` (Claude 3.5+) — the cross-driver shape is the same.
    */
-  tools?: AITool[]
+  tools?: readonly AITool[]
   /**
    * Force the model to call a specific tool, or any tool, or no
    * tool. OpenAI semantics. On Anthropic, current models (Opus 5.5,
@@ -278,12 +286,12 @@ export interface MCPConfig {
 
 // AI module config (used by @stacksjs/config)
 export interface AIConfig {
-  default?: AIProvider | string
-  models?: string[]
+  default?: AIProvider | AIModelName
+  models?: AIModelName[]
   completion?: {
     enabled?: boolean
     driver?: AIProvider
-    model?: string
+    model?: AIModelName
     maxTokens?: number
   }
   drivers?: {
@@ -336,11 +344,18 @@ export interface ConfiguredAIClient {
   provider: AIProvider
   configuration: AIProviderConfiguration
   generate: (messages: AIMessage[], options?: ChatCompletionOptions & { system?: string }) => Promise<AIResult>
-  generateObject: <T>(
-    messages: AIMessage[],
-    schema: Record<string, unknown>,
-    options?: GenerateObjectOptions,
-  ) => Promise<{ data: T, result: AIResult }>
+  generateObject: {
+    <const TSchema extends TypedJsonSchema>(
+      messages: AIMessage[],
+      schema: TSchema,
+      options?: GenerateObjectOptions,
+    ): Promise<{ data: InferJsonSchema<TSchema>, result: AIResult }>
+    <T = unknown>(
+      messages: AIMessage[],
+      schema: Record<string, unknown>,
+      options?: GenerateObjectOptions,
+    ): Promise<{ data: T, result: AIResult }>
+  }
   stream: (
     promptOrMessages: string | AIMessage[],
     options?: ChatCompletionOptions & { system?: string },

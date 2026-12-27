@@ -5,7 +5,7 @@
  * Supports chat completions, streaming, and embeddings.
  */
 
-import type { AIDriver, AIDriverConfig, AIMessage, AIResult, AIStreamEvent, AIToolCall, ChatCompletionOptions, OllamaAPIResponse } from '../../types'
+import type { AIDriver, AIDriverConfig, AIEmbedFn, AIMessage, AIResult, AIStreamEvent, AIToolCall, ChatCompletionOptions, OllamaAPIResponse } from '../../types'
 import { fetchWithDeadline } from '../../utils/deadline'
 import { ndjson, streamText } from '../../utils/stream'
 import { parseToolArguments, toOllamaMessages } from '../../utils/tools'
@@ -105,7 +105,7 @@ export function createOllamaDriver(config: OllamaDriverConfig = {}): AIDriver {
       }
     },
 
-    async embed(input: string | string[]): Promise<number[] | number[][]> {
+    embed: (async (input: string | readonly string[]): Promise<number[] | number[][]> => {
       const inputs = Array.isArray(input) ? input : [input]
       const response = await fetchWithDeadline(`${host}/api/embed`, {
         method: 'POST',
@@ -124,7 +124,7 @@ export function createOllamaDriver(config: OllamaDriverConfig = {}): AIDriver {
       const data = (await response.json()) as { embeddings?: number[][], embedding?: number[] }
       const embeddings = data.embeddings ?? (data.embedding ? [data.embedding] : [])
       return Array.isArray(input) ? embeddings : (embeddings[0] ?? [])
-    },
+    }) as AIEmbedFn,
   }
 }
 

@@ -1,3 +1,4 @@
+import type { AIModelName } from './models'
 import type { ConfiguredAIOptions } from './types'
 import { validateEmbedding } from './durable-retrieval'
 import { resolveAIProvider } from './client'
@@ -8,11 +9,11 @@ export interface ConfiguredEmbeddingClient {
   model: string
   provider: 'openai' | 'ollama'
   dimensions?: number
-  embed: (texts: string[], options?: { signal?: AbortSignal }) => Promise<number[][]>
-  embedWithUsage: (texts: string[], options?: { signal?: AbortSignal }) => Promise<EmbeddingBatch>
+  embed: (texts: readonly string[], options?: { signal?: AbortSignal }) => Promise<number[][]>
+  embedWithUsage: (texts: readonly string[], options?: { signal?: AbortSignal }) => Promise<EmbeddingBatch>
 }
 /** Explicit embedding provider overrides a chat-only default; credentials stay in server config. */
-export function createConfiguredEmbeddingClient(config: ConfiguredAIOptions, options: { provider?: 'openai' | 'ollama', model?: string, dimensions?: number, timeoutMs?: number } = {}): ConfiguredEmbeddingClient {
+export function createConfiguredEmbeddingClient(config: ConfiguredAIOptions, options: { provider?: 'openai' | 'ollama', model?: AIModelName, dimensions?: number, timeoutMs?: number } = {}): ConfiguredEmbeddingClient {
   const selected = options.provider ?? resolveAIProvider(config)
   if (selected !== 'openai' && selected !== 'ollama') throw new Error(`Embeddings are not implemented for ${selected}. Configure an OpenAI or Ollama embedding provider.`)
   const driver = config.drivers?.[selected] ?? {}
@@ -27,7 +28,7 @@ export function createConfiguredEmbeddingClient(config: ConfiguredAIOptions, opt
   const url = new URL(baseUrl)
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new TypeError('Embedding base URL must be a credential-free HTTP(S) endpoint without query or fragment')
   if (selected === 'openai' && url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) throw new TypeError('Credential-bearing embedding endpoints require HTTPS except on loopback')
-  const embedWithUsage = async (texts: string[], request: { signal?: AbortSignal } = {}): Promise<EmbeddingBatch> => {
+  const embedWithUsage = async (texts: readonly string[], request: { signal?: AbortSignal } = {}): Promise<EmbeddingBatch> => {
       if (!Array.isArray(texts) || !texts.length || texts.length > 64 || texts.some(text => typeof text !== 'string' || !text.trim() || text.length > 16000)) throw new TypeError('Embed between one and 64 bounded text chunks')
       const deadline = AbortSignal.timeout(timeoutMs)
       const signal = request.signal ? AbortSignal.any([request.signal, deadline]) : deadline

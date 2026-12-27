@@ -1,7 +1,7 @@
 /**
  * AI Model Pricing, Cost Calculation & Per-Tenant Budget Guard.
  */
-import type { ModelPricingRate } from './models'
+import type { AIModelName, ModelPricingRate } from './models'
 import type { UsageRecord } from './utils/usage'
 import process from 'node:process'
 import { ANTHROPIC_MODEL_PRICING } from './models'
@@ -56,7 +56,7 @@ const customPricing = new Map<string, ModelPricingRate>()
 /**
  * Register or override pricing rates for a model identifier.
  */
-export function registerModelPricing(model: string, rates: ModelPricingRate): void {
+export function registerModelPricing(model: AIModelName, rates: ModelPricingRate): void {
   if (!model || !model.trim())
     throw new Error('Model name is required to register pricing')
   if (
@@ -99,7 +99,7 @@ const SAME_MODEL_SUFFIX = /^(?:[-@]\d{4,}.*|-v\d.*|:.*|-latest|-preview)$/
  * then exact built-in entries, then Bedrock-prefix-stripped names, then
  * longest prefix matches (e.g. dated model snapshots like `gpt-4o-2024-08-06`).
  */
-export function getModelPricing(model: string): ModelPricingRate | undefined {
+export function getModelPricing(model: AIModelName): ModelPricingRate | undefined {
   const normalized = normalizeModelLookup(model)
   if (!normalized)
     return undefined

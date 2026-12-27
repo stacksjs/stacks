@@ -57,6 +57,7 @@ export * from './router-mcp'
 export * from './dev-mcp'
 
 export * from './models'
+export type { InferJsonSchema, JsonSchemaObject, JsonSchemaType, TypedJsonSchema } from './schema'
 
 // AWS Bedrock utilities
 export * from './utils/client-bedrock'
