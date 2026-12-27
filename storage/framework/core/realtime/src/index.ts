@@ -40,8 +40,16 @@ export type { ClusterEnvelope, ClusterPubSubTransport, MemoryClusterBroker, Redi
 export { emit, emitToUser, emitToUsers } from './emit'
 export type { EmitOptions } from './emit'
 export { channel, channel as createChannel, Channel as StacksChannel } from './channel'
+/**
+ * Augmentation target mapping named application broadcasts to their payload
+ * types (zero codegen). Augment via `declare module '@stacksjs/realtime'` so
+ * `runBroadcast()` and `dispatchBroadcast()` type-check names and payloads.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface BroadcastRegistry {}
+
 export { broadcast as dispatchBroadcast, runBroadcast, Broadcast as LegacyBroadcast } from './broadcast'
-export type { BroadcastInstance } from './broadcast'
+export type { BroadcastInstance, BroadcastName, BroadcastPayload } from './broadcast'
 // Dead-socket detection and slow-consumer handling are the broadcast
 // server's own: pass `websocket: { idleTimeout, sendPings,
 // backpressureLimit, closeOnBackpressureLimit }` to `createServer()`.

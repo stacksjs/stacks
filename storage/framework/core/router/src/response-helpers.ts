@@ -717,6 +717,37 @@ export function isSameOriginUrl(candidate: string, requestUrl: string): boolean 
  * `.route()`, and `.intended()`, serializing flash payloads as `Set-Cookie`
  * headers that survive the redirect.
  */
+/** Common HTTP redirect status codes with literal autocomplete. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type RedirectStatus = 301 | 302 | 303 | 307 | 308 | (number & {})
+
+/** Common HTTP response header names with literal autocomplete. */
+export type KnownResponseHeader =
+  | 'Cache-Control'
+  | 'Content-Disposition'
+  | 'Content-Encoding'
+  | 'Content-Language'
+  | 'Content-Length'
+  | 'Content-Security-Policy'
+  | 'Content-Type'
+  | 'ETag'
+  | 'Expires'
+  | 'Last-Modified'
+  | 'Link'
+  | 'Location'
+  | 'Referrer-Policy'
+  | 'Retry-After'
+  | 'Set-Cookie'
+  | 'Strict-Transport-Security'
+  | 'Vary'
+  | 'X-Content-Type-Options'
+  | 'X-Frame-Options'
+  | 'X-RateLimit-Limit'
+  | 'X-RateLimit-Remaining'
+  | 'X-Request-Id'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 export class RedirectResponse extends Response {
   private _flashData: Record<string, unknown> = {}
   private _flashInput?: Record<string, unknown>
@@ -724,7 +755,7 @@ export class RedirectResponse extends Response {
   private _customCookies: string[] = []
   private _request?: Request
 
-  constructor(location: string, status = 302, headers?: HeadersInit, request?: Request) {
+  constructor(location: string, status: RedirectStatus = 302, headers?: HeadersInit, request?: Request) {
     const h = new Headers(headers)
     h.set('Location', location)
     super(null, { status, headers: h })
@@ -756,6 +787,8 @@ export class RedirectResponse extends Response {
   }
 
   /** Flash a key/value pair (or object of key/value pairs) onto the redirect response. */
+  with(key: string, value: unknown): this
+  with(data: Record<string, unknown>): this
   with(keyOrData: string | Record<string, unknown>, value?: unknown): this {
     if (typeof keyOrData === 'string') {
       this._flashData[keyOrData] = value
@@ -844,8 +877,8 @@ export class RedirectResponse extends Response {
     return this
   }
 
-  /** Set an arbitrary response header. */
-  header(name: string, value: string): this {
+  /** Set a response header. */
+  header(name: KnownResponseHeader, value: string): this {
     this.headers.set(name, value)
     return this
   }
@@ -854,7 +887,7 @@ export class RedirectResponse extends Response {
 /**
  * Create a fluent {@link RedirectResponse}.
  */
-export function redirect(location = '/', status = 302, headers?: HeadersInit): RedirectResponse {
+export function redirect(location = '/', status: RedirectStatus = 302, headers?: HeadersInit): RedirectResponse {
   return new RedirectResponse(location, status, headers)
 }
 

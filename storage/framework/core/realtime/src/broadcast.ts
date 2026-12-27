@@ -1,4 +1,5 @@
 import type { BroadcastEvent, ChannelType } from 'ts-broadcasting'
+import type { BroadcastRegistry } from './index'
 import process from 'node:process'
 import { log } from '@stacksjs/logging'
 import { getServer } from './server-instance'
@@ -41,14 +42,22 @@ async function scanBroadcastFiles(appDir: string, forceRefresh = false): Promise
   }
 }
 
-export interface BroadcastInstance {
+/** Broadcast name with autocomplete from augmented `BroadcastRegistry`. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type BroadcastName = (keyof BroadcastRegistry & string) | (string & {})
+
+/** Payload type for a registered broadcast name, or `unknown` when unregistered. */
+export type BroadcastPayload<TName extends string> =
+  TName extends keyof BroadcastRegistry ? BroadcastRegistry[TName] : unknown
+
+export interface BroadcastInstance<TPayload = unknown> {
   channel?: () => string | string[]
   broadcastOn?: () => string | string[]
   event?: () => string
   broadcastAs?: () => string
-  data?: () => any
-  broadcastWith?: () => any
-  handle?: (payload?: any) => Promise<void> | void
+  data?: () => TPayload
+  broadcastWith?: () => TPayload
+  handle?: (payload?: TPayload) => Promise<void> | void
 }
 
 /**
@@ -73,7 +82,7 @@ export class Broadcast {
   /**
    * Subscribe to a channel
    */
-  subscribe(channel: string, callback: (data: any) => void): void {
+  subscribe<TPayload = unknown>(channel: string, callback: (data: TPayload) => void): void {
     // Subscription is client-side, not server-side
     // This is handled by BroadcastClient
     log.warn('Broadcast.subscribe() is a client-side operation. Use BroadcastClient instead.')
@@ -95,7 +104,7 @@ export class Broadcast {
    * to, and the replay buffer records the message (when configured) via
    * the hook `setServer()` installs.
    */
-  broadcast(channel: string, event: string, data?: any, type: ChannelType = 'public'): void {
+  broadcast<TPayload = unknown>(channel: string, event: string, data?: TPayload, type: ChannelType = 'public'): void {
     const server = getServer()
 
     if (!server) {
@@ -139,7 +148,12 @@ export class Broadcast {
  * @example
  * await runBroadcast('OrderCreated', { orderId: 123 })
  */
-export async function runBroadcast(name: string, payload?: any): Promise<void> {
+export async function runBroadcast<K extends keyof BroadcastRegistry & string>(
+  name: K,
+  ...rest: undefined extends BroadcastRegistry[K] ? [payload?: BroadcastRegistry[K]] : [payload: BroadcastRegistry[K]]
+): Promise<void>
+export async function runBroadcast<TPayload = unknown>(name: BroadcastName, payload?: TPayload): Promise<void>
+export async function runBroadcast(name: string, payload?: unknown): Promise<void> {
   // Dynamically import path utilities to avoid build-time issues
   const { appPath } = await import('@stacksjs/path')
   const appDir = appPath()
@@ -199,7 +213,7 @@ export async function runBroadcast(name: string, payload?: any): Promise<void> {
     shouldBroadcast: () => true,
     broadcastOn: () => channels,
     broadcastAs: () => eventName,
-    broadcastWith: () => data,
+    broadcastWith: () => data as Record<string, unknown>,
   }
 
   await server.broadcaster.broadcast(event)
@@ -211,7 +225,12 @@ export async function runBroadcast(name: string, payload?: any): Promise<void> {
  * @example
  * await broadcast('OrderCreated', { orderId: 123 })
  */
-export async function broadcast(name: string, payload?: any): Promise<void> {
+export async function broadcast<K extends keyof BroadcastRegistry & string>(
+  name: K,
+  ...rest: undefined extends BroadcastRegistry[K] ? [payload?: BroadcastRegistry[K]] : [payload: BroadcastRegistry[K]]
+): Promise<void>
+export async function broadcast<TPayload = unknown>(name: BroadcastName, payload?: TPayload): Promise<void>
+export async function broadcast(name: string, payload?: unknown): Promise<void> {
   // Validate the event name eagerly — empty / non-string names go through
   // ts-broadcasting and surface as confusing wire-format errors deep
   // inside the channel multiplexer instead of where the bug originated.
