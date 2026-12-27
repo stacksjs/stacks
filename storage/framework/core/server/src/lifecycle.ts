@@ -50,10 +50,12 @@ export interface StoppableServer {
   stop?: (closeActiveConnections?: boolean) => unknown
 }
 
+export type ProcessLifecycleListener = (...args: unknown[]) => void
+
 export interface ProcessLifecycleTarget {
-  on: (event: string, listener: (...args: any[]) => void) => unknown
-  off?: (event: string, listener: (...args: any[]) => void) => unknown
-  removeListener?: (event: string, listener: (...args: any[]) => void) => unknown
+  on(event: string, listener: ProcessLifecycleListener): unknown
+  off?(event: string, listener: ProcessLifecycleListener): unknown
+  removeListener?(event: string, listener: ProcessLifecycleListener): unknown
 }
 
 export interface ProcessLifecycleOptions {
@@ -340,11 +342,11 @@ export function installProcessLifecycle(options: ProcessLifecycleOptions): Proce
     void shutdown('SIGINT')
   }
 
-  const onUnhandledRejection = (reason: unknown): void => {
+  const onUnhandledRejection = (reason?: unknown): void => {
     report(reason, { label: `[${label}] unhandledRejection` })
   }
 
-  const onUncaughtException = (error: unknown): void => {
+  const onUncaughtException = (error?: unknown): void => {
     fatal = true
     shuttingDown = true
     report(error, { label: `[${label}] uncaughtException` })
@@ -363,7 +365,7 @@ export function installProcessLifecycle(options: ProcessLifecycleOptions): Proce
   target.on('unhandledRejection', onUnhandledRejection)
   target.on('uncaughtException', onUncaughtException)
 
-  const detach = (event: string, listener: (...args: any[]) => void): void => {
+  const detach = (event: string, listener: ProcessLifecycleListener): void => {
     if (typeof target.off === 'function')
       target.off(event, listener)
     else if (typeof target.removeListener === 'function')

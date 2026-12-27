@@ -1,8 +1,24 @@
 import * as bunQueryBuilder from 'bun-query-builder'
 import { assertSafeIdentifier } from './index'
 
-export type WithExistsConstraint<TBuilder = any> = (qb: TBuilder) => unknown
-export type WithExistsInput<TRelation extends string = string, TBuilder = any> =
+export interface WithExistsSubqueryBuilder {
+  select: (columns: string | string[]) => this
+  selectRaw: (expression: unknown) => this
+  where: (...args: unknown[]) => this
+  orWhere?: (...args: unknown[]) => this
+  whereIn: (column: string, values: unknown[]) => this
+  whereNull: (column: string) => this
+  whereNotNull?: (column: string) => this
+  innerJoin: (table: string, first: string, operator: string, second: string) => this
+  distinct?: () => this
+  orderBy?: (...args: unknown[]) => this
+  limit?: (count: number) => this
+  execute: () => Promise<Record<string, unknown>[]>
+  [key: string]: unknown
+}
+
+export type WithExistsConstraint<TBuilder = WithExistsSubqueryBuilder> = (qb: TBuilder) => unknown
+export type WithExistsInput<TRelation extends string = string, TBuilder = WithExistsSubqueryBuilder> =
   | TRelation
   | `${TRelation} as ${string}`
   | readonly (TRelation | `${TRelation} as ${string}`)[]
@@ -94,12 +110,50 @@ function parseWithExistsInputs(inputs: unknown[]): ParsedWithExistsSpec[] {
   return specs
 }
 
+interface RegisteredRelationEntry {
+  model?: string
+  relationName?: string
+  foreignKey?: string
+  firstForeignKey?: string
+  relatedKey?: string
+  secondForeignKey?: string
+  table?: string
+  pivotTable?: string
+}
+
+interface RegisteredModelDef {
+  name?: string
+  table?: string
+  primaryKey?: string
+  hasMany?: unknown
+  hasOne?: unknown
+  belongsTo?: unknown
+  belongsToMany?: unknown
+  traits?: {
+    useSoftDeletes?: boolean
+    softDeletable?: boolean
+  }
+}
+
+interface RegisteredModelEntry extends RegisteredModelDef {
+  getDefinition?: () => RegisteredModelDef
+  definition?: RegisteredModelDef
+}
+
+interface WithExistsQueryBuilderLike {
+  selectFrom?: (table: string, ...rest: unknown[]) => WithExistsSubqueryBuilder
+  raw?: (sql: string) => unknown
+  dialect?: string
+  getRelationshipType?: (table: string, relation: string) => string | undefined
+  getRelationshipTarget?: (table: string, relation: string) => string | undefined
+}
+
 function resolveModelRegistryRelation(table: string, relation: string): ResolvedQbRelation | null {
-  const getRegistry = (bunQueryBuilder as { getModelRegistry?: () => Record<string, any> }).getModelRegistry
+  const getRegistry = (bunQueryBuilder as { getModelRegistry?: () => Record<string, RegisteredModelEntry> }).getModelRegistry
   if (typeof getRegistry !== 'function') return null
   const registry = getRegistry()
   const models = Object.values(registry)
-  const parentModel = models.find((m: any) => {
+  const parentModel = models.find((m) => {
     const def = m?.getDefinition?.() ?? m?.definition ?? m
     return def?.table === table
   })
@@ -109,22 +163,22 @@ function resolveModelRegistryRelation(table: string, relation: string): Resolved
   const pk = def.primaryKey || 'id'
   const normRel = toSnakeCase(relation)
 
-  const findRelatedDef = (modelName: string) => {
-    const m = registry[modelName] ?? models.find((x: any) => (x?.getDefinition?.() ?? x?.definition ?? x)?.name === modelName)
+  const findRelatedDef = (modelName: string): RegisteredModelDef | undefined => {
+    const m = registry[modelName] ?? models.find(x => (x?.getDefinition?.() ?? x?.definition ?? x)?.name === modelName)
     return m?.getDefinition?.() ?? m?.definition ?? m
   }
 
   const checkList = (entries: unknown, type: 'hasMany' | 'hasOne' | 'belongsTo'): ResolvedQbRelation | null => {
     if (!entries) return null
-    const pairs: Array<[string, any]> = Array.isArray(entries)
-      ? entries.map((e) => {
-          const modelName = typeof e === 'string' ? e : e?.model
+    const pairs: Array<[string, string | RegisteredRelationEntry]> = Array.isArray(entries)
+      ? entries.map((e: string | RegisteredRelationEntry): [string, string | RegisteredRelationEntry] => {
+          const modelName = typeof e === 'string' ? e : (e?.model ?? '')
           const relName = typeof e === 'object' && e?.relationName
             ? e.relationName
             : (type === 'hasMany' ? `${toSnakeCase(modelName)}s` : toSnakeCase(modelName))
           return [relName, e]
         })
-      : Object.entries(entries as Record<string, any>)
+      : Object.entries(entries as Record<string, string | RegisteredRelationEntry>)
 
     for (const [key, entry] of pairs) {
       const modelName = typeof entry === 'string' ? entry : entry?.model
@@ -148,7 +202,7 @@ function resolveModelRegistryRelation(table: string, relation: string): Resolved
         const fk = (typeof entry === 'object' && entry?.foreignKey) || `${toSnakeCase(modelName)}_id`
         return { type, relatedTable, foreignKey: fk, localKey: relatedPk, relatedSoftDeletes, relatedPrimaryKey: relatedPk }
       }
-      const fk = (typeof entry === 'object' && entry?.foreignKey) || `${toSnakeCase(def.name)}_id`
+      const fk = (typeof entry === 'object' && entry?.foreignKey) || `${toSnakeCase(def.name ?? '')}_id`
       return { type, relatedTable, foreignKey: fk, localKey: pk, relatedSoftDeletes, relatedPrimaryKey: relatedPk }
     }
     return null
@@ -160,12 +214,12 @@ function resolveModelRegistryRelation(table: string, relation: string): Resolved
     ?? (() => {
       const btm = def.belongsToMany
       if (!btm) return null
-      const pairs: Array<[string, any]> = Array.isArray(btm)
-        ? btm.map((e) => {
-            const modelName = typeof e === 'string' ? e : e?.model
+      const pairs: Array<[string, string | RegisteredRelationEntry]> = Array.isArray(btm)
+        ? btm.map((e: string | RegisteredRelationEntry): [string, string | RegisteredRelationEntry] => {
+            const modelName = typeof e === 'string' ? e : (e?.model ?? '')
             return [`${toSnakeCase(modelName)}s`, e]
           })
-        : Object.entries(btm as Record<string, any>)
+        : Object.entries(btm as Record<string, string | RegisteredRelationEntry>)
       for (const [key, entry] of pairs) {
         const modelName = typeof entry === 'string' ? entry : entry?.model
         if (!modelName) continue
@@ -197,7 +251,7 @@ function resolveModelRegistryRelation(table: string, relation: string): Resolved
     })()
 }
 
-function resolveQbRelation(qb: any, table: string, relation: string): ResolvedQbRelation {
+function resolveQbRelation(qb: WithExistsQueryBuilderLike, table: string, relation: string): ResolvedQbRelation {
   const fromModels = resolveModelRegistryRelation(table, relation)
   if (fromModels) return fromModels
 
@@ -299,11 +353,11 @@ export function buildExistsSqlExpression(table: string, rel: ResolvedQbRelation,
 const WITH_EXISTS_IN_CHUNK_SIZE = 500
 
 async function applyConstrainedWithExists(
-  qb: any,
+  qb: WithExistsQueryBuilderLike,
   rows: Record<string, unknown>[],
   specs: Array<{ spec: ParsedWithExistsSpec, rel: ResolvedQbRelation }>,
 ): Promise<void> {
-  if (rows.length === 0 || specs.length === 0) return
+  if (rows.length === 0 || specs.length === 0 || typeof qb.selectFrom !== 'function') return
 
   for (const { spec, rel } of specs) {
     const parentKeyCol = rel.type === 'belongsTo' ? rel.foreignKey : rel.localKey
@@ -316,7 +370,7 @@ async function applyConstrainedWithExists(
     const present = new Set<string>()
     for (let start = 0; start < parentKeys.length; start += WITH_EXISTS_IN_CHUNK_SIZE) {
       const keyChunk = parentKeys.slice(start, start + WITH_EXISTS_IN_CHUNK_SIZE)
-      let sub: any
+      let sub: WithExistsSubqueryBuilder
       let matchCol: string
       if (rel.type === 'belongsTo') {
         matchCol = rel.localKey
@@ -352,7 +406,7 @@ async function applyConstrainedWithExists(
 
       if (spec.constraint) {
         const constrained = spec.constraint(sub)
-        if (constrained && typeof constrained === 'object') sub = constrained
+        if (constrained && typeof constrained === 'object') sub = constrained as WithExistsSubqueryBuilder
       }
 
       const matchedRows = await sub.execute()
@@ -378,16 +432,17 @@ const WITH_EXISTS_ENHANCED = Symbol.for('stacks.qb.withExistsEnhanced')
  * builder queries can project boolean `<relation>_exists` flags matching
  * `withCount` / `withSum` / `withAvg` / `withMin` / `withMax`.
  */
-export function attachWithExistsToQueryBuilder<T extends Record<string, any>>(qb: T): T {
-  if (!qb || typeof qb !== 'object' || (qb as Record<symbol, unknown>)[WITH_EXISTS_ENHANCED])
+export function attachWithExistsToQueryBuilder<T extends object>(qb: T): T {
+  const target = qb as WithExistsQueryBuilderLike & Record<symbol, unknown>
+  if (!qb || typeof qb !== 'object' || target[WITH_EXISTS_ENHANCED])
     return qb
 
-  const originalSelectFrom = qb.selectFrom
+  const originalSelectFrom = target.selectFrom
   if (typeof originalSelectFrom !== 'function')
     return qb
 
-  ;(qb as Record<string, any>).selectFrom = function (this: unknown, table: string, ...rest: unknown[]) {
-    const selectBuilder = originalSelectFrom.call(this, table, ...rest)
+  target.selectFrom = function (this: unknown, table: string, ...rest: unknown[]) {
+    const selectBuilder = originalSelectFrom.call(this, table, ...rest) as WithExistsSubqueryBuilder & Record<string, unknown>
     if (!selectBuilder || typeof selectBuilder !== 'object')
       return selectBuilder
 
@@ -402,7 +457,8 @@ export function attachWithExistsToQueryBuilder<T extends Record<string, any>>(qb
       if (flushedExpressionCount >= sqlExpressions.length) return
       const pending = sqlExpressions.slice(flushedExpressionCount)
       flushedExpressionCount = sqlExpressions.length
-      selectBuilder.selectRaw(qb.raw(pending.join(', ')))
+      if (typeof target.raw === 'function')
+        selectBuilder.selectRaw(target.raw(pending.join(', ')))
     }
 
     const normalizeRows = (result: unknown): unknown => {
@@ -423,7 +479,7 @@ export function attachWithExistsToQueryBuilder<T extends Record<string, any>>(qb
           return true
         })
         if (pendingRows.length === 0) return result
-        return applyConstrainedWithExists(qb, pendingRows, constrainedSpecs).then(() => {
+        return applyConstrainedWithExists(target, pendingRows, constrainedSpecs).then(() => {
           for (const row of pendingRows) applyAliases(row)
           return result
         })
@@ -441,20 +497,21 @@ export function attachWithExistsToQueryBuilder<T extends Record<string, any>>(qb
     const patchTerminals = () => {
       if (terminalsPatched) return
       terminalsPatched = true
+      const builderRecord = selectBuilder as Record<string, unknown>
       for (const inspectMethod of ['toSQL', 'toSql'] as const) {
-        const origInspect = selectBuilder[inspectMethod]
+        const origInspect = builderRecord[inspectMethod]
         if (typeof origInspect !== 'function') continue
-        selectBuilder[inspectMethod] = function (this: unknown, ...args: unknown[]) {
+        builderRecord[inspectMethod] = function (this: unknown, ...args: unknown[]) {
           flushSqlExpressions()
-          return origInspect.apply(this, args)
+          return (origInspect as (...a: unknown[]) => unknown).apply(this, args)
         }
       }
       for (const terminal of ['execute', 'executeTakeFirst', 'executeTakeFirstOrThrow', 'get', 'first', 'firstOrFail'] as const) {
-        const orig = selectBuilder[terminal]
+        const orig = builderRecord[terminal]
         if (typeof orig !== 'function') continue
-        selectBuilder[terminal] = function (this: unknown, ...args: unknown[]) {
+        builderRecord[terminal] = function (this: unknown, ...args: unknown[]) {
           flushSqlExpressions()
-          const out = orig.apply(this, args)
+          const out = (orig as (...a: unknown[]) => unknown).apply(this, args)
           if (out && typeof (out as PromiseLike<unknown>).then === 'function')
             return (out as Promise<unknown>).then(normalizeRows)
           return normalizeRows(out)
@@ -468,12 +525,12 @@ export function attachWithExistsToQueryBuilder<T extends Record<string, any>>(qb
       patchTerminals()
 
       for (const spec of specs) {
-        const rel = resolveQbRelation(qb, table, spec.relation)
+        const rel = resolveQbRelation(target, table, spec.relation)
         if (spec.constraint) {
           constrainedSpecs.push({ spec, rel })
         }
         else {
-          const dialect = typeof qb?.dialect === 'string' ? qb.dialect : undefined
+          const dialect = typeof target.dialect === 'string' ? target.dialect : undefined
           const expr = buildExistsSqlExpression(table, rel, spec.alias, dialect)
           sqlExpressions.push(expr)
           sqlAliases.push(spec.alias)

@@ -64,7 +64,7 @@ function normalizeMorphRelations(declared: unknown): Array<ModelNames | MorphOne
   if (typeof declared === 'object' && declared !== null) {
     if ('model' in declared)
       return [declared as MorphOne<ModelNames>]
-    return Object.entries(declared as Record<string, any>).map(([morphName, value]) => {
+    return Object.entries(declared as Record<string, string | MorphOne<ModelNames>>).map(([morphName, value]) => {
       if (typeof value === 'string')
         return { model: value as ModelNames, morphName }
       return { ...value, morphName: value?.morphName || morphName }
@@ -111,7 +111,7 @@ function normalizeThroughRelations(declared: unknown): Array<ModelNames | BaseHa
   if (Array.isArray(declared))
     return declared
   if (typeof declared === 'object' && declared !== null) {
-    const obj = declared as Record<string, any>
+    const obj = declared as Record<string, unknown>
     if ('model' in obj || 'target' in obj) {
       return [{
         ...obj,
@@ -121,11 +121,11 @@ function normalizeThroughRelations(declared: unknown): Array<ModelNames | BaseHa
     return Object.entries(obj).map(([relationName, value]) => {
       if (typeof value === 'string')
         return value as ModelNames
-      const entry = (value && typeof value === 'object') ? value as Record<string, any> : {}
+      const entry = (value && typeof value === 'object') ? value as Record<string, unknown> : {}
       return {
         ...entry,
         model: (entry.model ?? entry.target ?? '') as ModelNames,
-        relationName: entry.relationName || relationName,
+        relationName: (typeof entry.relationName === 'string' && entry.relationName) ? entry.relationName : relationName,
       } as BaseHasOneThrough<ModelNames>
     })
   }
@@ -244,12 +244,15 @@ export async function getRelations(model: Model, modelName: string): Promise<Rel
  * row's `<morph>_type` column names it at runtime. We emit a config with
  * the morph column names so the eager-loader can resolve dynamically.
  */
-function processMorphTo(relationInstance: any, model: Model, modelName: string): RelationConfig {
-  const morphName = (relationInstance && typeof relationInstance === 'object' && relationInstance.name)
-    ? String(relationInstance.name)
+function processMorphTo(relationInstance: unknown, model: Model, modelName: string): RelationConfig {
+  const rec = (relationInstance && typeof relationInstance === 'object')
+    ? relationInstance as { name?: unknown, type?: unknown, id?: unknown }
+    : undefined
+  const morphName = rec?.name
+    ? String(rec.name)
     : `${snakeCase(modelName)}able`
-  const typeColumn = (relationInstance?.type as string) || `${morphName}_type`
-  const idColumn = (relationInstance?.id as string) || `${morphName}_id`
+  const typeColumn = (typeof rec?.type === 'string' && rec.type) || `${morphName}_type`
+  const idColumn = (typeof rec?.id === 'string' && rec.id) || `${morphName}_id`
 
   return {
     relationship: 'morphTo',
@@ -280,21 +283,23 @@ function processMorphTo(relationInstance: any, model: Model, modelName: string):
  * columns; callers can override via the relation declaration object.
  */
 function processPolymorphicPivot(
-  relationInstance: any,
+  relationInstance: unknown,
   model: Model,
   modelName: string,
   relation: 'morphToMany' | 'morphedByMany',
 ): RelationConfig {
-  const isObject = typeof relationInstance === 'object' && relationInstance !== null
-  const relationModel = isObject ? String(relationInstance.model || '') : String(relationInstance)
-  const morphName = (isObject && relationInstance.morphName)
-    ? String(relationInstance.morphName)
+  const rec = (typeof relationInstance === 'object' && relationInstance !== null)
+    ? relationInstance as { model?: unknown, morphName?: unknown, pivotTable?: unknown, id?: unknown, type?: unknown }
+    : undefined
+  const relationModel = rec ? String(rec.model || '') : String(relationInstance)
+  const morphName = rec?.morphName
+    ? String(rec.morphName)
     : `${snakeCase(modelName)}able`
-  const pivotTable = (isObject && relationInstance.pivotTable)
-    ? String(relationInstance.pivotTable)
+  const pivotTable = rec?.pivotTable
+    ? String(rec.pivotTable)
     : morphName
-  const idColumn = (isObject && relationInstance.id) || `${morphName}_id`
-  const typeColumn = (isObject && relationInstance.type) || `${morphName}_type`
+  const idColumn = (typeof rec?.id === 'string' && rec.id) || `${morphName}_id`
+  const typeColumn = (typeof rec?.type === 'string' && rec.type) || `${morphName}_type`
 
   return {
     relationship: relation,
@@ -332,8 +337,9 @@ async function loadModels(modelName: string, relationModel: string): Promise<{ m
     else
       modelRelation = (await import(coreModelRelationPath)).default as Model
   }
-  catch (error: any) {
-    throw new Error(`Failed to load model: ${relationModel}. Error: ${error?.message || 'Unknown error'}`)
+  catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Unknown error'
+    throw new Error(`Failed to load model: ${relationModel}. Error: ${message}`)
   }
 
   const modelPath = fs.existsSync(userModelPath) ? userModelPath : coreModelPath
@@ -356,7 +362,7 @@ async function processHasThrough(relationInstance: ModelNames | BaseHasOneThroug
     relationModel = relationInstance
   }
   else {
-    relationModel = relationInstance.model || (relationInstance as Record<string, any>).target || ''
+    relationModel = relationInstance.model || (relationInstance as { target?: string }).target || ''
     relationName = relationInstance.relationName || ''
     throughModel = relationInstance.through || ''
     throughForeignKey = relationInstance.throughForeignKey || ''
@@ -694,7 +700,7 @@ export function getGuardedAttributes(model: Model): string[] {
     .filter((key) => {
       return attributes[key]?.guarded === true
     })
-    .map((attribute: any) => snakeCase(attribute))
+    .map(attribute => snakeCase(attribute))
 }
 
 export function getFillableAttributes(model: Model, otherModelRelations: RelationConfig[]): string[] {
@@ -715,12 +721,12 @@ export function getFillableAttributes(model: Model, otherModelRelations: Relatio
   if (usePasskey)
     additionalCols.push(...['two_factor_secret', 'public_key'])
 
-  const foreignKeys = otherModelRelations.map((otherModelRelation: any) => otherModelRelation.foreignKey).filter((relation: any) => relation)
+  const foreignKeys = otherModelRelations.map(otherModelRelation => otherModelRelation.foreignKey).filter(Boolean)
 
   const combined = [
     ...Object.keys(attributes)
       .filter(key => attributes[key]?.fillable === true)
-      .map((attribute: any) => snakeCase(attribute)),
+      .map(attribute => snakeCase(attribute)),
     ...additionalCols,
     ...foreignKeys,
   ]
@@ -855,10 +861,7 @@ function extractAttributeRuleMap(code: string, fieldKeys: string[]): Map<string,
 }
 
 export async function extractFields(model: Model, modelFile: string): Promise<ModelElement[]> {
-  let fields: Record<string, any> | undefined = model.attributes
-
-  if (!fields)
-    fields = {}
+  const fields: AttributesElements = model.attributes ?? {}
 
   const fieldKeys = Object.keys(fields)
   const rules: string[] = []
@@ -887,7 +890,7 @@ export async function extractFields(model: Model, modelFile: string): Promise<Mo
     }
   }
 
-  const input = fieldKeys.map((field: any, index: any) => {
+  const input = fieldKeys.map((field, index) => {
     const fieldExist: Attribute | undefined = fields[field]
     let defaultValue: Attribute['default'] | null = null
     let uniqueValue = false
@@ -902,7 +905,7 @@ export async function extractFields(model: Model, modelFile: string): Promise<Mo
       fillableValue = fieldExist.fillable || false
       requiredValue = fieldExist.nullable !== undefined
         ? !fieldExist.nullable
-        : fieldExist.required ?? (fieldExist.validation?.rule as Validator<any> | undefined)?.isRequired ?? false
+        : fieldExist.required ?? (fieldExist.validation?.rule as Validator<unknown> | undefined)?.isRequired ?? false
     }
 
     const rule = hasAttributesBlock ? (ruleMap.get(field) ?? '') : (rules[index] ?? '')
