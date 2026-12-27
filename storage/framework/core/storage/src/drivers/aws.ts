@@ -1,5 +1,5 @@
-import type { StorageDriver } from '@stacksjs/types'
-import type { StorageAdapter } from '../types'
+import type { ChecksumOptions, FileContents, MimeTypeOptions, PublicUrlOptions, StorageDriver, TemporaryUrlOptions, Visibility } from '@stacksjs/types'
+import type { StorageAdapter, Visibility as AdapterVisibility } from '../types'
 import { createS3Storage } from '../adapters/s3'
 
 let _adapterPromise: Promise<StorageAdapter> | null = null
@@ -61,7 +61,7 @@ export async function getAwsStorage(): Promise<StorageAdapter> {
 }
 
 export const aws: StorageDriver = {
-  async write(path: string, contents: any): Promise<void> {
+  async write(path: string, contents: FileContents): Promise<void> {
     const adapter = await getAdapter()
     await adapter.write(path, contents)
   },
@@ -98,9 +98,9 @@ export const aws: StorageDriver = {
     })()
   },
 
-  async changeVisibility(path: string, visibility: any): Promise<void> {
+  async changeVisibility(path: string, visibility: Visibility): Promise<void> {
     const adapter = await getAdapter()
-    await adapter.changeVisibility(path, visibility)
+    await adapter.changeVisibility(path, visibility as AdapterVisibility)
   },
 
   async visibility(path: string) {
@@ -118,22 +118,22 @@ export const aws: StorageDriver = {
     return await adapter.directoryExists(path)
   },
 
-  async publicUrl(path: string, options: any) {
+  async publicUrl(path: string, options?: PublicUrlOptions) {
     const adapter = await getAdapter()
     return await adapter.publicUrl(path, options)
   },
 
-  async temporaryUrl(path: string, options: any) {
+  async temporaryUrl(path: string, options: TemporaryUrlOptions) {
     const adapter = await getAdapter()
     return await adapter.temporaryUrl(path, options)
   },
 
-  async checksum(path: string, options: any) {
+  async checksum(path: string, options?: ChecksumOptions) {
     const adapter = await getAdapter()
     return await adapter.checksum(path, options)
   },
 
-  async mimeType(path: string, options: any) {
+  async mimeType(path: string, options?: MimeTypeOptions) {
     const adapter = await getAdapter()
     return await adapter.mimeType(path, options)
   },

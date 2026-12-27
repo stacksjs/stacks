@@ -36,20 +36,26 @@ export async function readPackageJson(name: string, cwd?: string): Promise<Packa
   return file.data as PackageJson
 }
 
+export type WritableFileData =
+  | string
+  | Blob
+  | NodeJS.TypedArray
+  | ArrayBufferLike
+  | Response
+  | Request
+
 /**
- * Writes the given text to the specified file.
+ * Writes the given text or binary payload to the specified file.
  */
-export async function writeFile(path: string, data: any): Promise<number> {
-  // export async function writeFile(path: Path, data: Data): Promise<number> {
-  if (typeof path === 'string') {
-    const dirPath = dirname(path)
-    if (!(await existsSync(dirPath)))
-      await createFolder(dirPath)
+export async function writeFile(path: string, data: WritableFileData): Promise<number> {
+  const dirPath = dirname(path)
+  if (!(await existsSync(dirPath)))
+    await createFolder(dirPath)
 
-    return await Bun.write(Bun.file(path), data)
-  }
-
-  return await Bun.write(path, data)
+  const dest = Bun.file(path)
+  if (data instanceof Response || data instanceof Request)
+    return await Bun.write(dest, data)
+  return await Bun.write(dest, data)
 }
 
 /**
