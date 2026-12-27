@@ -1,5 +1,6 @@
 import { cache } from '@stacksjs/cache'
 import { expect, spyOn, test } from 'bun:test'
+import { onQueueEvent } from '../src/events'
 import { cancelJob, clearJobState, getJobProgress, isJobCancelled, setJobProgress } from '../src/job-progress'
 
 const progressKey = (id: string) => `__job_progress__:${id}`
@@ -29,6 +30,21 @@ test('progress reads current cache values, keeps clones isolated, and retains th
     expect((await getJobProgress(id))?.percent).toBe(100)
   }
   finally {
+    await clearJobState(id)
+  }
+})
+
+test('job:progress is raised once for each update, with the stored value', async () => {
+  const id = `event-${crypto.randomUUID()}`
+  const seen: unknown[] = []
+  const stop = onQueueEvent('job:progress', ({ jobId, progress, data }) => { seen.push({ jobId, progress, data }) })
+  try {
+    await setJobProgress(id, 40, 'halfway')
+    await setJobProgress(id, 150)
+    expect(seen).toEqual([{ jobId: id, progress: 40, data: { message: 'halfway' } }, { jobId: id, progress: 100, data: undefined }])
+  }
+  finally {
+    stop()
     await clearJobState(id)
   }
 })

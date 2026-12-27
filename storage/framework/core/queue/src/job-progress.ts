@@ -12,6 +12,8 @@
  * (1 hour) so cancelled-but-finished jobs don't leak forever.
  */
 
+import { raiseQueueEvent } from './events'
+
 const PROGRESS_KEY = (jobId: string): string => `__job_progress__:${jobId}`
 const CANCEL_KEY = (jobId: string): string => `__job_cancel__:${jobId}`
 const TTL_SECONDS = 60 * 60
@@ -44,6 +46,7 @@ export function clampProgressPercent(percent: number): number {
  * Update the progress of the running job. Workers call this from
  * inside their handler; the UI polls `getJobProgress(id)` to render
  * a progress bar. `percent` is 0-100 (a percent, not a 0-1 fraction).
+ * Raises `job:progress` in this process once the value is stored.
  *
  * @example
  * ```ts
@@ -57,12 +60,14 @@ export async function setJobProgress(
   percent: number,
   message?: string,
 ): Promise<void> {
+  const progress = clampProgressPercent(percent)
   const { cache } = progressCacheModule ??= await import('@stacksjs/cache')
   await cache.set(
     PROGRESS_KEY(jobId),
-    { percent: clampProgressPercent(percent), message, updatedAt: Date.now() } as JobProgress,
+    { percent: progress, message, updatedAt: Date.now() } as JobProgress,
     TTL_SECONDS,
   )
+  await raiseQueueEvent('job:progress', { jobId, progress, ...(message === undefined ? {} : { data: { message } }) })
 }
 
 /**
