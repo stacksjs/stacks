@@ -20,7 +20,9 @@ export interface SocialUser {
 }
 
 /** Strict fail-closed check: only explicit boolean `true` counts as verified. */
-export function isVerifiedSocialEmail(user: Pick<SocialUser, 'emailVerified'> | null | undefined): boolean {
+export function isVerifiedSocialEmail<T extends Pick<SocialUser, 'emailVerified'>>(
+  user: T | null | undefined,
+): user is T & { emailVerified: true } {
   return user?.emailVerified === true
 }
 
@@ -167,46 +169,62 @@ export interface PostVideo {
   aspectRatio?: { width: number, height: number }
 }
 
+/** Common MIME types for social post media attachments with literal autocomplete. */
+export type SocialMediaMimeType =
+  | 'image/jpeg'
+  | 'image/png'
+  | 'image/webp'
+  | 'image/gif'
+  | 'video/mp4'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+export interface PostExternalEmbed {
+  uri: string
+  title: string
+  description?: string
+  /**
+   * The card's picture, already fetched. Bluesky uploads it as a blob; a
+   * card without one is a grey box. Left off when too large or refused.
+   */
+  thumb?: { bytes: Uint8Array, mimeType: SocialMediaMimeType }
+}
+
+export interface PostReplyRef {
+  root: { uri: string, cid: string }
+  parent: { uri: string, cid: string }
+}
+
+export interface PostMediaItem {
+  url?: string
+  bytes?: Uint8Array
+  mimeType?: SocialMediaMimeType
+  altText?: string
+}
+
 export interface PublishPostInput {
   text: string
   /** Due instant (ISO timestamp or UTC SQL timestamp). Future dates require a scheduler. */
   scheduledAt?: string
-  langs?: string[]
-  external?: {
-    uri: string
-    title: string
-    description?: string
-    /**
-     * The card's picture, already fetched. Bluesky uploads it as a blob; a
-     * card without one is a grey box. Left off when too large or refused.
-     */
-    thumb?: { bytes: Uint8Array, mimeType: string }
-  }
+  langs?: readonly string[]
+  external?: PostExternalEmbed
   /**
    * Reply references for thread chaining (ATProto shape). `root` is the
    * first post of the thread, `parent` the one directly above.
    */
-  reply?: {
-    root: { uri: string, cid: string }
-    parent: { uri: string, cid: string }
-  }
+  reply?: PostReplyRef
   /**
    * Attached media. Instagram requires a public `url`; Bluesky uploads
    * `bytes` (or fetches `url`) as a blob and embeds the images.
    */
-  media?: Array<{
-    url?: string
-    bytes?: Uint8Array
-    mimeType?: string
-    altText?: string
-  }>
+  media?: readonly PostMediaItem[]
   /** A single video. A driver rejects video when its provider cannot publish it. */
   video?: PostVideo
   /**
    * Precomputed rich-text facets (ATProto shape). When omitted, drivers
    * that support facets detect links/mentions/hashtags automatically.
    */
-  facets?: unknown[]
+  facets?: readonly unknown[]
 }
 
 export interface PublishedPost {

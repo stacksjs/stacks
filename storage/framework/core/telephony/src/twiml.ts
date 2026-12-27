@@ -1,4 +1,10 @@
+import type { WebhookHttpMethod } from './types.ts'
 import { invalid, phone, secureUrl } from './validation.ts'
+
+export type GatherInputMode = 'dtmf' | 'speech'
+export type RecordTrimMode = 'trim-silence' | 'do-not-trim'
+export type DialStatusCallbackEvent = 'initiated' | 'ringing' | 'answered' | 'completed'
+export type RejectReason = 'busy' | 'rejected'
 
 export interface PlayStep {
   type: 'play'
@@ -9,9 +15,9 @@ export interface PlayStep {
 
 export interface GatherStep {
   type: 'gather'
-  input?: 'dtmf' | 'speech' | 'dtmf speech' | ReadonlyArray<'dtmf' | 'speech'>
+  input?: GatherInputMode | 'dtmf speech' | ReadonlyArray<GatherInputMode>
   action?: string
-  method?: 'GET' | 'POST'
+  method?: WebhookHttpMethod
   numDigits?: number
   timeout?: number
   finishOnKey?: string
@@ -26,16 +32,16 @@ export interface GatherStep {
 export interface RecordStep {
   type: 'record'
   action?: string
-  method?: 'GET' | 'POST'
+  method?: WebhookHttpMethod
   timeout?: number
   finishOnKey?: string
   maxLength?: number
   playBeep?: boolean
-  trim?: 'trim-silence' | 'do-not-trim'
+  trim?: RecordTrimMode
   transcribe?: boolean
   transcribeCallback?: string
   recordingStatusCallback?: string
-  recordingStatusCallbackMethod?: 'GET' | 'POST'
+  recordingStatusCallbackMethod?: WebhookHttpMethod
 }
 
 export interface PauseStep {
@@ -49,16 +55,16 @@ export interface DialClientStep {
   callerId?: string
   timeout?: number
   action?: string
-  method?: 'GET' | 'POST'
+  method?: WebhookHttpMethod
   statusCallback?: string
-  statusCallbackMethod?: 'GET' | 'POST'
-  statusCallbackEvent?: ReadonlyArray<'initiated' | 'ringing' | 'answered' | 'completed'>
+  statusCallbackMethod?: WebhookHttpMethod
+  statusCallbackEvent?: ReadonlyArray<DialStatusCallbackEvent>
   parameters?: Record<string, string>
 }
 
 export type VoiceStep = { type: 'say', text: string }
   | { type: 'hangup' }
-  | { type: 'reject', reason?: 'busy' | 'rejected' }
+  | { type: 'reject', reason?: RejectReason }
   | { type: 'dial', number: string }
   | { type: 'stream', url: string, parameters?: Record<string, string> }
   | PlayStep

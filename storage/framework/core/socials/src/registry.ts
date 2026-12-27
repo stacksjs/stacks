@@ -120,7 +120,7 @@ export function isSocialProviderName(name: unknown): name is SocialProviderName 
  * Never throws, so it is safe to call while rendering. An unknown name is
  * simply not configured.
  */
-export function isSocialProviderConfigured(name: unknown): boolean {
+export function isSocialProviderConfigured(name: unknown): name is SocialProviderName {
   if (!isSocialProviderName(name))
     return false
 
@@ -152,6 +152,8 @@ export function configuredSocialProviders(): SocialProviderDescriptor[] {
  * 404 for an unconfigured provider instead of redirecting a visitor to a
  * provider error page that reads to them as the application's fault.
  */
+export function socialProvider(name: SocialProviderName): ProviderInterface | null
+export function socialProvider(name: unknown): ProviderInterface | null
 export function socialProvider(name: unknown): ProviderInterface | null {
   if (!isSocialProviderConfigured(name))
     return null

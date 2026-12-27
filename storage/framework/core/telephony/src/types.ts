@@ -1,5 +1,17 @@
 export type PhoneCountry = 'US' | 'CA'
-export type CallStatus = 'queued' | 'ringing' | 'in-progress' | 'completed' | 'busy' | 'failed' | 'no-answer' | 'canceled'
+export type WebhookHttpMethod = 'GET' | 'POST'
+export type TerminalCallStatus = 'completed' | 'canceled'
+export type CallStatus = 'queued' | 'ringing' | 'in-progress' | TerminalCallStatus | 'busy' | 'failed' | 'no-answer'
+export type CallDirection =
+  | 'inbound'
+  | 'outbound-api'
+  | 'outbound-dial'
+  | 'trunking-originating'
+  | 'trunking-terminating'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+// eslint-disable-next-line ts/no-empty-object-type
+export type TelephonyCurrency = 'USD' | 'CAD' | 'EUR' | 'GBP' | 'AUD' | (string & {})
 export interface AvailableNumber {
   phoneNumber: string
   country: PhoneCountry
@@ -13,8 +25,8 @@ export interface PhoneNumber {
   phoneNumber: string
   voiceUrl: string | null
   smsUrl?: string | null
-  voiceMethod?: 'GET' | 'POST' | null
-  smsMethod?: 'GET' | 'POST' | null
+  voiceMethod?: WebhookHttpMethod | null
+  smsMethod?: WebhookHttpMethod | null
   voiceApplicationSid?: string | null
   smsApplicationSid?: string | null
   trunkSid?: string | null
@@ -24,12 +36,12 @@ export interface Call {
   from: string
   to: string
   status: CallStatus
-  direction: string
+  direction: CallDirection
   /** Null until reported by the provider. Monetary values use one million units per currency unit. */
   parentSid?: string | null
   durationSeconds?: number | null
   priceMicros?: number | null
-  priceCurrency?: string | null
+  priceCurrency?: TelephonyCurrency | null
   timeLimitSeconds?: number | null
 }
 export interface CallFilter {
@@ -68,5 +80,5 @@ export interface Telephony {
   setCallTimeLimit: (sid: string, seconds: number, options: WriteOptions) => Promise<Call>
   listCalls: (filter?: CallFilter) => Promise<Call[]>
   redirectCall: (sid: string, instructions: CallInstructions, options: WriteOptions) => Promise<Call>
-  endCall: (sid: string, status: 'completed' | 'canceled', options: WriteOptions) => Promise<Call>
+  endCall: (sid: string, status: TerminalCallStatus, options: WriteOptions) => Promise<Call>
 }
