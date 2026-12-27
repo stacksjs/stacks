@@ -10,14 +10,28 @@ import { channel, subscribe, unsubscribe } from 'node:diagnostics_channel'
 
 export const CACHE_OPERATION_CHANNEL = 'stacks:cache:operation'
 
-export interface CacheOperation {
-  type: 'hit' | 'miss' | 'write' | 'forget'
-  key: string
-  /** Seconds, on a write that named one. */
-  ttl?: number
-  /** Milliseconds the backend took to answer, or the fetcher to compute a miss. */
-  durationMs?: number
-}
+export type CacheOperation =
+  | {
+    type: 'hit'
+    key: string
+    ttl?: undefined
+    /** Milliseconds the backend took to answer. */
+    durationMs?: number
+  }
+  | {
+    type: 'miss' | 'write'
+    key: string
+    /** Seconds, on a write or fill that named one. */
+    ttl?: number
+    /** Milliseconds the backend took to answer, or the fetcher to compute a miss. */
+    durationMs?: number
+  }
+  | {
+    type: 'forget'
+    key: string
+    ttl?: undefined
+    durationMs?: number
+  }
 
 // eslint-disable-next-line pickier/no-unused-vars
 type CacheOperationListener = (operation: CacheOperation) => void

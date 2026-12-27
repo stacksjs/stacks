@@ -57,7 +57,7 @@ function getScopedMemoMap(store: object): Map<string, MemoEntry> {
 
 export type MemoizableStore = CacheDriver & {
   withCurrentLoad?: <T>(key: string, read: (isCurrent: () => boolean) => Promise<T>) => Promise<T>
-  flexible?: <T>(key: string, ttl: [number, number], callback: () => T | Promise<T>) => Promise<T>
+  flexible?: <T>(key: string, ttl: readonly [number, number], callback: () => T | Promise<T>) => Promise<T>
   sear?: <T>(key: string, callback: () => T | Promise<T>) => Promise<T>
   lock?: (name: string, seconds?: number, owner?: string) => CacheAtomicLock
   restoreLock?: (name: string, owner: string) => CacheAtomicLock
@@ -143,7 +143,8 @@ export class MemoizedCache implements CacheDriver {
   }
 
   get<T>(key: string): Promise<T | undefined>
-  get<T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  get<T>(key: string, defaultValue: () => T | Promise<T>): Promise<T>
+  get<T>(key: string, defaultValue: T): Promise<T>
   async get<T>(key: string, defaultValue?: T | (() => T | Promise<T>)): Promise<T | undefined> {
     const resolveFallback = async (): Promise<T | undefined> => {
       if (defaultValue === undefined)
@@ -165,7 +166,7 @@ export class MemoizedCache implements CacheDriver {
     return await resolveFallback()
   }
 
-  async mget<T>(keys: string[]): Promise<Record<string, T>> {
+  async mget<T>(keys: readonly string[]): Promise<Record<string, T>> {
     const result: Record<string, T> = {}
     const missingKeys: string[] = []
 
@@ -210,7 +211,7 @@ export class MemoizedCache implements CacheDriver {
     return await this.set(key, value, ttl)
   }
 
-  async mset<T>(entries: Array<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
+  async mset<T>(entries: ReadonlyArray<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
     const ok = await this.store.mset(entries)
     if (!ok) {
       for (const entry of entries)
@@ -267,7 +268,7 @@ export class MemoizedCache implements CacheDriver {
     return await this.rememberForever(key, callback)
   }
 
-  async flexible<T>(key: string, ttl: [number, number], callback: () => T | Promise<T>): Promise<T> {
+  async flexible<T>(key: string, ttl: readonly [number, number], callback: () => T | Promise<T>): Promise<T> {
     // A zero fresh window still needs the store's stale-while-revalidate path.
     if (ttl[0] === 0) {
       if (typeof this.store.flexible === 'function')
@@ -289,14 +290,14 @@ export class MemoizedCache implements CacheDriver {
     return value
   }
 
-  async del(keys: string | string[]): Promise<number> {
+  async del(keys: string | readonly string[]): Promise<number> {
     const count = await this.store.del(keys)
-    for (const key of Array.isArray(keys) ? keys : [keys])
+    for (const key of Array.isArray(keys) ? keys : [keys as string])
       this.entries.delete(key)
     return count
   }
 
-  async delete(keys: string | string[]): Promise<number> {
+  async delete(keys: string | readonly string[]): Promise<number> {
     return await this.del(keys)
   }
 
@@ -327,7 +328,7 @@ export class MemoizedCache implements CacheDriver {
     this.entries.delete(key)
   }
 
-  async deleteMany(keys: string[]): Promise<number> {
+  async deleteMany(keys: readonly string[]): Promise<number> {
     const count = await this.store.deleteMany(keys)
     for (const key of keys)
       this.entries.delete(key)
@@ -366,7 +367,8 @@ export class MemoizedCache implements CacheDriver {
   }
 
   take<T>(key: string): Promise<T | undefined>
-  take<T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  take<T>(key: string, defaultValue: () => T | Promise<T>): Promise<T>
+  take<T>(key: string, defaultValue: T): Promise<T>
   async take<T>(key: string, defaultValue?: T | (() => T | Promise<T>)): Promise<T | undefined> {
     const value = await this.store.take<T>(key)
     this.entries.delete(key)

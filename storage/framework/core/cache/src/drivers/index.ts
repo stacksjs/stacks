@@ -230,7 +230,8 @@ export class StacksCache implements CacheDriver {
   }
 
   get<T>(key: string): Promise<T | undefined>
-  get<T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  get<T>(key: string, defaultValue: () => T | Promise<T>): Promise<T>
+  get<T>(key: string, defaultValue: T): Promise<T>
   async get<T>(key: string, defaultValue?: T | (() => T | Promise<T>)): Promise<T | undefined> {
     let value: T | undefined
     if (!cacheOperationChannel.hasSubscribers) {
@@ -248,8 +249,8 @@ export class StacksCache implements CacheDriver {
     return typeof defaultValue === 'function' ? await (defaultValue as () => T | Promise<T>)() : defaultValue
   }
 
-  async mget<T>(keys: string[]): Promise<Record<string, T>> {
-    return await this.manager.mget<T>(keys)
+  async mget<T>(keys: readonly string[]): Promise<Record<string, T>> {
+    return await this.manager.mget<T>([...keys])
   }
 
   /**
@@ -273,8 +274,9 @@ export class StacksCache implements CacheDriver {
    * per-entry: omitted = driver default (0 / no expiration unless
    * `stdTTL` is configured); explicit number = seconds; `0` = forever.
    */
-  async mset<T>(entries: Array<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
-    return this.mutate(entries.map(entry => entry.key), () => this.manager.mset(entries))
+  async mset<T>(entries: ReadonlyArray<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
+    const list = [...entries]
+    return this.mutate(list.map(entry => entry.key), () => this.manager.mset(list))
   }
 
   async setForever<T>(key: string, value: T): Promise<boolean> {
@@ -394,7 +396,7 @@ export class StacksCache implements CacheDriver {
    * - If missing or expired (`now >= staleUntil`): awaits `callback()`, stores with
    *   the new freshness window, and returns the fresh value.
    */
-  async flexible<T>(key: string, ttl: [number, number], callback: () => T | Promise<T>): Promise<T> {
+  async flexible<T>(key: string, ttl: readonly [number, number], callback: () => T | Promise<T>): Promise<T> {
     const [freshSeconds, staleSeconds] = ttl
     if (typeof freshSeconds !== 'number' || !Number.isFinite(freshSeconds) || freshSeconds < 0)
       throw new RangeError('[cache] flexible() freshSeconds must be a finite non-negative number')
@@ -485,12 +487,13 @@ export class StacksCache implements CacheDriver {
     return new MemoizedCache(store ?? this)
   }
 
-  async del(keys: string | string[]): Promise<number> {
+  async del(keys: string | readonly string[]): Promise<number> {
+    const list = Array.isArray(keys) ? [...keys] : [keys as string]
     if (cacheOperationChannel.hasSubscribers) {
-      for (const key of Array.isArray(keys) ? keys : [keys])
+      for (const key of list)
         cacheOperationChannel.publish({ type: 'forget', key } satisfies CacheOperation)
     }
-    return this.mutate(Array.isArray(keys) ? keys : [keys], () => this.manager.del(keys))
+    return this.mutate(list, () => this.manager.del(Array.isArray(keys) ? list : keys as string))
   }
 
   async has(key: string): Promise<boolean> {
@@ -505,7 +508,7 @@ export class StacksCache implements CacheDriver {
     await this.del(key)
   }
 
-  async deleteMany(keys: string[]): Promise<number> {
+  async deleteMany(keys: readonly string[]): Promise<number> {
     return this.del(keys)
   }
 
@@ -553,7 +556,8 @@ export class StacksCache implements CacheDriver {
   }
 
   take<T>(key: string): Promise<T | undefined>
-  take<T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  take<T>(key: string, defaultValue: () => T | Promise<T>): Promise<T>
+  take<T>(key: string, defaultValue: T): Promise<T>
   async take<T>(key: string, defaultValue?: T | (() => T | Promise<T>)): Promise<T | undefined> {
     const value = await this.mutate([key], () => this.manager.take<T>(key))
     if (value !== undefined)
@@ -836,9 +840,14 @@ export class TaggedCache {
   /** Pass-throughs that don't need indexing — included so the tagged
    *  surface looks like the regular cache for ergonomic chains. */
   get<T>(key: string): Promise<T | undefined>
-  get<T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  get<T>(key: string, defaultValue: () => T | Promise<T>): Promise<T>
+  get<T>(key: string, defaultValue: T): Promise<T>
   async get<T>(key: string, defaultValue?: T | (() => T | Promise<T>)): Promise<T | undefined> {
-    return defaultValue === undefined ? this.cache.get<T>(key) : this.cache.get<T>(key, defaultValue)
+    if (defaultValue === undefined)
+      return this.cache.get<T>(key)
+    return typeof defaultValue === 'function'
+      ? this.cache.get<T>(key, defaultValue as () => T | Promise<T>)
+      : this.cache.get<T>(key, defaultValue)
   }
   async has(key: string): Promise<boolean> { return this.cache.has(key) }
 
@@ -1064,7 +1073,7 @@ export type CacheDriverName = 'memory' | 'redis' | 'database' | 'singlestore' | 
 
 export interface FailoverDriverConfig extends FailoverCacheOptions {
   /** Ordered list of driver names or pre-constructed store instances. */
-  stores: Array<Exclude<CacheDriverName, 'failover'> | FailoverStoreInput>
+  stores: ReadonlyArray<Exclude<CacheDriverName, 'failover'> | FailoverStoreInput>
 }
 
 /**
@@ -1324,31 +1333,41 @@ function configuredCache(): StacksCache {
  */
 export class ConfiguredCache implements CacheDriver {
   get<T>(key: string): Promise<T | undefined>
-  get<T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  get<T>(key: string, defaultValue: () => T | Promise<T>): Promise<T>
+  get<T>(key: string, defaultValue: T): Promise<T>
   get<T>(key: string, defaultValue?: T | (() => T | Promise<T>)): Promise<T | undefined> {
-    return defaultValue === undefined ? configuredCache().get<T>(key) : configuredCache().get<T>(key, defaultValue)
+    if (defaultValue === undefined)
+      return configuredCache().get<T>(key)
+    return typeof defaultValue === 'function'
+      ? configuredCache().get<T>(key, defaultValue as () => T | Promise<T>)
+      : configuredCache().get<T>(key, defaultValue)
   }
-  mget<T>(keys: string[]): Promise<Record<string, T>> { return configuredCache().mget<T>(keys) }
+  mget<T>(keys: readonly string[]): Promise<Record<string, T>> { return configuredCache().mget<T>(keys) }
   set<T>(key: string, value: T, ttl?: number): Promise<boolean> { return configuredCache().set(key, value, ttl) }
   put<T>(key: string, value: T, ttl?: number): Promise<boolean> { return configuredCache().put(key, value, ttl) }
-  mset<T>(entries: Array<{ key: string, value: T, ttl?: number }>): Promise<boolean> { return configuredCache().mset(entries) }
+  mset<T>(entries: ReadonlyArray<{ key: string, value: T, ttl?: number }>): Promise<boolean> { return configuredCache().mset(entries) }
   setForever<T>(key: string, value: T): Promise<boolean> { return configuredCache().setForever(key, value) }
   getOrSet<T>(key: string, fetcher: () => T | Promise<T>, ttl?: number): Promise<T> { return configuredCache().getOrSet(key, fetcher, ttl) }
-  del(keys: string | string[]): Promise<number> { return configuredCache().del(keys) }
+  del(keys: string | readonly string[]): Promise<number> { return configuredCache().del(keys) }
   forget(key: string): Promise<boolean> { return configuredCache().forget(key) }
   has(key: string): Promise<boolean> { return configuredCache().has(key) }
   missing(key: string): Promise<boolean> { return configuredCache().missing(key) }
   remove(key: string): Promise<void> { return configuredCache().remove(key) }
-  deleteMany(keys: string[]): Promise<number> { return configuredCache().deleteMany(keys) }
+  deleteMany(keys: readonly string[]): Promise<number> { return configuredCache().deleteMany(keys) }
   clear(): Promise<void> { return configuredCache().clear() }
   flush(): Promise<void> { return configuredCache().flush() }
   keys(pattern?: string): Promise<string[]> { return configuredCache().keys(pattern) }
   getTtl(key: string): Promise<number | undefined> { return configuredCache().getTtl(key) }
   ttl(key: string, ttl: number): Promise<boolean> { return configuredCache().ttl(key, ttl) }
   take<T>(key: string): Promise<T | undefined>
-  take<T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+  take<T>(key: string, defaultValue: () => T | Promise<T>): Promise<T>
+  take<T>(key: string, defaultValue: T): Promise<T>
   take<T>(key: string, defaultValue?: T | (() => T | Promise<T>)): Promise<T | undefined> {
-    return defaultValue === undefined ? configuredCache().take<T>(key) : configuredCache().take<T>(key, defaultValue)
+    if (defaultValue === undefined)
+      return configuredCache().take<T>(key)
+    return typeof defaultValue === 'function'
+      ? configuredCache().take<T>(key, defaultValue as () => T | Promise<T>)
+      : configuredCache().take<T>(key, defaultValue)
   }
   add<T>(key: string, value: T, ttl?: number): Promise<boolean> { return configuredCache().add<T>(key, value, ttl) }
   increment(key: string, amount?: number): Promise<number> { return configuredCache().increment(key, amount) }
@@ -1356,7 +1375,7 @@ export class ConfiguredCache implements CacheDriver {
   remember<T>(key: string, ttl: number, callback: () => T | Promise<T>): Promise<T> { return configuredCache().remember(key, ttl, callback) }
   rememberForever<T>(key: string, callback: () => T | Promise<T>): Promise<T> { return configuredCache().rememberForever(key, callback) }
   sear<T>(key: string, callback: () => T | Promise<T>): Promise<T> { return configuredCache().sear(key, callback) }
-  flexible<T>(key: string, ttl: [number, number], callback: () => T | Promise<T>): Promise<T> { return configuredCache().flexible(key, ttl, callback) }
+  flexible<T>(key: string, ttl: readonly [number, number], callback: () => T | Promise<T>): Promise<T> { return configuredCache().flexible(key, ttl, callback) }
   lock(name: string, seconds?: number, owner?: string): CacheAtomicLock { return configuredCache().lock(name, seconds, owner) }
   restoreLock(name: string, owner: string): CacheAtomicLock { return configuredCache().restoreLock(name, owner) }
   memo(store?: MemoizableStore): MemoizedCache { return configuredCache().memo(store) }

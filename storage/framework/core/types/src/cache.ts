@@ -14,7 +14,7 @@ export interface CacheOptions {
    *
    * @default "memory"
    */
-  driver: 'memory' | 'redis' | 'singlestore' | 'sqlite' | 'lru' | 'failover'
+  driver: 'memory' | 'redis' | 'database' | 'singlestore' | 'sqlite' | 'lru' | 'failover'
 
   /**
    * **Cache Prefix**
@@ -241,13 +241,14 @@ export interface CacheDriver {
    */
   get: {
     <T>(key: string): Promise<T | undefined>
-    <T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+    <T>(key: string, defaultValue: () => T | Promise<T>): Promise<T>
+    <T>(key: string, defaultValue: T): Promise<T>
   }
 
   /**
    * Get multiple cached values
    */
-  mget: <T>(keys: string[]) => Promise<Record<string, T>>
+  mget: <T>(keys: readonly string[]) => Promise<Record<string, T>>
 
   /**
    * Set a cached value with optional TTL (in seconds)
@@ -257,7 +258,7 @@ export interface CacheDriver {
   /**
    * Set multiple cached values
    */
-  mset: <T>(entries: Array<{ key: string, value: T, ttl?: number }>) => Promise<boolean>
+  mset: <T>(entries: ReadonlyArray<{ key: string, value: T, ttl?: number }>) => Promise<boolean>
 
   /**
    * Set a cached value that never expires
@@ -272,7 +273,7 @@ export interface CacheDriver {
   /**
    * Delete one or more keys
    */
-  del: (keys: string | string[]) => Promise<number>
+  del: (keys: string | readonly string[]) => Promise<number>
 
   /**
    * Check if a key exists
@@ -292,7 +293,7 @@ export interface CacheDriver {
   /**
    * Delete multiple keys
    */
-  deleteMany: (keys: string[]) => Promise<number>
+  deleteMany: (keys: readonly string[]) => Promise<number>
 
   /**
    * Clear all cached values
@@ -324,7 +325,8 @@ export interface CacheDriver {
    */
   take: {
     <T>(key: string): Promise<T | undefined>
-    <T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+    <T>(key: string, defaultValue: () => T | Promise<T>): Promise<T>
+    <T>(key: string, defaultValue: T): Promise<T>
   }
 
   /**
@@ -396,7 +398,8 @@ export interface TaggedCacheScope {
   rememberForever: <T>(key: string, callback: () => T | Promise<T>) => Promise<T>
   get: {
     <T>(key: string): Promise<T | undefined>
-    <T>(key: string, defaultValue: T | (() => T | Promise<T>)): Promise<T>
+    <T>(key: string, defaultValue: () => T | Promise<T>): Promise<T>
+    <T>(key: string, defaultValue: T): Promise<T>
   }
   has: (key: string) => Promise<boolean>
   flush: () => Promise<number>
