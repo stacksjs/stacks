@@ -1594,14 +1594,6 @@ export async function recordBatchJobFailure(batchId: string, jobId: string, erro
         }
       }
     }
-
-    try {
-      const { emitQueueEvent } = await import('./events')
-      await emitQueueEvent('batch:failed', { jobId: batchId, error })
-    }
-    catch {
-      // Events are optional
-    }
   }
   else {
   const { db, sql } = await import('@stacksjs/database/runtime')
@@ -1657,14 +1649,6 @@ export async function recordBatchJobFailure(batchId: string, jobId: string, erro
     }
   }
 
-  try {
-    const { emitQueueEvent } = await import('./events')
-    await emitQueueEvent('batch:failed', { jobId: batchId, error })
-  }
-  catch {
-    // Events are optional
-  }
-
   // Step 2: atomic finalize — the `finished_at IS NULL` guard means exactly
   // one worker wins, so terminal callbacks fire exactly once.
   //  - allowFailures=false: cancel on the FIRST failure (no pending guard).
@@ -1693,6 +1677,20 @@ export async function recordBatchJobFailure(batchId: string, jobId: string, erro
   // failure-terminated batch never fired its persistent (#1883) handlers.
   // `succeeded` is always false-by-failure unless failures are allowed.
   const succeeded = !!opts.allowFailures
+
+  // Once, for how the batch ended, as recordBatchJobCompletion does. This used
+  // to be raised for every failed member, and a batch that allows failures and
+  // happened to end on one was never reported as completed.
+  try {
+    const { emitQueueEvent } = await import('./events')
+    await (succeeded
+      ? emitQueueEvent('batch:completed', { jobId: batchId })
+      : emitQueueEvent('batch:failed', { jobId: batchId, error }))
+  }
+  catch {
+    // Events are optional
+  }
+
   if (callbacks) {
     if (succeeded) {
       for (const cb of callbacks.thenCallbacks) {
