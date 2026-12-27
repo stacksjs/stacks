@@ -53,7 +53,7 @@ interface BunJobOptions {
   jobId?: string
   dependsOn?: string | string[]
   keepJobs?: boolean
-  deadLetter?: boolean
+  deadLetter?: boolean | RedisConnectionConfig['defaultDeadLetterOptions']
 }
 
 /** A backoff delay in seconds: the value when it is a usable number, 1 otherwise. */
@@ -205,9 +205,23 @@ export class RedisQueue<T = any> {
           : typeof options?.backoff === 'number'
             ? { type: 'fixed' as const, delay: backoffSeconds(options.backoff) * 1000 }
             : undefined,
+      deadLetter: this.deadLetterAfter(options?.maxTries),
     }
 
     return this.queue.add(data, jobOptions)
+  }
+
+  /**
+   * bun-queue gives a job up for dead after `maxRetries` failures, 3 unless the
+   * connection says otherwise, whatever its own tries are: `tries: 5` ended
+   * after the third with its last two retries unused, and nothing recorded. A
+   * job with more tries than that takes its own count along.
+   */
+  private deadLetterAfter(tries: number | undefined): BunJobOptions['deadLetter'] {
+    const connection = this.config?.defaultDeadLetterOptions
+    return connection?.enabled && tries !== undefined && tries > (connection.maxRetries || 3)
+      ? { ...connection, maxRetries: tries }
+      : undefined
   }
 
   /**

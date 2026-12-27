@@ -124,4 +124,11 @@ describe('Redis', () => {
       [2, [8000]],
     ])
   })
+
+  test('bun-queue does not give a job up before its own tries are used', async () => {
+    const { queue, added } = stub({ defaultDeadLetterOptions: { enabled: true, queueSuffix: '-dead' } })
+    await queue.add({}, { maxTries: 5 } as never)
+    await queue.add({}, { maxTries: 3 } as never)
+    expect(added.map(options => options.deadLetter)).toEqual([{ enabled: true, queueSuffix: '-dead', maxRetries: 5 }, undefined])
+  })
 })
