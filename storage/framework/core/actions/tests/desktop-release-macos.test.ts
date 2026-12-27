@@ -1,12 +1,12 @@
 import type { UpdateStore } from '@stacksjs/desktop-build'
 import { afterEach, describe, expect, test } from 'bun:test'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { checkForDesktopUpdate, generateUpdateKeypair, macosReleasePlan, serveUpdateFeed, verifyUpdateManifestSignature } from '@stacksjs/desktop-build'
 import { assertReleasable, publishPlannedReleases, publishStagedDesktopRelease, releaseSigningKey, releaseStore, stageDesktopRelease } from '../src/build/desktop-release-shared'
 import { craftSupportsUpdater } from '../src/build/macos-native'
-import { DEFAULT_DMG_FORMAT, resolveDmgFormat } from '../src/build/notarize'
+import { DEFAULT_DMG_FORMAT, imageDmg, resolveDmgFormat } from '../src/build/notarize'
 
 /**
  * The publishing half of `buddy release:desktop` for a native macOS app:
@@ -275,4 +275,27 @@ describe('publishing a macos release', () => {
       else process.env.DESKTOP_DMG_FORMAT = previous
     }
   })
+
+  // APFS, hdiutil's default, doubles the image of an app with thousands of small files.
+  test.skipIf(process.platform !== 'darwin')('the disk image is HFS+ and holds the app beside an Applications link', async () => {
+    const staging = temporary()
+    mkdirSync(join(staging, 'Small.app/Contents'), { recursive: true })
+    writeFileSync(join(staging, 'Small.app/Contents/file'), 'app')
+    const output = temporary()
+    const dmgPath = join(output, 'Small.dmg')
+    await imageDmg({ staging, volumeName: 'Small', dmgPath })
+
+    const mount = join(output, 'mount')
+    mkdirSync(mount)
+    const attached = Bun.spawnSync(['hdiutil', 'attach', '-nobrowse', '-readonly', '-mountpoint', mount, dmgPath])
+    expect(attached.exitCode).toBe(0)
+    try {
+      expect(attached.stdout.toString()).toContain('Apple_HFS')
+      expect(readFileSync(join(mount, 'Small.app/Contents/file'), 'utf8')).toBe('app')
+      expect(lstatSync(join(mount, 'Applications')).isSymbolicLink()).toBe(true)
+    }
+    finally {
+      Bun.spawnSync(['hdiutil', 'detach', '-force', mount])
+    }
+  }, 60_000)
 })

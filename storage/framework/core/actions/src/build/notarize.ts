@@ -204,6 +204,9 @@ export async function imageDmg(options: {
       'hdiutil', 'create',
       '-volname', options.volumeName,
       '-srcfolder', options.staging,
+      // hdiutil's default, APFS, doubles the image of an app with thousands of
+      // small files. The styled image uses HFS+ too.
+      '-fs', 'HFS+',
       '-ov', '-format', format,
       options.dmgPath,
     ], { cwd: options.staging })
