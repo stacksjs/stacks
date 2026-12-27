@@ -10,6 +10,7 @@
 
 import { parseCron } from '@stacksjs/cron'
 import { log } from '@stacksjs/logging'
+import { backoffSettings } from './backoff'
 import { discoverJobs, getScheduledJobs, type DiscoveredJob } from './discovery'
 import { emitQueueEvent } from './events'
 import { hasUnfinishedRun, loadPersistedLastRun, storeScheduledRun } from './scheduler-persistence'
@@ -525,13 +526,12 @@ export async function triggerJob(name: string): Promise<void> {
  * failed at one and retried while the first run was still going. And the
  * job's `backoff` was never passed at all.
  */
-export function scheduledDispatchOptions(config: { queue?: string, tries?: number, timeout?: number, backoff?: number | number[] | unknown }): Parameters<typeof storeJob>[1] {
-  const backoff = config.backoff
+export function scheduledDispatchOptions(config: { queue?: string, tries?: number, timeout?: number, backoff?: unknown, backoffConfig?: unknown }): Parameters<typeof storeJob>[1] {
   return {
     queue: config.queue || 'default',
     payload: {},
     maxTries: config.tries ?? 3,
     timeout: config.timeout,
-    backoff: typeof backoff === 'number' || Array.isArray(backoff) ? backoff as number | number[] : undefined,
+    ...backoffSettings(config),
   }
 }

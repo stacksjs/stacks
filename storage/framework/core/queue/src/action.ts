@@ -4,6 +4,7 @@ import type { JobOptions } from '@stacksjs/types'
 import type { JobEnvelope } from './envelope'
 import type { JobMiddleware } from './middleware'
 import { runNamedAction } from './action-runner'
+import { backoffSettings } from './backoff'
 import { batchMembershipId } from './batch-payload'
 import { resolveQueueDriver, waitForSyncDelay } from './driver'
 import {
@@ -268,7 +269,7 @@ export class Job<T = unknown> {
         queue: this.queue ?? 'default',
         tries: typeof this.tries === 'number' ? this.tries : undefined,
         timeout: this.timeout,
-        backoff: (Array.isArray(this.backoff) || typeof this.backoff === 'number') ? this.backoff : undefined,
+        ...backoffSettings(this),
       },
       undefined,
       undefined,
@@ -325,7 +326,7 @@ export class Job<T = unknown> {
       delay: opts?.delay,
       maxTries: typeof this.tries === 'number' ? this.tries : undefined,
       timeout: this.timeout,
-      backoff: (Array.isArray(this.backoff) || typeof this.backoff === 'number') ? this.backoff : undefined,
+      ...backoffSettings(this),
     })
     // Publish the handler only once the synchronous push succeeds. Serialization,
     // encryption and capacity errors must leave no entry in the registry.
@@ -380,7 +381,7 @@ export class Job<T = unknown> {
         delay: opts?.delay,
         maxTries: typeof this.tries === 'number' ? this.tries : undefined,
         timeout: this.timeout,
-        backoff: (Array.isArray(this.backoff) || typeof this.backoff === 'number') ? this.backoff : undefined,
+        ...backoffSettings(this),
       },
     )
   }

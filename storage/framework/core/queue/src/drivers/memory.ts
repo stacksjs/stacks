@@ -6,6 +6,7 @@
  * process-global store so every module import shares the same queues.
  */
 
+import type { BackoffSettings } from '../backoff'
 import type { JobMiddleware } from '../middleware'
 import { unregisterInlineJob } from '../inline-registry'
 
@@ -18,7 +19,7 @@ function disposeHandler(item: InlineJobOwner): void {
   if (item.ownedInlineJobKey) unregisterInlineJob(item.ownedInlineJobKey)
 }
 
-export interface MemoryQueueItem extends InlineJobOwner {
+export interface MemoryQueueItem extends InlineJobOwner, BackoffSettings {
   id: string
   queue: string
   payload: string
@@ -28,7 +29,6 @@ export interface MemoryQueueItem extends InlineJobOwner {
   releases: number
   maxTries?: number
   timeout?: number
-  backoff?: number | number[]
   availableAt: number
   reservedAt: number | null
   createdAt: number
@@ -45,7 +45,7 @@ export interface MemoryFailedJob extends InlineJobOwner {
   failedAt: Date
 }
 
-export interface MemoryPushOptions extends InlineJobOwner {
+export interface MemoryPushOptions extends InlineJobOwner, BackoffSettings {
   /** Process-local callbacks, kept outside the serialized envelope. */
   middleware?: JobMiddleware[]
   queue?: string
@@ -53,7 +53,6 @@ export interface MemoryPushOptions extends InlineJobOwner {
   delay?: number
   maxTries?: number
   timeout?: number
-  backoff?: number | number[]
 }
 
 export interface MemoryQueueConfig {
@@ -125,6 +124,7 @@ export class MemoryQueue {
       maxTries: options.maxTries,
       timeout: options.timeout,
       backoff: options.backoff,
+      backoffConfig: options.backoffConfig,
       availableAt: now + delayMs,
       reservedAt: null,
       createdAt: now,

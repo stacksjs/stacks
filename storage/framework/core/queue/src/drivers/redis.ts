@@ -20,6 +20,7 @@ import {
   setQueueManager,
 } from '@stacksjs/bun-queue'
 import { log } from '@stacksjs/logging'
+import { backoffConfigSchedule } from '../backoff'
 
 // Re-export bun-queue types and utilities
 export {
@@ -193,11 +194,16 @@ export class RedisQueue<T = any> {
       // A delay of 0 seconds is a setting - retry at once - not a gap, so it
       // stays 0 instead of becoming one second through `|| 1`. Only a value
       // that is not a usable number falls back.
-      backoff: Array.isArray(options?.backoff)
-        ? options.backoff.map(s => backoffSeconds(s) * 1000)
-        : typeof options?.backoff === 'number'
-          ? { type: 'fixed' as const, delay: backoffSeconds(options.backoff) * 1000 }
-          : undefined,
+      //
+      // bun-queue knows two of `backoffConfig`'s strategies and neither its
+      // maximum nor its jitter, so what is stored is the wait of every retry.
+      backoff: options?.backoffConfig
+        ? backoffConfigSchedule(options.backoffConfig, options.maxTries ?? 1)
+        : Array.isArray(options?.backoff)
+          ? options.backoff.map(s => backoffSeconds(s) * 1000)
+          : typeof options?.backoff === 'number'
+            ? { type: 'fixed' as const, delay: backoffSeconds(options.backoff) * 1000 }
+            : undefined,
     }
 
     return this.queue.add(data, jobOptions)

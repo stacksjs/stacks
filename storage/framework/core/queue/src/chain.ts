@@ -28,16 +28,17 @@ import {
 } from './envelope'
 import { emitQueueEvent, hasQueueEventListeners } from './events'
 import { ExpiringRegistry } from './expiring-registry'
+import type { BackoffSettings } from './backoff'
+import { backoffSettings } from './backoff'
 import { registerInlineJob, unregisterInlineJob } from './inline-registry'
 
 export type ChainCatchHandler = (error: Error) => void | Promise<void>
 
-export interface ChainStepOptions {
+export interface ChainStepOptions extends BackoffSettings {
   queue?: string
   delay?: number
   tries?: number
   timeout?: number
-  backoff?: number | number[]
   encrypted?: boolean
   connection?: string
 }
@@ -70,15 +71,7 @@ export interface NormalizedChainInput {
   jobName: string
   payload?: unknown
   jobInstance?: Job<any>
-  options?: {
-    queue?: string
-    delay?: number
-    tries?: number
-    timeout?: number
-    backoff?: number | number[]
-    encrypted?: boolean
-    connection?: string
-  }
+  options?: ChainStepOptions
 }
 
 export interface DispatchedChainResult {
@@ -171,7 +164,7 @@ function normalizeChainItem(item: ChainableJob): NormalizedChainInput {
         queue: item.queue,
         tries: typeof item.tries === 'number' ? item.tries : undefined,
         timeout: item.timeout,
-        backoff: (typeof item.backoff === 'number' || Array.isArray(item.backoff)) ? item.backoff : undefined,
+        ...backoffSettings(item),
         encrypted: item.encrypted,
       },
     }
@@ -197,7 +190,7 @@ function normalizeChainItem(item: ChainableJob): NormalizedChainInput {
           delay: item.options?.delay,
           tries: item.options?.tries ?? (typeof inner.tries === 'number' ? inner.tries : undefined),
           timeout: item.options?.timeout ?? inner.timeout,
-          backoff: item.options?.backoff ?? ((typeof inner.backoff === 'number' || Array.isArray(inner.backoff)) ? inner.backoff : undefined),
+          ...backoffSettings(item.options, inner),
           encrypted: item.options?.encrypted ?? inner.encrypted,
           connection: item.options?.connection,
         },
@@ -335,7 +328,7 @@ export async function advanceJobChain(completedEnvelope: JobEnvelope): Promise<b
       queue: targetQueue,
       tries: nextStep.options?.tries,
       timeout: nextStep.options?.timeout,
-      backoff: nextStep.options?.backoff,
+      ...backoffSettings(nextStep.options),
       lease: nextStep.options?.lease,
     },
     completedEnvelope.traceId,
@@ -604,7 +597,7 @@ export class ChainBuilder {
           delay: step.options?.delay,
           tries: step.options?.tries,
           timeout: step.options?.timeout,
-          backoff: step.options?.backoff,
+          ...backoffSettings(step.options),
           encrypted: step.options?.encrypted,
           connection: step.options?.connection,
         },
@@ -660,7 +653,7 @@ export class ChainBuilder {
         queue: firstQueue,
         tries: firstStep!.options?.tries,
         timeout: firstStep!.options?.timeout,
-        backoff: firstStep!.options?.backoff,
+        ...backoffSettings(firstStep!.options),
       },
       traceId,
       undefined,

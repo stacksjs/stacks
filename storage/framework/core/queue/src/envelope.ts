@@ -35,6 +35,7 @@
  */
 
 import type { ContextSnapshot } from '@stacksjs/utils'
+import type { JobBackoffConfig } from './backoff'
 import { currentTraceContext, formatTraceparent } from '@stacksjs/logging'
 import { Context } from '@stacksjs/utils'
 
@@ -63,6 +64,8 @@ export interface JobEnvelopeOptions {
   timeout?: number
   tries?: number
   backoff?: number | number[]
+  /** Used instead of `backoff` when both are given. */
+  backoffConfig?: JobBackoffConfig
   lease?: JobLeaseOptions
 }
 

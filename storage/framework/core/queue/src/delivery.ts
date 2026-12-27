@@ -1,13 +1,14 @@
+import type { BackoffSettings } from './backoff'
 import type { QueueDriver } from './driver'
 import type { JobEnvelopeOptions, JobLeaseOptions } from './envelope'
+import { backoffSettings } from './backoff'
 import { resolveQueueDriver } from './driver'
 
-export interface DeliveryOptions {
+export interface DeliveryOptions extends BackoffSettings {
   /** Seconds before the job may run. */
   delay?: number
   maxTries?: number
   timeout?: number
-  backoff?: number | number[]
   lease?: JobLeaseOptions
   /** Query runner of an open transaction, for the database connection. */
   runner?: any
@@ -78,7 +79,7 @@ export async function deliverPayload(
 }
 
 /** The caller's settings, then the envelope's own, then the job file's. */
-async function settings(payload: string, options: DeliveryOptions): Promise<Pick<DeliveryOptions, 'maxTries' | 'timeout' | 'backoff' | 'lease'>> {
+async function settings(payload: string, options: DeliveryOptions): Promise<Pick<DeliveryOptions, 'maxTries' | 'timeout' | 'backoff' | 'backoffConfig' | 'lease'>> {
   let envelope: { jobName?: unknown, options?: JobEnvelopeOptions } = {}
   try { envelope = JSON.parse(payload) ?? {} }
   catch { /* delivered as it is; the worker reports what it cannot read */ }
@@ -87,7 +88,7 @@ async function settings(payload: string, options: DeliveryOptions): Promise<Pick
   return {
     maxTries: options.maxTries ?? envelope.options?.tries ?? declared.tries,
     timeout: options.timeout ?? envelope.options?.timeout ?? declared.timeout,
-    backoff: options.backoff ?? envelope.options?.backoff ?? declared.backoff,
+    ...backoffSettings(options, envelope.options, declared),
     lease: options.lease ?? envelope.options?.lease ?? declared.lease,
   }
 }

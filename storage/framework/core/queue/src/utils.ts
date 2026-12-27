@@ -1,5 +1,6 @@
 import type { QueueOption } from '@stacksjs/types'
 import { mutationCount } from '@stacksjs/database/runtime'
+import { backoffSettings } from './backoff'
 import { createEnvelope, serializeEnvelope } from './envelope'
 
 /**
@@ -60,11 +61,7 @@ export function buildScheduledJobRow(name: string, options: QueueOption): Schedu
     queue: options.queue,
     tries: options.maxTries,
     timeout: options.timeout,
-    // `QueueOption.backoff` also admits the `{ type, delay }` object form,
-    // which the envelope has no field for and no worker reads. Narrowed the
-    // same way both other drivers narrow it, rather than writing a shape the
-    // far side would silently ignore.
-    backoff: Array.isArray(options.backoff) || typeof options.backoff === 'number' ? options.backoff : undefined,
+    ...backoffSettings(options),
   })
 
   return {

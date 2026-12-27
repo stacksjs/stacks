@@ -26,10 +26,13 @@ import { updatedRowCount } from './utils'
 import { captureProcessLeaseOwner, processLeaseOwnerStatus } from './process-owner'
 import { getReservationTtlSec, readJobLeaseSec } from './lease'
 import { JobSlots, rotate } from './job-slots'
+import { backoffConfigDelayMs, backoffSettings, retryDelaySeconds } from './backoff'
 import { deliverPayload, payloadForRetry, storedConnection } from './delivery'
 import { recordJobObservability, runInJobScopes } from './observability'
 import type { QueueRestartOptions } from './restart'
 import { shouldWorkerRestart } from './restart'
+
+export { applyRetryJitter, retryDelaySeconds } from './backoff'
 
 /**
  * Keep a RUNNING worker alive through a failure in one job.
@@ -248,57 +251,6 @@ function trackInFlight<T>(promise: Promise<T>, pending = inFlightJobs): Promise<
 
 
 /**
- * How far retries are spread past their backoff delay, as a fraction of it.
- * Override with `STACKS_QUEUE_RETRY_JITTER`; `0` disables spreading entirely.
- * Clamped to 0..1.
- */
-function getRetryJitterRatio(): number {
-  const raw = process.env.STACKS_QUEUE_RETRY_JITTER
-  if (raw === undefined)
-    return 0.2
-  const n = Number(raw)
-  if (!Number.isFinite(n) || n < 0)
-    return 0.2
-  return Math.min(n, 1)
-}
-
-/**
- * Spread a retry across a window so a downstream outage does not resynchronise
- * every failed job onto the same second.
- *
- * Without this, a provider going down for a minute failed N jobs at once, and
- * `backoff[0]` sent all N back at once, and they failed together again: the
- * herd never breaks up, and each wave hits the recovering dependency harder
- * than the last (stacksjs/stacks#2282 item 2).
- *
- * The spread is **additive only**. Classic full jitter picks uniformly from
- * `[0, delay]`, which retries sooner than asked, and `backoff` here is
- * frequently a rate-limit accommodation ("wait 60s, the API says so") rather
- * than a politeness hint. Retrying at 12s because a coin came up short would
- * be a behaviour change with a real failure mode, so the window opens after
- * the configured delay, never before it.
- *
- * A delay of zero stays zero: someone who asked for an immediate retry gets
- * one.
- *
- * Exported for testing with a supplied `random`, since asserting on a spread
- * needs a deterministic source.
- */
-export function applyRetryJitter(
-  delaySeconds: number,
-  ratio: number,
-  random: () => number = Math.random,
-): number {
-  if (!(delaySeconds > 0) || !Number.isFinite(delaySeconds) || !Number.isFinite(ratio) || ratio <= 0)
-    return delaySeconds
-
-  const r = random()
-  const sample = Number.isFinite(r) ? Math.min(1, Math.max(0, r)) : 0
-  const jittered = Math.round(delaySeconds + delaySeconds * ratio * sample)
-  return Number.isFinite(jittered) ? jittered : delaySeconds
-}
-
-/**
  * Sweep frequency — how often the database loop checks for orphaned
  * reservations. Default 60s; override via
  * `STACKS_QUEUE_SWEEP_INTERVAL_SEC`. Cheap (one indexed UPDATE), so
@@ -403,44 +355,6 @@ function isNonRetryableError(e: unknown): boolean {
 
 /** The longest visibility timeout SQS accepts, in seconds. */
 const SQS_MAX_VISIBILITY_SECONDS = 43_200
-
-/**
- * Seconds to wait before a failed job's next attempt: the `backoff` entry for
- * this attempt (or the single number), 30 by default, raised to a provider's
- * Retry-After when the error carries a longer one, then jittered.
- *
- * A bad entry (NaN, negative, not a number) falls back to 30 rather than
- * making the job due at once, which would be a hot retry loop
- * (stacksjs/stacks#1957 queue sweep).
- */
-export function retryDelaySeconds(backoff: unknown, attempt: number, error: unknown): number {
-  let chosen: unknown = 30
-  if (Array.isArray(backoff) && backoff.length > 0)
-    chosen = backoff[Math.min(Math.max(attempt, 1) - 1, backoff.length - 1)]
-  else if (typeof backoff === 'number' && backoff >= 0)
-    chosen = backoff
-
-  let delay = Number(chosen)
-  if (!Number.isFinite(delay) || delay < 0)
-    delay = 30
-
-  // Honor explicit provider rate-limit Retry-After guidance when present.
-  const retryAfterSec = readRetryAfterSec(error)
-  if (retryAfterSec !== undefined && retryAfterSec > delay)
-    delay = retryAfterSec
-
-  // Spread the retry so a downstream outage doesn't send every job it
-  // failed back at the same instant. See applyRetryJitter.
-  return applyRetryJitter(delay, getRetryJitterRatio())
-}
-
-function readRetryAfterSec(e: unknown): number | undefined {
-  if (!e || typeof e !== 'object') return undefined
-  const record = e as { retryAfterSeconds?: unknown, retryAfter?: unknown }
-  const candidate = record.retryAfterSeconds ?? record.retryAfter
-  const parsed = typeof candidate === 'number' ? candidate : typeof candidate === 'string' ? Number(candidate) : Number.NaN
-  return Number.isFinite(parsed) && parsed > 0 ? Math.ceil(parsed) : undefined
-}
 
 /**
  * Get the queue driver from environment
@@ -1253,7 +1167,7 @@ async function processJob(job: any): Promise<void> {
     }
     else {
       // Release for retry with backoff
-      const retryDelay = retryDelaySeconds(parsedPayload.options?.backoff ?? declared.backoff, currentAttempts, jobError)
+      const retryDelay = retryDelaySeconds(backoffSettings(parsedPayload.options, declared), currentAttempts, jobError)
 
       log.info(`[Queue] Job ${jobId} will be retried in ${retryDelay}s (attempt ${currentAttempts}/${maxAttempts})`)
       try {
@@ -2197,10 +2111,14 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
         }
       }
       else {
-        const backoff = item.backoff ?? parsedEnvelope?.options?.backoff
+        const { backoff, backoffConfig } = backoffSettings(item, parsedEnvelope?.options)
+        // By the tries it used: a claim that only held the job back moves no schedule on.
         let retryDelay = 0
-        if (Array.isArray(backoff) && backoff.length > 0) {
-          retryDelay = backoff[Math.min(item.attempts - 1, backoff.length - 1)] ?? 0
+        if (backoffConfig) {
+          retryDelay = backoffConfigDelayMs(backoffConfig, usedTries) / 1000
+        }
+        else if (Array.isArray(backoff) && backoff.length > 0) {
+          retryDelay = backoff[Math.min(usedTries - 1, backoff.length - 1)] ?? 0
         }
         else if (typeof backoff === 'number' && backoff >= 0) {
           retryDelay = backoff
@@ -2494,7 +2412,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                 // backoff when the envelope has none, Retry-After, jitter. SQS
                 // caps a visibility timeout at 12 hours.
                 const delay = Math.min(
-                  Math.round(retryDelaySeconds(parsedEnvelope?.options?.backoff ?? declared.backoff, attempts, errObj)),
+                  Math.round(retryDelaySeconds(backoffSettings(parsedEnvelope?.options, declared), attempts, errObj)),
                   SQS_MAX_VISIBILITY_SECONDS,
                 )
                 await holdUniqueLock(uniqueClaim, delay)

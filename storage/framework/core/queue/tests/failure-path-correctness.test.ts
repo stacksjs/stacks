@@ -44,13 +44,13 @@ describe('queue failure-path correctness (#1957)', () => {
       const previous = process.env.STACKS_QUEUE_RETRY_JITTER
       process.env.STACKS_QUEUE_RETRY_JITTER = '0'
       try {
-        expect(retryDelaySeconds([Number.NaN], 1, undefined)).toBe(30)
-        expect(retryDelaySeconds([-5], 1, undefined)).toBe(30)
-        expect(retryDelaySeconds(['soon'], 1, undefined)).toBe(30)
-        expect(retryDelaySeconds([10, 60], 2, undefined)).toBe(60)
-        expect(retryDelaySeconds([10, 60], 9, undefined)).toBe(60)
-        expect(retryDelaySeconds(5, 3, undefined)).toBe(5)
-        expect(retryDelaySeconds(undefined, 1, undefined)).toBe(30)
+        expect(retryDelaySeconds({ backoff: [Number.NaN] }, 1, undefined)).toBe(30)
+        expect(retryDelaySeconds({ backoff: [-5] }, 1, undefined)).toBe(30)
+        expect(retryDelaySeconds({ backoff: ['soon'] as never }, 1, undefined)).toBe(30)
+        expect(retryDelaySeconds({ backoff: [10, 60] }, 2, undefined)).toBe(60)
+        expect(retryDelaySeconds({ backoff: [10, 60] }, 9, undefined)).toBe(60)
+        expect(retryDelaySeconds({ backoff: 5 }, 3, undefined)).toBe(5)
+        expect(retryDelaySeconds({}, 1, undefined)).toBe(30)
       }
       finally {
         if (previous === undefined) delete process.env.STACKS_QUEUE_RETRY_JITTER
@@ -60,8 +60,8 @@ describe('queue failure-path correctness (#1957)', () => {
 
     it('the SQS path uses the same delay as the database path, declared backoff included', () => {
       const worker = src('worker.ts')
-      expect(worker).toContain('retryDelaySeconds(parsedPayload.options?.backoff ?? declared.backoff, currentAttempts, jobError)')
-      expect(worker).toContain('retryDelaySeconds(parsedEnvelope?.options?.backoff ?? declared.backoff, attempts, errObj)')
+      expect(worker).toContain('retryDelaySeconds(backoffSettings(parsedPayload.options, declared), currentAttempts, jobError)')
+      expect(worker).toContain('retryDelaySeconds(backoffSettings(parsedEnvelope?.options, declared), attempts, errObj)')
     })
   })
 

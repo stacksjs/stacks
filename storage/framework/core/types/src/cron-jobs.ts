@@ -44,38 +44,43 @@ type BackoffStrategy = 'fixed' | 'exponential' | 'linear' | 'random'
 
 export interface JitterConfig {
   /**
-   * Enable/disable jitter
+   * `false` keeps the delays exact. A `jitter` block without it is on.
    */
   enabled: boolean
   /**
-   * Maximum percentage of variation (0-1)
+   * How far a delay may move up or down, as a fraction of it (0-1). 0.2 by default.
    */
   factor?: number
   /**
-   * Minimum delay in milliseconds
+   * The least a delay may become through jitter, in milliseconds
    */
   minDelay?: number
   /**
-   * Maximum delay in milliseconds
+   * The most a delay may become through jitter, in milliseconds
    */
   maxDelay?: number
 }
 
 export interface BackoffConfig {
   /**
-   * The strategy to use for calculating delay between retries
+   * The strategy to use for calculating delay between retries.
+   * `exponential` when it is left out.
    */
   strategy: BackoffStrategy
   /**
-   * Initial delay in milliseconds
+   * The delay before the first retry, in milliseconds. 1000 by default.
    */
   initialDelay: number
   /**
-   * For exponential/linear backoff: the multiplier/increment to apply
+   * What the delay grows by. `exponential` multiplies it by this for every
+   * retry (2 by default); `linear` adds this many times `initialDelay` (1 by
+   * default); `random` picks up to this many times `initialDelay` when there
+   * is no `maxDelay` (2 by default). `fixed` does not use it.
    */
   factor?: number
   /**
-   * Maximum delay between retries in milliseconds
+   * Maximum delay between retries in milliseconds, jitter included.
+   * 12 hours by default.
    */
   maxDelay?: number
   /**
@@ -115,16 +120,14 @@ export interface JobOptions<T = unknown> {
    */
   tries?: number
   /**
-   * Simple backoff configuration using delay values
+   * Simple backoff configuration using delay values, in seconds.
    * Can be a single number for fixed delay,
    * or an array of delays for custom retry delays
    */
   backoff?: number | number[]
   /**
-   * Advanced backoff configuration
-   */
-  /**
-   * Advanced backoff configuration.
+   * Advanced backoff configuration, in milliseconds. Used instead of `backoff`
+   * when a job sets both.
    *
    * `DeepPartial`, because `config/queue.ts` declares every member of it -
    * including the nested `jitter` block - as optional

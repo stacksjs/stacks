@@ -12,6 +12,8 @@ import { basename, isAbsolute, resolve, sep } from 'node:path'
 import { appPath, frameworkPath } from '@stacksjs/path'
 import { enqueueAfterCommit, isInTransaction } from '@stacksjs/database/runtime'
 import type { Job } from './action'
+import type { JobBackoffConfig } from './backoff'
+import { backoffSettings } from './backoff'
 import type { NormalizedChainInput } from './chain'
 import { moveToDeadLetter } from './dead-letter'
 import type { JobEnvelope, JobLeaseOptions } from './envelope'
@@ -658,7 +660,7 @@ class JobBuilder {
       delay: this.options.delay,
       maxTries: this.options.tries ?? declared.tries,
       timeout: this.options.timeout ?? declared.timeout,
-      backoff: this.options.backoff ?? declared.backoff,
+      ...backoffSettings(this.options, declared),
     })
   }
 
@@ -710,7 +712,7 @@ class JobBuilder {
         delay: this.options.delay,
         maxTries: this.options.tries ?? declared.tries,
         timeout: this.options.timeout ?? declared.timeout,
-        backoff: this.options.backoff ?? declared.backoff,
+        ...backoffSettings(this.options, declared),
         // The lease travels in bun-queue's own job options, where its
         // stalled-job checker reads it in whichever process runs the check.
         lease: this.options.lease ?? declared.lease,
@@ -1072,13 +1074,13 @@ export function validLease(value: unknown): JobLeaseOptions | undefined {
  * job asks for three tries with 10/30/60s backoff. The worker reads these
  * when the envelope is silent; anything set on the dispatch still wins.
  */
-export async function jobDefaults(name: string): Promise<{ queue?: string, tries?: number, backoff?: number | number[], timeout?: number, lease?: JobLeaseOptions, unique?: boolean | UniqueJobOptions, encrypted?: boolean }> {
+export async function jobDefaults(name: string): Promise<{ queue?: string, tries?: number, backoff?: number | number[], backoffConfig?: JobBackoffConfig, timeout?: number, lease?: JobLeaseOptions, unique?: boolean | UniqueJobOptions, encrypted?: boolean }> {
   try {
     const jobPath = await resolveJobFile(name)
     if (!jobPath)
       return {}
 
-    type Declared = { queue?: unknown, tries?: unknown, retries?: unknown, backoff?: unknown, retryAfter?: unknown, timeout?: unknown, timeOut?: unknown, lease?: unknown, unique?: unknown, encrypted?: unknown, shouldBeEncrypted?: unknown }
+    type Declared = { queue?: unknown, tries?: unknown, retries?: unknown, backoff?: unknown, retryAfter?: unknown, backoffConfig?: unknown, timeout?: unknown, timeOut?: unknown, lease?: unknown, unique?: unknown, encrypted?: unknown, shouldBeEncrypted?: unknown }
     const exported = (await import(jobPath)).default as Declared | (((...args: unknown[]) => unknown) & { config?: unknown }) | undefined
     // A class job declares its settings on `static config`, the way the
     // framework's own jobs do; discovery reads both shapes, so this must too.
@@ -1101,6 +1103,7 @@ export async function jobDefaults(name: string): Promise<{ queue?: string, tries
       backoff: typeof backoff === 'number' || (Array.isArray(backoff) && backoff.every(delay => typeof delay === 'number'))
         ? backoff as number | number[]
         : undefined,
+      backoffConfig: backoffSettings({ backoffConfig: definition.backoffConfig }).backoffConfig,
       // A job file may declare itself unique (stacksjs/stacks#3571).
       unique: definition.unique === true || (definition.unique && typeof definition.unique === 'object')
         ? definition.unique as boolean | UniqueJobOptions

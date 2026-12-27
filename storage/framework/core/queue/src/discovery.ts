@@ -41,18 +41,7 @@ export interface JobConfig {
   retries?: number
   retryAfter?: number[]
   schedule?: string
-  backoffConfig?: {
-    strategy?: 'fixed' | 'exponential' | 'linear'
-    initialDelay?: number
-    factor?: number
-    maxDelay?: number
-    jitter?: {
-      enabled?: boolean
-      factor?: number
-      minDelay?: number
-      maxDelay?: number
-    }
-  }
+  backoffConfig?: JobOptions['backoffConfig']
 }
 
 /**
