@@ -15,6 +15,17 @@
  */
 
 /**
+ * Lowercase ISO 4217 currency code with literal autocomplete for major
+ * currencies while allowing any valid 3-letter ISO 4217 currency code.
+ */
+export type CurrencyCode =
+  | 'usd' | 'eur' | 'gbp' | 'cad' | 'aud' | 'jpy' | 'chf'
+  | 'sek' | 'nok' | 'dkk' | 'nzd' | 'sgd' | 'hkd' | 'mxn'
+  | 'brl' | 'inr' | 'pln' | 'czk' | 'krw'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+/**
  * An amount in the currency's ISO 4217 minor unit (cents), never a float,
  * which is what commerce stores. A driver converts it where its provider
  * counts differently, as Stripe does for ISK, UGX and MGA.
@@ -22,7 +33,7 @@
 export interface Money {
   amount: number
   /** ISO 4217, lower case. */
-  currency: string
+  currency: CurrencyCode
 }
 
 /** Who is paying, as the application knows them. Any Stacks user model fits. */
@@ -112,9 +123,12 @@ export interface RefundResult {
   raw: unknown
 }
 
+/** Billing cadence unit shared by subscription prices and inline checkout lines. */
+export type PaymentInterval = 'day' | 'week' | 'month' | 'year'
+
 /** Recurring billing cadence for an inline subscription checkout line. */
 export interface CheckoutLineRecurring {
-  interval: 'day' | 'week' | 'month' | 'year'
+  interval: PaymentInterval
   /** Number of intervals between billings (default 1). */
   intervalCount?: number
 }
@@ -132,11 +146,33 @@ export type CheckoutLine =
   /** `quantity` is left out for a metered price: usage sets what is billed. */
   | { price: string, quantity?: number }
 
+/** Hosted checkout session mode. */
+export type CheckoutMode = 'payment' | 'subscription' | 'setup'
+
+/** Payment method names accepted by hosted checkout builders with literal autocomplete. */
+export type CheckoutPaymentMethod =
+  | 'card'
+  | 'sepa_debit'
+  | 'bacs_debit'
+  | 'us_bank_account'
+  | 'au_becs_debit'
+  | 'ideal'
+  | 'bancontact'
+  | 'eps'
+  | 'giropay'
+  | 'klarna'
+  | 'link'
+  | 'sofort'
+  | 'apple_pay'
+  | 'google_pay'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 export interface CheckoutRequest {
   /** `payment` takes money now, `subscription` starts one, `setup` stores a payment method. */
-  mode: 'payment' | 'subscription' | 'setup'
-  lines: CheckoutLine[]
-  currency?: string
+  mode: CheckoutMode
+  lines: readonly CheckoutLine[]
+  currency?: CurrencyCode
   /** Where the payer lands after paying. */
   successUrl: string
   /** Where the payer lands after abandoning. Stripe only; Adyen returns to one URL. */
@@ -172,7 +208,7 @@ export interface CheckoutRequest {
    * `@stacksjs/payments/direct-debit`). Left out, the provider decides.
    * Stripe and Adyen (`card` and `sepa_debit` only).
    */
-  paymentMethods?: string[]
+  paymentMethods?: readonly CheckoutPaymentMethod[]
   /**
    * Collect a physical shipping address during hosted checkout. Stripe only.
    * `allowedCountries` holds ISO 3166-1 alpha-2 country codes (e.g. `['US', 'DE']`).
@@ -210,7 +246,7 @@ export interface SubscriptionPrice {
   /** What the price is called: its nickname, or its lookup key. */
   name: string | null
   amount: Money | null
-  interval: 'day' | 'week' | 'month' | 'year' | null
+  interval: PaymentInterval | null
 }
 
 export interface SubscriptionSummary {
@@ -241,7 +277,7 @@ export type PaymentEventType =
 /** A verified webhook notification, in our terms. */
 export interface PaymentEvent {
   /** The driver that verified it (`stripe`, `adyen`); with `id`, the key for deduplicating retries. */
-  provider: string
+  provider: PaymentDriverName
   /** The same on every retry of one notification, so a retry can be recognised. */
   id: string
   type: PaymentEventType
@@ -297,10 +333,13 @@ export interface CreatePaymentOptions extends ChargeOptions {
   returnUrl?: string
 }
 
+/** Standard refund reason codes. */
+export type RefundReason = 'duplicate' | 'fraudulent' | 'requested_by_customer'
+
 export interface RefundOptions {
   /** Part of the payment; omit to refund all of it. */
   amount?: Money
-  reason?: 'duplicate' | 'fraudulent' | 'requested_by_customer'
+  reason?: RefundReason
   /** Protects a repeat only where `capabilities` has `idempotentRefunds`: Paddle and Lemon Squeezy take no key. */
   idempotencyKey?: string
 }
@@ -311,8 +350,13 @@ export interface BillingPortalSession {
   raw: unknown
 }
 
-export type PaymentDriverName = 'stripe' | 'adyen' | 'paddle' | 'lemonsqueezy' | 'paypal' | 'square' | 'braintree' | 'manual' | (string & {})
+/** Built-in payment drivers shipped with `@stacksjs/payments`. */
+export type BuiltInPaymentDriver = 'stripe' | 'adyen' | 'paddle' | 'lemonsqueezy'
 
+// eslint-disable-next-line ts/no-empty-object-type
+export type PaymentDriverName = BuiltInPaymentDriver | 'paypal' | 'square' | 'braintree' | 'manual' | (string & {})
+
+// eslint-disable-next-line ts/no-empty-object-type
 export type DriverInvoiceStatus = 'draft' | 'open' | 'paid' | 'uncollectible' | 'void' | 'deleted' | (string & {})
 
 export interface DriverInvoice {
@@ -326,9 +370,12 @@ export interface DriverInvoice {
   raw: unknown
 }
 
+/** Proration strategy when updating subscription seat quantity. */
+export type DriverProrationBehavior = 'create_prorations' | 'none' | 'always_invoice'
+
 export interface DriverQuantityUpdateOptions {
   priceId?: string
-  proration?: 'create_prorations' | 'none' | 'always_invoice'
+  proration?: DriverProrationBehavior
 }
 
 export interface DriverCouponOptions {
@@ -336,7 +383,7 @@ export interface DriverCouponOptions {
 }
 
 export interface PaymentDriver {
-  readonly name: string
+  readonly name: PaymentDriverName
   readonly capabilities: ReadonlySet<PaymentOperation>
 
   /** The provider's customer for this payer, created when there is none yet. */
@@ -354,7 +401,7 @@ export interface PaymentDriver {
   cancelSubscription: (subscriptionId: string, options?: { atPeriodEnd?: boolean }) => Promise<SubscriptionSummary>
   subscriptions: (payer: Payer) => Promise<SubscriptionSummary[]>
   /** Optional customer billing portal link. */
-  createBillingPortalSession?: (payer: Payer, options?: { returnUrl?: string, subscriptionIds?: string[] }) => Promise<BillingPortalSession>
+  createBillingPortalSession?: (payer: Payer, options?: { returnUrl?: string, subscriptionIds?: readonly string[] }) => Promise<BillingPortalSession>
   /** Optional invoice listing for a payer. */
   listInvoices?: (payer: Payer, options?: { limit?: number }) => Promise<DriverInvoice[]>
   /** Optional subscription seat/quantity update. */
@@ -367,12 +414,16 @@ export interface PaymentDriver {
   acknowledgeWebhook: () => Response
 }
 
+/** Known payment driver operations with literal autocomplete plus custom provider operation names. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type PaymentOperationName = PaymentOperation | (string & {})
+
 /** An operation the configured provider cannot do. */
 export class PaymentUnsupportedError extends Error {
-  readonly driver: string
-  readonly operation: string
+  readonly driver: PaymentDriverName
+  readonly operation: PaymentOperationName
 
-  constructor(driver: string, operation: string, detail?: string) {
+  constructor(driver: PaymentDriverName, operation: PaymentOperationName, detail?: string) {
     super(`The ${driver} payment driver does not support ${operation}${detail ? `: ${detail}` : '.'}`)
     this.name = 'PaymentUnsupportedError'
     this.driver = driver
@@ -382,11 +433,11 @@ export class PaymentUnsupportedError extends Error {
 
 /** A provider rejected a request. Carries its status and code. */
 export class PaymentProviderError extends Error {
-  readonly driver: string
+  readonly driver: PaymentDriverName
   readonly status: number
   readonly code: string | null
 
-  constructor(driver: string, status: number, message: string, code: string | null = null) {
+  constructor(driver: PaymentDriverName, status: number, message: string, code: string | null = null) {
     super(`${driver} rejected the request (${status}${code ? ` ${code}` : ''}): ${message}`)
     this.name = 'PaymentProviderError'
     this.driver = driver
@@ -402,8 +453,8 @@ export class PaymentProviderError extends Error {
  * would fail the same way until it is.
  */
 export class WebhookNotConfiguredError extends Error {
-  readonly driver: string
-  constructor(driver: string, detail: string) {
+  readonly driver: PaymentDriverName
+  constructor(driver: PaymentDriverName, detail: string) {
     super(detail)
     this.name = 'WebhookNotConfiguredError'
     this.driver = driver
@@ -411,7 +462,7 @@ export class WebhookNotConfiguredError extends Error {
 }
 
 export class WebhookSignatureError extends Error {
-  constructor(driver: string, detail: string) {
+  constructor(driver: PaymentDriverName, detail: string) {
     super(`The ${driver} webhook signature does not verify: ${detail}`)
     this.name = 'WebhookSignatureError'
   }

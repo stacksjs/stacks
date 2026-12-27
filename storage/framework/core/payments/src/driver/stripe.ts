@@ -441,7 +441,7 @@ export class StripeDriver implements PaymentDriver {
     return (await this.ops.listSubscriptions(customer.id)).map(summarizeSubscription)
   }
 
-  async createBillingPortalSession(payer: Payer, options: { returnUrl?: string, subscriptionIds?: string[] } = {}): Promise<BillingPortalSession> {
+  async createBillingPortalSession(payer: Payer, options: { returnUrl?: string, subscriptionIds?: readonly string[] } = {}): Promise<BillingPortalSession> {
     if (!this.ops.createBillingPortalSession)
       throw new PaymentUnsupportedError(this.name, 'billingPortal', 'no createBillingPortalSession operation was provided')
     const customer = await this.ops.customer(payer)

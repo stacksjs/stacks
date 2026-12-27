@@ -19,6 +19,8 @@
  * asked" refund for eight weeks, and final.
  */
 
+import type { CurrencyCode } from './driver/types'
+
 export type PaymentMethodType = 'card' | 'sepa_debit' | 'bacs_debit' | 'us_bank_account' | 'au_becs_debit'
 
 export interface PaymentMethodInfo {
@@ -72,7 +74,7 @@ export function parsePaymentMethods(value: unknown): PaymentMethodType[] {
 }
 
 /** Whether a method can be charged in `currency` (ISO 4217, any case). */
-export function methodSupportsCurrency(type: PaymentMethodType, currency: string): boolean {
+export function methodSupportsCurrency(type: PaymentMethodType, currency: CurrencyCode): boolean {
   const currencies = PAYMENT_METHODS[type].currencies
   return currencies === null || currencies.includes(String(currency || '').toLowerCase())
 }
@@ -82,7 +84,7 @@ export function methodSupportsCurrency(type: PaymentMethodType, currency: string
  * a method the currency cannot use (SEPA outside euros) is left out, and a
  * list left empty falls back to cards. This is Stripe's `allowed_payment_method_types`.
  */
-export function paymentMethodsFor(allowed: unknown, currency: string): PaymentMethodType[] {
+export function paymentMethodsFor(allowed: unknown, currency: CurrencyCode): PaymentMethodType[] {
   const usable = parsePaymentMethods(allowed).filter(type => methodSupportsCurrency(type, currency))
   return usable.length ? usable : ['card']
 }

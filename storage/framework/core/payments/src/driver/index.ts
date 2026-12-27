@@ -3,7 +3,7 @@ import type { AdyenConfig } from './adyen'
 import type { LemonSqueezyConfig } from './lemonsqueezy'
 import type { PaddleConfig } from './paddle'
 import type { StripeOperations } from './stripe'
-import type { PaymentDriver } from './types'
+import type { BuiltInPaymentDriver, PaymentDriver, PaymentDriverName, PaymentOperationName } from './types'
 import process from 'node:process'
 import { config, services } from '@stacksjs/config'
 import { manageCharge } from '../billable/charge'
@@ -74,7 +74,7 @@ export const defaultStripeOperations: StripeOperations = {
 
 type DriverFactory = () => PaymentDriver
 
-const BUILT_IN_DRIVERS = ['stripe', 'adyen', 'paddle', 'lemonsqueezy']
+const BUILT_IN_DRIVERS: readonly BuiltInPaymentDriver[] = ['stripe', 'adyen', 'paddle', 'lemonsqueezy'] as const
 
 const custom = new Map<string, DriverFactory>()
 
@@ -83,13 +83,13 @@ const custom = new Map<string, DriverFactory>()
  * name cannot be replaced, so `stripe` always means Stacks' Stripe driver.
  */
 export function registerPaymentDriver(name: string, factory: DriverFactory): void {
-  if (BUILT_IN_DRIVERS.includes(name))
+  if ((BUILT_IN_DRIVERS as readonly string[]).includes(name))
     throw new Error(`"${name}" is a built-in payment driver and cannot be replaced.`)
   custom.set(name, factory)
 }
 
 interface PaymentSettings {
-  driver?: string
+  driver?: PaymentDriverName
   stripe?: { webhookSecret?: string, webhookTolerance?: number }
   webhook?: { tolerance?: number }
   adyen?: Partial<AdyenConfig>
@@ -135,7 +135,7 @@ export function lemonSqueezyConfig(settings: Partial<LemonSqueezyConfig> = {}, e
 }
 
 /** The driver `config.payment.driver` names: `stripe` unless it says otherwise. */
-export function configuredPaymentDriver(): string {
+export function configuredPaymentDriver(): PaymentDriverName {
   return ((config as { payment?: PaymentSettings }).payment ?? {}).driver ?? 'stripe'
 }
 
@@ -144,7 +144,7 @@ export function configuredPaymentDriver(): string {
  * needs to be asked anything. A driver of your own holds its own settings, so
  * it counts as set up; `paymentDriver()` says so when it was never registered.
  */
-export function isPaymentDriverConfigured(name: string = configuredPaymentDriver()): boolean {
+export function isPaymentDriverConfigured(name: PaymentDriverName = configuredPaymentDriver()): boolean {
   const settings = ((config as { payment?: PaymentSettings }).payment ?? {})
   switch (name) {
     case 'stripe':
@@ -169,7 +169,7 @@ export function isPaymentDriverConfigured(name: string = configuredPaymentDriver
  * naming the operation - rather than reaching Stripe with keys the app does
  * not have, or quietly mixing two providers' customers.
  */
-export function assertStripeDriver(operation: string): void {
+export function assertStripeDriver(operation: PaymentOperationName): void {
   const configured = configuredPaymentDriver()
   if (configured !== 'stripe')
     throw new PaymentUnsupportedError(configured, operation, 'it is a Stripe-only operation')
@@ -180,7 +180,7 @@ export function assertStripeDriver(operation: string): void {
  * otherwise - or the one named here. This is the first thing to read that
  * setting: it used to be declared, typed as `'stripe'`, and ignored.
  */
-export function paymentDriver(name?: string): PaymentDriver {
+export function paymentDriver(name?: PaymentDriverName): PaymentDriver {
   const settings = ((config as { payment?: PaymentSettings }).payment ?? {})
   const chosen = name ?? configuredPaymentDriver()
 

@@ -610,7 +610,7 @@ export class PaddleDriver implements PaymentDriver {
    */
   async createBillingPortalSession(
     payer: Payer,
-    options: { returnUrl?: string, subscriptionIds?: string[] } = {},
+    options: { returnUrl?: string, subscriptionIds?: readonly string[] } = {},
   ): Promise<BillingPortalSession> {
     const customer = await this.customer(payer)
     const session = await this.request<PaddlePortalSession>(
