@@ -18,7 +18,7 @@ function toTimestampMs(value: string | Date | null | undefined): number | null {
   return Number.isFinite(parsed.getTime()) ? parsed.getTime() : null
 }
 
-function normalizeTagList(tags: string[] | undefined): string[] {
+function normalizeTagList(tags: readonly string[] | undefined): string[] {
   if (!Array.isArray(tags))
     return []
   return [...new Set(tags.map(tag => String(tag).trim().toLowerCase()).filter(Boolean))]
@@ -85,10 +85,10 @@ export function evaluateAttributePredicate(
 
 /** Merge shorthand options (`tags`, `excludeListIds`, `excludeTags`) with a `SegmentFilter`. */
 export function normalizeSegmentFilter(input: {
-  tags?: string[]
+  tags?: readonly string[]
   segment?: SegmentFilter
-  excludeListIds?: number[]
-  excludeTags?: string[]
+  excludeListIds?: readonly number[]
+  excludeTags?: readonly string[]
 } = {}): SegmentFilter {
   const base = input.segment ?? {}
   const tags = normalizeTagList([...(base.tags ?? []), ...(input.tags ?? [])])

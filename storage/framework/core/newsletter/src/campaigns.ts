@@ -301,7 +301,7 @@ export interface ResolvedCampaignVariant extends CampaignVariantInput, DeliveryV
   id: string | number
 }
 
-function normalizeCampaignVariants(variants: CampaignVariantInput[]): ResolvedCampaignVariant[] {
+function normalizeCampaignVariants(variants: readonly CampaignVariantInput[]): ResolvedCampaignVariant[] {
   const seenIds = new Set<string>()
   const normalized = variants.map((variant, index) => {
     const id = variant.id ?? (variant.name || `variant-${index + 1}`)
@@ -326,7 +326,7 @@ function normalizeCampaignVariants(variants: CampaignVariantInput[]): ResolvedCa
 export function assignCampaignVariant(
   campaignId: number,
   recipientKey: string,
-  variants: CampaignVariantInput[],
+  variants: readonly CampaignVariantInput[],
 ): ResolvedCampaignVariant {
   const normalized = normalizeCampaignVariants(variants)
   const chosen = allocateDeliveryVariant(`${campaignId}:${normalizeEmail(recipientKey)}`, normalized)
@@ -336,8 +336,8 @@ export function assignCampaignVariant(
 /** Assign every campaign recipient to an A/B variant deterministically. */
 export function allocateCampaignRecipients(
   campaignId: number,
-  recipients: CampaignRecipient[],
-  variants: CampaignVariantInput[],
+  recipients: readonly CampaignRecipient[],
+  variants: readonly CampaignVariantInput[],
 ): Array<{ recipient: CampaignRecipient, variant: ResolvedCampaignVariant }> {
   const normalized = normalizeCampaignVariants(variants)
   return recipients.map(recipient => ({

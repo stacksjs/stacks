@@ -59,24 +59,33 @@ export interface SegmentAttributePredicate {
   value?: unknown
 }
 
+export type SegmentMatchMode = 'all' | 'any'
+
+export type ExperimentMetric = 'open_rate' | 'click_rate' | 'conversion_rate'
+
+export type SubscribeConfirmationMode = 'list' | 'skip'
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type CampaignRecipientStatus = SubscriptionStatus | (string & {})
+
 export interface SegmentFilter {
   /** Subscribers must carry these tags (all by default; set `tagsMatch: 'any'` for OR). */
-  tags?: string[]
-  tagsMatch?: 'all' | 'any'
+  tags?: readonly string[]
+  tagsMatch?: SegmentMatchMode
   /** Exclude any subscriber carrying one of these tags. */
-  excludeTags?: string[]
+  excludeTags?: readonly string[]
   /** Exclude any subscriber belonging to one of these list IDs. */
-  excludeListIds?: number[]
+  excludeListIds?: readonly number[]
   /** Include only subscribers who joined on or after this timestamp. */
   subscribedAfter?: string | Date
   /** Include only subscribers who joined on or before this timestamp. */
   subscribedBefore?: string | Date
   /** Custom attribute predicates evaluated against subscriber metadata/attributes. */
-  attributes?: SegmentAttributePredicate[]
+  attributes?: readonly SegmentAttributePredicate[]
   /** Combine attribute predicates with AND ('all', default) or OR ('any'). */
-  attributeLogic?: 'all' | 'any'
+  attributeLogic?: SegmentMatchMode
   /** Restrict to subscribers from these signup sources. */
-  sources?: string[]
+  sources?: readonly string[]
 }
 
 export interface CampaignRecipient {
@@ -84,10 +93,10 @@ export interface CampaignRecipient {
   email: string
   listId: number
   token: string
-  status: string
+  status: CampaignRecipientStatus
   source?: string | null
   subscribedAt?: string | null
-  tags?: string[]
+  tags?: readonly string[]
   attributes?: Record<string, unknown>
 }
 
@@ -124,17 +133,17 @@ export interface CreateCampaignInput {
   scheduledAt?: string
   description?: string
   /** Optional A/B test variants allocated deterministically per recipient. */
-  variants?: CampaignVariantInput[]
+  variants?: readonly CampaignVariantInput[]
   /** Metric used when evaluating an A/B experiment. */
-  experimentMetric?: 'open_rate' | 'click_rate' | 'conversion_rate'
+  experimentMetric?: ExperimentMetric
   /** Convenience tag filter merged into `segment`. */
-  tags?: string[]
+  tags?: readonly string[]
   /** Audience segment filter applied when resolving campaign recipients. */
   segment?: SegmentFilter
   /** List IDs whose subscribers are excluded from this campaign. */
-  excludeListIds?: number[]
+  excludeListIds?: readonly number[]
   /** Tags whose holders are excluded from this campaign. */
-  excludeTags?: string[]
+  excludeTags?: readonly string[]
 }
 
 export interface SubscribeOptions {
@@ -158,7 +167,7 @@ export interface SubscribeOptions {
    * subscribes at once whatever the list says, which is what an import or an
    * admin adding someone wants. The public signup endpoint passes `'list'`.
    */
-  confirmation?: 'list' | 'skip'
+  confirmation?: SubscribeConfirmationMode
   /**
    * Whether the default list asks new addresses to confirm, used only when
    * that list does not exist yet and this call creates it. An existing list
