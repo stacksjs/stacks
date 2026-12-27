@@ -27,7 +27,7 @@ function constantTimeEquals(a: string, b: string): boolean {
 
 /** Return the ordered steps configured on a form (top-level `steps` or `settings.steps`). */
 export function resolveFormSteps(form: Pick<FormDefinition, 'steps' | 'settings'>): FormStep[] {
-  return form.steps ?? form.settings.steps ?? []
+  return [...(form.steps ?? form.settings.steps ?? [])]
 }
 
 /** Whether a single wizard step is visible for the accumulated form values. */

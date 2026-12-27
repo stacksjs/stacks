@@ -149,4 +149,11 @@ export * from './errors'
 export * from './health'
 export * from './hybrid'
 export * from './import-file'
+export type {
+  GeoBoundingBox,
+  ResolvedGeo,
+  ResolvedSearchParams,
+  SearchDriverName,
+  SearchSortDirection,
+} from './params'
 export * from './schema'

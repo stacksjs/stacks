@@ -1,3 +1,18 @@
+import type { SearchDriverName } from './params'
+
+export type SearchUnsupportedFeatureName =
+  | 'geo'
+  | 'facets'
+  | 'multiSearch'
+  | 'synonyms'
+  | 'aliases'
+  | 'declaredSchema'
+  | 'searchKeys'
+  | 'hybrid'
+  | 'vector'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 const ENGINE_NAMES: Record<string, string> = {
   algolia: 'Algolia',
   collection: 'Collection (in-memory)',
@@ -20,8 +35,8 @@ export class SearchFeatureUnsupportedError extends Error {
   readonly code = 'SEARCH_FEATURE_UNSUPPORTED' as const
 
   constructor(
-    public readonly driver: string,
-    public readonly feature: string,
+    public readonly driver: SearchDriverName,
+    public readonly feature: SearchUnsupportedFeatureName,
     hint = '',
   ) {
     super(`[search/${driver}] ${feature} is not supported by ${ENGINE_NAMES[driver] ?? driver}.${hint ? ` ${hint}` : ''}`)
@@ -29,6 +44,6 @@ export class SearchFeatureUnsupportedError extends Error {
   }
 }
 
-export function unsupportedFeature(driver: string, feature: string, hint = ''): never {
+export function unsupportedFeature(driver: SearchDriverName, feature: SearchUnsupportedFeatureName, hint = ''): never {
   throw new SearchFeatureUnsupportedError(driver, feature, hint)
 }

@@ -62,7 +62,7 @@ function validSettings(settings: FormSettings): boolean {
       step !== null && typeof step === 'object'
       && typeof step.id === 'string' && typeof step.title === 'string'
       && (step.description === undefined || typeof step.description === 'string')
-      && Array.isArray(step.fields) && step.fields.every(name => typeof name === 'string')
+      && Array.isArray(step.fields) && step.fields.every((name: unknown) => typeof name === 'string')
       && validCondition(step.condition),
     ))
       return false

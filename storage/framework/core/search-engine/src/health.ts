@@ -1,3 +1,4 @@
+import type { SearchDriverName } from './params'
 import type { SearchEngineDriver, SearchEngineHealth, SearchEngineMetrics } from '@stacksjs/types'
 
 export const DEFAULT_HEALTH_TIMEOUT_MS = 2000
@@ -59,7 +60,7 @@ export function searchEngineHealthProbe(
 }
 
 export interface SearchEngineStatus {
-  driver: string
+  driver: SearchDriverName
   health: SearchEngineHealth
   metrics?: SearchEngineMetrics
   /** Set when metrics could not be read. */
@@ -67,7 +68,7 @@ export interface SearchEngineStatus {
 }
 
 /** Health, then metrics when the engine is healthy. Never throws. */
-export async function readSearchEngineStatus(driverName: string, driver: SearchEngineDriver): Promise<SearchEngineStatus> {
+export async function readSearchEngineStatus(driverName: SearchDriverName, driver: SearchEngineDriver): Promise<SearchEngineStatus> {
   const health = await driver.health()
   const status: SearchEngineStatus = { driver: driverName, health }
   if (!health.ok)

@@ -1,4 +1,4 @@
-import type { FieldConditions, FormFieldDefinition, FormStep } from './types'
+import type { FieldConditions, FormFieldDefinition, FormFieldType, FormStep } from './types'
 
 function toNumericOperand(value: unknown): number | null {
   if (typeof value === 'number')
@@ -57,7 +57,8 @@ export function evaluateConditions(conditions: FieldConditions | null | undefine
 type VisibilityField = Pick<FormFieldDefinition, 'name' | 'conditions'> & { position?: number, type?: string }
 
 /** Use the stored representation for visibility. Validation still checks the raw answer. */
-export function normalizeFieldValue(type: string | undefined, value: unknown): unknown {
+// eslint-disable-next-line ts/no-empty-object-type
+export function normalizeFieldValue(type: FormFieldType | (string & {}) | undefined, value: unknown): unknown {
   if (value == null || (typeof value === 'string' && !value.trim()) || type === 'section_break')
     return undefined
   if (type === 'checkbox')
@@ -72,14 +73,14 @@ export function normalizeFieldValue(type: string | undefined, value: unknown): u
 }
 
 /** Resolve controller visibility before using its value, independent of field order. */
-export function visibleFields<T extends VisibilityField>(fields: T[], values: Record<string, unknown>): T[] {
+export function visibleFields<T extends VisibilityField>(fields: readonly T[], values: Record<string, unknown>): T[] {
   return resolveVisibility(fields, [], values).fields
 }
 
 /** Step and field rules share a dependency graph. Only visible answers may control either. */
 export function resolveVisibility<T extends VisibilityField>(
-  fields: T[],
-  steps: FormStep[],
+  fields: readonly T[],
+  steps: readonly FormStep[],
   values: Record<string, unknown>,
 ): { fields: T[], steps: FormStep[] } {
   const owners = new Map<string, FormStep[]>()

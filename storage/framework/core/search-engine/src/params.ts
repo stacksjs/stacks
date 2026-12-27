@@ -20,14 +20,31 @@ export interface ResolvedSearchParams {
   geo?: ResolvedGeo
 }
 
+/** Built-in and custom search engine driver names with literal autocomplete. */
+export type SearchDriverName =
+  | 'meilisearch'
+  | 'algolia'
+  | 'opensearch'
+  | 'typesense'
+  | 'zig-search'
+  | 'database'
+  | 'collection'
+  | 'null'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+export type SearchSortDirection = 'asc' | 'desc'
+
+export type GeoBoundingBox = [south: number, west: number, north: number, east: number]
+
 /** `SearchGeoParams`, checked, with the sort default applied. */
 export interface ResolvedGeo {
   field: string
   near?: GeoPoint
   radiusKm?: number
-  box?: [number, number, number, number]
+  box?: GeoBoundingBox
   /** Absent when results are not ordered by distance. */
-  sort?: 'asc' | 'desc'
+  sort?: SearchSortDirection
   precisionKm?: number
 }
 
@@ -152,13 +169,13 @@ export function isObjectFilter(filter: unknown): filter is Record<string, unknow
  */
 export const SAFE_FILTER_FIELD: RegExp = /^[a-z_]\w*(?:\.[a-z_]\w*)*$/i
 
-export function assertSafeField(driver: string, field: string): void {
+export function assertSafeField(driver: SearchDriverName, field: string): void {
   if (!SAFE_FILTER_FIELD.test(field))
     throw new Error(`[search/${driver}] Refusing to build filter with unsafe field name: ${field}`)
 }
 
 /** `{ price: 'desc', name: 'asc' }` as `['price:desc', 'name:asc']`; strings pass through. */
-export function sortToList(driver: string, sort: SearchSort | undefined): string[] {
+export function sortToList(driver: SearchDriverName, sort: SearchSort | undefined): string[] {
   if (sort == null)
     return []
   if (typeof sort === 'string')

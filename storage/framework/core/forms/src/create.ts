@@ -1,4 +1,4 @@
-import type { FormDefinition, FormFieldDefinition, FormFieldType, FormSettings } from './types'
+import type { FieldConditions, FieldOptions, FieldWidth, FormDefinition, FormFieldDefinition, FormFieldType, FormSettings, FormStatus } from './types'
 import { db, getDatabaseDialect, isInTransaction, lockRow, readCommittedTransactionOptions } from '@stacksjs/database/runtime'
 import { isReservedFieldName } from './field-name'
 import { loadFormByUuid } from './definition'
@@ -24,18 +24,18 @@ export interface CreateFormFieldInput {
   label: string
   type: FormFieldType
   required?: boolean
-  width?: 'full' | 'half'
-  options?: Record<string, unknown>
-  conditions?: Record<string, unknown> | null
+  width?: FieldWidth
+  options?: FieldOptions | Record<string, unknown>
+  conditions?: FieldConditions | Record<string, unknown> | null
 }
 
 export interface CreateFormInput {
   /** Stable identifier within the site, e.g. `admissions-enquiry`. */
   handle: string
   name: string
-  status?: 'draft' | 'active' | 'closed'
+  status?: FormStatus
   settings?: FormSettings
-  fields: CreateFormFieldInput[]
+  fields: readonly CreateFormFieldInput[]
 }
 
 export interface CreatedForm {

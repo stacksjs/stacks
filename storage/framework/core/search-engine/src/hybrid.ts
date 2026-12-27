@@ -5,11 +5,13 @@
 
 export type HybridSearchSource = 'keyword' | 'vector'
 
+export type HybridFusionAlgorithm = 'rrf' | 'weighted'
+
 export interface ReciprocalRankFusionOptions<T = unknown> {
   /** RRF smoothing constant `k`. Standard default is 60. */
   k?: number
   /** Optional per-list weights aligned with `resultLists`. Missing entries default to 1. */
-  weights?: number[]
+  weights?: readonly number[]
   /** Extract a stable unique identifier for deduplication across result lists. */
   getId?: (item: T) => string
 }
@@ -52,7 +54,7 @@ export interface HybridSearchOptions<T = unknown> {
   keywordSearch: (query: string) => Promise<ReadonlyArray<T>> | ReadonlyArray<T>
   vectorSearch: (query: string) => Promise<ReadonlyArray<T>> | ReadonlyArray<T>
   /** Fusion algorithm: `'rrf'` (default) or `'weighted'`. */
-  fusion?: 'rrf' | 'weighted'
+  fusion?: HybridFusionAlgorithm
   /** Maximum number of fused results to return. */
   limit?: number
   /** RRF smoothing constant `k` (only used when `fusion === 'rrf'`). Default: 60. */
