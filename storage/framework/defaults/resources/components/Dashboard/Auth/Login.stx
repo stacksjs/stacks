@@ -28,6 +28,18 @@ export const ssrRegistrationAvailable = $props.registrationDisabled !== true && 
 // Off unless the container says the app turned passkeys on. The browser may
 // still lack them, which only the client can tell; the button then hides.
 export const ssrShowPasskey = $props.showPasskey === true || $props.showPasskey === 'true'
+defineClientPayload({
+  ssrAuth,
+  ssrEyebrow,
+  ssrIcon,
+  ssrLocalePrefix,
+  ssrShowForgotLink,
+  ssrShowPasskey,
+  ssrShowRememberMe,
+  ssrShowSignUp,
+  ssrSubtitle,
+  ssrTitle,
+})
 </script>
 
 <script client>
