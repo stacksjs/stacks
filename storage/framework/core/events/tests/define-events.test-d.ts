@@ -94,21 +94,35 @@ export function unknownSubscription(): void {
   })
 }
 
-// A glob is a legal subscription, and gets the union of what the bus carries.
+// A glob narrows both the payload and the second event-name argument to matching events.
 export const globbed = defineListener({
   listensTo: 'user:*',
   handle: (payload, event) => {
-    void payload
-    void event
+    const _onlyUserEvent: `user:${string}` | undefined = event
+    void [payload, _onlyUserEvent]
   },
 })
 
-// Several events, one handler.
+export const teamMemberGlob = defineListener({
+  listensTo: 'team:member-*',
+  shouldQueueWhen: (payload, event) => {
+    const teamId: number = payload.teamId
+    const _memberEvent: `team:member-${string}` | undefined = event
+    return teamId > 0 && Boolean(_memberEvent)
+  },
+  handle: (payload, event) => {
+    const teamId: number = payload.teamId
+    const _memberEvent: `team:member-${string}` | undefined = event
+    void [teamId, _memberEvent]
+  },
+})
+
+// Several events, one handler — second argument narrows to the declared union.
 export const several = defineListener({
   listensTo: ['user:created', 'user:updated'],
   handle: (user, event) => {
-    void user.email
-    void event
+    const _narrowedEvent: 'user:created' | 'user:updated' | undefined = event
+    void [user.email, _narrowedEvent]
   },
 })
 

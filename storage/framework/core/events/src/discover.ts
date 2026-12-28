@@ -61,17 +61,30 @@ import { resolveModulePath } from '@stacksjs/path/module-resolution'
  * well as exact names, so a union without them would reject a subscription
  * that works.
  */
-export type EventSubscription = EventName | '*' | `${string}:*`
+export type EventSubscription = EventName | '*' | `${string}*${string}`
+
+/**
+ * The concrete event name(s) a subscription can match: exact for a literal
+ * `EventName`, narrowed to matching keys for a glob like `'user:*'` or
+ * `'team:member-*'`, and `EventName` for `'*'` or unmatched globs.
+ */
+export type MatchingEventName<T extends EventSubscription> =
+  T extends EventName
+    ? T
+    : T extends `${infer Pre}*${infer Post}`
+      ? ([Extract<EventName, `${Pre}${string}${Post}`>] extends [never]
+          ? EventName
+          : Extract<EventName, `${Pre}${string}${Post}`>)
+      : EventName
 
 /**
  * The payload a subscription carries.
  *
- * Exact for an exact event name. A glob can fire for any event, so it gets the
- * union of what the bus can carry rather than a guess at which one.
+ * Exact for an exact event name, and narrowed to the union of matching event
+ * payloads for globs like `'user:*'` or `'team:member-*'`.
  */
-export type SubscriptionPayload<T extends EventSubscription> = T extends EventName
-  ? StacksEvents[T]
-  : StacksEvents[EventName]
+export type SubscriptionPayload<T extends EventSubscription> =
+  StacksEvents[MatchingEventName<T>]
 
 /**
  * Shape of a listener module's default export.
@@ -87,7 +100,7 @@ export type SubscriptionPayload<T extends EventSubscription> = T extends EventNa
 /**
  * Queue configuration options for asynchronous event listeners (`ShouldQueue`).
  */
-export interface QueuedListenerOptions<TPayload = unknown> {
+export interface QueuedListenerOptions<TPayload = unknown, TEvent extends EventName = EventName> {
   /** When `true`, dispatching the event enqueues this listener via `@stacksjs/queue`. */
   shouldQueue?: boolean
   /** Target queue name (defaults to `'default'`). */
@@ -104,17 +117,17 @@ export interface QueuedListenerOptions<TPayload = unknown> {
    * Optional runtime predicate deciding whether this listener should be queued
    * for a given event payload. Returning `false` skips execution altogether.
    */
-  shouldQueueWhen?: (_payload: TPayload, _eventName?: EventName) => boolean | Promise<boolean>
+  shouldQueueWhen?: (_payload: TPayload, _eventName?: TEvent) => boolean | Promise<boolean>
 }
 
 /**
  * Marker interface matching Laravel's `ShouldQueue` contract for event listeners.
  */
-export interface ShouldQueue<TPayload = unknown> extends QueuedListenerOptions<TPayload> {
+export interface ShouldQueue<TPayload = unknown, TEvent extends EventName = EventName> extends QueuedListenerOptions<TPayload, TEvent> {
   shouldQueue: true
 }
 
-export interface ListenerModule<T extends EventSubscription = EventSubscription> extends QueuedListenerOptions<SubscriptionPayload<T>> {
+export interface ListenerModule<T extends EventSubscription = EventSubscription> extends QueuedListenerOptions<SubscriptionPayload<T>, MatchingEventName<T>> {
   /**
    * Event name to subscribe to, or several. Required.
    *
@@ -133,7 +146,7 @@ export interface ListenerModule<T extends EventSubscription = EventSubscription>
    * The second argument is what makes one handler over several events
    * possible without the emitter's payload having to carry its own name.
    */
-  handle: (_payload: SubscriptionPayload<T>, _eventName?: EventName) => void | Promise<void>
+  handle: (_payload: SubscriptionPayload<T>, _eventName?: MatchingEventName<T>) => void | Promise<void>
   /** Optional human-readable name for logging and queue display. Defaults to filename. */
   name?: string
 }
@@ -204,14 +217,14 @@ interface OptionalQueueModule {
 
 interface QueuedListenerLike {
   name?: string
-  handle: (_payload: never, _eventName?: EventName) => unknown | Promise<unknown>
+  handle: (_payload: never, _eventName?: never) => unknown | Promise<unknown>
   shouldQueue?: boolean
   queue?: string
   delay?: number
   tries?: number
   backoff?: number | number[]
   afterCommit?: boolean
-  shouldQueueWhen?: (_payload: never, _eventName?: EventName) => boolean | Promise<boolean>
+  shouldQueueWhen?: (_payload: never, _eventName?: never) => boolean | Promise<boolean>
 }
 
 /**
@@ -225,7 +238,7 @@ async function dispatchQueuedListener(
   modulePath?: string,
 ): Promise<void> {
   if (typeof listener.shouldQueueWhen === 'function') {
-    const allowed = await listener.shouldQueueWhen(payload as never, eventName)
+    const allowed = await listener.shouldQueueWhen(payload as never, eventName as never)
     if (!allowed)
       return
   }
@@ -243,7 +256,7 @@ async function dispatchQueuedListener(
   }
   catch {
     // Graceful fallback if `@stacksjs/queue` is unavailable in a minimal runtime
-    await listener.handle(payload as never, eventName)
+    await listener.handle(payload as never, eventName as never)
     return
   }
 
@@ -316,7 +329,7 @@ async function dispatchQueuedListener(
     backoff: listener.backoff,
     afterCommit: listener.afterCommit,
     handle: async (data) => {
-      await listener.handle(data.payload as never, data.event)
+      await listener.handle(data.payload as never, data.event as never)
     },
   })
 
@@ -336,7 +349,7 @@ function createListenerCallback(
   if (listener.shouldQueue === true) {
     return (payload: unknown) => dispatchQueuedListener(listener, payload, eventName as EventName, modulePath)
   }
-  return (payload: unknown) => listener.handle(payload as never, eventName as EventName)
+  return (payload: unknown) => listener.handle(payload as never, eventName as never)
 }
 
 /**
@@ -362,7 +375,7 @@ export function registerListener<T extends EventSubscription>(
               modulePath,
             )
           }
-          return listener.handle(payload as never, String(firedEvent) as EventName)
+          return listener.handle(payload as never, String(firedEvent) as MatchingEventName<T>)
         }
       : baseCallback
     listen(event as never, handler as never)
