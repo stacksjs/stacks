@@ -5888,8 +5888,18 @@ type DefaultTypeToken<TAttribute> = TAttribute extends { default: infer TDefault
           : TDefault extends Record<string, unknown> ? 'json'
             : never
   : never
-type InferenceHint<TAttribute> = TAttribute extends { type: unknown }
-  ? object
+type NormalizeAttributeType<TType> =
+  TType extends 'text' | 'email' | 'varchar' | 'char' | 'uuid' | 'url' | 'slug' | 'time'
+    ? 'string'
+    : TType extends 'integer' | 'int' | 'bigint' | 'float' | 'double' | 'decimal' | 'real'
+      ? 'number'
+      : TType extends 'bool'
+        ? 'boolean'
+        : TType extends 'jsonb'
+          ? 'json'
+          : TType
+type InferenceHint<TAttribute> = TAttribute extends { type: infer TType }
+  ? { type: NormalizeAttributeType<TType> }
   : TAttribute extends { validation: { rule: { readonly name: 'enum' } } }
     ? { type: ValidationRuleOf<TAttribute> }
     : TAttribute extends { factory: (...args: never[]) => unknown }
@@ -5933,7 +5943,7 @@ type NullabilityOf<TAttribute> = TAttribute extends { nullable: unknown }
 type FactoryValueOf<TAttribute> = IsOptionalAttribute<TAttribute> extends true
   ? FactoryReturnOf<TAttribute> | null
   : FactoryReturnOf<TAttribute>
-type QueryAttribute<TAttribute> = Omit<TAttribute, 'factory'>
+type QueryAttribute<TAttribute> = Omit<TAttribute, 'factory' | 'type'>
   & InferenceHint<TAttribute>
   & NullabilityOf<TAttribute>
   & ([FactoryReturnOf<TAttribute>] extends [never]
@@ -5951,7 +5961,7 @@ type NormalizeMorphMany<T> = [T] extends [readonly string[]]
       : readonly string[] | undefined
 type QueryMorphMany<TDef extends ModelDefinition> = (TDef extends { morphToMany: infer M } ? { morphToMany: NormalizeMorphMany<M> } : { morphToMany?: undefined })
   & (TDef extends { morphedByMany: infer M } ? { morphedByMany: NormalizeMorphMany<M> } : { morphedByMany?: undefined })
-type QueryDefinition<TDef extends ModelDefinition> = Omit<TDef, 'morphToMany' | 'morphedByMany' | 'scopes'>
+type QueryDefinition<TDef extends ModelDefinition> = Omit<TDef, 'attributes' | 'morphToMany' | 'morphedByMany' | 'scopes'>
   & QueryMorphMany<TDef>
   & {
     attributes: { [TKey in keyof TDef['attributes']]: QueryAttribute<TDef['attributes'][TKey]> }

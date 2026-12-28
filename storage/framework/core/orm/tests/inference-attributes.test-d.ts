@@ -139,4 +139,38 @@ void (0 as unknown as UnknownStaysSafe)
 void (0 as unknown as NoAnyExplicit)
 void (0 as unknown as NoAnyValidator)
 void (0 as unknown as NoAnyFactory)
-void (0 as unknown as NoAnyUnknown)
+// SQL column type aliases (`text`, `bigint`, `integer`, `jsonb`, `bool`, etc.)
+// infer concrete TS types on live queries rather than falling back to `unknown`.
+const SqlAliasModel = defineModel({
+  name: 'SqlAliasModel',
+  table: 'sql_alias_models',
+  attributes: {
+    body: { fillable: true, type: 'text' },
+    heartbeatAt: { fillable: true, type: 'bigint' },
+    retries: { fillable: true, type: 'integer' },
+    active: { fillable: true, type: 'bool' },
+    meta: { fillable: true, type: 'jsonb' },
+  },
+})
+
+type SqlAliasRow = NonNullable<ReturnType<typeof SqlAliasModel.find>>
+type TextIsString = Expect<Equal<SqlAliasRow['body'], string>>
+type BigintIsNumber = Expect<Equal<SqlAliasRow['heartbeatAt'], number>>
+type IntegerIsNumber = Expect<Equal<SqlAliasRow['retries'], number>>
+type BoolIsBoolean = Expect<Equal<SqlAliasRow['active'], boolean>>
+type JsonbIsRecord = Expect<Equal<SqlAliasRow['meta'], Record<string, unknown>>>
+SqlAliasModel.where('body', 'hello')
+SqlAliasModel.where('heartbeatAt', 12345)
+// @ts-expect-error text column rejects numeric filter value
+SqlAliasModel.where('body', 42)
+// @ts-expect-error bigint column rejects string filter value
+SqlAliasModel.where('heartbeatAt', '12345')
+
+void (0 as unknown as [
+  NoAnyUnknown,
+  TextIsString,
+  BigintIsNumber,
+  IntegerIsNumber,
+  BoolIsBoolean,
+  JsonbIsRecord,
+])
