@@ -4435,6 +4435,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * POST /api/teams
+   */
+  postTeams(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/teams", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * DELETE /api/teams/{id}
    */
   deleteTeamsId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
