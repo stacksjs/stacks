@@ -383,7 +383,7 @@ describe('the pages', () => {
     expect(script).toContain('onDestroy(() => {\n  modelPageStore.closeRecord(slug(), recordId())\n})')
 
     const list = read(`${components}/Models/ModelRecordsDashboard.stx`)
-    const listScript = list.slice(0, list.indexOf('</script>'))
+    const listScript = list.slice(0, list.lastIndexOf('</script>'))
     // Once mounted: a hosting page's model is not bound before then.
     expect(listScript).toMatch(/onMount\(\(\) => \{\n(?: {2}\/\/[^\n]*\n)* {2}modelPageStore\.openList\(slug\(\), \(\) => \{ void load\(\) \}\)\n {2}void load\(\)\n\}\)/)
     expect(listScript).toContain('modelPageStore.showList({ slug: slug(), rows: data.rows ?? [], total: data.totalCount ?? 0, search: search(), filters: active })')

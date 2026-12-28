@@ -2,8 +2,11 @@
 
 <script server>
 import { publicApplicationUrl } from '../../../../functions/public-application-url'
+import { listedPageLabel } from '@stacksjs/defaults/resources/functions/dashboard/sidebar'
 
 export const blogUrl = publicApplicationUrl('/blog')
+/** The app's own name for the page, where it lists this one. */
+export const heading = listedPageLabel('/content/blog') || 'Blog'
 /** Posts kept outside the code (`STACKS_BLOG_CONTENT_DIR`) are live once saved: there is nothing to commit. */
 export const savesLive = Boolean(process.env.STACKS_BLOG_CONTENT_DIR?.trim())
 
@@ -13,12 +16,12 @@ defineClientPayload({ blogUrl, savesLive })
 </script>
 
 <template>
-<div class="p-6 max-w-full min-h-screen text-neutral-950 dark:text-neutral-100 bg-neutral-50 dark:bg-neutral-950">
+<div class="p-6 max-w-full min-h-screen text-neutral-950 dark:text-neutral-100">
   <div class="flex flex-col gap-6 mx-auto max-w-7xl min-w-0 w-full">
 
     <header class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between pb-5 border-b border-neutral-200 dark:border-neutral-800">
       <div>
-        <h1 class="font-bold text-2xl tracking-tight">Blog</h1>
+        <h1 class="font-bold text-2xl tracking-tight">{{ heading }}</h1>
         <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">
           @if(savesLive)
           Write and edit posts. A saved post is on the site right away, unless it is a draft.
@@ -30,7 +33,7 @@ defineClientPayload({ blogUrl, savesLive })
       <div class="flex flex-wrap gap-2">
         <Button tag="a" href="{{ blogUrl }}" target="_blank" rel="noopener noreferrer" variant="secondary">
           <span aria-hidden="true" class="h-4 w-4 i-hugeicons-view"></span>
-          View blog
+          View on site
         </Button>
         <Button @click="openEditor(null)">
           <span aria-hidden="true" class="h-4 w-4 i-hugeicons-plus-sign"></span>
@@ -40,25 +43,25 @@ defineClientPayload({ blogUrl, savesLive })
     </header>
 
     <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <div class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-md dark:border-neutral-800">
+      <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-md dark:border-neutral-800">
         <p class="text-neutral-500 text-sm dark:text-neutral-400">Total</p>
         <p class="mt-2 font-semibold text-3xl">{{ posts().length }}</p>
       </div>
-      <div class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-md dark:border-neutral-800">
+      <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-md dark:border-neutral-800">
         <p class="text-neutral-500 text-sm dark:text-neutral-400">Published</p>
         <p class="mt-2 font-semibold text-3xl text-green-600 dark:text-green-400">{{ publishedCount() }}</p>
       </div>
-      <div class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-md dark:border-neutral-800">
+      <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-md dark:border-neutral-800">
         <p class="text-neutral-500 text-sm dark:text-neutral-400">Drafts</p>
         <p class="mt-2 font-semibold text-3xl text-amber-600 dark:text-amber-400">{{ draftCount() }}</p>
       </div>
-      <div class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-md dark:border-neutral-800">
+      <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-md dark:border-neutral-800">
         <p class="text-neutral-500 text-sm dark:text-neutral-400">Featured</p>
         <p class="mt-2 font-semibold text-3xl">{{ featuredCount() }}</p>
       </div>
     </section>
 
-    <section class="overflow-hidden max-w-full min-w-0 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-md dark:border-neutral-800">
+    <section data-dashboard-card="default" class="overflow-hidden max-w-full min-w-0 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-md dark:border-neutral-800">
       <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between p-4 border-b border-neutral-200 dark:border-neutral-800">
         <div class="relative flex-1 max-w-md">
           <SearchFilter v-model:searchValue="searchQuery" placeholder="Search posts" ariaLabel="Search posts" class="w-full" />

@@ -15,7 +15,7 @@ import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import type { DashboardPage } from './pages'
 import { dashboardPageAvailable, readDashboardPageAvailability, unavailableDashboardPages } from './page-availability'
-import { dashboardPageModel, resolveDashboardPages } from './pages'
+import { dashboardPageModel, dashboardPagePath, resolveDashboardPages } from './pages'
 
 type ModelCategory = 'userland' | 'data' | 'commerce' | 'content' | 'marketing' | 'system'
 
@@ -1200,13 +1200,16 @@ export function buildWebSidebarSections(): WebSidebarSection[] {
   const sections = pages ? nav : filterSchemaNavSections(nav, schemaModels, capabilities, toggles)
   const locale = scopedRequestSnapshot()?.locale ?? undefined
 
+  // The framework's blue, or the accent of the app's own theme.
+  const iconColor = dashboard?.brand?.theme ? 'var(--dashboard-accent)' : 'blue'
+
   const webItem = (item: NavItem): WebSidebarItem => {
     const id = item.id ?? navItemId(item.to)
     return {
       id,
       label: translateDashboardLabel(item.text, `dashboard.nav.${id}`, locale),
       icon: resolveDashboardIcon(item.icon),
-      iconColor: 'blue',
+      iconColor,
       ...(item.to ? { href: item.to } : {}),
       ...(item.roles?.length ? { roles: item.roles } : {}),
       ...(item.matchPrefixes?.length ? { matchPrefixes: item.matchPrefixes } : {}),
@@ -1221,7 +1224,7 @@ export function buildWebSidebarSections(): WebSidebarSection[] {
         id: 'home',
         label: translateDashboardLabel('Home', 'dashboard.nav.home', locale),
         icon: NAV_ICON_CLASSES.home!,
-        iconColor: 'blue',
+        iconColor,
         href: '/',
       }, ...listed.map(webItem)],
     },
@@ -1233,6 +1236,16 @@ export function buildWebSidebarSections(): WebSidebarSection[] {
       items: items.map(webItem),
     })),
   ]
+}
+
+/** What the sidebar calls a listed page, for its title and heading. Undefined in a panel that lists none. */
+export function listedPageLabel(pathname: string): string | undefined {
+  if (!resolveDashboardPages(loadSidebarConfig()))
+    return undefined
+
+  const path = dashboardPagePath(pathname)
+  const rows = buildWebSidebarSections()[0]?.items ?? []
+  return rows.find(row => row.href && (path === row.href || (row.href !== '/' && path.startsWith(`${row.href}/`))))?.label
 }
 
 /** Role metadata follows nested model rows as well as pinned rows. */

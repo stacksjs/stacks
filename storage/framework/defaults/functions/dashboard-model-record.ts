@@ -305,6 +305,10 @@ function emptyText(column: ModelColumn, label: string): string {
   if (isDate(column))
     return 'Not yet'
 
+  // A label of the model's own words can be a phrase: "No how they found you".
+  if (label.split(' ').length > 2)
+    return 'Not given'
+
   return `No ${label.split(' ').map(word => word === word.toUpperCase() ? word : word.toLowerCase()).join(' ')}`
 }
 

@@ -140,18 +140,7 @@ const { dashboardViewExclusions, readDashboardPageAvailability } = await import(
   join(defaultsRoot, 'resources/functions/dashboard/page-availability.ts')
 )
 
-const { dashboardPagePath } = await import(join(defaultsRoot, 'resources/functions/dashboard/pages.ts'))
-const { buildWebSidebarSections } = await import(join(defaultsRoot, 'resources/functions/dashboard/sidebar.ts'))
-
-/** What the sidebar calls a listed page, for its title. Undefined in a panel that lists none. */
-function listedPageLabel(pathname: string): string | undefined {
-  const path = dashboardPagePath(pathname)
-  if (path === '/' || readDashboardPageAvailability().pages === null)
-    return undefined
-
-  const rows = buildWebSidebarSections()[0]?.items as Array<{ href?: string, label: string }> | undefined
-  return rows?.find(row => row.href && row.href !== '/' && (path === row.href || path.startsWith(`${row.href}/`)))?.label
-}
+const { listedPageLabel } = await import(join(defaultsRoot, 'resources/functions/dashboard/sidebar.ts'))
 
 try {
   await writeDashboardManifest()

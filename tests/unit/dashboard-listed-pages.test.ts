@@ -107,6 +107,14 @@ describe('dashboard.brand', () => {
   it('keeps the framework look until the app sets one', () => {
     expect(dashboardBrand({}, 'Acme')).toEqual({ custom: false, name: 'Stacks Admin Panel', logo: '', logoDark: '' })
   })
+  it('colors the sign-in pages too, from tokens the panel has', async () => {
+    const css = await Bun.file(join(root, '../../styles/dashboard-theme.css')).text()
+    const roles = css.match(/body\[data-dashboard-guest\] \{\n( {2}--stx-panel:[^}]*)\}/)?.[1] ?? ''
+    expect(roles).toContain('--stx-accent-solid: var(--dashboard-accent-fill);')
+    for (const [, token] of roles.matchAll(/var\((--dashboard-[a-z-]+)\)/g))
+      expect(css).toContain(`${token}:`)
+  })
+
   it('puts the app name in a page title and nowhere else', async () => {
     const page = '<title>Login - Stacks Admin Panel</title><p>Stacks Admin Panel</p>'
     expect(await brandDashboardTitle(new Response(page), 'A & B $&').text()).toBe('<title>Login - A &amp; B $&amp;</title><p>Stacks Admin Panel</p>')

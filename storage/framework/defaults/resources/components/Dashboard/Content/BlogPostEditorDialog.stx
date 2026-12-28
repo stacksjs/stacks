@@ -122,7 +122,7 @@ function submit(): void {
 <Modal
   :isOpen="open()"
   :title="dialogTitle()"
-  description="Edit the markdown file and its publishing metadata together."
+  description="What the post says, and the details shown with it."
   size="xl"
   :closable="!busy()"
   @close="close"
@@ -141,15 +141,15 @@ function submit(): void {
         <Input v-model:value="postTitle" name="title" label="Title" :required="true" :autofocus="true" />
       </div>
       <div class="sm:col-span-2">
-        <Input v-model:value="slug" name="slug" label="Slug" :placeholder="suggestedSlug()" :spellcheck="false" :monospace="true" :hint="'The file name and public URL: /blog/' + (slug() || suggestedSlug() || 'your-post')" />
+        <Input v-model:value="slug" name="slug" label="Slug" :placeholder="suggestedSlug()" :spellcheck="false" :monospace="true" :hint="'Its address on the site: /blog/' + (slug() || suggestedSlug() || 'your-post')" />
       </div>
       <div class="sm:col-span-2">
-        <Input v-model:value="descriptionText" name="description" label="Description" hint="Used as the excerpt, meta description, and RSS summary." />
+        <Input v-model:value="descriptionText" name="description" label="Description" hint="One or two sentences, shown in lists, search results and feeds." />
       </div>
       <Input v-model:value="date" name="date" label="Date" type="date" />
       <Input v-model:value="author" name="author" label="Author" />
       <div class="sm:col-span-2">
-        <Input v-model:value="authorBio" name="author_bio" label="Author bio" hint="Optional short biography preserved in post frontmatter." />
+        <Input v-model:value="authorBio" name="author_bio" label="Author bio" hint="Optional. A sentence or two about the author." />
       </div>
       <div class="sm:col-span-2">
         <Input v-model:value="poster" name="poster" label="Poster image" placeholder="/assets/images/example.svg" />
