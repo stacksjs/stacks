@@ -4,10 +4,12 @@
 import { publicApplicationUrl } from '../../../../functions/public-application-url'
 
 export const blogUrl = publicApplicationUrl('/blog')
+/** Posts kept outside the code (`STACKS_BLOG_CONTENT_DIR`) are live once saved: there is nothing to commit. */
+export const savesLive = Boolean(process.env.STACKS_BLOG_CONTENT_DIR?.trim())
 
 // Declared so the client block below gets `blogUrl` typed rather than inferred
 // off the implicit bridge.
-defineClientPayload({ blogUrl })
+defineClientPayload({ blogUrl, savesLive })
 </script>
 
 <template>
@@ -18,7 +20,11 @@ defineClientPayload({ blogUrl })
       <div>
         <h1 class="font-bold text-2xl tracking-tight">Blog</h1>
         <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">
+          @if(savesLive)
+          Write and edit posts. A saved post is on the site right away, unless it is a draft.
+          @else
           Posts are markdown files in <code class="px-1 py-0.5 text-xs bg-neutral-200 dark:bg-neutral-800 rounded">content/blog</code>. Saving writes the file. Commit and push to publish.
+          @endif
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
@@ -137,7 +143,7 @@ defineClientPayload({ blogUrl })
         <span aria-hidden="true" class="h-8 w-8 text-neutral-400 i-hugeicons-quill-write-02"></span>
         <p class="font-medium">{{ posts().length === 0 ? 'No posts yet' : 'No posts match your filters' }}</p>
         <p class="max-w-sm text-neutral-500 text-sm dark:text-neutral-400">
-          {{ posts().length === 0 ? 'Your first post becomes a markdown file in content/blog.' : 'Try a different search term or status.' }}
+          {{ emptyHint() }}
         </p>
         <Button :if="posts().length === 0" @click="openEditor(null)">
           Write your first post
@@ -221,8 +227,16 @@ function publicPostUrl(slug: string) {
   return `${publicBlogBaseUrl}/${encodeURIComponent(String(slug))}`
 }
 
+const emptyHint = derived(() => {
+  if (posts().length > 0)
+    return 'Try a different search term or status.'
+  return savesLive ? 'Write the first one, and save it as a draft until it is ready.' : 'Your first post becomes a markdown file in content/blog.'
+})
+
 const deleteDescription = derived(() => {
   const post = postToDelete()
+  if (post && savesLive)
+    return `Removes "${post.title}" from the site. This cannot be undone.`
 
   return post
     ? `Deletes content/blog/${post.slug}.md. The file stays in git history until you commit the deletion.`

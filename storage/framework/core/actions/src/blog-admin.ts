@@ -20,7 +20,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
-import { parseFrontmatter, splitFrontmatter } from '@stacksjs/cms/blog'
+import { blogContentDir, parseFrontmatter, splitFrontmatter } from '@stacksjs/cms/blog'
 
 /**
  * Where the posts live.
@@ -42,10 +42,7 @@ import { parseFrontmatter, splitFrontmatter } from '@stacksjs/cms/blog'
  * which calls leak. An explicit override does, because it does not depend on
  * global state the test cannot own.
  */
-function contentDir(): string {
-  const override = process.env.STACKS_BLOG_CONTENT_DIR
-  return override && override.trim() ? override : join(process.cwd(), 'content/blog')
-}
+const contentDir = blogContentDir
 
 /** Frontmatter keys we manage, in the order they are written to the file. */
 const FIELD_ORDER = ['title', 'description', 'date', 'author', 'authorBio', 'poster', 'featured', 'draft'] as const
@@ -241,6 +238,7 @@ export function listBlogPosts(): BlogPost[] {
     .sort((a, b) => {
       if (a.featured !== b.featured)
         return a.featured ? -1 : 1
+
       return (b.date || '').localeCompare(a.date || '')
     })
 }
@@ -282,6 +280,7 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
   const previous = originalSlug ? hydrate(originalSlug, original, '') : null
   // A file without a date is not a public post. Only new posts default to today.
   const date = String(input.date ?? previous?.date ?? '').trim() || (previous ? '' : new Date().toISOString().slice(0, 10))
+
   if (date) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
       throw new BlogAdminError('Date must be in YYYY-MM-DD format.')
@@ -294,9 +293,11 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
   const body = normalizeBody(String(input.body ?? previous?.body ?? ''))
   if (Buffer.byteLength(body, 'utf-8') > 512 * 1024)
     throw new BlogAdminError('Post body must be 512 KB or smaller.', 422)
+
   const poster = String(input.poster ?? previous?.poster ?? '').trim()
   if (poster && !/^(?:https?:\/\/|\/(?!\/))/i.test(poster))
     throw new BlogAdminError('Poster URL must be an http(s) URL or site-relative path.', 422)
+
   const { wordCount, readingTime } = readingTimeFor(body)
 
   const post: BlogPost = {
@@ -320,6 +321,7 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
 
   const target = fileFor(slug)
   const tempPath = `${target}.${process.pid}.${randomUUID()}.tmp`
+
   try {
     writeFileSync(tempPath, toFileContents(post, original, previous), 'utf-8')
     renameSync(tempPath, target)

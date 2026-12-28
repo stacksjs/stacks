@@ -36,14 +36,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { articleCss, articleScript, renderPostHtml } from '@stacksjs/cms/article'
-import { loadPost, loadPosts, tagsOf } from '@stacksjs/cms/blog'
+import { blogContentDir, loadPost, loadPosts, tagsOf } from '@stacksjs/cms/blog'
 import { renderSafeMarkdown } from '@stacksjs/cms/markdown'
 import { usableOrigin } from './site-origin'
 
 // Re-exported: it lived here first, and callers import it from this module.
 export { usableOrigin }
 
-const CONTENT_DIR = join(process.cwd(), 'content/blog')
+const CONTENT_DIR = blogContentDir()
 const THEME_FILE = join(CONTENT_DIR, '.theme.css')
 
 interface BunPressConfig {
@@ -133,6 +133,7 @@ function site(): Promise<BlogSiteConfig> {
       }
     })()
   }
+
   return sitePromise
 }
 
@@ -147,6 +148,7 @@ async function loadBunPress(): Promise<BunPress | null> {
       ]
 
       const candidates = sourceCandidates.filter(entry => existsSync(entry))
+
       try {
         candidates.push(Bun.resolveSync('@stacksjs/bunpress', import.meta.dir))
       }
@@ -155,6 +157,7 @@ async function loadBunPress(): Promise<BunPress | null> {
       }
 
       let lastFailure: Error | undefined
+
       for (const entry of new Set(candidates)) {
         try {
           return (await import(entry)) as unknown as BunPress
@@ -164,11 +167,14 @@ async function loadBunPress(): Promise<BunPress | null> {
           lastFailure = new Error(`[blog] Failed to import BunPress from ${entry}: ${detail}`, { cause })
         }
       }
+
       if (lastFailure)
         throw lastFailure
+
       return null
     })()
   }
+
   return bunpressPromise
 }
 
@@ -193,6 +199,7 @@ function resolvePublicUrl(raw: unknown, origin: string): string | null {
   if (!value) return null
   if (/^https?:\/\//i.test(value)) return value
   if (value.startsWith('/') && origin) return `${origin.replace(/\/$/, '')}${value}`
+
   return null
 }
 
@@ -204,6 +211,7 @@ function firstMarkdownImage(body: string): string | null {
 function absolutizeRelativeHtmlUrls(html: string, origin: string): string {
   const cleanOrigin = origin.replace(/\/$/, '')
   if (!cleanOrigin) return html
+
   return html.replace(/\b(src|href)="(\/[^"]*)"/g, (_, attr: string, path: string) => `${attr}="${cleanOrigin}${path}"`)
 }
 
@@ -229,6 +237,7 @@ function imageMimeType(url: string): string {
   if (clean.endsWith('.webp')) return 'image/webp'
   if (clean.endsWith('.gif')) return 'image/gif'
   if (clean.endsWith('.svg')) return 'image/svg+xml'
+
   return 'image/jpeg'
 }
 
@@ -250,6 +259,7 @@ function readFeedPosts(origin: string, defaultAuthor: string): FeedPostRecord[] 
     const post = loadPost(entry.slug, { dir: CONTENT_DIR })
     if (!post)
       return []
+
     const { frontmatter: fm, body } = post
     const contentHtml = body ? absolutizeRelativeHtmlUrls(renderSafeMarkdown(body, { allowVideos: true }), origin) : ''
     const contentText = contentHtml ? stripTags(contentHtml) : String(fm.description || '')
@@ -272,12 +282,14 @@ function readFeedPosts(origin: string, defaultAuthor: string): FeedPostRecord[] 
 function rssDate(date?: string): string {
   if (!date)
     return ''
+
   const parsed = new Date(date)
   return Number.isNaN(parsed.getTime()) ? date : parsed.toUTCString()
 }
 
 function isoDate(date?: string): string | undefined {
   if (!date) return undefined
+
   const parsed = new Date(date)
   return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString()
 }
@@ -360,6 +372,7 @@ function injectFeedDiscovery(html: string, title: string, origin: string): strin
       : `  <link rel="alternate" type="application/feed+json" title="${escapeHtml(title)} (JSON)" href="${escapeHtml(jsonHref)}">`,
   ].filter(Boolean).join('\n')
   if (!links || !html.includes('</head>')) return html
+
   return html.replace('</head>', `${links}\n</head>`)
 }
 
@@ -379,9 +392,11 @@ ${urls}
 function formatDate(d?: string): string {
   if (!d)
     return ''
+
   const date = new Date(d)
   if (Number.isNaN(date.getTime()))
     return d
+
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
   return `${months[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()}`
 }
@@ -524,6 +539,7 @@ export function blogSitemapEntries(contentDir: string = CONTENT_DIR): BlogSitema
     const lastmod = sitemapDate(post.fm.updated) ?? sitemapDate(post.fm.date)
     return { path: `/blog/${post.slug}`, ...(lastmod ? { lastmod } : {}) }
   })
+
   // `YYYY-MM-DD` sorts as text the way it sorts as a date.
   const newest = entries.map(entry => entry.lastmod).filter((day): day is string => Boolean(day)).sort().pop()
   return [{ path: '/blog', ...(newest ? { lastmod: newest } : {}) }, ...entries]
@@ -545,6 +561,7 @@ export function sitemapDate(value?: string): string | undefined {
     return undefined
 
   const written = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/)
+
   if (written) {
     const day = `${written[1]}-${written[2]}-${written[3]}`
     const parsed = new Date(`${day}T00:00:00Z`)
@@ -557,9 +574,11 @@ export function sitemapDate(value?: string): string | undefined {
   // named month beside a four-digit year is taken as one.
   if (!/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i.test(text) || !/\b\d{4}\b/.test(text))
     return undefined
+
   const parsed = new Date(text)
   if (Number.isNaN(parsed.getTime()))
     return undefined
+
   const pad = (part: number): string => String(part).padStart(2, '0')
   return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}`
 }
@@ -820,6 +839,7 @@ export async function renderBlog(req: Request): Promise<Response | null> {
 export async function renderBlogFeed(req: Request): Promise<Response | null> {
   if (req.method !== 'GET' && req.method !== 'HEAD')
     return null
+
   const { pathname } = new URL(req.url)
   if (pathname === '/blog/feed.xml')
     return new Response(await fallbackFeedXml(''), { headers: { 'Content-Type': 'application/rss+xml; charset=utf-8' } })
@@ -827,6 +847,7 @@ export async function renderBlogFeed(req: Request): Promise<Response | null> {
     return new Response(await fallbackFeedJson(''), { headers: { 'Content-Type': 'application/feed+json; charset=utf-8' } })
   if (pathname === '/blog/sitemap.xml')
     return new Response(await fallbackSitemapXml(''), { headers: { 'Content-Type': 'application/xml; charset=utf-8' } })
+
   return null
 }
 
@@ -867,6 +888,7 @@ export async function buildBlog(options: { outDir: string, baseUrl?: string } = 
 
   // Posts — clean-URL directories (`<slug>/index.html`).
   const posts = listPosts()
+
   for (const p of posts) {
     const html = await postHtml(bp, p.slug, baseUrl)
     if (html)

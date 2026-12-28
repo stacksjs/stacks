@@ -117,13 +117,20 @@ export interface PostAuthor {
 }
 
 export interface BlogDirOptions {
-  /** The posts folder. Default `<cwd>/content/blog`. */
+  /** The posts folder. Default {@link blogContentDir}. */
   dir?: string
 }
 
-/** The posts folder: `<cwd>/content/blog`. */
+/**
+ * The posts folder: `STACKS_BLOG_CONTENT_DIR`, else `<cwd>/content/blog`.
+ *
+ * A deployed app that lets its admin panel write posts needs the variable:
+ * `content/blog` there belongs to a release, and the next deploy replaces it.
+ * The panel's blog page writes to the same folder
+ * (`@stacksjs/actions` blog-admin.ts), so a post saved there is a post here.
+ */
 export function blogContentDir(): string {
-  return join(process.cwd(), 'content/blog')
+  return process.env.STACKS_BLOG_CONTENT_DIR?.trim() || join(process.cwd(), 'content/blog')
 }
 
 /** A post's file name without `.md`, and so never a path. */
@@ -174,12 +181,14 @@ export function parseFrontmatter(markdown: string): { data: Record<string, strin
       return trimmed.slice(1, -1).replace(/\\(["\\])/g, '$1')
     if (trimmed.length >= 2 && trimmed.startsWith('\'') && trimmed.endsWith('\''))
       return trimmed.slice(1, -1).replace(/''/g, '\'')
+
     return trimmed
   }
 
   for (const line of lines) {
     if (activeListKey && /^\s+-\s+/.test(line)) {
       const item = unquote(line.replace(/^\s+-\s+/, ''))
+
       if (item) {
         const bucket = listBuckets.get(activeListKey) ?? []
         bucket.push(item)
@@ -189,16 +198,19 @@ export function parseFrontmatter(markdown: string): { data: Record<string, strin
     }
 
     const colon = line.indexOf(':')
+
     if (colon === -1) {
       if (line.trim())
         activeListKey = null
       continue
     }
+
     const key = line.slice(0, colon).trim()
     const raw = line.slice(colon + 1)
     const value = key === 'draft' || key === 'featured'
       ? unquote(raw.replace(/\s+#.*$/, '')).toLowerCase()
       : unquote(raw)
+
     if (key) {
       data[key] = value
       activeListKey = value === '' ? key : null
@@ -259,6 +271,7 @@ export function authorsOf(data: Record<string, string>): AuthorRef[] {
   const username = (data.authorUsername ?? '').toLowerCase()
   if (!data.author && !username)
     return []
+
   return [{
     username: USERNAME.test(username) ? username : '',
     name: data.author ?? '',
@@ -301,14 +314,17 @@ export function tagsOf(data: Record<string, unknown>): string[] {
     const clean = String(raw ?? '').trim().replace(/^["']|["']$/g, '').trim()
     if (!clean)
       return
+
     const key = normalizeTag(clean)
     if (!key || seen.has(key))
       return
+
     seen.add(key)
     collected.push(clean)
   }
 
   const rawTags = data.tags
+
   if (Array.isArray(rawTags)) {
     for (const entry of rawTags)
       add(entry)
@@ -328,12 +344,15 @@ export function tagsOf(data: Record<string, unknown>): string[] {
 /** Count tags across posts, sorted by frequency descending then alphabetically. */
 export function collectTagCounts(posts: ReadonlyArray<Pick<PostMeta, 'tags'>>): TagCount[] {
   const buckets = new Map<string, TagCount>()
+
   for (const post of posts) {
     for (const tag of post.tags ?? []) {
       const key = normalizeTag(tag)
       if (!key)
         continue
+
       const existing = buckets.get(key)
+
       if (existing) {
         existing.count++
       }
@@ -342,6 +361,7 @@ export function collectTagCounts(posts: ReadonlyArray<Pick<PostMeta, 'tags'>>): 
       }
     }
   }
+
   return [...buckets.values()].sort((a, b) => (b.count - a.count) || a.tag.localeCompare(b.tag))
 }
 
@@ -351,6 +371,7 @@ export function filterPostsByTag<T extends Pick<PostMeta, 'tags'>>(posts: readon
   const wantedSlug = tagSlug(tag)
   if (!wanted && !wantedSlug)
     return [...posts]
+
   return posts.filter(post => (post.tags ?? []).some((entry) => {
     const normalized = normalizeTag(entry)
     return normalized === wanted || (wantedSlug !== '' && tagSlug(entry) === wantedSlug)
@@ -365,6 +386,7 @@ export function adjacentPosts<T extends Pick<PostMeta, 'slug'>>(posts: readonly 
   const index = posts.findIndex(post => post.slug === slug)
   if (index === -1)
     return { previous: null, next: null }
+
   return {
     previous: posts[index + 1] ?? null,
     next: posts[index - 1] ?? null,
@@ -398,6 +420,7 @@ export function sortPosts<T extends Pick<PostMeta, 'date' | 'featured'>>(posts: 
   return [...posts].sort((a, b) => {
     if (a.featured !== b.featured)
       return a.featured ? -1 : 1
+
     return b.date.localeCompare(a.date)
   })
 }
@@ -409,17 +432,21 @@ export function loadPosts(options: BlogDirOptions = {}): PostMeta[] {
     return []
 
   const posts: PostMeta[] = []
+
   for (const file of readdirSync(dir)) {
     const slug = file.replace(/\.md$/, '')
     if (!file.endsWith('.md') || !SLUG.test(slug))
       continue
+
     const post = loadPost(slug, { dir })
+
     if (post) {
       // eslint-disable-next-line unused-imports/no-unused-vars
       const { body, ...meta } = post
       posts.push(meta)
     }
   }
+
   return sortPosts(posts)
 }
 
@@ -428,9 +455,11 @@ export function loadPost(slug: unknown, options: BlogDirOptions = {}): Post | nu
   const name = String(slug ?? '')
   if (!SLUG.test(name))
     return null
+
   const file = join(options.dir ?? blogContentDir(), `${name}.md`)
   if (!statSync(file, { throwIfNoEntry: false })?.isFile())
     return null
+
   return toPost(name, readFileSync(file, 'utf8'))
 }
 
@@ -453,6 +482,7 @@ export function formatPostDate(date: string, locale = 'en-US'): string {
   const parsed = new Date(`${date}T00:00:00Z`)
   if (Number.isNaN(parsed.getTime()))
     return date
+
   return parsed.toLocaleDateString(locale, { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 }
 
@@ -466,6 +496,7 @@ export function initialsOf(name: string): string {
 export function joinNames(names: string[]): string {
   if (names.length <= 1)
     return names[0] ?? ''
+
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
@@ -515,17 +546,20 @@ export function createAuthorResolver(options: AuthorResolverOptions = {}): Autho
   async function profileOf(username: string): Promise<AuthorProfile | null> {
     if (!options.lookup || !username || !USERNAME.test(username))
       return null
+
     const cached = cache.get(username)
     if (cached && Date.now() - cached.at < ttl)
       return cached.profile
 
     let profile: AuthorProfile | null = null
+
     try {
       profile = (await options.lookup(username)) ?? null
     }
     catch {
       profile = null
     }
+
     if (ttl > 0)
       cache.set(username, { at: Date.now(), profile })
     return profile
@@ -547,6 +581,7 @@ export function createAuthorResolver(options: AuthorResolverOptions = {}): Autho
     const refs = post.authors.length > 0 ? post.authors : [{ username: '', name: '', avatar: '', bio: '' }]
     return Promise.all(refs.map(one))
   }) as AuthorResolver
+
   resolve.one = one
   resolve.clear = () => cache.clear()
   return resolve
