@@ -9,6 +9,32 @@ import type { StacksOptions } from './stacks'
 export interface ModelRegistry {}
 
 /**
+ * Augmentation target: maps every registered model name (`'Post'`, `'User'`, ...)
+ * to its request field shape (attributes + camelCase aliases). Populated from
+ * `storage/framework/auto-imports/models` with zero codegen.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface ModelFieldsRegistry {}
+
+/**
+ * Augmentation target: maps route-model-binding parameter names (`'post'`,
+ * `'user'`, `'delivery_route'`, `'deliveryRoute'`, ...) to their hydrated
+ * model record type. Populated from `storage/framework/auto-imports/models`
+ * with zero codegen.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface BoundModelRegistry {}
+
+/**
+ * Augmentation target: maps declared gate names from `app/Gates.ts` to the
+ * argument tuple each gate expects after the user. Populated in
+ * `storage/framework/types/gates.d.ts` with zero codegen so `request.can()`,
+ * `request.cannot()`, and `request.authorize()` check gate names and arguments.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface RequestGateRegistry {}
+
+/**
  * Augmentation target: every table this application's models write to.
  * Declared in the package entry so `declare module '@stacksjs/types'` merges
  * directly into `TableNames`.

@@ -1,6 +1,7 @@
 import type { ActionValidationField, InferValidationEntryValue, IsValidationEntryRequired } from './validators'
 import type { AccessToken, AuthToken } from './oauth'
 import type { MalwareDriverName, MalwareScanResult } from './malware'
+import type { BoundModelRegistry, ModelFieldsRegistry, RequestGateRegistry } from './index'
 
 export interface UploadedFileStoreOptions {
   scan?: boolean | {
@@ -303,8 +304,39 @@ export interface SafeData<T extends object = Record<string, unknown>> {
  * })
  * ```
  */
+type SnakeToCamelKey<S extends string> = S extends `${infer Head}_${infer Tail}`
+  ? `${Head}${Capitalize<SnakeToCamelKey<Tail>>}`
+  : S
+
+type WithCamelFieldAliases<TRow extends Record<string, unknown>> = TRow & {
+  [K in keyof TRow & string as SnakeToCamelKey<K> extends keyof TRow ? never : SnakeToCamelKey<K>]: TRow[K]
+}
+
+type IsAnyRequestField<T> = 0 extends (1 & T) ? true : false
+
+/**
+ * Resolve a `RequestInstance<TFields>` type argument to its concrete field map:
+ * - `'Post'` (a registered model name in `ModelFieldsRegistry`) -> `Post`'s attributes + camelCase aliases
+ * - `typeof Post` (a `defineModel()` static) -> `Post`'s attributes + camelCase aliases
+ * - `{ title: string, views: number }` (an explicit interface/object) -> unchanged
+ */
+export type ResolveRequestFields<TFields> =
+  IsAnyRequestField<TFields> extends true
+    ? Record<string, unknown>
+    : [TFields] extends [never]
+        ? Record<string, unknown>
+        : [TFields] extends [keyof ModelFieldsRegistry]
+            ? ModelFieldsRegistry[TFields]
+            : TFields extends { readonly find: (id: never) => infer TResult }
+              ? NonNullable<Awaited<TResult>> extends { readonly getAttributes: () => infer TRow extends Record<string, unknown> }
+                ? WithCamelFieldAliases<TRow>
+                : TFields extends object ? TFields : Record<string, unknown>
+              : TFields extends object
+                ? TFields
+                : Record<string, unknown>
+
 export type ActionRequest<
-  TFields extends object = Record<string, unknown>,
+  TFields extends object | (keyof ModelFieldsRegistry & string) = Record<string, unknown>,
   TParams extends Record<string, string | undefined> = Record<string, string>,
 > = RequestInstance<TFields, TParams>
 
@@ -411,7 +443,7 @@ type InferInlineValidationRules<TRules extends Record<string, { rule: { validate
 }
 
 export interface RequestInstance<
-  TFields extends object = Record<string, unknown>,
+  TFields extends object | (keyof ModelFieldsRegistry & string) = Record<string, unknown>,
   TParams extends Record<string, string | undefined> = Record<string, string>,
 > {
   // ==========================================================================
@@ -470,8 +502,8 @@ export interface RequestInstance<
   // ==========================================================================
   // Model-aware Input Methods
   //
-  // Keys narrow to `keyof TFields` when a model type is provided.
-  // Return types narrow to the field's actual type.
+  // Keys narrow to `keyof ResolveRequestFields<TFields>` when a model type,
+  // model name, or validated shape is provided.
   // ==========================================================================
 
   /**
@@ -480,35 +512,35 @@ export interface RequestInstance<
    * @example request.get('views', 0)        // returns number with default
    * @example request.get('id')              // path params count too
    */
-  get<K extends KnownInputKeys<TFields, TParams>>(key: K): TInput<TFields, TParams>[K]
-  get<K extends KnownInputKeys<TFields, TParams>>(key: K, defaultValue: NonNullable<TInput<TFields, TParams>[K]>): NonNullable<TInput<TFields, TParams>[K]>
-  get<K extends KnownInputKeys<TFields, TParams>, D>(key: K, defaultValue: D): Exclude<TInput<TFields, TParams>[K], undefined> | D
+  get<K extends KnownInputKeys<ResolveRequestFields<TFields>, TParams>>(key: K): TInput<ResolveRequestFields<TFields>, TParams>[K]
+  get<K extends KnownInputKeys<ResolveRequestFields<TFields>, TParams>>(key: K, defaultValue: NonNullable<TInput<ResolveRequestFields<TFields>, TParams>[K]>): NonNullable<TInput<ResolveRequestFields<TFields>, TParams>[K]>
+  get<K extends KnownInputKeys<ResolveRequestFields<TFields>, TParams>, D>(key: K, defaultValue: D): Exclude<TInput<ResolveRequestFields<TFields>, TParams>[K], undefined> | D
   get<T = unknown>(key: string, defaultValue?: T): T
 
   /**
    * Alias for get() - Laravel compatibility
    */
-  input<K extends KnownInputKeys<TFields, TParams>>(key: K): TInput<TFields, TParams>[K]
-  input<K extends KnownInputKeys<TFields, TParams>>(key: K, defaultValue: NonNullable<TInput<TFields, TParams>[K]>): NonNullable<TInput<TFields, TParams>[K]>
-  input<K extends KnownInputKeys<TFields, TParams>, D>(key: K, defaultValue: D): Exclude<TInput<TFields, TParams>[K], undefined> | D
+  input<K extends KnownInputKeys<ResolveRequestFields<TFields>, TParams>>(key: K): TInput<ResolveRequestFields<TFields>, TParams>[K]
+  input<K extends KnownInputKeys<ResolveRequestFields<TFields>, TParams>>(key: K, defaultValue: NonNullable<TInput<ResolveRequestFields<TFields>, TParams>[K]>): NonNullable<TInput<ResolveRequestFields<TFields>, TParams>[K]>
+  input<K extends KnownInputKeys<ResolveRequestFields<TFields>, TParams>, D>(key: K, defaultValue: D): Exclude<TInput<ResolveRequestFields<TFields>, TParams>[K], undefined> | D
   input<T = unknown>(key: string, defaultValue?: T): T
 
   /**
    * Get all input data (typed to model fields when model-aware)
    */
-  all: () => TFields
+  all: () => ResolveRequestFields<TFields>
 
   /**
    * Get only specified keys — returns a precisely picked type
    * @example request.only(['title', 'views']) // { title: string, views: number }
    */
-  only<K extends keyof TFields & string>(keys: readonly K[]): Pick<TFields, K>
+  only<K extends keyof ResolveRequestFields<TFields> & string>(keys: readonly K[]): Pick<ResolveRequestFields<TFields>, K>
 
   /**
    * Get all except specified keys — returns a precisely omitted type
    * @example request.except(['id', 'created_at']) // omits those fields
    */
-  except<K extends keyof TFields & string>(keys: readonly K[]): Omit<TFields, K>
+  except<K extends keyof ResolveRequestFields<TFields> & string>(keys: readonly K[]): Omit<ResolveRequestFields<TFields>, K>
 
   /**
    * Check if input has a key (or all keys if array) — autocompletes declared fields and params
@@ -516,61 +548,62 @@ export interface RequestInstance<
    * @example request.has(['title', 'views'])
    */
   // eslint-disable-next-line ts/ban-types -- `(string & {})` keeps open query keys valid while preserving autocomplete
-  has: (key: (keyof TInput<TFields, TParams> & string) | (string & {}) | readonly ((keyof TInput<TFields, TParams> & string) | (string & {}))[]) => boolean
+  has: (key: (keyof TInput<ResolveRequestFields<TFields>, TParams> & string) | (string & {}) | readonly ((keyof TInput<ResolveRequestFields<TFields>, TParams> & string) | (string & {}))[]) => boolean
 
   /**
    * Check if input has any of the specified keys
    * @example request.hasAny(['title', 'views'])
    */
   // eslint-disable-next-line ts/ban-types -- `(string & {})` keeps open query keys valid while preserving autocomplete
-  hasAny: (keys: readonly ((keyof TInput<TFields, TParams> & string) | (string & {}))[]) => boolean
+  hasAny: (keys: readonly ((keyof TInput<ResolveRequestFields<TFields>, TParams> & string) | (string & {}))[]) => boolean
 
   /**
    * Check if input is filled (present and not empty)
    * @example request.filled('title')
    */
   // eslint-disable-next-line ts/ban-types -- `(string & {})` keeps open query keys valid while preserving autocomplete
-  filled: (key: (keyof TInput<TFields, TParams> & string) | (string & {}) | readonly ((keyof TInput<TFields, TParams> & string) | (string & {}))[]) => boolean
+  filled: (key: (keyof TInput<ResolveRequestFields<TFields>, TParams> & string) | (string & {}) | readonly ((keyof TInput<ResolveRequestFields<TFields>, TParams> & string) | (string & {}))[]) => boolean
 
   /**
    * Check if input is missing
    * @example request.missing('title')
    */
   // eslint-disable-next-line ts/ban-types -- `(string & {})` keeps open query keys valid while preserving autocomplete
-  missing: (key: (keyof TInput<TFields, TParams> & string) | (string & {}) | readonly ((keyof TInput<TFields, TParams> & string) | (string & {}))[]) => boolean
+  missing: (key: (keyof TInput<ResolveRequestFields<TFields>, TParams> & string) | (string & {}) | readonly ((keyof TInput<ResolveRequestFields<TFields>, TParams> & string) | (string & {}))[]) => boolean
 
   /**
    * Merge additional data into input — accepts partial model fields
    */
-  merge(data: Partial<TFields>): void
+  merge(data: Partial<ResolveRequestFields<TFields>>): void
 
   /**
    * Merge additional values only for keys that are currently missing
    */
-  mergeIfMissing?: (data: Partial<TFields>) => void
+  mergeIfMissing?: (data: Partial<ResolveRequestFields<TFields>>) => void
 
   /**
-   * Read parsed JSON body fields only (never merged with route path params or query strings)
+   * Read parsed JSON body fields only (never merged with route path params or query strings).
+   * Defaults to the narrowed model/validated field shape when present.
    */
-  getJsonBody?: <T = Record<string, unknown>>() => T
+  getJsonBody?: <T = ResolveRequestFields<TFields>>() => T
 
   /**
    * Check if input key(s) are empty / not filled (inverse of `filled`)
    */
   // eslint-disable-next-line ts/ban-types -- `(string & {})` keeps open query keys valid while preserving autocomplete
-  isNotFilled?: (key: (keyof TInput<TFields, TParams> & string) | (string & {}) | readonly ((keyof TInput<TFields, TParams> & string) | (string & {}))[]) => boolean
+  isNotFilled?: (key: (keyof TInput<ResolveRequestFields<TFields>, TParams> & string) | (string & {}) | readonly ((keyof TInput<ResolveRequestFields<TFields>, TParams> & string) | (string & {}))[]) => boolean
 
   /**
    * Check if at least one of the listed keys is filled
    */
   // eslint-disable-next-line ts/ban-types -- `(string & {})` keeps open query keys valid while preserving autocomplete
-  anyFilled?: (keys: readonly ((keyof TInput<TFields, TParams> & string) | (string & {}))[]) => boolean
+  anyFilled?: (keys: readonly ((keyof TInput<ResolveRequestFields<TFields>, TParams> & string) | (string & {}))[]) => boolean
 
   /**
    * Execute callback when an input key is missing
    */
   whenMissing?: {
-    <K extends keyof TInput<TFields, TParams> & string>(key: K, callback: () => void, defaultCallback?: (value: TInput<TFields, TParams>[K]) => void): void
+    <K extends keyof TInput<ResolveRequestFields<TFields>, TParams> & string>(key: K, callback: () => void, defaultCallback?: (value: TInput<ResolveRequestFields<TFields>, TParams>[K]) => void): void
     (key: string, callback: () => void, defaultCallback?: (value: unknown) => void): void
   }
 
@@ -622,7 +655,7 @@ export interface RequestInstance<
   /**
    * Get all input keys — returns model field names when model-aware
    */
-  keys: () => [keyof TFields & string] extends [never] ? string[] : (keyof TFields & string)[]
+  keys: () => [keyof ResolveRequestFields<TFields> & string] extends [never] ? string[] : (keyof ResolveRequestFields<TFields> & string)[]
 
   // ==========================================================================
   // Type-casting Methods — keys narrowed to model fields
@@ -632,49 +665,49 @@ export interface RequestInstance<
    * Get string input
    * @example request.string('title')
    */
-  string(key: keyof TInput<TFields, TParams> & string, defaultValue?: string): string
+  string(key: keyof TInput<ResolveRequestFields<TFields>, TParams> & string, defaultValue?: string): string
 
   /**
    * Get integer input
    * @example request.integer('views', 0)
    */
-  integer(key: keyof TInput<TFields, TParams> & string, defaultValue?: number): number
+  integer(key: keyof TInput<ResolveRequestFields<TFields>, TParams> & string, defaultValue?: number): number
 
   /**
    * Get float input
    * @example request.float('price', 0.0)
    */
-  float(key: keyof TInput<TFields, TParams> & string, defaultValue?: number): number
+  float(key: keyof TInput<ResolveRequestFields<TFields>, TParams> & string, defaultValue?: number): number
 
   /**
    * Get boolean input
    * @example request.boolean('is_active', false)
    */
-  boolean(key: keyof TInput<TFields, TParams> & string, defaultValue?: boolean): boolean
+  boolean(key: keyof TInput<ResolveRequestFields<TFields>, TParams> & string, defaultValue?: boolean): boolean
 
   /**
    * Get input as array
    * @example request.array('tags')
    */
-  array<T = unknown>(key: keyof TInput<TFields, TParams> & string): T[]
+  array<T = unknown>(key: keyof TInput<ResolveRequestFields<TFields>, TParams> & string): T[]
 
   /**
    * Parse date input
    * @example request.date('published_at')
    */
-  date(key: keyof TInput<TFields, TParams> & string, format?: string): Date | null
+  date(key: keyof TInput<ResolveRequestFields<TFields>, TParams> & string, format?: string): Date | null
 
   /**
    * Parse enum input
    * @example request.enum('status', StatusEnum)
    */
-  enum<T extends Record<string, string | number>>(key: keyof TInput<TFields, TParams> & string, enumType: T): T[keyof T] | null
+  enum<T extends Record<string, string | number>>(key: keyof TInput<ResolveRequestFields<TFields>, TParams> & string, enumType: T): T[keyof T] | null
 
   /**
    * Get input as collection
    * @example request.collect('items')
    */
-  collect<T = unknown>(key: keyof TInput<TFields, TParams> & string): Collection<T>
+  collect<T = unknown>(key: keyof TInput<ResolveRequestFields<TFields>, TParams> & string): Collection<T>
 
   // ==========================================================================
   // Validation Methods — returns typed model fields when model-aware
@@ -689,25 +722,25 @@ export interface RequestInstance<
    * @example await request.validate({ name: 'required' }) // custom rules
    */
   validate: {
-    (): Promise<TFields>
+    (): Promise<ResolveRequestFields<TFields>>
     <const TRules extends Record<string, { rule: { validate: (value: never) => unknown } }>>(
       rules: TRules,
       messages?: Record<string, string>,
     ): Promise<InferInlineValidationRules<TRules>>
-    (rules?: RequestValidationRules, messages?: Record<string, string>): Promise<TFields>
+    (rules?: RequestValidationRules, messages?: Record<string, string>): Promise<ResolveRequestFields<TFields>>
   }
 
   /**
    * Get previously validated data, typed to model fields
    */
-  getValidated: () => TFields
+  getValidated: () => ResolveRequestFields<TFields>
 
   /**
    * Get safe validated data wrapper with typed access
    * @example request.safe().only(['title', 'views']) // Pick<TFields, 'title' | 'views'>
    * @example request.safe().get('title')              // string
    */
-  safe: () => SafeData<TFields>
+  safe: () => SafeData<ResolveRequestFields<TFields>>
 
   // ==========================================================================
   // Conditional Methods — keys narrowed to model fields
@@ -717,9 +750,9 @@ export interface RequestInstance<
    * Execute callback when input has a value
    * @example request.whenHas('title', (value) => console.log(value))
    */
-  whenHas<T = never, K extends keyof TInput<TFields, TParams> & string = keyof TInput<TFields, TParams> & string>(
+  whenHas<T = never, K extends keyof TInput<ResolveRequestFields<TFields>, TParams> & string = keyof TInput<ResolveRequestFields<TFields>, TParams> & string>(
     key: K,
-    callback: (value: [T] extends [never] ? TInput<TFields, TParams>[K] : T) => void,
+    callback: (value: [T] extends [never] ? TInput<ResolveRequestFields<TFields>, TParams>[K] : T) => void,
     defaultCallback?: () => void,
   ): void
 
@@ -727,16 +760,16 @@ export interface RequestInstance<
    * Execute callback when input is filled
    * @example request.whenFilled('title', (value) => console.log(value))
    */
-  whenFilled<T = never, K extends keyof TInput<TFields, TParams> & string = keyof TInput<TFields, TParams> & string>(
+  whenFilled<T = never, K extends keyof TInput<ResolveRequestFields<TFields>, TParams> & string = keyof TInput<ResolveRequestFields<TFields>, TParams> & string>(
     key: K,
-    callback: (value: [T] extends [never] ? TInput<TFields, TParams>[K] : T) => void,
+    callback: (value: [T] extends [never] ? TInput<ResolveRequestFields<TFields>, TParams>[K] : T) => void,
     defaultCallback?: () => void,
   ): void
 
   /**
    * Check if input matches a value
    */
-  isValue(key: keyof TInput<TFields, TParams> & string, value: unknown): boolean
+  isValue(key: keyof TInput<ResolveRequestFields<TFields>, TParams> & string, value: unknown): boolean
 
   // ==========================================================================
   // File Methods — not narrowed to model fields (files are independent)
@@ -821,22 +854,22 @@ export interface RequestInstance<
   /**
    * Get old input (for form repopulation)
    */
-  old<T = unknown>(key: keyof TFields & string, defaultValue?: T): T
+  old<T = unknown>(key: keyof ResolveRequestFields<TFields> & string, defaultValue?: T): T
 
   /**
    * Flash input to session for form repopulation
    */
-  flashInput(keys?: readonly (keyof TFields & string)[]): void
+  flashInput(keys?: readonly (keyof ResolveRequestFields<TFields> & string)[]): void
 
   /**
    * Flash only specific keys
    */
-  flashInputOnly(keys: readonly (keyof TFields & string)[]): void
+  flashInputOnly(keys: readonly (keyof ResolveRequestFields<TFields> & string)[]): void
 
   /**
    * Flash except specific keys
    */
-  flashInputExcept(keys: readonly (keyof TFields & string)[]): void
+  flashInputExcept(keys: readonly (keyof ResolveRequestFields<TFields> & string)[]): void
 
   // ==========================================================================
   // Utility Methods
@@ -855,8 +888,23 @@ export interface RequestInstance<
   userToken?: () => Promise<AccessToken | undefined>
   tokenCan?: (ability: string) => Promise<boolean>
   tokenCant?: (ability: string) => Promise<boolean>
-  can?: (ability: string, ...args: unknown[]) => Promise<boolean>
-  cannot?: (ability: string, ...args: unknown[]) => Promise<boolean>
-  authorize?: (ability: string, ...args: unknown[]) => Promise<void>
-  getModel?: <T = unknown>(name: string) => T | undefined
+  can?: {
+    <K extends keyof RequestGateRegistry & string>(ability: K, ...args: RequestGateRegistry[K]): Promise<boolean>
+    // eslint-disable-next-line ts/ban-types -- policy abilities remain open while declared gates are checked strictly
+    (ability: string & {}, ...args: unknown[]): Promise<boolean>
+  }
+  cannot?: {
+    <K extends keyof RequestGateRegistry & string>(ability: K, ...args: RequestGateRegistry[K]): Promise<boolean>
+    // eslint-disable-next-line ts/ban-types -- policy abilities remain open while declared gates are checked strictly
+    (ability: string & {}, ...args: unknown[]): Promise<boolean>
+  }
+  authorize?: {
+    <K extends keyof RequestGateRegistry & string>(ability: K, ...args: RequestGateRegistry[K]): Promise<void>
+    // eslint-disable-next-line ts/ban-types -- policy abilities remain open while declared gates are checked strictly
+    (ability: string & {}, ...args: unknown[]): Promise<void>
+  }
+  getModel?: {
+    <K extends keyof BoundModelRegistry & string>(name: K): BoundModelRegistry[K] | undefined
+    <T = unknown>(name: string): T | undefined
+  }
 }

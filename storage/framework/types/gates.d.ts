@@ -55,4 +55,8 @@ declare module '@stacksjs/auth' {
   interface PolicyModels extends Record<keyof Models & string, true> {}
 }
 
+declare module '@stacksjs/types' {
+  interface RequestGateRegistry extends GateArgsOf {}
+}
+
 export {}
