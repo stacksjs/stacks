@@ -3,6 +3,7 @@
 import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
 
 export const inboxAvailable = dashboardPageVisibility()('/inbox')
+defineClientPayload({ inboxAvailable })
 </script>
 <template>
 <div class="min-h-screen dark:bg-neutral-800">

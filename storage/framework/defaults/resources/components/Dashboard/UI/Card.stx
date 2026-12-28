@@ -57,6 +57,7 @@ const cardClass = [
   hoverClass,
   clickableClass,
 ].join(' ')
+defineClientPayload({ clickable, subtitle, title })
 </script>
 <script client>
 // A bound `:subtitle` is empty when the card renders on the server, so the

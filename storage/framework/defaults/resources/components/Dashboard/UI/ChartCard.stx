@@ -20,6 +20,7 @@ const {
   emptyMessage = 'No data available for this period.',
   summary = '',
 } = defineProps<ChartCardProps>()
+defineClientPayload({ empty, emptyMessage, error, height, loading, subtitle, summary, title })
 </script>
 <script client>
 const liveTitle = useReactiveProp('title', {{ title }})
