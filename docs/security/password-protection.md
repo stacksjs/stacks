@@ -41,6 +41,32 @@ Any user name works for HTTP Basic unless you set one with `--username`. Ten wro
 
 A link is signed with the environment's password and `APP_KEY`. It holds neither, and changing either ends every link at once.
 
+## Your own page
+
+The password page is plain on purpose. To show a branded one instead, such as a coming soon page before launch, name one of your pages:
+
+```ts
+// config/security.ts
+export default {
+  passwordProtection: {
+    page: '/coming-soon',
+    allow: ['/fonts/*', '/images/logo.svg'],
+  },
+}
+```
+
+```html
+<!-- resources/views/coming-soon.stx -->
+<h1>Coming soon</h1>
+<AccessForm outcome="{{ query._access }}" to="{{ query._access_to }}" />
+```
+
+Every address sends a visitor without the password to that page. The right password takes them on to the page they asked for, and a wrong one brings them back with a message. `<AccessForm />` is a plain form with no script, and takes its colours from CSS variables.
+
+Only the page itself is open. List what it loads in `allow`, and nothing more: `/images/*` would open every picture on the site. An app without a `coming-soon.stx` of its own gets the framework's, which shows the form too.
+
+The API answers as before. If no usable password is set, visitors get the plain page and a 503, because a form there could not let anyone in.
+
 ## Settings
 
 The password belongs in the environment's env file. The rest can go in `config/security.ts`, for every environment at once:
@@ -66,6 +92,7 @@ export default {
 | `allowIps` | `APP_ACCESS_ALLOW_IPS` | Addresses or ranges that need none |
 | `lifetime` | | Seconds the cookie lasts. A week by default |
 | `message` | | A line on the password page |
+| `page` | | One of your own pages to show instead of it: see [Your own page](#your-own-page) |
 | `cookieDomain` | `APP_ACCESS_COOKIE_DOMAIN` | `.example.com` to unlock every subdomain at once |
 
 `required` is the one to set if an open staging site would be a problem. Without a password the deploy is refused, and a server that starts anyway answers 503 to everything. The same happens when the password is there and the server has no key to decrypt it.

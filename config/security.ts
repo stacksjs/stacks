@@ -45,6 +45,7 @@ export default {
   // writes one to .env.staging. Name the environments that must never be
   // served without it, and a deploy of one stops until it has a password.
   // passwordProtection: { required: ['staging', 'development'] },
+  // `page: '/coming-soon'` shows a page of your own, with <AccessForm /> on it.
 
   firewall: {
     enabled: true,

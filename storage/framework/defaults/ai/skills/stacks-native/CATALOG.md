@@ -753,29 +753,30 @@ repl exports: appendHistory, clearHistory, getHistoryPath, readHistory, startBun
 ## @stacksjs/router
 
 router skill: `stacks-router`
-router exports: ACCESS_COOKIE, ACCESS_HEADER, ACCESS_QUERY, CSP_NONCE_STORAGE_KEY, CSP_PRESETS, CSRF_COOKIE_NAME, CacheRateLimitStorage, DASHBOARD_ADMIN_ROLES
-router exports: DASHBOARD_ROUTE_GROUPS, DEFAULT_ROUTE_BUNDLE_FEATURES, DEFAULT_ROUTE_REGISTRY, DEFER_ACTIVE_PROMISES_KEY, DEFER_FALLBACK_KEY, DEFER_STORAGE_KEY
-router exports: DatabaseSessionStore, DeferredCallback, EarlyHintsResponse, EncryptedSessionStore, FLASH_DATA_COOKIE, FLASH_ERRORS_COOKIE, FLASH_INPUT_COOKIE
-router exports: FORM_REFUSAL, FileSessionStore, HealthProbeFailure, INTENDED_URL_COOKIE, IdempotencyClaim, JSON_CONTENT_TYPE, MAX_LIMITER_CACHE
-router exports: MemoryIdempotencyStore, MemorySessionStore, Middleware, NPlusOneQueryError, PathParamError, ROUTE_CACHE_VERSION, ROUTE_MATCHED_CHANNEL
-router exports: RedirectResponse, RedisSessionStore, RequestBodyError, StrictQueryError, URL, UrlHelpers, accessHeaders, appRouteRegistry, applyCachePolicy
-router exports: applyDeprecationHeaders, applyHealthConfig, applySecurityHeaders, applySecurityHeadersToRecord, assertRouteMiddlewareResolvable, back
-router exports: buildContentDisposition, buildCspHeader, bundleMounts, bundleRouteUrl, cacheControlValue, cacheHealthComponent, cacheHealthProbe, cachePolicyOf
-router exports: cacheRedisConnection, cacheRequestQuery, canonicalQueryRedirect, cdnCacheControlValue, checkApplicationComponents, checkApplicationHealth
-router exports: checkReadiness, claimIdempotencyKey, clearCsrfModuleCache, clearCurrentRequest, clearMiddlewareCache, clearRateLimit, clearRouteCache
-router exports: clearRouteModelBindings, clearTrackedQueries, clearUrlDefaults, clientAddress, configureHealth, configureN1Detection, configureViewDirectories
-router exports: configuredHealthComponents, createAccessToken, createApiVersionMiddleware, createConvertEmptyStringsToNullMiddleware, createCspReportHandler
-router exports: createCsrfCookie, createEarlyHintsResponse, createErrorResponse, createIdempotencyMiddleware, createMiddlewareErrorResponse
-router exports: createModelClassResolver, createNotFoundResponse, createRequestCorrelationMiddleware, createSecurityHeadersMiddleware, createSessionStore
-router exports: createSetCacheHeadersMiddleware, createStacksRouter, createStacksSessionStore, createTenantScopeMiddleware, createTrimStringsMiddleware
-router exports: createTrustHostsMiddleware, createTrustProxiesMiddleware, createTypedRouter, createValidationErrorResponse, cspNonce, cspOptionsUseNonce
-router exports: csrfCookieToken, dashboardGroupMiddleware, databaseHealthComponent, databaseHealthProbe, defaultRouteCachePath, defer, defineMiddleware
-router exports: defineRouteModelBinding, describeUnknownDashboardGroups, disableViewRouting, downloadResponse, drainDeferredCallbacks, encodeRfc5987Value
-router exports: enhanceRequest, extractApiVersion, fallbackStorage, fileExistsHealthProbe, fileResponse, findUnresolvableRouteMiddleware, flushDeferred
-router exports: formRefusalOf, formatEarlyHintsLinks, generateCspNonce, generateCsrfToken, generateWayfinderRoutes, getCspNonce, getCurrentRequest
-router exports: getDeferredCallbacks, getLimiterCacheSize, getN1DetectionConfig, getPendingDeferredCount, getQueryShapeCounts, getRouteModelColumn, getTraceId
-router exports: getUrlDefaults, hasRouteCache, hasRouteModelBindings, healthReport, healthReportStatusCode, ifNoneMatchMatches, installMiddlewareHotReload
-router exports: isApiRequest, isRouterAction, isSafeRelativeRedirectPath, isSameOriginUrl, isSecureCsrfOrigin, isSharedCachePolicy, isSoftDeletedModel
+router exports: ACCESS_COOKIE, ACCESS_HEADER, ACCESS_QUERY, ACCESS_RETURN_QUERY, CSP_NONCE_STORAGE_KEY, CSP_PRESETS, CSRF_COOKIE_NAME, CacheRateLimitStorage
+router exports: DASHBOARD_ADMIN_ROLES, DASHBOARD_ROUTE_GROUPS, DEFAULT_ROUTE_BUNDLE_FEATURES, DEFAULT_ROUTE_REGISTRY, DEFER_ACTIVE_PROMISES_KEY
+router exports: DEFER_FALLBACK_KEY, DEFER_STORAGE_KEY, DatabaseSessionStore, DeferredCallback, EarlyHintsResponse, EncryptedSessionStore, FLASH_DATA_COOKIE
+router exports: FLASH_ERRORS_COOKIE, FLASH_INPUT_COOKIE, FORM_REFUSAL, FileSessionStore, HealthProbeFailure, INTENDED_URL_COOKIE, IdempotencyClaim
+router exports: JSON_CONTENT_TYPE, MAX_LIMITER_CACHE, MemoryIdempotencyStore, MemorySessionStore, Middleware, NPlusOneQueryError, PathParamError
+router exports: ROUTE_CACHE_VERSION, ROUTE_MATCHED_CHANNEL, RedirectResponse, RedisSessionStore, RequestBodyError, StrictQueryError, URL, UrlHelpers
+router exports: accessHeaders, appRouteRegistry, applyCachePolicy, applyDeprecationHeaders, applyHealthConfig, applySecurityHeaders
+router exports: applySecurityHeadersToRecord, assertRouteMiddlewareResolvable, back, buildContentDisposition, buildCspHeader, bundleMounts, bundleRouteUrl
+router exports: cacheControlValue, cacheHealthComponent, cacheHealthProbe, cachePolicyOf, cacheRedisConnection, cacheRequestQuery, canonicalQueryRedirect
+router exports: cdnCacheControlValue, checkApplicationComponents, checkApplicationHealth, checkReadiness, claimIdempotencyKey, clearCsrfModuleCache
+router exports: clearCurrentRequest, clearMiddlewareCache, clearRateLimit, clearRouteCache, clearRouteModelBindings, clearTrackedQueries, clearUrlDefaults
+router exports: clientAddress, configureHealth, configureN1Detection, configureViewDirectories, configuredHealthComponents, createAccessToken
+router exports: createApiVersionMiddleware, createConvertEmptyStringsToNullMiddleware, createCspReportHandler, createCsrfCookie, createEarlyHintsResponse
+router exports: createErrorResponse, createIdempotencyMiddleware, createMiddlewareErrorResponse, createModelClassResolver, createNotFoundResponse
+router exports: createRequestCorrelationMiddleware, createSecurityHeadersMiddleware, createSessionStore, createSetCacheHeadersMiddleware, createStacksRouter
+router exports: createStacksSessionStore, createTenantScopeMiddleware, createTrimStringsMiddleware, createTrustHostsMiddleware, createTrustProxiesMiddleware
+router exports: createTypedRouter, createValidationErrorResponse, cspNonce, cspOptionsUseNonce, csrfCookieToken, dashboardGroupMiddleware
+router exports: databaseHealthComponent, databaseHealthProbe, defaultRouteCachePath, defer, defineMiddleware, defineRouteModelBinding
+router exports: describeUnknownDashboardGroups, disableViewRouting, downloadResponse, drainDeferredCallbacks, encodeRfc5987Value, enhanceRequest
+router exports: extractApiVersion, fallbackStorage, fileExistsHealthProbe, fileResponse, findUnresolvableRouteMiddleware, flushDeferred, formRefusalOf
+router exports: formatEarlyHintsLinks, generateCspNonce, generateCsrfToken, generateWayfinderRoutes, getCspNonce, getCurrentRequest, getDeferredCallbacks
+router exports: getLimiterCacheSize, getN1DetectionConfig, getPendingDeferredCount, getQueryShapeCounts, getRouteModelColumn, getTraceId, getUrlDefaults
+router exports: hasRouteCache, hasRouteModelBindings, healthReport, healthReportStatusCode, ifNoneMatchMatches, installMiddlewareHotReload, isApiRequest
+router exports: isRouterAction, isSafeRelativeRedirectPath, isSameOriginUrl, isSecureCsrfOrigin, isSharedCachePolicy, isSoftDeletedModel
 router exports: isUnmatchedRouteResponse, listNamedRoutes, listRedirectRoutes, listRegisteredRoutes, listRootMountedAppRoutes, livenessReport, loadHealthConfig
 router exports: loadMiddlewareHandlers, loadRoutes, localePrefixFromRequest, localizedLocation, matchesAccessPath, mountedDefaultRouteBundles
 router exports: normalizeCacheQuery, normalizeDeprecation, normalizeRequestPath, normalizeVersionPrefix, normalizedAppUrl, objectStorageHealthProbe
