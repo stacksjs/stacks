@@ -368,7 +368,7 @@ describe('the backups a release takes on the box (stacksjs/stacks#3617)', () => 
     const source = readFileSync(join(import.meta.dir, '../src/commands/deploy.ts'), 'utf8')
     expect(source).toContain('const backupProblems = args.execution === \'preview\'')
     expect(source).toContain('deployBackupProblems(backupPolicy, (stacksConfig as { database?: unknown }).database, resolvedDeployEnv, environment)')
-    expect(source).toContain('backupPolicy.schedule || backupPolicy.restoreTest || defaultJobs.length > 0,')
+    expect(source).toContain('backupPolicy.schedule || backupPolicy.restoreTest || infersScheduler,')
     const call = source.indexOf('applySharedBackupDir(\n      applyScheduledWork(')
     expect(call).toBeGreaterThan(-1)
     expect(call).toBeLessThan(source.indexOf('const backupProblems'))
