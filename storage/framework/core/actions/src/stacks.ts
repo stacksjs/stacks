@@ -167,11 +167,11 @@ export async function installStack(options: StackInstallOptions): Promise<StackM
 
   try {
     const stackPath = checkout.path
-    let pkg: any
+    let pkg: { name?: string, version?: string, stacks?: StackMeta }
     let meta: StackMeta
     try {
       const pkgContent = await Bun.file(join(stackPath, 'package.json')).text()
-      pkg = JSON.parse(pkgContent)
+      pkg = JSON.parse(pkgContent) as { name?: string, version?: string, stacks?: StackMeta }
       meta = pkg.stacks as StackMeta
 
       if (!meta?.name || meta.name !== registryEntry.name) {

@@ -9,7 +9,7 @@ export interface MakeResourceOptions {
   model?: string
   /** Create a collection resource */
   collection?: boolean
-  [key: string]: any
+  force?: boolean
 }
 
 /**
@@ -94,7 +94,7 @@ export default class ${resourceName} extends JsonResource<${modelName}> {
   /**
    * Transform the resource into an array.
    */
-  toArray(request?: Request): Record<string, any> {
+  toArray(request?: Request): Record<string, unknown> {
     return {
       id: this.resource.id,
       name: this.resource.name,
@@ -149,7 +149,7 @@ interface ${modelName} {
  * Individual resource for the collection
  */
 class ${itemClassName} extends JsonResource<${modelName}> {
-  toArray(request?: Request): Record<string, any> {
+  toArray(request?: Request): Record<string, unknown> {
     return {
       id: this.resource.id,
       name: this.resource.name,
@@ -170,7 +170,7 @@ export default class ${collectionName} extends ResourceCollection<${modelName}, 
   /**
    * Add collection-level data to the response
    */
-  toResponse(request?: Request): Record<string, any> {
+  toResponse(request?: Request): Record<string, unknown> {
     return {
       ...super.toResponse(request),
       meta: {

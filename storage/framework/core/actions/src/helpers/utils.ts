@@ -360,7 +360,7 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
   const forwardedOptions = normalizedCwd
     ? { ...rawForwardedOptions, cwd: normalizedCwd }
     : rawForwardedOptions
-  const opts = isDevAction || !options ? [] : buddyOptionArgs(forwardedOptions as Record<string, any>)
+  const opts = isDevAction || !options ? [] : buddyOptionArgs(forwardedOptions as Record<string, unknown>)
   // Only optional launcher flags may disappear. An empty option value is
   // still an argv token: dropping it turns `--model ''` into `--model true`.
   const cmd = [...['bun', developmentCondition, watchFlag, path].filter(Boolean), ...opts]
@@ -427,7 +427,7 @@ export function developmentWatchFlag(action: Action): string {
 export async function runActions(
   actions: Action[],
   options?: ActionOptions,
-): Promise<any> {
+): Promise<Result<unknown, CommandError | string>> {
   if (!actions.length)
     return err('No actions were specified')
 
@@ -439,12 +439,12 @@ export async function runActions(
   return await runActionSequence(actions, options)
 }
 
-export async function runActionSequence(
+export async function runActionSequence<TResult = unknown>(
   actions: Action[],
   options: ActionOptions | undefined,
-  runner: typeof runAction | ((action: Action, options?: ActionOptions) => Promise<Result<void, CommandError>>) = runAction,
-): Promise<any> {
-  let result: any
+  runner: (action: Action, options?: ActionOptions) => Promise<Result<TResult, CommandError>> = runAction as unknown as (action: Action, options?: ActionOptions) => Promise<Result<TResult, CommandError>>,
+): Promise<Result<TResult, CommandError>> {
+  let result: Result<TResult, CommandError> | undefined
 
   for (const action of actions) {
     result = await runner(action, options)
@@ -452,7 +452,7 @@ export async function runActionSequence(
       return result
   }
 
-  return result
+  return result ?? ok(undefined as TResult)
 }
 
 // looks in most common locations

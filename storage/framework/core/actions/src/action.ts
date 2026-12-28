@@ -48,7 +48,7 @@ type WithCamelAliases<TRow extends Record<string, unknown>> = TRow & {
  * so `request.only(...)` and `request.get(...)` accept both wire spellings with exact types.
  */
 type ExtractModelBody<TModel> =
-  TModel extends { readonly find: (id: any) => infer TResult }
+  TModel extends { readonly find: (id: never) => infer TResult }
     ? NonNullable<Awaited<TResult>> extends { readonly getAttributes: () => infer TRow extends Record<string, unknown> }
       ? WithCamelAliases<TRow>
       : never
@@ -71,7 +71,7 @@ type ResolveBody<TModel, TValidations> =
   [ExtractModelBody<TModel>] extends [never]
     ? (TValidations extends ActionValidations
         ? InferValidations<TValidations>
-        : Record<string, any>)
+        : Record<string, unknown>)
     : (TValidations extends ActionValidations
         ? Omit<ExtractModelBody<TModel>, keyof InferValidations<TValidations>> & InferValidations<TValidations>
         : ExtractModelBody<TModel>)

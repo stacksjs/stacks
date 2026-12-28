@@ -207,9 +207,9 @@ async function startStxServer(): Promise<void> {
     )
   }
 
-  let stxModule: any
+  let stxModule: typeof import('@stacksjs/stx') | undefined
   if (stxSource.kind === 'override') {
-    stxModule = await import(stxSource.path)
+    stxModule = await import(stxSource.path) as typeof import('@stacksjs/stx')
     console.log(`[Dashboard] stx from ${stxSource.path}`)
   }
 
@@ -464,8 +464,8 @@ async function startStxServer(): Promise<void> {
       return seeded
     }),
     auth: false,
-    ...(stxModule && { stxModule }),
-  })
+    ...(stxModule ? { stxModule } : {}),
+  } as Parameters<typeof serve>[0])
 
   serverPromise.catch((err: Error) => {
     restoreConsole()

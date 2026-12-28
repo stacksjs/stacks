@@ -365,17 +365,22 @@ const dnsSettingsCache = new Map<string, Awaited<ReturnType<typeof loadDnsSettin
 async function loadDnsSettings(path: string, _version: string, cloudPath: string, cloudVersion: string) {
   const { createRequire } = await import('node:module')
   const requireFrom = createRequire(import.meta.url)
-  const loadFresh = (filePath: string): any => {
+  const loadFresh = (filePath: string): Record<string, unknown> => {
     const resolved = requireFrom.resolve(filePath)
     delete requireFrom.cache[resolved]
-    return requireFrom(resolved)
+    return requireFrom(resolved) as Record<string, unknown>
   }
   const { dashboardDnsConfiguration } = await import('./dashboard-dns-records')
   const module = loadFresh(path)
   const cloud = cloudVersion ? loadFresh(cloudPath) : {}
+  const cloudDefault = cloud.default as { tsCloud?: unknown } | undefined
   const { config, overridesReady } = await import('@stacksjs/config')
   await overridesReady
-  return dashboardDnsConfiguration((module.default ?? module.dns ?? {}) as DnsConfig, cloud.tsCloud ?? cloud.default?.tsCloud ?? cloud.default ?? {}, config.app.url)
+  return dashboardDnsConfiguration(
+    (module.default ?? module.dns ?? {}) as DnsConfig,
+    (cloud.tsCloud ?? cloudDefault?.tsCloud ?? cloudDefault ?? {}) as Parameters<typeof dashboardDnsConfiguration>[1],
+    config.app.url,
+  )
 }
 
 async function dnsSettings(directory: string, path: string, version: string) {

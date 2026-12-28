@@ -27,7 +27,7 @@ export { isDryRunActive, setDryRun } from './scaffold-write'
 /**
  * Helper function to generate code from templates
  */
-function generateCode(templateKey: TemplateKey, ...args: any[]): string {
+function generateCode(templateKey: TemplateKey, ...args: string[]): string {
   return template(CODE_TEMPLATES[templateKey], ...args)
 }
 
@@ -38,7 +38,7 @@ async function createFileWithTemplate(
   path: string,
   options: { force?: boolean },
   templateKey: TemplateKey,
-  ...args: any[]
+  ...args: string[]
 ): Promise<void> {
   await writeScaffold(path, generateCode(templateKey, ...args), { force: options.force })
 }
@@ -549,7 +549,7 @@ export async function createMigration(options: MakeOptions): Promise<void> {
       await createFileWithTemplate(filePath, options, templateKey, intent.table)
       log.success(`Migration created: ${italic(`database/migrations/${fileName}`)}`)
     }
-    catch (error: any) {
+    catch (error: unknown) {
       log.error(error)
       throw error
     }
@@ -582,7 +582,7 @@ export async function createMigration(options: MakeOptions): Promise<void> {
     if (findIgnoredMigrations().includes(fileName))
       log.warn(formatIgnoredMigrations([fileName]))
   }
-  catch (error: any) {
+  catch (error: unknown) {
     log.error(error)
     throw error
   }
@@ -644,7 +644,7 @@ export async function createModel(options: MakeOptions): Promise<void> {
 
     log.success(`Model created: ${italic(`app/Models/${parsed.relativeStem}.ts`)}`)
   }
-  catch (error: any) {
+  catch (error: unknown) {
     log.error(error)
     throw error
   }

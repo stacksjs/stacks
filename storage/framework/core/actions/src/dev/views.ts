@@ -264,7 +264,7 @@ async function startDefaultServer() {
 
   await serve({
     ...serverRequestBodyOptions(config.server?.maxRequestBodySize),
-    idleTimeout: timeouts.idleTimeout,
+    ...({ idleTimeout: timeouts.idleTimeout } as Record<string, unknown>),
     patterns: viewPatterns.patterns,
     exclude: viewPatterns.exclude,
     port: preferredPort,
@@ -290,7 +290,7 @@ async function startDefaultServer() {
     quiet: true,
     openPath: process.env.STACKS_DEV_ENTRY_PATH || '/',
     ...(i18nConfig && { i18n: i18nConfig }),
-    ...(siteConfig?.url && { site: siteConfig }),
+    ...(siteConfig?.url ? { site: siteConfig } : {}),
     // `config/server.ts#domains`, routed by stx itself, as under `buddy serve`.
     ...(config.server?.domains && { domains: config.server.domains }),
     auth: {
@@ -534,7 +534,7 @@ async function startDefaultServer() {
       // Last, so the bar records the headers the browser receives.
       return debugbar?.onResponse(req, finished ?? response) ?? finished
     }),
-  })
+  } as Parameters<typeof serve>[0])
 }
 
 async function firstExistingPath(candidates: string[]): Promise<string | null> {
@@ -600,7 +600,7 @@ async function resolveSiteI18n(site: { i18n: { locales: string[], defaultLocale?
   return fallbackI18nFromSite(site)
 }
 
-async function loadStxSiteConfig(): Promise<{ site?: any, i18n?: any }> {
+async function loadStxSiteConfig(): Promise<{ site?: { url?: string, i18n?: unknown, [key: string]: unknown }, i18n?: { locales: string[], defaultLocale: string, [key: string]: unknown } }> {
   const sitePath = siteConfigPath()
   if (!existsSync(sitePath))
     return {}
@@ -614,7 +614,7 @@ async function loadStxSiteConfig(): Promise<{ site?: any, i18n?: any }> {
     if (!site.i18n)
       return { site }
 
-    const i18n = await resolveSiteI18n(site)
+    const i18n = await resolveSiteI18n(site) as { locales: string[], defaultLocale: string, [key: string]: unknown } | undefined
     return { site, i18n }
   }
   catch { /* no site config */ }

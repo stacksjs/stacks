@@ -162,9 +162,9 @@ async function fromPantry(projectRoot: string): Promise<Candidate[]> {
 
 /** The application's `stacks["dont-discover"]` opt-out list. */
 async function dontDiscover(projectRoot: string): Promise<Set<string>> {
-  const pkg = await readManifest(join(projectRoot, 'package.json')) as Record<string, any> | null
+  const pkg = await readManifest(join(projectRoot, 'package.json')) as { stacks?: { 'dont-discover'?: unknown } } | null
   const list = pkg?.stacks?.['dont-discover']
-  return new Set<string>(Array.isArray(list) ? list : [])
+  return new Set<string>(Array.isArray(list) ? list.filter((item): item is string => typeof item === 'string') : [])
 }
 
 export async function discoverPackages(

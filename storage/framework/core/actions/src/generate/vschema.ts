@@ -40,7 +40,7 @@ export type GenerateVSchemaResult =
  * reaching for the ORM's resolver, which needs a configured database
  * connection this command has no reason to open.
  */
-function tableNameFor(definition: any, fileName: string): string {
+function tableNameFor(definition: { table?: string, name?: string } | undefined, fileName: string): string {
   if (definition?.table)
     return definition.table
 

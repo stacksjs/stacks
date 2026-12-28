@@ -33,13 +33,13 @@ try {
 
   const nowSec = Math.floor(Date.now() / 1000)
   if (statusFilter === 'pending') {
-    jobs = jobs.filter((j: any) => !j.reserved_at && (j.available_at ?? 0) <= nowSec)
+    jobs = jobs.filter(j => !j.reserved_at && (j.available_at ?? 0) <= nowSec)
   }
   else if (statusFilter === 'reserved') {
-    jobs = jobs.filter((j: any) => Boolean(j.reserved_at))
+    jobs = jobs.filter(j => Boolean(j.reserved_at))
   }
   else if (statusFilter === 'delayed') {
-    jobs = jobs.filter((j: any) => !j.reserved_at && (j.available_at ?? 0) > nowSec)
+    jobs = jobs.filter(j => !j.reserved_at && (j.available_at ?? 0) > nowSec)
   }
 
   if (Number.isFinite(limit) && limit > 0) {

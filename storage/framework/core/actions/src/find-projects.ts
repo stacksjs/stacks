@@ -17,6 +17,6 @@ try {
 
   log.info('No Stacks Projects found.')
 }
-catch (error: any) {
+catch (error: unknown) {
   log.error('Error searching for Stacks projects:', error)
 }

@@ -178,15 +178,16 @@ route.use(corsMiddleware.toRouterHandler())
 // bun-router middleware uses the (request, next) → next() shape — we MUST
 // call next() and return its response so the pipeline continues.
 const SAFE_REQUEST_ID = /^[a-zA-Z0-9._-]{8,128}$/
-route.use((async (request: any, next: any) => {
+route.use(async (request, next) => {
   const inbound = request?.headers?.get?.('x-request-id') || request?.headers?.get?.('X-Request-ID') || ''
   const id = (typeof inbound === 'string' && SAFE_REQUEST_ID.test(inbound))
     ? inbound
     : crypto.randomUUID()
-  request._requestId = id
-  request._startNs = process.hrtime.bigint()
+  const stamped = request as typeof request & { _requestId?: string, _startNs?: bigint }
+  stamped._requestId = id
+  stamped._startNs = process.hrtime.bigint()
 
-  const response: Response = await next()
+  const response = await next()
 
   // Generic 404s come back as `{success:false, message:'Not Found'}` from
   // bun-router with no path context. Enrich them so debugging client
@@ -216,7 +217,7 @@ route.use((async (request: any, next: any) => {
   }
 
   return response
-}))
+})
 
 // Import routes
 await route.importRoutes()
@@ -251,9 +252,10 @@ try {
     registerPeerSource(devRelayWorker.wrap(server))
   reportApiReady(server, !devRelayWorker)
 }
-catch (err: any) {
-  const code = err?.code || err?.errno
-  if (code === 'EADDRINUSE' || String(err?.message || '').includes('EADDRINUSE')) {
+catch (err: unknown) {
+  const errObj = err as { code?: unknown, errno?: unknown, message?: unknown } | null | undefined
+  const code = errObj?.code || errObj?.errno
+  if (code === 'EADDRINUSE' || String(errObj?.message || '').includes('EADDRINUSE')) {
     console.error(`\n[dev/api] Port ${port} is already in use. Kill the other process and re-run \`./buddy dev\`, or set PORT_API to another port.\n`)
     process.exit(1)
   }

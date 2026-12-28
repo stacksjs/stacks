@@ -23,7 +23,7 @@ export function checkForUncommittedChanges(options: UpgradeOptions): void {
     // https://carlosbecker.com/posts/git-changed/
     // await spawn(`git diff --quiet HEAD -- ${path}`, { stdio, cwd: projectPath() })
   }
-  catch (error: any) {
+  catch (error: unknown) {
     console.error(error)
     // if (error.status === 1) {
     // even though the ./stacks folder should not be edited, instead config values should be adjusted,

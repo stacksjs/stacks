@@ -95,7 +95,7 @@ export function collectRouteRows(filters: RouteListFilters = {}): RouteRow[] {
     })
   }
 
-  for (const r of (route.routes ?? []) as Array<Record<string, any>>) {
+  for (const r of (route.routes ?? []) as unknown as Array<Record<string, unknown>>) {
     const method = String(r.method || 'GET').toUpperCase()
     const uri = String(r.path || r.uri || '')
     const key = `${method}:${uri}`

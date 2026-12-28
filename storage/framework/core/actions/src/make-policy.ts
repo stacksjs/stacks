@@ -10,7 +10,7 @@ export interface MakePolicyOptions {
   model?: string
   /** Whether to register the policy in Gates.ts */
   register?: boolean
-  [key: string]: any
+  force?: boolean
 }
 
 /**

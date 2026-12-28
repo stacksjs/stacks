@@ -18,7 +18,11 @@ export default new Action({
     if (request.headers.get('origin') !== new URL(party.origin).origin) return new Response(null, { status: 403 })
     try {
       const body = request.all()
-      const id = await finishPasskeyAuthentication(body.ceremony, body.credential, party)
+      const id = await finishPasskeyAuthentication(
+        body.ceremony as Parameters<typeof finishPasskeyAuthentication>[0],
+        body.credential as Parameters<typeof finishPasskeyAuthentication>[1],
+        party,
+      )
       const policy = resolveBrowserSessionPolicy(body.remember)
       const session = await Auth.loginUsingId(id, { expiresInMinutes: policy.expiresInMinutes, withRefreshToken: policy.withRefreshToken })
       if (!session) return new Response(null, { status: 401 })

@@ -37,14 +37,14 @@ export function installServeRelayWorker(drain: () => void): ServeRelayWorker {
   })
   // One for each server: the callers register what they get as a peer source on every request, and
   // bun-router keeps each source it has not seen, with the server and the request behind it.
-  const wrapped = new WeakMap<object, { requestIP: (request: Request) => any }>()
+  const wrapped = new WeakMap<object, { requestIP: (request: Request) => SocketPeer | null }>()
   return {
     wrap<T extends SocketPeer>(server: { requestIP: (request: Request) => T | null } | undefined): { requestIP: (request: Request) => T | null } | undefined {
       if (!server)
         return undefined
       const known = wrapped.get(server)
       if (known)
-        return known
+        return known as { requestIP: (request: Request) => T | null }
       const source = {
         requestIP(request: Request): T | null {
           const peer = server.requestIP(request)

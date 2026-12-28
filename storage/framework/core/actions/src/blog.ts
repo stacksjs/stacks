@@ -46,12 +46,17 @@ export { usableOrigin }
 const CONTENT_DIR = join(process.cwd(), 'content/blog')
 const THEME_FILE = join(CONTENT_DIR, '.theme.css')
 
+interface BunPressConfig {
+  markdown?: { css?: string, syntaxHighlightTheme?: string, [key: string]: unknown }
+  [key: string]: unknown
+}
+
 interface BunPress {
   highlightCode: (code: string, language: string, theme?: string) => Promise<string>
-  wrapInLayout: (content: string, config: any, currentPath: string, layout?: string) => Promise<string>
-  buildRssFeed?: (docsDir: string, config: any, rssConfig?: any) => Promise<string>
-  buildSitemap?: (docsDir: string, config: any) => Promise<string>
-  defaultConfig: any
+  wrapInLayout: (content: string, config: BunPressConfig, currentPath: string, layout?: string) => Promise<string>
+  buildRssFeed?: (docsDir: string, config: BunPressConfig, rssConfig?: Record<string, unknown>) => Promise<string>
+  buildSitemap?: (docsDir: string, config: BunPressConfig) => Promise<string>
+  defaultConfig: BunPressConfig
 }
 
 type BlogThemeMode = 'colored' | 'light' | 'dark'
@@ -461,14 +466,14 @@ async function blogFooter(): Promise<string> {
     </footer>`
 }
 
-async function blogConfig(bp: BunPress, fm: Record<string, any>) {
+async function blogConfig(bp: BunPress, fm: Record<string, unknown>) {
   const cfg = await site()
   const themeCss = existsSync(THEME_FILE) ? readFileSync(THEME_FILE, 'utf-8') : ''
   const baseCss = (bp.defaultConfig.markdown?.css as string) || ''
   return {
     ...bp.defaultConfig,
-    title: fm.title || cfg.title,
-    description: fm.description || cfg.description,
+    title: typeof fm.title === 'string' && fm.title ? fm.title : cfg.title,
+    description: typeof fm.description === 'string' && fm.description ? fm.description : cfg.description,
     docsDir: CONTENT_DIR,
     theme: 'bun',
     markdown: { ...bp.defaultConfig.markdown, css: `${baseCss}\n${articleCss()}\n${themeCss}` },

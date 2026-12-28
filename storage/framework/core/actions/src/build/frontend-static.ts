@@ -5,7 +5,7 @@ import { publicPath, resourcesPath, storagePath } from '@stacksjs/path'
 
 const isVerbose = process.argv.includes('--verbose') || process.argv.includes('-v')
 
-function debug(...args: any[]): void {
+function debug(...args: unknown[]): void {
   if (isVerbose)
     console.log('🔍', ...args)
 }

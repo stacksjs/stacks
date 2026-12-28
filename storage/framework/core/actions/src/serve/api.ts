@@ -181,7 +181,7 @@ try {
   const redirected = new Set(listRedirectRoutes().map(entry => entry.path))
   const unreachable = unforwardableRoutes(
     listRootMountedAppRoutes().filter(entry => (entry.method === 'GET' || entry.method === 'HEAD') && !redirected.has(entry.path)),
-    resolveApiProxyRules((config as { server?: { proxy?: any } }).server?.proxy),
+    resolveApiProxyRules((config as { server?: { proxy?: Parameters<typeof resolveApiProxyRules>[0] } }).server?.proxy),
   )
   if (unreachable.length > 0)
     log.warn(describeUnforwardableRoutes(unreachable))

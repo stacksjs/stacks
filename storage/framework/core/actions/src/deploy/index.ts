@@ -30,13 +30,21 @@ await assertPublicationAllowed({ cwd: p.projectPath(), channel: 'web' })
 
 // Use console.log for clean output
 const log = {
-  debug: (...args: any[]) => {
+  debug: (...args: unknown[]) => {
     if (process.argv.includes('--verbose') || process.argv.includes('-v')) {
       console.log('🔍', ...args)
     }
   },
-  success: (...args: any[]) => console.log('✓', ...args),
-  error: (...args: any[]) => console.error('✗', ...args),
+  success: (...args: unknown[]) => console.log('✓', ...args),
+  error: (...args: unknown[]) => console.error('✗', ...args),
+}
+
+function errMsg(err: unknown): string {
+  return err instanceof Error ? err.message : String((err as { message?: unknown } | null | undefined)?.message ?? err)
+}
+
+function errStack(err: unknown): string | undefined {
+  return err instanceof Error ? err.stack : undefined
 }
 
 // Check if verbose mode is enabled via CLI args
@@ -112,7 +120,7 @@ async function withS3Retry<T>(fn: () => Promise<T>, label = 's3 operation'): Pro
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       return await fn()
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (attempt >= maxRetries) throw error
       const delay = Math.min(500 * 2 ** attempt + Math.random() * 200, 5000)
       if (isVerbose) log.debug(`  Retrying ${label} (attempt ${attempt + 2}/${maxRetries + 1}) in ${Math.round(delay)}ms...`)
@@ -171,9 +179,9 @@ if (storage.hasFiles(docsDir)) {
       throw new Error(stderrText || `BunPress exited with code ${docsProc.exitCode}`)
     }
     docsSpinner.succeed('Documentation built with BunPress')
-  } catch (docsError: any) {
-    docsSpinner.fail(`Documentation build failed: ${docsError.message}`)
-    deployStepFailures.push(`Documentation build failed: ${docsError.message}`)
+  } catch (docsError: unknown) {
+    docsSpinner.fail(`Documentation build failed: ${errMsg(docsError)}`)
+    deployStepFailures.push(`Documentation build failed: ${errMsg(docsError)}`)
     // The pages it got to before it failed are not the documentation.
     rmSync(docsBuildDir, { recursive: true, force: true })
     if (isVerbose) log.debug('To build docs manually: bunx @stacksjs/bunpress build --dir ./docs --outdir ./dist/docs')
@@ -338,9 +346,9 @@ try {
       if (isVerbose && stdout) log.debug(stdout)
       if (isVerbose && stderr) log.debug(stderr)
       buildSpinner.succeed(`Docker image built: ${imageTag}`)
-    } catch (error: any) {
+    } catch (error: unknown) {
       buildSpinner.fail('Docker build failed')
-      if (isVerbose) log.debug(`Docker build error: ${error.message}`)
+      if (isVerbose) log.debug(`Docker build error: ${errMsg(error)}`)
       throw error
     }
 
@@ -356,9 +364,10 @@ try {
       try {
         await ecr.describeRepositories({ repositoryNames: [repoName] })
         repoSpinner.succeed(`ECR repository exists: ${repoName}`)
-      } catch (err: any) {
+      } catch (err: unknown) {
         // Repository doesn't exist, create it
-        if (err.code === 'RepositoryNotFoundException' || err.message?.includes('RepositoryNotFoundException')) {
+        const errCode = (err as { code?: unknown } | null | undefined)?.code
+        if (errCode === 'RepositoryNotFoundException' || errMsg(err).includes('RepositoryNotFoundException')) {
           repoSpinner.text = `Creating ECR repository: ${repoName}...`
           await ecr.createRepository({
             repositoryName: repoName,
@@ -370,9 +379,9 @@ try {
           throw err
         }
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       repoSpinner.fail('ECR repository check failed')
-      if (isVerbose) log.debug(`ECR repository error: ${error.message}`)
+      if (isVerbose) log.debug(`ECR repository error: ${errMsg(error)}`)
       throw error
     }
 
@@ -420,9 +429,9 @@ try {
       }
 
       authSpinner.succeed('Authenticated to ECR')
-    } catch (error: any) {
+    } catch (error: unknown) {
       authSpinner.fail('ECR authentication failed')
-      if (isVerbose) log.debug(`ECR auth error: ${error.message}`)
+      if (isVerbose) log.debug(`ECR auth error: ${errMsg(error)}`)
       throw error
     }
 
@@ -442,9 +451,9 @@ try {
         timeout: 15 * 60 * 1000,
       })
       pushSpinner.succeed(`Image pushed: ${imageTag}`)
-    } catch (error: any) {
+    } catch (error: unknown) {
       pushSpinner.fail('Docker push failed')
-      if (isVerbose) log.debug(`Push error: ${error.message}`)
+      if (isVerbose) log.debug(`Push error: ${errMsg(error)}`)
       throw error
     }
 
@@ -463,8 +472,8 @@ try {
       const accountId = identity.Account || process.env.AWS_ACCOUNT_ID || ''
       if (isVerbose) log.debug(`Retrieved AWS Account ID: ${accountId || '(empty)'}`)
       return accountId
-    } catch (error: any) {
-      if (isVerbose) log.debug(`Failed to get AWS Account ID: ${error.message}`)
+    } catch (error: unknown) {
+      if (isVerbose) log.debug(`Failed to get AWS Account ID: ${errMsg(error)}`)
       // Fallback to environment variable
       return process.env.AWS_ACCOUNT_ID || ''
     }
@@ -487,10 +496,10 @@ try {
       const { CloudFormationClient } = await import('@stacksjs/ts-cloud')
       return { environment, region, outputs: await new CloudFormationClient(region).getStackOutputs(cloudStackName) }
     })
-  } catch (hookError: any) {
-    console.warn(`⚠ afterDeploy hook failed: ${hookError.message}`)
-    deployStepFailures.push(`afterDeploy hook failed: ${hookError.message}`)
-    if (isVerbose) log.debug(`afterDeploy error stack: ${hookError.stack}`)
+  } catch (hookError: unknown) {
+    console.warn(`⚠ afterDeploy hook failed: ${errMsg(hookError)}`)
+    deployStepFailures.push(`afterDeploy hook failed: ${errMsg(hookError)}`)
+    if (isVerbose) log.debug(`afterDeploy error stack: ${errStack(hookError)}`)
   }
 
   // Run database migrations after infrastructure is deployed
@@ -509,11 +518,11 @@ try {
     databaseMigrated = true
 
     migrateSpinner.succeed('Database migrations completed')
-  } catch (migrationError: any) {
+  } catch (migrationError: unknown) {
     migrateSpinner.stop()
-    console.log(`⚠ Database migrations skipped: ${migrationError.message}`)
-    deployStepFailures.push(`Database migrations failed: ${migrationError.message}`)
-    if (isVerbose) log.debug(`Migration error: ${migrationError.stack}`)
+    console.log(`⚠ Database migrations skipped: ${errMsg(migrationError)}`)
+    deployStepFailures.push(`Database migrations failed: ${errMsg(migrationError)}`)
+    if (isVerbose) log.debug(`Migration error: ${errStack(migrationError)}`)
   }
 
   // Framework-table guarantees (stacksjs/stacks#1948) — the auth/oauth,
@@ -558,11 +567,11 @@ try {
     } else {
       frameworkTablesSpinner.succeed('Framework tables ensured (auth, notifications, RBAC, traits)')
     }
-  } catch (frameworkTablesError: any) {
+  } catch (frameworkTablesError: unknown) {
     frameworkTablesSpinner.stop()
-    console.log(`⚠ Framework table migrations skipped: ${frameworkTablesError.message}`)
-    deployStepFailures.push(`Framework table migrations failed: ${frameworkTablesError.message}`)
-    if (isVerbose) log.debug(`Framework table migration error: ${frameworkTablesError.stack}`)
+    console.log(`⚠ Framework table migrations skipped: ${errMsg(frameworkTablesError)}`)
+    deployStepFailures.push(`Framework table migrations failed: ${errMsg(frameworkTablesError)}`)
+    if (isVerbose) log.debug(`Framework table migration error: ${errStack(frameworkTablesError)}`)
   }
 
   // Deploy frontend to S3
@@ -647,10 +656,10 @@ try {
 
       frontendSpinner.succeed(`Frontend deployed to S3 (${bucketName})`)
     }
-  } catch (frontendError: any) {
-    frontendSpinner.fail(`Frontend deployment failed: ${frontendError.message}`)
-    deployStepFailures.push(`Frontend S3 deployment failed: ${frontendError.message}`)
-    if (isVerbose) log.debug(`Frontend error: ${frontendError.stack}`)
+  } catch (frontendError: unknown) {
+    frontendSpinner.fail(`Frontend deployment failed: ${errMsg(frontendError)}`)
+    deployStepFailures.push(`Frontend S3 deployment failed: ${errMsg(frontendError)}`)
+    if (isVerbose) log.debug(`Frontend error: ${errStack(frontendError)}`)
   }
 
   // Deploy documentation to S3
@@ -723,10 +732,10 @@ try {
 
         docsDeploySpinner.succeed(`Documentation deployed to S3 (${docsBucketName})`)
       }
-    } catch (docsDeployError: any) {
-      docsDeploySpinner.fail(`Documentation deployment failed: ${docsDeployError.message}`)
-      deployStepFailures.push(`Documentation S3 deployment failed: ${docsDeployError.message}`)
-      if (isVerbose) log.debug(`Docs deploy error: ${docsDeployError.stack}`)
+    } catch (docsDeployError: unknown) {
+      docsDeploySpinner.fail(`Documentation deployment failed: ${errMsg(docsDeployError)}`)
+      deployStepFailures.push(`Documentation S3 deployment failed: ${errMsg(docsDeployError)}`)
+      if (isVerbose) log.debug(`Docs deploy error: ${errStack(docsDeployError)}`)
     }
   } else {
     if (isVerbose) log.debug('No docs build found at dist/docs, skipping docs deployment')
@@ -750,11 +759,11 @@ try {
       rmSync(blogDistPath, { recursive: true, force: true })
       await buildBlogSite({ config: blogConfig, outDir: blogDistPath })
       blogBuildSpinner.succeed('Blog built successfully')
-    } catch (blogBuildError: any) {
+    } catch (blogBuildError: unknown) {
       blogIsCurrent = false
-      blogBuildSpinner.fail(`Blog build failed: ${blogBuildError.message}`)
-      deployStepFailures.push(`Blog build failed: ${blogBuildError.message}`)
-      if (isVerbose) log.debug(`Blog build error: ${blogBuildError.stack}`)
+      blogBuildSpinner.fail(`Blog build failed: ${errMsg(blogBuildError)}`)
+      deployStepFailures.push(`Blog build failed: ${errMsg(blogBuildError)}`)
+      if (isVerbose) log.debug(`Blog build error: ${errStack(blogBuildError)}`)
     }
   }
 
@@ -818,10 +827,10 @@ try {
 
         blogDeploySpinner.succeed(`Blog deployed to S3 (${blogBucketName})`)
       }
-    } catch (blogDeployError: any) {
-      blogDeploySpinner.fail(`Blog deployment failed: ${blogDeployError.message}`)
-      deployStepFailures.push(`Blog S3 deployment failed: ${blogDeployError.message}`)
-      if (isVerbose) log.debug(`Blog deploy error: ${blogDeployError.stack}`)
+    } catch (blogDeployError: unknown) {
+      blogDeploySpinner.fail(`Blog deployment failed: ${errMsg(blogDeployError)}`)
+      deployStepFailures.push(`Blog S3 deployment failed: ${errMsg(blogDeployError)}`)
+      if (isVerbose) log.debug(`Blog deploy error: ${errStack(blogDeployError)}`)
     }
   } else {
     if (isVerbose) log.debug('No current blog build at dist/blog, skipping blog deployment')
@@ -952,7 +961,7 @@ try {
         const existingErrors = currentConfig.CustomErrorResponses?.Quantity || 0
         const has404Config = existingErrors > 0 &&
           currentConfig.CustomErrorResponses?.Items?.CustomErrorResponse?.some?.(
-            (err: any) => err.ErrorCode === 404 && err.ResponsePagePath === '/404.html'
+            (err: { ErrorCode?: unknown, ResponsePagePath?: unknown }) => err.ErrorCode === 404 && err.ResponsePagePath === '/404.html'
           )
 
         if (!has404Config) {
@@ -978,20 +987,21 @@ try {
           }
 
           // Build XML for update
-          const buildXmlElement = (name: string, value: any, indent: string = ''): string => {
+          const buildXmlElement = (name: string, value: unknown, indent: string = ''): string => {
             if (value === null || value === undefined) return ''
             if (typeof value === 'boolean') return `${indent}<${name}>${value}</${name}>\n`
             if (typeof value === 'number' || typeof value === 'string') return `${indent}<${name}>${value}</${name}>\n`
             if (Array.isArray(value)) return value.map(item => buildXmlElement(name, item, indent)).join('')
             if (typeof value === 'object') {
               if (name.startsWith('@_') || name === '?xml') return ''
+              const record = value as Record<string, unknown>
               let children = ''
-              for (const [key, val] of Object.entries(value)) {
+              for (const [key, val] of Object.entries(record)) {
                 if (!key.startsWith('@_') && key !== '#text') {
                   children += buildXmlElement(key, val, `${indent}  `)
                 }
               }
-              if ((value)['#text'] !== undefined) return `${indent}<${name}>${(value)['#text']}</${name}>\n`
+              if (record['#text'] !== undefined) return `${indent}<${name}>${String(record['#text'])}</${name}>\n`
               return `${indent}<${name}>\n${children}${indent}</${name}>\n`
             }
             return ''
@@ -1022,10 +1032,10 @@ try {
     }
 
     errorPageSpinner.succeed('404 error page configured')
-  } catch (errorPageError: any) {
-    errorPageSpinner.fail(`404 page configuration failed: ${errorPageError.message}`)
-    deployStepFailures.push(`404 page configuration failed: ${errorPageError.message}`)
-    if (isVerbose) log.debug(`Error page config error: ${errorPageError.stack}`)
+  } catch (errorPageError: unknown) {
+    errorPageSpinner.fail(`404 page configuration failed: ${errMsg(errorPageError)}`)
+    deployStepFailures.push(`404 page configuration failed: ${errMsg(errorPageError)}`)
+    if (isVerbose) log.debug(`Error page config error: ${errStack(errorPageError)}`)
   }
   // ============================================
   // Tunnel server deployment (custom domains only)
@@ -1056,10 +1066,10 @@ try {
           })
           tunnelSpinner.succeed(`Tunnel server deployed to ${tunnelDomain}`)
         }
-        catch (tunnelError: any) {
-          tunnelSpinner.fail(`Tunnel deployment failed: ${tunnelError.message}`)
-          deployStepFailures.push(`Tunnel deployment failed: ${tunnelError.message}`)
-          if (isVerbose) log.debug(`Tunnel deploy error: ${tunnelError.stack}`)
+        catch (tunnelError: unknown) {
+          tunnelSpinner.fail(`Tunnel deployment failed: ${errMsg(tunnelError)}`)
+          deployStepFailures.push(`Tunnel deployment failed: ${errMsg(tunnelError)}`)
+          if (isVerbose) log.debug(`Tunnel deploy error: ${errStack(tunnelError)}`)
         }
       }
     }
@@ -1117,7 +1127,7 @@ try {
           })
 
           const records = existing?.ResourceRecordSets || []
-          const hasARecord = records.some((r: any) =>
+          const hasARecord = records.some((r: { Name?: unknown, Type?: unknown }) =>
             r.Name === `${domain}.` && r.Type === 'A'
           )
 
@@ -1159,8 +1169,8 @@ try {
           } else {
             if (isVerbose) log.debug(`  DNS record exists: ${domain}`)
           }
-        } catch (dnsErr: any) {
-          dnsFailures.push(`${domain}: ${dnsErr.message}`)
+        } catch (dnsErr: unknown) {
+          dnsFailures.push(`${domain}: ${errMsg(dnsErr)}`)
         }
       }
 
@@ -1175,10 +1185,10 @@ try {
       dnsSpinner.stop()
       if (isVerbose) log.debug('No hosted zone ID configured, skipping DNS reconciliation')
     }
-  } catch (dnsError: any) {
-    dnsSpinner.fail(`DNS reconciliation failed: ${dnsError.message}`)
-    deployStepFailures.push(`DNS reconciliation failed: ${dnsError.message}`)
-    if (isVerbose) log.debug(`DNS error: ${dnsError.stack}`)
+  } catch (dnsError: unknown) {
+    dnsSpinner.fail(`DNS reconciliation failed: ${errMsg(dnsError)}`)
+    deployStepFailures.push(`DNS reconciliation failed: ${errMsg(dnsError)}`)
+    if (isVerbose) log.debug(`DNS error: ${errStack(dnsError)}`)
   }
 
   if (deployStepFailures.length > 0 && !allowPartial) {

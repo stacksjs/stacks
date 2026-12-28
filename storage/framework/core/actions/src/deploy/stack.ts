@@ -104,7 +104,7 @@ async function generateTemplate(options: {
 
   // The compliance profile's defaults, such as Multi-AZ databases under hipaa.
   const generator = new InfrastructureGenerator({
-    config: withComplianceDefaults(cloudConfig) as any,
+    config: withComplianceDefaults(cloudConfig) as ConstructorParameters<typeof InfrastructureGenerator>[0]['config'],
     environment: environment as 'production' | 'staging' | 'development',
   })
 
@@ -214,10 +214,10 @@ async function setupDnsAndSsl(options: {
         const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
         const cf = new AWSCloudFormationClient(region)
         const resources = await cf.listStackResources(stackName)
-        const albArn = resources.StackResourceSummaries.find((r: any) => r.LogicalResourceId === 'ApplicationLoadBalancer')?.PhysicalResourceId
+        const albArn = resources.StackResourceSummaries.find(r => r.LogicalResourceId === 'ApplicationLoadBalancer')?.PhysicalResourceId
         // Support both serverless (ECSTargetGroup) and server (WebTargetGroup) modes
-        const tgArn = resources.StackResourceSummaries.find((r: any) => r.LogicalResourceId === 'ECSTargetGroup')?.PhysicalResourceId
-          || resources.StackResourceSummaries.find((r: any) => r.LogicalResourceId === 'WebTargetGroup')?.PhysicalResourceId
+        const tgArn = resources.StackResourceSummaries.find(r => r.LogicalResourceId === 'ECSTargetGroup')?.PhysicalResourceId
+          || resources.StackResourceSummaries.find(r => r.LogicalResourceId === 'WebTargetGroup')?.PhysicalResourceId
 
         if (albArn && tgArn) {
           // 7. Create HTTPS listener
@@ -260,10 +260,10 @@ async function setupDnsAndSsl(options: {
 
           const listeners = listResult?.DescribeListenersResponse?.DescribeListenersResult?.Listeners?.member
             || listResult?.DescribeListenersResult?.Listeners?.member
-          const listenerList = Array.isArray(listeners) ? listeners : listeners ? [listeners] : []
-          const httpListener = listenerList.find((l: any) => l.Port === '80' || l.Port === 80)
+          const listenerList = (Array.isArray(listeners) ? listeners : listeners ? [listeners] : []) as Array<{ Port?: string | number, ListenerArn?: string }>
+          const httpListener = listenerList.find(l => l.Port === '80' || l.Port === 80)
 
-          if (httpListener) {
+          if (httpListener?.ListenerArn) {
             const modifyParams = new URLSearchParams({
               Action: 'ModifyListener',
               ListenerArn: httpListener.ListenerArn,
@@ -286,7 +286,7 @@ async function setupDnsAndSsl(options: {
         }
 
         // 9. Update CloudFront distribution with SSL certificate and domain aliases
-        const cfDistId = resources.StackResourceSummaries.find((r: any) => r.LogicalResourceId === 'CloudFrontDistribution')?.PhysicalResourceId
+        const cfDistId = resources.StackResourceSummaries.find(r => r.LogicalResourceId === 'CloudFrontDistribution')?.PhysicalResourceId
         if (cfDistId) {
           console.log('  Updating CloudFront distribution with SSL certificate...')
 
@@ -331,7 +331,16 @@ ${sslDomains.map(d => `      <CNAME>${d}</CNAME>`).join('\n')}
   <Origins>
     <Quantity>${distConfig.Origins?.Quantity || 0}</Quantity>
     <Items>
-${(distConfig.Origins?.Items || []).map((o: any) => `      <Origin>
+${((distConfig.Origins?.Items || []) as Array<{
+  Id?: string
+  DomainName?: string
+  OriginPath?: string
+  S3OriginConfig?: { OriginAccessIdentity?: string }
+  CustomOriginConfig?: { HTTPPort?: number, HTTPSPort?: number, OriginProtocolPolicy?: string, OriginSslProtocols?: { Quantity?: number, Items?: string[] } }
+  OriginAccessControlId?: string
+  ConnectionAttempts?: number
+  ConnectionTimeout?: number
+}>).map(o => `      <Origin>
         <Id>${o.Id}</Id>
         <DomainName>${o.DomainName}</DomainName>
         ${o.OriginPath ? `<OriginPath>${o.OriginPath}</OriginPath>` : '<OriginPath></OriginPath>'}
@@ -366,7 +375,15 @@ ${(distConfig.Origins?.Items || []).map((o: any) => `      <Origin>
   <CacheBehaviors>
     <Quantity>${distConfig.CacheBehaviors?.Quantity || 0}</Quantity>
     ${distConfig.CacheBehaviors?.Quantity > 0 ? `<Items>
-${(distConfig.CacheBehaviors?.Items || []).map((cb: any) => `      <CacheBehavior>
+${((distConfig.CacheBehaviors?.Items || []) as Array<{
+  PathPattern?: string
+  TargetOriginId?: string
+  ViewerProtocolPolicy?: string
+  AllowedMethods?: { Quantity?: number, Items?: string[], CachedMethods?: { Quantity?: number, Items?: string[] } }
+  Compress?: boolean
+  CachePolicyId?: string
+  OriginRequestPolicyId?: string
+}>).map(cb => `      <CacheBehavior>
         <PathPattern>${cb.PathPattern}</PathPattern>
         <TargetOriginId>${cb.TargetOriginId}</TargetOriginId>
         <ViewerProtocolPolicy>${cb.ViewerProtocolPolicy}</ViewerProtocolPolicy>
@@ -387,7 +404,12 @@ ${(distConfig.CacheBehaviors?.Items || []).map((cb: any) => `      <CacheBehavio
   <CustomErrorResponses>
     <Quantity>${distConfig.CustomErrorResponses?.Quantity || 0}</Quantity>
     ${distConfig.CustomErrorResponses?.Quantity > 0 ? `<Items>
-${(distConfig.CustomErrorResponses?.Items || []).map((e: any) => `      <CustomErrorResponse>
+${((distConfig.CustomErrorResponses?.Items || []) as Array<{
+  ErrorCode?: number
+  ResponsePagePath?: string
+  ResponseCode?: number
+  ErrorCachingMinTTL?: number
+}>).map(e => `      <CustomErrorResponse>
         <ErrorCode>${e.ErrorCode}</ErrorCode>
         <ResponsePagePath>${e.ResponsePagePath}</ResponsePagePath>
         <ResponseCode>${e.ResponseCode}</ResponseCode>
@@ -802,13 +824,13 @@ export async function undeployStack(options: UndeployStackOptions): Promise<void
       const resourcesResult = await awsCfn.listStackResources(stackName)
       const resources = resourcesResult.StackResourceSummaries || []
 
-      const albResource = resources.find((r: any) => r.LogicalResourceId === 'ApplicationLoadBalancer')
+      const albResource = resources.find(r => r.LogicalResourceId === 'ApplicationLoadBalancer')
 
       if (albResource?.PhysicalResourceId) {
         const albArn = albResource.PhysicalResourceId
 
         // Get all listeners
-        const listParams = {
+        const listParams: Record<string, string> = {
           Action: 'DescribeListeners',
           LoadBalancerArn: albArn,
           Version: '2015-12-01',
@@ -819,21 +841,21 @@ export async function undeployStack(options: UndeployStackOptions): Promise<void
           region,
           method: 'POST',
           path: '/',
-          body: new URLSearchParams(listParams as any).toString(),
+          body: new URLSearchParams(listParams).toString(),
         })
 
         const listeners = listResult?.DescribeListenersResult?.Listeners?.member
           || listResult?.DescribeListenersResponse?.DescribeListenersResult?.Listeners?.member
-        const listenerList = Array.isArray(listeners) ? listeners : listeners ? [listeners] : []
+        const listenerList = (Array.isArray(listeners) ? listeners : listeners ? [listeners] : []) as Array<{ Protocol?: string, Port?: string | number, ListenerArn?: string }>
 
         // Delete any HTTPS listeners (manually added, not part of stack)
         let deletedListeners = 0
         for (const listener of listenerList) {
           if (listener.Protocol === 'HTTPS') {
             if (verbose) console.log(`  Removing HTTPS listener on port ${listener.Port}...`)
-            const deleteParams = {
+            const deleteParams: Record<string, string> = {
               Action: 'DeleteListener',
-              ListenerArn: listener.ListenerArn,
+              ListenerArn: String(listener.ListenerArn ?? ''),
               Version: '2015-12-01',
             }
 
@@ -842,7 +864,7 @@ export async function undeployStack(options: UndeployStackOptions): Promise<void
               region,
               method: 'POST',
               path: '/',
-              body: new URLSearchParams(deleteParams as any).toString(),
+              body: new URLSearchParams(deleteParams).toString(),
             })
             deletedListeners++
           }
@@ -854,9 +876,9 @@ export async function undeployStack(options: UndeployStackOptions): Promise<void
         }
       }
     }
-    catch (cleanupError: any) {
+    catch (cleanupError: unknown) {
       if (verbose) {
-        console.log(`Warning: ${cleanupError.message}`)
+        console.log(`Warning: ${getErrorMessage(cleanupError)}`)
       }
     }
 
@@ -889,10 +911,11 @@ export async function undeployStack(options: UndeployStackOptions): Promise<void
       try {
         await s3.emptyAndDeleteBucket(assetsBucketName)
         console.log(`✓ Assets bucket deleted successfully`)
-      } catch (bucketError: any) {
+      } catch (bucketError: unknown) {
+        const msg = getErrorMessage(bucketError)
         // Bucket might not exist, which is fine
-        if (!bucketError.message?.includes('NoSuchBucket') && !bucketError.message?.includes('does not exist')) {
-          console.log(`⚠ Could not delete assets bucket: ${bucketError.message}`)
+        if (!msg.includes('NoSuchBucket') && !msg.includes('does not exist')) {
+          console.log(`⚠ Could not delete assets bucket: ${msg}`)
         } else {
           console.log(`✓ No retained assets bucket to clean up`)
         }
@@ -902,16 +925,17 @@ export async function undeployStack(options: UndeployStackOptions): Promise<void
       try {
         await s3.emptyAndDeleteBucket(frontendBucketName)
         console.log(`✓ Frontend bucket deleted successfully`)
-      } catch (bucketError: any) {
+      } catch (bucketError: unknown) {
+        const msg = getErrorMessage(bucketError)
         // Bucket might not exist, which is fine
-        if (!bucketError.message?.includes('NoSuchBucket') && !bucketError.message?.includes('does not exist')) {
-          console.log(`⚠ Could not delete frontend bucket: ${bucketError.message}`)
+        if (!msg.includes('NoSuchBucket') && !msg.includes('does not exist')) {
+          console.log(`⚠ Could not delete frontend bucket: ${msg}`)
         } else {
           console.log(`✓ No retained frontend bucket to clean up`)
         }
       }
-    } catch (cleanupError: any) {
-      console.log(`⚠ Cleanup error: ${cleanupError.message}`)
+    } catch (cleanupError: unknown) {
+      console.log(`⚠ Cleanup error: ${getErrorMessage(cleanupError)}`)
     }
 
     console.log('')
@@ -949,8 +973,8 @@ export async function undeployStack(options: UndeployStackOptions): Promise<void
         const resourcesResult = await awsCfnRetry.listStackResources(stackName)
         const resources = resourcesResult.StackResourceSummaries || []
         const failedResources = resources
-          .filter((r: any) => r.ResourceStatus === 'DELETE_FAILED')
-          .map((r: any) => r.LogicalResourceId)
+          .filter(r => r.ResourceStatus === 'DELETE_FAILED')
+          .map(r => r.LogicalResourceId)
 
         if (failedResources.length > 0) {
           console.log(`Retaining ${failedResources.length} resource(s):`)
@@ -972,8 +996,8 @@ export async function undeployStack(options: UndeployStackOptions): Promise<void
           return
         }
       }
-      catch (retryError: any) {
-        const retryErrorStr = String(retryError.message || retryError)
+      catch (retryError: unknown) {
+        const retryErrorStr = String(getErrorMessage(retryError) || retryError)
         if (retryErrorStr.includes('does not exist')) {
           console.log('')
           console.log('✓ Stack deleted successfully!')

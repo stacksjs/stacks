@@ -64,8 +64,8 @@ async function runUpgradeBinary(): Promise<void> {
 
       log.success('Binary Latest Version Is Used')
     }
-    catch (err: any) {
-      await log.error(err)
+    catch (err: unknown) {
+      await log.error(err instanceof Error ? err.message : String(err))
       process.exit(ExitCode.FatalError)
     }
   }
