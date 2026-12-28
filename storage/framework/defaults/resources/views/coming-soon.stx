@@ -1,15 +1,22 @@
 <script server>
 import { config } from '@stacksjs/config'
+import { passwordProtection } from '@stacksjs/router/password-protection'
 
 // The app's own name and description, so the holding page describes the app
 // that turned coming-soon mode on rather than the framework.
 const appName = config.app.name || ''
 const description = config.app.description || ''
+// Behind a password (`passwordProtection.page: '/coming-soon'`) the page asks
+// for it. Otherwise it is the holding page of coming-soon mode.
+const locked = passwordProtection() !== undefined
+const visitor = typeof query === 'undefined' ? {} : query
+const outcome = visitor._access || ''
+const to = visitor._access_to || ''
 const pageTitle = appName ? `${appName} - Coming Soon` : 'Coming Soon'
 </script>
 
 @title(pageTitle)
 
 <main>
-  <ComingSoon appName="{{ appName }}" description="{{ description }}" />
+  <ComingSoon appName="{{ appName }}" description="{{ description }}" :locked="locked" outcome="{{ outcome }}" to="{{ to }}" />
 </main>

@@ -295,3 +295,68 @@ describe('the API', () => {
     }
   })
 })
+
+describe('a page of the app\'s own', () => {
+  const visit = async (request: Request): Promise<Response | undefined> => await passwordProtection()?.onRequest(request, { views: true })
+  const goingTo = (response: Response | undefined): string | null => response?.headers.get('location') ?? null
+
+  beforeEach(() => configure({ APP_ENV: 'production', APP_KEY: 'base64:test-key', APP_ACCESS_PASSWORD: 'correct horse' }, { page: '/coming-soon' }))
+
+  it('is where a visitor without the password is sent, from every address', async () => {
+    const response = await visit(page('/'))
+    expect(response?.status).toBe(302)
+    expect(goingTo(response)).toBe('/coming-soon')
+    expect(response?.headers.get('cache-control')).toBe('private, no-store')
+    expect(goingTo(await visit(page('/pricing?plan=pro')))).toBe('/coming-soon?_access_to=%2Fpricing%3Fplan%3Dpro')
+  })
+
+  it('is open itself, and opens nothing else', async () => {
+    expect(await visit(page('/coming-soon'))).toBeUndefined()
+    expect(await visit(page('/coming-soon?_access=wrong'))).toBeUndefined()
+    for (const path of ['/coming-soon/draft', '/coming-soon.html', '/Coming-Soon', '/images/logo.svg'])
+      expect((await visit(page(path)))?.status).toBe(302)
+    // A form of the app's own on the page does not reach the app.
+    expect((await visit(page('/coming-soon', { method: 'POST' })))?.status).toBe(303)
+  })
+
+  it('takes the password and goes on to the page they asked for', async () => {
+    const response = await visit(unlock('correct horse', '/coming-soon?_access_to=%2Fpricing%3Fplan%3Dpro', { referer: 'https://staging.example.com/coming-soon' }))
+    expect(response?.status).toBe(303)
+    expect(goingTo(response)).toBe('/pricing?plan=pro')
+    expect(await visit(page('/pricing', { headers: { cookie: cookieFrom(response) } }))).toBeUndefined()
+    expect(goingTo(await visit(unlock('correct horse', '/coming-soon')))).toBe('/')
+  })
+
+  it('goes to no other site, whatever the address says', async () => {
+    for (const to of ['https://evil.example', '//evil.example', '/\\\\evil.example', '/\t/evil.example', '/.//evil.example', 'javascript:alert(1)', '/coming-soon']) {
+      const location = goingTo(await visit(unlock('correct horse', `/coming-soon?_access_to=${encodeURIComponent(to)}`)))!
+      expect(new URL(location, 'https://staging.example.com').origin).toBe('https://staging.example.com')
+      expect(location).not.toMatch(/^\/[/\\]/)
+      expect(location).not.toStartWith('/coming-soon')
+    }
+  })
+
+  it('is told what went wrong, and keeps where they were going', async () => {
+    const wrong = await visit(unlock('nope', '/coming-soon?_access_to=%2Fpricing'))
+    expect(wrong?.status).toBe(303)
+    expect(goingTo(wrong)).toBe('/coming-soon?_access=wrong&_access_to=%2Fpricing')
+    expect(wrong?.headers.get('set-cookie')).toBeNull()
+    for (let i = 0; i < 10; i++)
+      await visit(unlock('nope', '/coming-soon'))
+    expect(goingTo(await visit(unlock('correct horse', '/coming-soon')))).toBe('/coming-soon?_access=wait')
+    expect(goingTo(await visit(page('/pricing?_access=1.bad')))).toBe('/coming-soon?_access=expired&_access_to=%2Fpricing')
+  })
+
+  it('opens with a shared link to it', async () => {
+    const response = await visit(page(`/coming-soon?_access=${createAccessToken({ expiresIn: 60 })}`))
+    expect(goingTo(response)).toBe('/')
+    expect(cookieFrom(response)).toStartWith(`${ACCESS_COOKIE}=`)
+  })
+
+  it('is only shown by a server that has it, to a browser, and with a password that works', async () => {
+    expect((await ask(page('/pricing')))?.status).toBe(401)
+    expect((await visit(new Request('https://staging.example.com/pricing')))?.status).toBe(401)
+    configure({ APP_ENV: 'production', APP_ACCESS_PASSWORD: 'encrypted:v2:abc' }, { page: '/coming-soon' })
+    expect((await visit(page('/coming-soon')))?.status).toBe(503)
+  })
+})

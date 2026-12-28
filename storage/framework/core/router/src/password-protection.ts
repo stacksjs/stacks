@@ -33,6 +33,8 @@ export const ACCESS_COOKIE = 'stacks_access'
 export const ACCESS_HEADER = 'x-stacks-access'
 /** The query key of a signed link, and of the password form's own address. */
 export const ACCESS_QUERY = '_access'
+/** The query key naming where a visitor sent to the app's own page was going. */
+export const ACCESS_RETURN_QUERY = '_access_to'
 
 const FORM_MARKER = 'unlock'
 const DEFAULT_LIFETIME_SECONDS = 7 * 24 * 60 * 60
@@ -67,7 +69,23 @@ interface PasswordProtectionSettings {
   allow?: readonly string[]
   allowIps?: readonly string[]
   message?: string
+  page?: string
   cookieDomain?: string
+}
+
+/**
+ * What the app's own page is told about the visitor it is shown to, in
+ * `?_access=`. `<AccessForm />` puts each into words.
+ */
+type AccessOutcome = 'wrong' | 'wait' | 'expired'
+
+interface RequestOptions {
+  /**
+   * The server asking renders the app's views, so it can show
+   * `passwordProtection.page`. Others, such as the API, answer with the plain
+   * password page.
+   */
+  views?: boolean
 }
 
 type Decision = 'allowed' | 'refused'
@@ -80,7 +98,7 @@ export interface PasswordProtection {
    * on. Undefined is returned synchronously, so a caller that has to do work
    * before its first `await` still can.
    */
-  onRequest: (request: Request) => Response | Promise<Response> | undefined
+  onRequest: (request: Request, options?: RequestOptions) => Response | Promise<Response> | undefined
   /** Let a request the server vouches for itself (a readiness probe, a warm-up render) past the response check. */
   trust: (request: Request) => void
   /**
@@ -212,6 +230,29 @@ function visitorPath(request: Request, url: URL): string {
     path = new URL(referer).pathname
   // `//host` and `/\host` are other sites to a browser.
   return `/${path.replace(/^[/\\]+/, '')}`
+}
+
+/**
+ * Where the visitor was going before the app's own page asked for the
+ * password. The value is in the address, so anyone can write it: it is read as
+ * a browser would read it and only a path on this site comes back out.
+ */
+function returnAddress(url: URL, page: string): string {
+  const base = 'http://this-site.invalid'
+  const wanted = url.searchParams.get(ACCESS_RETURN_QUERY) ?? ''
+  if (!wanted.startsWith('/') || !URL.canParse(wanted, base))
+    return '/'
+  const target = new URL(wanted, base)
+  if (target.origin !== base || target.pathname === page)
+    return '/'
+  // `/.//host` parses to the path `//host`, which is another site to a browser.
+  return `/${target.pathname.replace(/^[/\\]+/, '')}${searchWithoutAccess(target.search)}`
+}
+
+/** `passwordProtection.page` as a path, or undefined when the app has no page of its own. */
+function ownPage(value: string | undefined): string | undefined {
+  const path = String(value ?? '').trim().replace(/^[/\\]+|\/+$/g, '')
+  return path ? `/${path}` : undefined
 }
 
 function isHttps(request: Request, url: URL): boolean {
@@ -380,6 +421,7 @@ function createPasswordProtection(options: PasswordProtectionSettings): Password
   const username = String(process.env.APP_ACCESS_USERNAME || options.username || '').trim()
   const allow = [...ALWAYS_REACHABLE, ...list(options.allow, process.env.APP_ACCESS_ALLOW)]
   const allowIps = list(options.allowIps, process.env.APP_ACCESS_ALLOW_IPS)
+  const page = problem ? undefined : ownPage(options.page)
   const lifetime = Number.isFinite(options.lifetime) && options.lifetime! > 0 ? Math.floor(options.lifetime!) : DEFAULT_LIFETIME_SECONDS
   const key = problem ? undefined : signingKey(password)
   const failures = failureCounter()
@@ -395,7 +437,22 @@ function createPasswordProtection(options: PasswordProtectionSettings): Password
     return request.method === 'OPTIONS' && request.headers.has('origin') && request.headers.has('access-control-request-method')
   }
 
-  const refusal = (request: Request, url: URL, input: { status: number, error?: string, retryAfter?: number }): Response => {
+  /** Send the visitor to the app's own page, which asks for the password there. */
+  const toOwnPage = (request: Request, url: URL, headers: Headers, outcome?: AccessOutcome): Response => {
+    const reading = request.method === 'GET' || request.method === 'HEAD'
+    const wanted = url.pathname === page
+      ? returnAddress(url, page)
+      : reading ? `/${url.pathname.replace(/^[/\\]+/, '')}${searchWithoutAccess(url.search)}` : '/'
+    const query = new URLSearchParams()
+    if (outcome)
+      query.set(ACCESS_QUERY, outcome)
+    if (wanted !== '/')
+      query.set(ACCESS_RETURN_QUERY, wanted)
+    headers.set('Location', query.size > 0 ? `${page}?${query}` : page!)
+    return new Response(null, { status: reading ? 302 : 303, headers })
+  }
+
+  const refusal = (request: Request, url: URL, input: { status: number, views?: boolean, outcome?: AccessOutcome, error?: string, retryAfter?: number }): Response => {
     const headers = new Headers(REFUSAL_HEADERS)
     if (input.retryAfter)
       headers.set('Retry-After', String(input.retryAfter))
@@ -404,6 +461,9 @@ function createPasswordProtection(options: PasswordProtectionSettings): Password
       headers.set('Content-Type', 'text/plain; charset=utf-8')
       return new Response('User-agent: *\nDisallow: /\n', { headers })
     }
+
+    if (page && input.views && wantsPage(request))
+      return toOwnPage(request, url, headers, input.outcome)
 
     if (wantsPage(request)) {
       headers.set('Content-Type', 'text/html; charset=utf-8')
@@ -428,9 +488,9 @@ function createPasswordProtection(options: PasswordProtectionSettings): Password
     return new Response(JSON.stringify({ error: input.status === 429 ? 'Too Many Requests' : input.status === 503 ? 'Service Unavailable' : 'Unauthorized', message, status: input.status }), { status: input.status, headers })
   }
 
-  const tooMany = (request: Request, url: URL, wait: number): Response => {
+  const tooMany = (request: Request, url: URL, wait: number, views?: boolean): Response => {
     const minutes = Math.ceil(wait / 60)
-    return refusal(request, url, { status: 429, retryAfter: wait, error: `Too many wrong passwords. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.` })
+    return refusal(request, url, { status: 429, views, outcome: 'wait', retryAfter: wait, error: `Too many wrong passwords. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.` })
   }
 
   const sessionCookie = (request: Request, url: URL, expires: number): string => {
@@ -439,9 +499,9 @@ function createPasswordProtection(options: PasswordProtectionSettings): Password
     return `${ACCESS_COOKIE}=${sign(key!, 'session', expires)}; Path=/; Max-Age=${seconds}; HttpOnly; SameSite=Lax${domain ? `; Domain=${domain}` : ''}${isHttps(request, url) ? '; Secure' : ''}`
   }
 
-  const unlocked = (request: Request, url: URL, path: string, expires: number): Response => {
+  const unlocked = (request: Request, url: URL, location: string, expires: number): Response => {
     const headers = new Headers(REFUSAL_HEADERS)
-    headers.set('Location', `${path}${searchWithoutAccess(url.search)}`)
+    headers.set('Location', location)
     headers.set('Set-Cookie', sessionCookie(request, url, expires))
     headers.set('Referrer-Policy', 'no-referrer')
     return new Response(null, { status: 303, headers })
@@ -449,29 +509,32 @@ function createPasswordProtection(options: PasswordProtectionSettings): Password
 
   const sessionExpiry = (): number => Math.floor(Date.now() / 1000) + lifetime
 
-  const submitted = async (request: Request, url: URL): Promise<Response> => {
+  const submitted = async (request: Request, url: URL, views?: boolean): Promise<Response> => {
     const size = Number(request.headers.get('content-length') ?? Number.NaN)
     const isForm = (request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/x-www-form-urlencoded')
     if (!isForm || !Number.isFinite(size) || size > MAX_FORM_BYTES)
-      return refusal(request, url, { status: 401 })
+      return refusal(request, url, { status: 401, views })
 
     const from = client(request)
     const wait = failures.waitSeconds(from)
     if (wait > 0)
-      return tooMany(request, url, wait)
+      return tooMany(request, url, wait, views)
 
     // Counted before the body is read, so a burst of parallel guesses cannot
     // all pass the check above first.
     failures.add(from)
     const given = new URLSearchParams(await request.text()).get('password') ?? ''
     if (!digestEqual(given.trim(), password))
-      return refusal(request, url, { status: 401, error: 'That password is not right.' })
+      return refusal(request, url, { status: 401, views, outcome: 'wrong', error: 'That password is not right.' })
 
     failures.clear(from)
-    return unlocked(request, url, visitorPath(request, url), sessionExpiry())
+    const location = views && url.pathname === page
+      ? returnAddress(url, page)
+      : `${visitorPath(request, url)}${searchWithoutAccess(url.search)}`
+    return unlocked(request, url, location, sessionExpiry())
   }
 
-  const evaluate = (request: Request): Response | Promise<Response> | undefined => {
+  const evaluate = (request: Request, views?: boolean): Response | Promise<Response> | undefined => {
     const url = new URL(request.url)
     if (reachable(request, url))
       return undefined
@@ -482,15 +545,23 @@ function createPasswordProtection(options: PasswordProtectionSettings): Password
     // the app has nothing at the form's address.
     const marker = url.search.includes(ACCESS_QUERY) ? url.searchParams.get(ACCESS_QUERY) : null
     if (marker === FORM_MARKER && request.method === 'POST')
-      return submitted(request, url)
+      return submitted(request, url, views)
 
-    if (marker && (request.method === 'GET' || request.method === 'HEAD')) {
+    const reading = request.method === 'GET' || request.method === 'HEAD'
+    // The app's own page is what a refused visitor is sent to, so it answers
+    // everyone. Only its address does: what it loads goes in `allow`.
+    const onOwnPage = reading && views === true && url.pathname === page
+    if (marker && reading) {
       const expires = verify(key!, 'link', marker)
-      if (expires > 0)
-        return unlocked(request, url, `/${url.pathname.replace(/^[/\\]+/, '')}`, Math.min(expires, sessionExpiry()))
-      if (marker !== FORM_MARKER && !verify(key!, 'session', cookieValue(request.headers.get('cookie'), ACCESS_COOKIE)))
-        return refusal(request, url, { status: 401, error: 'That link has expired or is not valid. Enter the password instead.' })
+      if (expires > 0) {
+        const location = onOwnPage ? returnAddress(url, page!) : `/${url.pathname.replace(/^[/\\]+/, '')}${searchWithoutAccess(url.search)}`
+        return unlocked(request, url, location, Math.min(expires, sessionExpiry()))
+      }
+      if (!onOwnPage && marker !== FORM_MARKER && !verify(key!, 'session', cookieValue(request.headers.get('cookie'), ACCESS_COOKIE)))
+        return refusal(request, url, { status: 401, views, outcome: 'expired', error: 'That link has expired or is not valid. Enter the password instead.' })
     }
+    if (onOwnPage)
+      return undefined
 
     if (verify(key!, 'session', cookieValue(request.headers.get('cookie'), ACCESS_COOKIE)))
       return undefined
@@ -509,7 +580,7 @@ function createPasswordProtection(options: PasswordProtectionSettings): Password
       const from = client(request)
       const wait = failures.waitSeconds(from)
       if (wait > 0)
-        return tooMany(request, url, wait)
+        return tooMany(request, url, wait, views)
       const right = (token !== undefined && digestEqual(token, password))
         || (basic !== undefined && digestEqual(basic.password, password) && (!username || digestEqual(basic.username, username)))
       if (right)
@@ -517,11 +588,11 @@ function createPasswordProtection(options: PasswordProtectionSettings): Password
       failures.add(from)
     }
 
-    return refusal(request, url, { status: 401 })
+    return refusal(request, url, { status: 401, views })
   }
 
-  const onRequest: PasswordProtection['onRequest'] = (request) => {
-    const answer = evaluate(request)
+  const onRequest: PasswordProtection['onRequest'] = (request, options) => {
+    const answer = evaluate(request, options?.views)
     decided.set(request, answer ? 'refused' : 'allowed')
     return answer
   }

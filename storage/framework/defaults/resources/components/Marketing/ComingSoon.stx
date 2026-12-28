@@ -12,11 +12,16 @@ import { defineProps, withDefaults } from 'stx'
 interface ComingSoonProps {
   appName?: string
   description?: string
+  /** The site is behind a password: ask for it instead of an email address. */
+  locked?: boolean
+  /** What the password gate said about the visitor, and where they were going. */
+  outcome?: string
+  to?: string
 }
 
-const { appName, description } = withDefaults(
+const { appName, description, locked, outcome, to } = withDefaults(
   defineProps<ComingSoonProps>(),
-  { appName: '', description: '' },
+  { appName: '', description: '', locked: false, outcome: '', to: '' },
 )
 </script>
 
@@ -49,12 +54,16 @@ const { appName, description } = withDefaults(
       @endif
 
       <p class="mt-3 italic leading-8 text-gray-600 dark:text-neutral-400">
-        Enter your email below to stay in the loop.
+        {{ locked ? 'Have the password? Enter it to look around.' : 'Enter your email below to stay in the loop.' }}
       </p>
 
       <div class="flex gap-x-6 items-center mt-10">
         <div class="max-w-[380px] w-full">
-          <SubscribeForm source="coming-soon" label="Stay in touch" placeholder="may-we-ask@your-email.org" successText="Thanks, we will be in touch." />
+          @if(locked)
+            <AccessForm outcome="{{ outcome }}" to="{{ to }}" />
+          @else
+            <SubscribeForm source="coming-soon" label="Stay in touch" placeholder="may-we-ask@your-email.org" successText="Thanks, we will be in touch." />
+          @endif
         </div>
       </div>
     </div>

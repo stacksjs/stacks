@@ -1,0 +1,116 @@
+<script server>
+/*
+ * The password form of a protected environment (`buddy protect`), for a page
+ * of your own. Name the page in config/security.ts and put the form on it:
+ *
+ *   passwordProtection: { page: '/coming-soon' }
+ *
+ *   <AccessForm outcome="{{ query._access }}" to="{{ query._access_to }}" />
+ *
+ * Visitors without the password are sent to that page. The right password
+ * sets the cookie and returns them to the page they asked for; a wrong one
+ * brings them back here with `outcome` saying so. It is a plain form with no
+ * script, so a locked site has no JavaScript to leave open.
+ *
+ * Props (all optional except the two above):
+ *   outcome      the page's ?_access= value: wrong, wait or expired
+ *   to           the page's ?_access_to= value, where to go once unlocked
+ *   label        the field's label
+ *   button       the button text
+ *   placeholder  the field's placeholder
+ *   wrongText, waitText, expiredText   what to say for those outcomes
+ *   buttonClass  extra classes for the button
+ *
+ * Styling: everything is under `.access-form` at zero specificity, coloured
+ * from CSS variables (--access-accent, --access-on-accent, --access-border,
+ * --access-field, --access-error), so an app's own stylesheet wins.
+ */
+const props = defineProps()
+
+const messages = {
+  wrong: props.wrongText || 'That password is not right.',
+  wait: props.waitText || 'Too many wrong passwords. Wait a few minutes and try again.',
+  expired: props.expiredText || 'That link has expired. Enter the password instead.',
+}
+const text = value => typeof value === 'string' ? value : ''
+const outcome = text(props.outcome)
+const error = Object.hasOwn(messages, outcome) ? messages[outcome] : ''
+const to = text(props.to)
+const action = `?_access=unlock${to.startsWith('/') ? `&_access_to=${encodeURIComponent(to)}` : ''}`
+const label = props.label || 'Password'
+const button = props.button || 'Enter'
+const placeholder = props.placeholder || ''
+const buttonClass = props.buttonClass || ''
+</script>
+
+<form class="access-form" method="post" action="{{ action }}" aria-label="{{ label }}" data-no-router>
+  <label class="access-form__label" for="access-password">{{ label }}</label>
+  <div class="access-form__row">
+    <input id="access-password" class="access-form__field" type="password" name="password" placeholder="{{ placeholder }}" autocomplete="current-password" required aria-invalid="{{ error ? 'true' : 'false' }}" aria-describedby="access-error">
+    <button type="submit" class="access-form__button {{ buttonClass }}">{{ button }}</button>
+  </div>
+  <p id="access-error" class="access-form__error" role="alert">{{ error }}</p>
+</form>
+
+<style>
+  :where(.access-form) {
+    --access-accent: #171717;
+    --access-on-accent: #ffffff;
+    --access-border: rgba(115, 115, 115, 0.6);
+    --access-field: transparent;
+    --access-error: #b91c1c;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  :where(.access-form__label) {
+    font-size: 0.9rem;
+  }
+
+  :where(.access-form__row) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  :where(.access-form__field) {
+    flex: 1 1 12rem;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 0.9rem;
+    border: 1px solid var(--access-border);
+    border-radius: 6px;
+    color: inherit;
+    font: inherit;
+    background: var(--access-field);
+  }
+
+  :where(.access-form__button) {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0 1.25rem;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: var(--access-on-accent);
+    font: inherit;
+    font-weight: 600;
+    background: var(--access-accent);
+    cursor: pointer;
+  }
+
+  :where(.access-form__field:focus-visible, .access-form__button:focus-visible) {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  :where(.access-form__error) {
+    margin: 0;
+    color: var(--access-error);
+    font-size: 0.9rem;
+    line-height: 1.5;
+  }
+
+  :where(.access-form__error:empty) {
+    display: none;
+  }
+</style>

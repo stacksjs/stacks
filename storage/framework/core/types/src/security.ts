@@ -235,6 +235,14 @@ export interface PasswordProtectionOptions {
   /** A line shown on the password page. */
   message?: string
   /**
+   * One of the app's own pages to show instead of the plain password page,
+   * e.g. `/coming-soon`. A visitor without the password is sent there from
+   * every address, and `<AccessForm />` on it takes the password and returns
+   * them to the page they wanted. Only that page opens: list the fonts, images
+   * and stylesheets it loads in `allow`.
+   */
+  page?: string
+  /**
    * The cookie's `Domain`, e.g. `staging.example.com`, when pages on one
    * subdomain call the API on another. Unset keeps the cookie to one host.
    */

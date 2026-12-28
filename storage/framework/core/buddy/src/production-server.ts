@@ -606,7 +606,7 @@ export async function startProductionServer(options?: { port?: string | number, 
           if (protection && prewarm?.isRequest(req))
             protection.trust(req)
           else if (protection) {
-            const refused = protection.onRequest(req)
+            const refused = protection.onRequest(req, { views: true })
             if (refused)
               return refused
           }

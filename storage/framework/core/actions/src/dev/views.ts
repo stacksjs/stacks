@@ -320,7 +320,7 @@ async function startDefaultServer() {
       registerPeerSource(devRelayWorker ? devRelayWorker.wrap(server) : server)
 
       // A password-protected environment, before anything can answer.
-      const refused = passwordProtection()?.onRequest(req)
+      const refused = passwordProtection()?.onRequest(req, { views: true })
       if (refused)
         return refused
 
