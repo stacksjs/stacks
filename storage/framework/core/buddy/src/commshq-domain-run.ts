@@ -37,7 +37,7 @@ async function publish(zone: string, records: SendingDomainRecord[]): Promise<Pu
     mx: [],
     nameservers: [],
     txt: records.map(record => ({ name: `${record.name}.`, content: record.content, ttl: 300 })),
-  } as any)
+  } as Parameters<typeof syncDnsConfig>[1])
   return {
     provider: result.provider,
     created: result.created,

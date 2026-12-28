@@ -66,7 +66,7 @@ export function list(buddy: CLI): void {
       let filteredCommands = commands
       if ((options).filter) {
         const filterStr = String((options).filter).toLowerCase()
-        filteredCommands = commands.filter((cmd: any) => {
+        filteredCommands = commands.filter((cmd: Command) => {
           const name = canonicalCommandName(cmd)
           const desc = cmd.description || ''
           return name.toLowerCase().includes(filterStr) || desc.toLowerCase().includes(filterStr)
@@ -76,7 +76,7 @@ export function list(buddy: CLI): void {
       // Filter by namespace if provided
       if ((options).namespace) {
         const namespaceStr = String((options).namespace).toLowerCase()
-        filteredCommands = filteredCommands.filter((cmd: any) => {
+        filteredCommands = filteredCommands.filter((cmd: Command) => {
           const namespace = cmd.namespace || ''
           return namespace.toLowerCase() === namespaceStr
         })
@@ -106,7 +106,7 @@ export function list(buddy: CLI): void {
 
       // Group commands by category (based on command name prefix)
       if ((options).grouped) {
-        const groups = new Map<string, any[]>()
+        const groups = new Map<string, Command[]>()
 
         for (const cmd of filteredCommands) {
           const name = canonicalCommandName(cmd)

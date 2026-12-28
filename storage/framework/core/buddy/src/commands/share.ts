@@ -42,21 +42,21 @@ function muteOutput(): void {
   _verboseBuffer = []
 
   const filter = (fn: typeof process.stdout.write): typeof process.stdout.write => {
-    return function (chunk: any, ...args: any[]) {
+    return function (chunk: string | Uint8Array, ...args: unknown[]) {
       if (_muted) {
         _verboseBuffer.push(String(chunk))
         return true
       }
-      return fn(chunk, ...args)
+      return (fn as (...callArgs: unknown[]) => boolean)(chunk, ...args)
     } as typeof process.stdout.write
   }
 
   process.stdout.write = filter(originalStdoutWrite)
   process.stderr.write = filter(originalStderrWrite)
-  console.log = (...args: any[]) => { if (!_muted) originalConsoleLog(...args) }
-  console.error = (...args: any[]) => { if (!_muted) originalConsoleError(...args) }
-  console.warn = (...args: any[]) => { if (!_muted) originalConsoleWarn(...args) }
-  console.info = (...args: any[]) => { if (!_muted) originalConsoleInfo(...args) }
+  console.log = (...args: unknown[]) => { if (!_muted) originalConsoleLog(...args) }
+  console.error = (...args: unknown[]) => { if (!_muted) originalConsoleError(...args) }
+  console.warn = (...args: unknown[]) => { if (!_muted) originalConsoleWarn(...args) }
+  console.info = (...args: unknown[]) => { if (!_muted) originalConsoleInfo(...args) }
 }
 
 function unmuteOutput(): void {
@@ -84,7 +84,9 @@ async function waitForPort(port: number, host = 'localhost', timeoutMs = 30_000)
   throw new Error(`Timed out waiting for server on port ${port}`)
 }
 
-const devServerRunners: Record<string, (opts: any) => Promise<any>> = {
+type DevServerRunner = (opts: { verbose?: boolean }) => Promise<unknown>
+
+const devServerRunners: Record<string, DevServerRunner> = {
   frontend: runFrontendDevServer,
   api: runApiDevServer,
   backend: runApiDevServer,
@@ -98,7 +100,7 @@ interface CompanionDef {
   port: number
   suffix: string
   label: string
-  runner: (opts: any) => Promise<any>
+  runner: DevServerRunner
 }
 
 function getCompanionServices(): Record<string, CompanionDef[]> {

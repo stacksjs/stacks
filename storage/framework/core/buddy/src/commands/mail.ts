@@ -383,13 +383,55 @@ async function ensureMailStorageVolume(
   return { device: volume.linux_device, host, id: volume.id, name, size: volume.size }
 }
 
+function awsErrorCode(error: unknown): string | undefined {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    const code = (error as { code?: unknown }).code
+    return typeof code === 'string' ? code : undefined
+  }
+  return undefined
+}
+
+interface KmsAliasEntry {
+  AliasName?: string
+  TargetKeyId?: string
+}
+
+interface KmsListAliasesResponse {
+  Aliases?: KmsAliasEntry[]
+}
+
+interface KmsKeyResponse {
+  KeyMetadata?: { KeyId?: string, Arn?: string }
+}
+
+interface IamAccessKeyMember {
+  AccessKeyId: string
+}
+
+interface IamListAccessKeysResponse {
+  ListAccessKeysResult?: {
+    AccessKeyMetadata?: {
+      member?: IamAccessKeyMember | IamAccessKeyMember[]
+    }
+  }
+}
+
+interface IamCreateAccessKeyResponse {
+  CreateAccessKeyResult?: {
+    AccessKey?: {
+      AccessKeyId?: string
+      SecretAccessKey?: string
+    }
+  }
+}
+
 async function ensureMailKmsKey(options: MailStorageOptions): Promise<{ alias: string; arn: string }> {
   const { region } = loadMailStorageAws(options)
   const { AWSClient } = await import('@stacksjs/cloud')
   const { S3Client } = await import('@stacksjs/cloud')
   const { SecretsManagerClient } = await import('@stacksjs/cloud')
   const client = new AWSClient()
-  const request = async (target: string, body: Record<string, unknown>): Promise<any> => client.request({
+  const request = async <T = Record<string, unknown>>(target: string, body: Record<string, unknown>): Promise<T> => client.request({
     service: 'kms',
     region,
     method: 'POST',
@@ -399,14 +441,14 @@ async function ensureMailKmsKey(options: MailStorageOptions): Promise<{ alias: s
       'X-Amz-Target': `TrentService.${target}`,
     },
     body: JSON.stringify(body),
-  })
+  }) as Promise<T>
 
   const names = mailStorageNames(options)
   const alias = names.kmsAlias
-  const aliases = await request('ListAliases', { Limit: 100 })
-  let keyId = aliases.Aliases?.find((item: any) => item.AliasName === alias)?.TargetKeyId
+  const aliases = await request<KmsListAliasesResponse>('ListAliases', { Limit: 100 })
+  let keyId = aliases.Aliases?.find(item => item.AliasName === alias)?.TargetKeyId
   if (!keyId) {
-    const created = await request('CreateKey', {
+    const created = await request<KmsKeyResponse>('CreateKey', {
       Description: `Customer-managed key for ${names.environment} mail secrets and backups`,
       KeyUsage: 'ENCRYPT_DECRYPT',
       Origin: 'AWS_KMS',
@@ -422,7 +464,7 @@ async function ensureMailKmsKey(options: MailStorageOptions): Promise<{ alias: s
     await request('CreateAlias', { AliasName: alias, TargetKeyId: keyId })
     await request('EnableKeyRotation', { KeyId: keyId, RotationPeriodInDays: 90 })
   }
-  const described = await request('DescribeKey', { KeyId: keyId })
+  const described = await request<KmsKeyResponse>('DescribeKey', { KeyId: keyId })
   const arn = described.KeyMetadata?.Arn
   if (!arn)
     throw new Error('AWS KMS did not return a key ARN.')
@@ -432,8 +474,8 @@ async function ensureMailKmsKey(options: MailStorageOptions): Promise<{ alias: s
     try {
       await secrets.updateSecret({ SecretId: secretId, KmsKeyId: arn })
     }
-    catch (error: any) {
-      if (error?.code !== 'ResourceNotFoundException')
+    catch (error: unknown) {
+      if (awsErrorCode(error) !== 'ResourceNotFoundException')
         throw new Error(`Could not re-encrypt secret ${secretId}: ${getErrorMessage(error)}`)
     }
   }
@@ -460,7 +502,7 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
   const { AWSClient } = await import('@stacksjs/cloud')
   const { SecretsManagerClient } = await import('@stacksjs/cloud')
   const iam = new AWSClient()
-  const iamRequest = async (action: string, params: Record<string, string> = {}): Promise<any> => iam.request({
+  const iamRequest = async <T = Record<string, unknown>>(action: string, params: Record<string, string> = {}): Promise<T> => iam.request({
     service: 'iam',
     region: 'us-east-1',
     method: 'POST',
@@ -471,13 +513,13 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
       Version: '2010-05-08',
       ...params,
     }).toString(),
-  })
+  }) as Promise<T>
   const userName = names.backupIamUser
   try {
     await iamRequest('GetUser', { UserName: userName })
   }
-  catch (error: any) {
-    if (error?.code !== 'NoSuchEntity')
+  catch (error: unknown) {
+    if (awsErrorCode(error) !== 'NoSuchEntity')
       throw error
     await iamRequest('CreateUser', {
       UserName: userName,
@@ -521,16 +563,16 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
     }),
   })
 
-  const listedKeys = await iamRequest('ListAccessKeys', { UserName: userName })
+  const listedKeys = await iamRequest<IamListAccessKeysResponse>('ListAccessKeys', { UserName: userName })
   const listedMembers = listedKeys.ListAccessKeysResult?.AccessKeyMetadata?.member
-  const oldKeys: any[] = listedMembers ? (Array.isArray(listedMembers) ? listedMembers : [listedMembers]) : []
+  const oldKeys: IamAccessKeyMember[] = listedMembers ? (Array.isArray(listedMembers) ? listedMembers : [listedMembers]) : []
   if (oldKeys.length > 0 && !options.force)
     throw new Error(`IAM user ${userName} already has a key. Pass --force to rotate it.`)
   if (oldKeys.length >= 2) {
     for (const old of oldKeys)
       await iamRequest('DeleteAccessKey', { UserName: userName, AccessKeyId: old.AccessKeyId })
   }
-  const createdKey = await iamRequest('CreateAccessKey', { UserName: userName })
+  const createdKey = await iamRequest<IamCreateAccessKeyResponse>('CreateAccessKey', { UserName: userName })
   const access = createdKey.CreateAccessKeyResult?.AccessKey
   if (!access?.AccessKeyId || !access?.SecretAccessKey)
     throw new Error('AWS IAM did not return the Restic access key.')
@@ -560,8 +602,8 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
       ],
     })
   }
-  catch (error: any) {
-    if (error?.code !== 'ResourceExistsException')
+  catch (error: unknown) {
+    if (awsErrorCode(error) !== 'ResourceExistsException')
       throw error
     await secrets.updateSecret({ SecretId: secretId, KmsKeyId: kms.arn, SecretString: secretPayload })
   }
@@ -651,8 +693,8 @@ async function escrowMailStorageKey(
     const value = await secrets.getSecretValue({ SecretId: secretId })
     existing = decodeMailStorageSecret(value.SecretString)
   }
-  catch (error: any) {
-    if (error?.code !== 'ResourceNotFoundException')
+  catch (error: unknown) {
+    if (awsErrorCode(error) !== 'ResourceNotFoundException')
       throw error
   }
 
@@ -690,8 +732,8 @@ async function escrowMailStorageKey(
         ],
       })
     }
-    catch (error: any) {
-      if (error?.code !== 'ResourceExistsException')
+    catch (error: unknown) {
+      if (awsErrorCode(error) !== 'ResourceExistsException')
         throw error
       await secrets.putSecretValue({ SecretId: secretId, SecretString: JSON.stringify(payload) })
     }
@@ -707,7 +749,7 @@ async function escrowMailStorageKey(
   return { secretId, host }
 }
 
-function addMailStorageOptions(command: any): any {
+function addMailStorageOptions(command: ReturnType<CLI['command']>): ReturnType<CLI['command']> {
   return command
     .option('--host <host>', 'Mail server hostname or IP')
     .option('--secret <id>', 'AWS Secrets Manager secret ID')
@@ -1488,7 +1530,7 @@ export function mailCommands(buddy: CLI): void {
           try {
             const result = await cfn.describeStacks({ stackName })
             const outputs = result.Stacks?.[0]?.Outputs || []
-            const mailApiOutput = outputs.find((o: any) => o.OutputKey === 'MailApiUrl')
+            const mailApiOutput = outputs.find(o => o.OutputKey === 'MailApiUrl')
             apiUrl = mailApiOutput?.OutputValue
           } catch (e) {
             // Stack might not exist yet
@@ -1562,7 +1604,7 @@ export function mailCommands(buddy: CLI): void {
 
         const result = await cfn.describeStacks({ stackName })
         const outputs = result.Stacks?.[0]?.Outputs || []
-        const mailApiOutput = outputs.find((o: any) => o.OutputKey === 'MailApiUrl')
+        const mailApiOutput = outputs.find(o => o.OutputKey === 'MailApiUrl')
 
         if (!mailApiOutput?.OutputValue) {
           await log.error('Mail API not deployed. Run `buddy deploy` first.')
@@ -2663,8 +2705,10 @@ async function requestHetznerPort25(
       headers: { Authorization: `Bearer ${hetznerToken}` },
       signal: AbortSignal.timeout(15_000),
     })
-    const data = await res.json()
-    const mailServer = data.servers?.find((s: any) => s.name?.includes('mail'))
+    const data = await res.json() as {
+      servers?: Array<{ id?: number | string, name?: string, public_net?: { ipv4?: { ip?: string } } }>
+    }
+    const mailServer = data.servers?.find(s => s.name?.includes('mail'))
       || data.servers?.[0]
 
     if (mailServer) {

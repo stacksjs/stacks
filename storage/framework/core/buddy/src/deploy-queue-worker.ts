@@ -11,8 +11,16 @@
 /** A command that reads the queue: `buddy queue:work`, or ts-cloud's worker entry. */
 const QUEUE_WORKER_COMMAND = /queue[:-]work|queue-worker/
 
-export function missingQueueWorkerProblem(sites: Record<string, any> | undefined, queueDriver: string | undefined): string | undefined {
-  const all = Object.values(sites ?? {}).filter(Boolean)
+interface QueueWorkerSite {
+  start?: unknown
+  port?: unknown
+  env?: Record<string, unknown>
+  queues?: unknown[]
+  daemons?: Array<{ command?: unknown } | null | undefined>
+}
+
+export function missingQueueWorkerProblem(sites: Record<string, QueueWorkerSite | null | undefined> | undefined, queueDriver: string | undefined): string | undefined {
+  const all = Object.values(sites ?? {}).filter((site): site is QueueWorkerSite => Boolean(site))
   const served = all.filter(site => site.start || site.port)
   // Nothing of this app's runs on a server: there is nowhere to run a worker.
   if (served.length === 0)
@@ -29,7 +37,7 @@ export function missingQueueWorkerProblem(sites: Record<string, any> | undefined
   const worked = all.some(site =>
     (Array.isArray(site.queues) && site.queues.length > 0)
     || QUEUE_WORKER_COMMAND.test(String(site.start ?? ''))
-    || (Array.isArray(site.daemons) && site.daemons.some((daemon: any) => QUEUE_WORKER_COMMAND.test(String(daemon?.command ?? '')))))
+    || (Array.isArray(site.daemons) && site.daemons.some(daemon => QUEUE_WORKER_COMMAND.test(String(daemon?.command ?? '')))))
   if (worked)
     return undefined
 

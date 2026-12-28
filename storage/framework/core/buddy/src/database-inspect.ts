@@ -110,11 +110,11 @@ function normalizeDriver(raw: string): string {
   return lower || 'sqlite'
 }
 
-export async function loadDatabaseConfig(): Promise<Record<string, any>> {
+export async function loadDatabaseConfig(): Promise<Record<string, unknown>> {
   try {
     const { config, overridesReady } = await import('@stacksjs/config')
     await overridesReady.catch(() => {})
-    return (config?.database as Record<string, any>) ?? {}
+    return (config?.database as Record<string, unknown>) ?? {}
   }
   catch {
     return {}
@@ -122,13 +122,13 @@ export async function loadDatabaseConfig(): Promise<Record<string, any>> {
 }
 
 export function resolveDbConnection(
-  dbConfig: Record<string, any> = {},
+  dbConfig: Record<string, unknown> = {},
   connectionName?: string,
   env: NodeJS.ProcessEnv = process.env,
   cwd: string = process.cwd(),
 ): ResolvedDbConnection {
   const name = connectionName || env.DB_CONNECTION || String(dbConfig.default ?? 'sqlite')
-  const connections = (dbConfig.connections ?? {}) as Record<string, Record<string, any>>
+  const connections = (dbConfig.connections ?? {}) as Record<string, Record<string, unknown>>
   const conn = connections[name] ?? {}
   const driver = normalizeDriver(String(conn.driver ?? name))
 
@@ -166,7 +166,7 @@ export function escapeMysqlStringLiteral(value: string): string {
 }
 
 export interface ServerSqlClient {
-  query: (sql: string, params?: unknown[]) => Promise<Record<string, any>[]>
+  query: (sql: string, params?: unknown[]) => Promise<Record<string, unknown>[]>
   close: () => Promise<void>
 }
 
@@ -179,7 +179,7 @@ export function createSqlClientAdapter(client: {
       const rows = params && params.length > 0
         ? await client.unsafe(sql, params)
         : await client.unsafe(sql)
-      return Array.isArray(rows) ? rows as Record<string, any>[] : []
+      return Array.isArray(rows) ? rows as Record<string, unknown>[] : []
     },
     async close() {
       if (typeof client.close === 'function')
@@ -189,7 +189,12 @@ export function createSqlClientAdapter(client: {
 }
 
 async function openServerSqlClient(conn: ResolvedDbConnection): Promise<ServerSqlClient> {
-  const bunWithSql = Bun as unknown as { SQL?: new (options: { url: string, database: string }) => any }
+  const bunWithSql = Bun as unknown as {
+    SQL?: new (_options: { url: string, database: string }) => {
+      unsafe: (_sql: string, _params?: unknown[]) => Promise<unknown>
+      close?: () => Promise<void> | void
+    }
+  }
   if (typeof bunWithSql.SQL !== 'function') {
     throw new Error(`Bun.SQL is unavailable in this runtime to inspect ${conn.driver} connections.`)
   }
@@ -344,7 +349,7 @@ function inspectSqliteTable(dbPath: string, tableName: string): DatabaseTableInf
 export async function inspectDatabase(options: {
   counts?: boolean
   connection?: string
-  databaseConfig?: Record<string, any>
+  databaseConfig?: Record<string, unknown>
   env?: NodeJS.ProcessEnv
   cwd?: string
   openClient?: (conn: ResolvedDbConnection) => Promise<ServerSqlClient>
@@ -429,7 +434,7 @@ export async function inspectDatabaseTable(
   tableName: string,
   options: {
     connection?: string
-    databaseConfig?: Record<string, any>
+    databaseConfig?: Record<string, unknown>
     env?: NodeJS.ProcessEnv
     cwd?: string
     openClient?: (conn: ResolvedDbConnection) => Promise<ServerSqlClient>
@@ -578,7 +583,7 @@ export async function inspectDatabaseTable(
 export async function monitorDatabases(options: {
   databases?: string[]
   max?: number
-  databaseConfig?: Record<string, any>
+  databaseConfig?: Record<string, unknown>
   env?: NodeJS.ProcessEnv
   cwd?: string
 } = {}): Promise<DatabaseMonitorReport> {

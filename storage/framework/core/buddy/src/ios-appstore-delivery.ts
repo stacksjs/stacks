@@ -1161,8 +1161,12 @@ export async function syncAppStoreVersionAndMetadata(
           })
           attributesAction = 'updated'
           currentReleaseType = (patched?.data?.attributes?.releaseType ?? releaseType ?? currentReleaseType) as AppStoreReleaseType | null
-          currentEarliestReleaseDate = patched?.data?.attributes?.earliestReleaseDate ?? earliestReleaseDate ?? currentEarliestReleaseDate
-          currentCopyright = patched?.data?.attributes?.copyright ?? copyright ?? currentCopyright
+          currentEarliestReleaseDate = typeof patched?.data?.attributes?.earliestReleaseDate === 'string'
+            ? patched.data.attributes.earliestReleaseDate
+            : (earliestReleaseDate ?? currentEarliestReleaseDate)
+          currentCopyright = typeof patched?.data?.attributes?.copyright === 'string'
+            ? patched.data.attributes.copyright
+            : (copyright ?? currentCopyright)
           mutations.push({
             resource: 'appStoreVersion',
             action: 'updated',
@@ -1214,8 +1218,12 @@ export async function syncAppStoreVersionAndMetadata(
     versionId = String(created.data.id)
     appStoreState = String(created.data.attributes?.appStoreState ?? 'PREPARE_FOR_SUBMISSION')
     currentReleaseType = (created.data.attributes?.releaseType ?? releaseType ?? null) as AppStoreReleaseType | null
-    currentEarliestReleaseDate = created.data.attributes?.earliestReleaseDate ?? earliestReleaseDate ?? null
-    currentCopyright = created.data.attributes?.copyright ?? copyright ?? null
+    currentEarliestReleaseDate = typeof created.data.attributes?.earliestReleaseDate === 'string'
+      ? created.data.attributes.earliestReleaseDate
+      : (earliestReleaseDate ?? null)
+    currentCopyright = typeof created.data.attributes?.copyright === 'string'
+      ? created.data.attributes.copyright
+      : (copyright ?? null)
     versionAction = 'create'
     attributesAction = 'unchanged'
     mutations.push({

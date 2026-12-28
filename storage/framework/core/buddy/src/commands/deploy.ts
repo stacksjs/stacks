@@ -3531,7 +3531,7 @@ export async function runSshDeploy(args: {
   const protection = protectSites(releaseSites, {
     environment,
     settings: securityConfig?.passwordProtection,
-    resolveSiteKind,
+    resolveSiteKind: site => resolveSiteKind(site as Parameters<typeof resolveSiteKind>[0]),
   })
   if (protection.problems.length > 0) {
     for (const problem of protection.problems)
@@ -4376,7 +4376,7 @@ export function canRevealSecrets(env: Record<string, string | undefined> = proce
  * itself is personal data and stays out of CI logs.
  */
 export function reportRecoveryReconcile(
-  logger: Pick<typeof log, 'info' | 'warn' | 'success'>,
+  logger: Pick<MailDeployLogger, 'info' | 'warn' | 'success'>,
   out: string,
   declared: Array<Pick<ResolvedMailboxRecovery, 'address'>>,
 ): void {
@@ -4420,7 +4420,7 @@ function mailboxPasswordKey(box: Pick<ResolvedMailbox, 'localPart'>): string {
  * Everywhere else the log says where the encrypted copy was written.
  */
 export function reportMailboxCredentials(
-  logger: Pick<typeof log, 'info' | 'warn'>,
+  logger: Pick<MailDeployLogger, 'info' | 'warn'>,
   created: Array<Pick<ResolvedMailbox, 'address' | 'localPart' | 'password' | 'generated'>>,
   options: { interactive: boolean, persisted: boolean },
 ): void {
@@ -4544,7 +4544,7 @@ export async function persistGeneratedMailboxPasswords(
  * left for the mail step, which says what it could not do.
  */
 export async function ensureMailboxPasswords(
-  logger: Pick<typeof log, 'info' | 'warn'>,
+  logger: Pick<MailDeployLogger, 'info' | 'warn'>,
   file = '.env.production',
   options: { config?: DeployEmailConfig, save?: (key: string, value: string, file: string) => Promise<unknown> | unknown, hasConfig?: boolean } = {},
 ): Promise<string[]> {
@@ -4599,7 +4599,15 @@ export function mailDomainOwner(out: string): string | undefined {
  * logged, never fails the release. Returns what the DNS step needs (mail host +
  * DKIM public key), or null when there is nothing to reconcile / it failed.
  */
-export async function provisionMailTenant(ip: string, logger: typeof log, options: { projectSlug?: string } = {}): Promise<MailTenantResult | null> {
+export interface MailDeployLogger {
+  info: (message: string) => unknown
+  success: (message: string) => unknown
+  warn: (message: string) => unknown
+  error: (message: string) => unknown
+  debug?: (message: string) => unknown
+}
+
+export async function provisionMailTenant(ip: string, logger: MailDeployLogger, options: { projectSlug?: string } = {}): Promise<MailTenantResult | null> {
   const cfg: DeployEmailConfig = (stacksConfig.email as DeployEmailConfig | undefined) || {}
   // The same effective native policy is checked before preview publication.
   if (!mailProvisioningEnabled(cfg, hasExplicitEmailConfig()))
@@ -5675,7 +5683,7 @@ export function planTxtReplacement<T extends { content?: unknown, value?: unknow
  * before recreating one, which at the apex destroyed unrelated TXT records, and
  * it spoke only Porkbun, which silently skipped every zone held anywhere else.
  */
-export async function reconcileMailDns(res: MailTenantResult, ip: string, logger: typeof log): Promise<void> {
+export async function reconcileMailDns(res: MailTenantResult, ip: string, logger: MailDeployLogger): Promise<void> {
   const { domain, dkimPubB64 } = res
   let { mailHost } = res
   // Whatever the server told us it signs under. `mail` only as a last resort,
@@ -6974,7 +6982,7 @@ const deployToEnvironment = withDeployNotification(
         const unbacked = tsCloudConfig ? findUnbackedManagedServices(tsCloudConfig, await hasOffsiteBackupDestination()) : []
         const protection = protectSites(
           mergeSiteDeployEnv(applyEnvironmentToSites(tsCloudConfig?.sites || {}, deployEnvName, tsCloudConfig ?? {}), { APP_ACCESS_PASSWORD: process.env.APP_ACCESS_PASSWORD ?? '' }),
-          { environment: deployEnvName, settings: securityConfig?.passwordProtection, resolveSiteKind },
+          { environment: deployEnvName, settings: securityConfig?.passwordProtection, resolveSiteKind: site => resolveSiteKind(site as Parameters<typeof resolveSiteKind>[0]) },
         )
         let plan: DeploymentPreview
         try {

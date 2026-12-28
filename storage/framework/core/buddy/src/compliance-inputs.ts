@@ -15,14 +15,60 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
 import process from 'node:process'
 
-type Loose = Record<string, any>
+export interface ComplianceSettings {
+  app?: { name?: unknown, url?: unknown, key?: unknown, env?: unknown }
+  server?: { security?: Record<string, unknown> & { hsts?: unknown } }
+  database?: Record<string, unknown> & {
+    default?: unknown
+    connections?: Record<string, Record<string, unknown> | undefined>
+    backups?: { destination?: unknown }
+  }
+  auth?: Record<string, unknown> & {
+    tokenExpiry?: unknown
+    refreshTokenExpiry?: unknown
+    passkeys?: { enabled?: unknown }
+    magicLink?: { enabled?: unknown, expire?: unknown }
+    passwordReset?: { expire?: unknown, throttle?: unknown }
+  }
+  logging?: Record<string, unknown> & {
+    scrub?: unknown
+    retentionDays?: unknown
+    auditRetentionDays?: unknown
+    activityRetentionDays?: unknown
+    requestRetentionDays?: unknown
+  }
+}
 
-async function headers(config: Loose): Promise<ComplianceInputs['headers']> {
+export interface ComplianceModelDef {
+  name: unknown
+  _isStacksModel?: boolean
+  attributes?: Record<string, {
+    sensitive?: boolean
+    encrypted?: boolean
+    hidden?: boolean
+    personal?: unknown
+    validation?: { rule?: { rules?: Array<{ name?: string, params?: Record<string, unknown> }> } }
+  }>
+  set?: {
+    password?: (input: { password: string }) => unknown
+  }
+  traits?: {
+    useAuth?: unknown
+    useAudit?: unknown
+    useActivityLog?: unknown
+    useSearch?: unknown
+  }
+}
+
+async function headers(config: ComplianceSettings): Promise<ComplianceInputs['headers']> {
   const { resolveViewSecurityRules } = await import('@stacksjs/server/security-headers')
   const { jsonResponseCsp } = await import('@stacksjs/router/security-headers')
   const { securityHeadersDisabled } = await import('@stacksjs/config')
   const security = config.server?.security
-  const rules = resolveViewSecurityRules(security, config.app?.url)
+  const rules = resolveViewSecurityRules(
+    security as Parameters<typeof resolveViewSecurityRules>[0],
+    typeof config.app?.url === 'string' ? config.app.url : undefined,
+  )
   // The switch both servers read, and whether the profile ignores it here (stacksjs/stacks#3616).
   const disabled = securityHeadersDisabled()
   return {
@@ -37,9 +83,9 @@ async function headers(config: Loose): Promise<ComplianceInputs['headers']> {
   }
 }
 
-async function database(config: Loose): Promise<ComplianceInputs['database']> {
+async function database(config: ComplianceSettings): Promise<ComplianceInputs['database']> {
   const driver = String(config.database?.default ?? 'sqlite')
-  const connection: Loose = config.database?.connections?.[driver] ?? {}
+  const connection: Record<string, unknown> = config.database?.connections?.[driver] ?? {}
   const host = typeof connection.host === 'string' ? connection.host : undefined
   const url = driver === 'turso' ? connection.url : driver === 'dynamodb' ? connection.endpoint : undefined
 
@@ -112,11 +158,11 @@ export type ReadRestoreTestReceipt = Record<string, unknown> & { testedAt: strin
  * restore-test receipt, each read whole. `compliance:check` reports their age;
  * `compliance:evidence` writes them out.
  */
-export async function newestBackupRecords(config: Loose, root: string): Promise<{ dir: string, dump: BackupManifest | null, receipt: { file: string, body: ReadRestoreTestReceipt } | null }> {
+export async function newestBackupRecords(config: ComplianceSettings, root: string): Promise<{ dir: string, dump: BackupManifest | null, receipt: { file: string, body: ReadRestoreTestReceipt } | null }> {
   const { isBackupFileName, resolveBackupDir } = await import('./database-backup')
   const { newestTestableDump, RECEIPTS_DIR } = await import('./restore-test')
 
-  const configuredDir = resolveBackupDir(config.database, process.env)
+  const configuredDir = resolveBackupDir(config.database as Parameters<typeof resolveBackupDir>[0], process.env)
   const dir = isAbsolute(configuredDir) ? configuredDir : join(root, configuredDir)
   const entries = (path: string): string[] => existsSync(path) ? readdirSync(path) : []
 
@@ -146,7 +192,7 @@ export async function newestBackupRecords(config: Loose, root: string): Promise<
   return { dir, dump, receipt }
 }
 
-async function backup(config: Loose, root: string, now: Date): Promise<ComplianceInputs['backup']> {
+async function backup(config: ComplianceSettings, root: string, now: Date): Promise<ComplianceInputs['backup']> {
   const { resolveBackupDestination } = await import('./database-backup')
   const { resolveBackupKey } = await import('./backup-encryption')
   const message = (error: unknown): string => error instanceof Error ? error.message : String(error)
@@ -154,7 +200,7 @@ async function backup(config: Loose, root: string, now: Date): Promise<Complianc
   const configured = process.env.DB_BACKUP_DESTINATION ?? config.database?.backups?.destination
   let destination: Pick<ComplianceInputs['backup'], 'destination' | 'invalid'>
   try {
-    destination = { destination: resolveBackupDestination(config.database, process.env) ? String(configured).trim() : null }
+    destination = { destination: resolveBackupDestination(config.database as Parameters<typeof resolveBackupDestination>[0], process.env) ? String(configured).trim() : null }
   }
   catch (error) {
     destination = { destination: String(configured).trim(), invalid: message(error) }
@@ -162,7 +208,7 @@ async function backup(config: Loose, root: string, now: Date): Promise<Complianc
 
   let key: Pick<ComplianceInputs['backup'], 'key' | 'keyInvalid'>
   try {
-    const resolved = resolveBackupKey(config.database, process.env)
+    const resolved = resolveBackupKey(config.database as Parameters<typeof resolveBackupKey>[0], process.env)
     key = { key: resolved ? { id: resolved.id } : null }
   }
   catch (error) {
@@ -190,40 +236,40 @@ async function backup(config: Loose, root: string, now: Date): Promise<Complianc
 }
 
 /** Every enabled model, with app definitions taking precedence as they do at boot. */
-async function loadComplianceModels(root: string): Promise<Loose[]> {
+async function loadComplianceModels(root: string): Promise<ComplianceModelDef[]> {
   const { loadEveryModel } = await import('@stacksjs/orm/model-registry')
   const { frameworkModelFeature } = await import('@stacksjs/orm')
   const { feature } = await import('@stacksjs/config')
   const { path } = await import('@stacksjs/path')
   const models = await loadEveryModel({ defaultsRoot: path.defaultsPath('app/Models'), userRoot: join(root, 'app/Models') })
 
-  return Object.values(models)
-    .filter((model: Loose) => {
+  return (Object.values(models) as unknown as ComplianceModelDef[])
+    .filter((model) => {
       // A framework model whose feature is off never loads, so its table holds no accounts.
-      const gate = frameworkModelFeature(model.name)
+      const gate = frameworkModelFeature(String(model.name))
       return gate === undefined || feature(gate)
     })
-    .sort((a: Loose, b: Loose) => String(a.name).localeCompare(String(b.name)))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)))
 }
 
 /** Every loaded model with `useAuth`, used by the authentication evidence collector. */
-export async function loadIdentityModels(root: string): Promise<Loose[]> {
+export async function loadIdentityModels(root: string): Promise<ComplianceModelDef[]> {
   return (await loadComplianceModels(root)).filter(model => model.traits?.useAuth)
 }
 
-async function identityModels(models: Loose[]): Promise<ComplianceInputs['identityModels']> {
+async function identityModels(models: ComplianceModelDef[]): Promise<ComplianceInputs['identityModels']> {
   const { resolveAuditOptions } = await import('@stacksjs/orm/traits/audit')
   return models.filter(model => model.traits?.useAuth).map((model) => {
-    const audit = model.traits.useAudit
+    const audit = model.traits?.useAudit
     return {
       name: String(model.name),
-      audit: Boolean(audit) && resolveAuditOptions(audit).enabled?.() !== false,
-      activityLog: Boolean(model.traits.useActivityLog),
+      audit: Boolean(audit) && resolveAuditOptions(audit as Parameters<typeof resolveAuditOptions>[0]).enabled?.() !== false,
+      activityLog: Boolean(model.traits?.useActivityLog),
     }
   })
 }
 
-async function sensitiveFields(models: Loose[], scrubEnabled: boolean): Promise<ComplianceInputs['sensitiveFields']> {
+async function sensitiveFields(models: ComplianceModelDef[], scrubEnabled: boolean): Promise<ComplianceInputs['sensitiveFields']> {
   const { auditsModelReads } = await import('@stacksjs/orm/traits/audit')
   const { isScrubField } = await import('@stacksjs/logging')
   return models.flatMap(model =>
@@ -237,7 +283,7 @@ async function sensitiveFields(models: Loose[], scrubEnabled: boolean): Promise<
         encrypted: flags.encrypted === true,
         hidden: flags.hidden === true,
         personal: Boolean(flags.personal),
-        readAudited: auditsModelReads(model),
+        readAudited: auditsModelReads(model as Parameters<typeof auditsModelReads>[0]),
         searchExcluded: model._isStacksModel === true || !model.traits?.useSearch,
         logRedacted: scrubEnabled && isScrubField(field),
       }]
@@ -342,7 +388,7 @@ async function gatherCloudComplianceInputs(
     return { environment, synthesisError: 'No config/cloud.ts file found in this project.' }
 
   try {
-    const mod = await import(file) as { tsCloud?: Record<string, any> }
+    const mod = await import(file) as { tsCloud?: Record<string, unknown> & { environments?: Record<string, unknown> } }
     const { declaredEnvironmentName, withDeployedEnvironmentNames } = await import('@stacksjs/env/environment-names')
     const raw = withDeployedEnvironmentNames(mod.tsCloud)
     if (!raw || typeof raw !== 'object')
@@ -358,7 +404,7 @@ async function gatherCloudComplianceInputs(
       import('@stacksjs/ts-cloud'),
       import('@stacksjs/cloud'),
     ])
-    const generator = new InfrastructureGenerator({ config: withComplianceDefaults(cloudConfig as any), environment: name })
+    const generator = new InfrastructureGenerator({ config: withComplianceDefaults(cloudConfig as unknown as Parameters<typeof withComplianceDefaults>[0]), environment: name })
     const template = JSON.parse(generator.generate().toJSON()) as Record<string, unknown>
     return { environment, template }
   }
@@ -371,7 +417,7 @@ async function gatherCloudComplianceInputs(
 export async function gatherComplianceInputs(root: string, options: GatherComplianceOptions = {}): Promise<ComplianceInputs> {
   const { config, overridesReady } = await import('@stacksjs/config')
   await overridesReady
-  const settings = config as unknown as Loose
+  const settings = config as unknown as ComplianceSettings
   const { resolveAuditRetentionDays, resolveRetentionDays } = await import('@stacksjs/logging/retention')
   const { idleTimeoutMs, sessionLifetimeMs } = await import('@stacksjs/auth/session-policy')
   const { mfaRequirement } = await import('@stacksjs/auth/mfa-policy')
@@ -390,7 +436,7 @@ export async function gatherComplianceInputs(root: string, options: GatherCompli
   let policy: ComplianceInputs['auth']['passwordPolicy'] = { minLength: 8, breached: false, history: 0 }
   let passwordPolicyInvalid: string | undefined
   try {
-    const read = passwordPolicy(settings.auth)
+    const read = passwordPolicy(settings.auth as Parameters<typeof passwordPolicy>[0])
     policy = { minLength: read.minLength, breached: read.breached === false ? false : new URL(read.breached.endpoint).host, history: read.history }
   }
   catch (error) {
@@ -399,13 +445,13 @@ export async function gatherComplianceInputs(root: string, options: GatherCompli
   // What the logger redacts, read the way it applies config/logging.ts
   // (stacksjs/stacks#3612).
   const { readScrubSettings } = await import('@stacksjs/logging/scrub')
-  const scrub = readScrubSettings(settings.logging?.scrub)
+  const scrub = readScrubSettings(settings.logging?.scrub as Parameters<typeof readScrubSettings>[0])
   // The longest an API key may live, the same way (stacksjs/stacks#3607).
   const { apiKeyMaxLifetimeMs } = await import('@stacksjs/auth/api-key-policy')
   let apiKeyMaxLifetime = 0
   let apiKeyMaxLifetimeInvalid: string | undefined
   try {
-    apiKeyMaxLifetime = apiKeyMaxLifetimeMs(settings.auth)
+    apiKeyMaxLifetime = apiKeyMaxLifetimeMs(settings.auth as Parameters<typeof apiKeyMaxLifetimeMs>[0])
   }
   catch (error) {
     apiKeyMaxLifetimeInvalid = error instanceof Error ? error.message : String(error)
@@ -421,8 +467,8 @@ export async function gatherComplianceInputs(root: string, options: GatherCompli
     // what a new password must meet (stacksjs/stacks#3604), and how long
     // an API key may live (stacksjs/stacks#3607).
     auth: {
-      idleTimeoutMs: idleTimeoutMs(settings.auth),
-      sessionLifetimeMs: sessionLifetimeMs(settings.auth),
+      idleTimeoutMs: idleTimeoutMs(settings.auth as Parameters<typeof idleTimeoutMs>[0]),
+      sessionLifetimeMs: sessionLifetimeMs(settings.auth as Parameters<typeof sessionLifetimeMs>[0]),
       mfaRequired,
       ...(mfaInvalid ? { mfaInvalid } : {}),
       passwordPolicy: policy,
@@ -436,9 +482,9 @@ export async function gatherComplianceInputs(root: string, options: GatherCompli
     gdpr: await gdprDeclarations(root),
     backup: await backup(settings, root, new Date()),
     logRedaction: { enabled: scrub.enabled, keys: scrub.keys.map(String), ignored: scrub.ignored },
-    logRetentionDays: resolveRetentionDays({ env: process.env.LOG_RETENTION_DAYS, cfg: settings.logging?.retentionDays }),
+    logRetentionDays: resolveRetentionDays({ env: process.env.LOG_RETENTION_DAYS, cfg: settings.logging?.retentionDays as number | undefined }),
     // What the daily audit prune uses: the app's profile, not a --profile override.
-    auditRetentionDays: await resolveAuditRetentionDays({ env: process.env.AUDIT_RETENTION_DAYS, cfg: settings.logging?.auditRetentionDays }),
+    auditRetentionDays: await resolveAuditRetentionDays({ env: process.env.AUDIT_RETENTION_DAYS, cfg: settings.logging?.auditRetentionDays as number | undefined }),
     committedEnv: await committedEnv(root),
     ...(options.cloud ? { cloud: await gatherCloudComplianceInputs(root, options.environment ?? 'production') } : {}),
   }

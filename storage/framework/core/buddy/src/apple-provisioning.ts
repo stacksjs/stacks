@@ -127,9 +127,16 @@ export interface ReconcileAppleResourcesResult {
   artifacts: AppleProvisioningArtifacts
 }
 
+export interface AppleApiResource {
+  id: string
+  type?: string
+  attributes?: Record<string, unknown>
+  relationships?: Record<string, unknown>
+}
+
 export interface AppleProvisioningClient {
-  request: <T = any>(path: string, init?: RequestInit) => Promise<T>
-  pages: (path: string, signal?: AbortSignal) => Promise<any[]>
+  request: <T = { data?: AppleApiResource }>(path: string, init?: RequestInit) => Promise<T>
+  pages: (path: string, signal?: AbortSignal) => Promise<AppleApiResource[]>
 }
 
 export interface ReconcileAppleResourcesOptions {
@@ -668,7 +675,7 @@ export async function reconcileAppleSigningResources(
   let appDistributionCertId: string | null = null
 
   for (const spec of certSpecs) {
-    const matching = certRows.filter(row => spec.compatibleTypes.includes(row?.attributes?.certificateType))
+    const matching = certRows.filter(row => spec.compatibleTypes.includes(row?.attributes?.certificateType as AppleCertificateType))
     const evaluated = matching.map((row) => {
       const content = typeof row?.attributes?.certificateContent === 'string' ? row.attributes.certificateContent : undefined
       const sha1 = certificateSha1(content)
@@ -802,7 +809,7 @@ export async function reconcileAppleSigningResources(
   // 4. Reconcile Provisioning Profile
   let profile: AppleProfilePlan
   const staleManagedIds: string[] = []
-  let reusedProfile: { row: any, diag: AppleExpiryDiagnostic } | null = null
+  let reusedProfile: { row: AppleApiResource, diag: AppleExpiryDiagnostic } | null = null
 
   if (bundleIdentifier.id) {
     const profileRows = await wrapCall(() =>

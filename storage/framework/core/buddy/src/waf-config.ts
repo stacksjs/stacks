@@ -1,4 +1,5 @@
 import type { SecurityConfig } from '@stacksjs/types'
+import type { TsCloudConfig } from './commands/deploy'
 import { DEFAULT_ALLOWED_METHODS } from '@stacksjs/waf'
 
 /**
@@ -12,9 +13,9 @@ import { DEFAULT_ALLOWED_METHODS } from '@stacksjs/waf'
 
 type WafSettings = NonNullable<NonNullable<SecurityConfig['waf']>>
 
-export interface AppliedWaf {
+export interface AppliedWaf<TConfig = TsCloudConfig | undefined> {
   /** The ts-cloud config to deploy with (a copy; the input is not mutated). */
-  config: any
+  config: TConfig
   warnings: string[]
 }
 
@@ -24,7 +25,7 @@ const COMPUTE_FIELDS = ['mode', 'paranoiaLevel', 'inboundThreshold', 'outboundTh
 const AWS_UNSUPPORTED = ['paranoiaLevel', 'inboundThreshold', 'outboundThreshold', 'maxBodyBytes', 'bypassPaths', 'exclusions', 'forward', 'allowedMethods'] as const
 const IN_PROCESS_ONLY = ['maxHeaderCount', 'maxHeaderBytes', 'maxRequestTargetBytes', 'refusal'] as const
 
-export function applySecurityWaf(tsCloudConfig: any, waf: WafSettings | undefined, provider: string): AppliedWaf {
+export function applySecurityWaf<TConfig extends TsCloudConfig | undefined>(tsCloudConfig: TConfig, waf: WafSettings | undefined, provider: string): AppliedWaf<TConfig> {
   const warnings: string[] = []
   if (!tsCloudConfig || !waf)
     return { config: tsCloudConfig, warnings }
@@ -40,8 +41,8 @@ export function applySecurityWaf(tsCloudConfig: any, waf: WafSettings | undefine
     return { config: tsCloudConfig, warnings }
   }
 
-  const config = structuredClone(tsCloudConfig)
-  const compute = ((config.infrastructure ??= {}).compute ??= {})
+  const config = structuredClone(tsCloudConfig) as NonNullable<TConfig>
+  const compute = ((config.infrastructure ??= {}).compute ??= {}) as Record<string, unknown>
   const explicit = compute.waf
 
   if (explicit === false) {
@@ -58,7 +59,7 @@ export function applySecurityWaf(tsCloudConfig: any, waf: WafSettings | undefine
     if (waf[key] !== undefined)
       fromSecurity[key] = structuredClone(waf[key])
   }
-  const overrides = explicit && typeof explicit === 'object' ? explicit : {}
+  const overrides = (explicit && typeof explicit === 'object' ? explicit : {}) as Record<string, unknown>
   const overridden = Object.keys(overrides).filter(key => key in fromSecurity && JSON.stringify(overrides[key]) !== JSON.stringify(fromSecurity[key]))
   if (overridden.length > 0)
     warnings.push(`security.waf: config/cloud.ts infrastructure.compute.waf overrides ${overridden.join(', ')}.`)

@@ -487,7 +487,7 @@ export async function startProductionServer(options?: { port?: string | number, 
           log.info(`Render cache warmed: ${warmed} of ${total} sitemap pages in ${ms} ms${failed ? ` (${failed} left for their first visitor)` : ''}`)
       }).catch(error => log.warn(`Render cache prewarm failed: ${error instanceof Error ? error.message : error}`))
 
-      await stxServe({
+      const stxServeOptions: Parameters<typeof stxServe>[0] & Record<string, unknown> = {
         ...serverRequestBodyOptions(config.server?.maxRequestBodySize),
         idleTimeout: timeouts.idleTimeout,
         patterns: viewPatterns.patterns,
@@ -546,9 +546,9 @@ export async function startProductionServer(options?: { port?: string | number, 
         }),
         // `config/server.ts#render`. Unset keys leave stx's defaults.
         ...renderAdmissionOptions(config.server?.render),
-        ...(stxModule && { stxModule }),
-        ...(i18nConfig && { i18n: i18nConfig }),
-        ...(siteConfig?.url && { site: siteConfig }),
+        ...(stxModule ? { stxModule } : {}),
+        ...(i18nConfig ? { i18n: i18nConfig } : {}),
+        ...(siteConfig?.url ? { site: siteConfig } : {}),
         // `config/server.ts#domains`: hosts whose home page is a page of the
         // site, routed by stx itself so the page and its params are the ones
         // its own path would give.
@@ -847,7 +847,8 @@ export async function startProductionServer(options?: { port?: string | number, 
           finishRequestCapture(req, finished ?? response)
           return inspect(finished)
         }),
-      })
+      }
+      await stxServe(stxServeOptions)
 
   log.success(`Production server listening on http://0.0.0.0:${port}`)
 }
@@ -1068,7 +1069,21 @@ export function applyDocumentCacheControl(
  * which meant a directory nobody tracks decided what the production server
  * ran. See stacksjs/stacks#2369 for what that cost.
  */
-async function resolveVendoredStxModule(): Promise<any | undefined> {
+interface StxSiteI18nConfig {
+  locales: string[]
+  defaultLocale?: string
+  labels?: Record<string, string>
+  pickerSelector?: string
+  [key: string]: unknown
+}
+
+type StxResolvedI18n = NonNullable<ReturnType<VendoredStxModule['resolveI18n']>>
+type StxSiteConfig = Parameters<VendoredStxModule['resolveI18n']>[0] & {
+  i18n?: StxSiteI18nConfig
+}
+type VendoredStxModule = typeof import('@stacksjs/stx')
+
+async function resolveVendoredStxModule(): Promise<VendoredStxModule | undefined> {
   const source = resolveStxSource({ value: process.env.STACKS_STX_SRC })
   if (source.kind === 'missing') {
     // See the BUN_PLUGIN_STX_SRC branch above: `log.error` then
@@ -1080,7 +1095,7 @@ async function resolveVendoredStxModule(): Promise<any | undefined> {
   }
   if (source.kind === 'override') {
     log.warn(`Rendering through ${source.path} instead of the installed @stacksjs/stx.`)
-    return await import(source.path)
+    return await import(source.path) as VendoredStxModule
   }
 
   try {
@@ -1090,9 +1105,9 @@ async function resolveVendoredStxModule(): Promise<any | undefined> {
   return undefined
 }
 
-function fallbackI18nFromSite(site: any) {
+function fallbackI18nFromSite(site: StxSiteConfig & { i18n: StxSiteI18nConfig }): StxResolvedI18n {
   const locales: string[] = site.i18n.locales
-  const defaultLocale = site.i18n.defaultLocale ?? locales[0]
+  const defaultLocale = site.i18n.defaultLocale ?? locales[0] ?? 'en'
   return {
     locales,
     defaultLocale,
@@ -1110,11 +1125,11 @@ function fallbackI18nFromSite(site: any) {
  * candidate list: two lists that were supposed to agree is how one of them
  * ends up pointing somewhere the other does not.
  */
-async function resolveSiteI18n(site: any): Promise<any> {
+async function resolveSiteI18n(site: StxSiteConfig & { i18n: StxSiteI18nConfig }): Promise<StxResolvedI18n> {
   try {
     const resolved = await resolveVendoredStxModule()
-    if (typeof (resolved)?.resolveI18n === 'function') {
-      const i18n = (resolved).resolveI18n(site, process.cwd())
+    if (typeof resolved?.resolveI18n === 'function') {
+      const i18n = resolved.resolveI18n(site, process.cwd())
       if (i18n)
         return i18n
     }
@@ -1123,19 +1138,19 @@ async function resolveSiteI18n(site: any): Promise<any> {
   return fallbackI18nFromSite(site)
 }
 
-async function loadStxSiteConfig(): Promise<{ site?: any, i18n?: any }> {
+async function loadStxSiteConfig(): Promise<{ site?: StxSiteConfig, i18n?: StxResolvedI18n }> {
   const sitePath = siteConfigPath()
   if (!existsSync(sitePath))
     return {}
 
   try {
-    const mod = await import(sitePath)
+    const mod = await import(sitePath) as { default?: StxSiteConfig, site?: StxSiteConfig, config?: StxSiteConfig }
     const site = mod.default ?? mod.site ?? mod.config
     if (!site)
       return {}
     if (!site.i18n)
       return { site }
-    const i18n = await resolveSiteI18n(site)
+    const i18n = await resolveSiteI18n(site as StxSiteConfig & { i18n: StxSiteI18nConfig })
     return { site, i18n }
   }
   catch { /* no site config */ }

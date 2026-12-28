@@ -353,28 +353,31 @@ export function resolvePrivateCloudOverlay(options: PrivateCloudOverlayOptions =
 }
 
 /** Apply a resolved private host overlay onto a loaded `tsCloud` config without mutating the input. */
-export function applyPrivateCloudOverlay<T extends Record<string, any>>(
+export function applyPrivateCloudOverlay<T extends Record<string, unknown>>(
   tsCloud: T,
   overlay: PrivateCloudOverlay | null,
 ): T {
   if (!overlay)
     return tsCloud
 
-  const next: Record<string, any> = { ...tsCloud }
+  const next: Record<string, unknown> = { ...tsCloud }
 
   if (overlay.cloud?.attachTo) {
-    next.cloud = { ...(tsCloud.cloud ?? {}), attachTo: overlay.cloud.attachTo }
+    const baseCloud = (tsCloud.cloud && typeof tsCloud.cloud === 'object' ? tsCloud.cloud : {}) as Record<string, unknown>
+    next.cloud = { ...baseCloud, attachTo: overlay.cloud.attachTo }
   }
 
   if (overlay.notifications) {
-    next.notifications = { ...(tsCloud.notifications ?? {}), ...overlay.notifications }
+    const baseNotifications = (tsCloud.notifications && typeof tsCloud.notifications === 'object' ? tsCloud.notifications : {}) as Record<string, unknown>
+    next.notifications = { ...baseNotifications, ...overlay.notifications }
   }
 
   if (overlay.infrastructure?.compute) {
-    const baseCompute = (tsCloud.infrastructure?.compute ?? {}) as Record<string, any>
+    const baseInfra = (tsCloud.infrastructure && typeof tsCloud.infrastructure === 'object' ? tsCloud.infrastructure : {}) as Record<string, unknown>
+    const baseCompute = (baseInfra.compute && typeof baseInfra.compute === 'object' ? baseInfra.compute : {}) as Record<string, unknown>
     const mergedCompute = mergeCompute(baseCompute as PrivateComputeOverlay, overlay.infrastructure.compute)
     next.infrastructure = {
-      ...(tsCloud.infrastructure ?? {}),
+      ...baseInfra,
       compute: { ...baseCompute, ...mergedCompute },
     }
   }

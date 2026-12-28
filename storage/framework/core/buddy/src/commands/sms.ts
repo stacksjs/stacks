@@ -64,26 +64,29 @@ export function sms(buddy: CLI): void {
         const { getSmsInfrastructureStatus } = await import('@stacksjs/ts-cloud')
 
         const appName = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
-        const status: any = await withTimeout(
+        const status = await withTimeout(
           getSmsInfrastructureStatus({
             region: process.env.AWS_REGION || 'us-east-1',
             accountName: appName,
           }),
-          30000
-        )
+          30000,
+        ) as Awaited<ReturnType<typeof getSmsInfrastructureStatus>> & {
+          phoneNumbers?: Array<{ phoneNumber: string, status: string, twoWayEnabled?: boolean, capabilities?: string[] }>
+        }
+        const statusPhoneNumbers = status.phoneNumbers ?? []
 
         // Phone Numbers
         console.log('Phone Numbers:')
-        if (status.phoneNumbers.length === 0) {
+        if (statusPhoneNumbers.length === 0) {
           console.log('  No phone numbers provisioned')
           console.log('  Run `buddy sms:setup` to provision a phone number')
         }
         else {
-          for (const phone of status.phoneNumbers) {
+          for (const phone of statusPhoneNumbers) {
             console.log(`  ${phone.phoneNumber}`)
             console.log(`    Status: ${phone.status}`)
             console.log(`    Two-Way: ${phone.twoWayEnabled ? 'Enabled' : 'Disabled'}`)
-            console.log(`    Capabilities: ${phone.capabilities.join(', ') || 'N/A'}`)
+            console.log(`    Capabilities: ${phone.capabilities?.join(', ') || 'N/A'}`)
           }
         }
 
@@ -110,7 +113,7 @@ export function sms(buddy: CLI): void {
           console.log('   Or visit AWS Console > End User Messaging > SMS > Request production access')
         }
 
-        if (status.phoneNumbers.some((p: any) => p.status === 'PENDING')) {
+        if (statusPhoneNumbers.some(p => p.status === 'PENDING')) {
           console.log('\n⏳ Note: Phone number verification can take 24-72 hours for toll-free numbers')
         }
       }
@@ -122,8 +125,8 @@ export function sms(buddy: CLI): void {
           const { SmsVoiceClient } = await import('@stacksjs/ts-cloud')
           const smsClient = new SmsVoiceClient(process.env.AWS_REGION || 'us-east-1')
 
-          const phoneNumbers: any = await withTimeout(smsClient.describePhoneNumbers({}))
-          const activeNumbers = phoneNumbers.PhoneNumbers?.filter((p: any) => p.Status === 'ACTIVE' || p.Status === 'PENDING')
+          const phoneNumbers = await withTimeout(smsClient.describePhoneNumbers({}))
+          const activeNumbers = phoneNumbers.PhoneNumbers?.filter(p => p.Status === 'ACTIVE' || p.Status === 'PENDING')
 
           if (activeNumbers && activeNumbers.length > 0) {
             console.log('\n✅ SMS Service Active (End User Messaging)')
@@ -172,15 +175,15 @@ export function sms(buddy: CLI): void {
         if (!originationNumber) {
           const { SmsVoiceClient } = await import('@stacksjs/ts-cloud')
           const pinpointV2 = new SmsVoiceClient(process.env.AWS_REGION || 'us-east-1')
-          const phoneNumbers: any = await withTimeout(pinpointV2.describePhoneNumbers({}))
-          const activePhone = phoneNumbers.PhoneNumbers?.find((p: any) => p.Status === 'ACTIVE')
+          const phoneNumbers = await withTimeout(pinpointV2.describePhoneNumbers({}))
+          const activePhone = phoneNumbers.PhoneNumbers?.find(p => p.Status === 'ACTIVE')
           originationNumber = activePhone?.PhoneNumber
         }
 
         // Handle template if specified
         let finalMessage = msg
         if (options?.template && smsConfig?.templates) {
-          const template = smsConfig.templates.find((t: any) => t.name === options.template)
+          const template = smsConfig.templates.find(t => t.name === options.template)
           if (template) {
             finalMessage = template.body
             console.log(`Using template: ${options.template}`)
@@ -193,7 +196,7 @@ export function sms(buddy: CLI): void {
         // `body` and `from`, which is what SendSmsOptions declares. This sent
         // `message` and `originationNumber`, neither of which the API reads -
         // so the text arrived empty and the origination number was ignored.
-        const result: any = await withTimeout(smsClient.send({
+        const result = await withTimeout(smsClient.send({
           to: phone,
           body: finalMessage,
           from: originationNumber,
@@ -271,7 +274,7 @@ export function sms(buddy: CLI): void {
         console.log('Setting up SMS infrastructure...\n')
         const { createSmsInfrastructure } = await import('@stacksjs/ts-cloud')
 
-        const result: any = await withTimeout(
+        const result = await withTimeout(
           createSmsInfrastructure({
             enabled: smsConfig.enabled,
             // `'sns'`, which is what this function builds - it provisions the
@@ -292,9 +295,10 @@ export function sms(buddy: CLI): void {
         )
 
         if (result.success) {
+          const setupResult = result as typeof result & { phoneNumber?: string, phoneNumberStatus?: string }
           console.log('\n✅ SMS infrastructure setup complete!\n')
-          if (result.phoneNumber) {
-            console.log(`  Phone Number: ${result.phoneNumber} (${result.phoneNumberStatus})`)
+          if (setupResult.phoneNumber) {
+            console.log(`  Phone Number: ${setupResult.phoneNumber} (${setupResult.phoneNumberStatus ?? 'unknown'})`)
           }
           if (result.twoWayTopicArn) {
             console.log(`  Two-Way Topic: ${result.twoWayTopicArn}`)
@@ -350,7 +354,7 @@ export function sms(buddy: CLI): void {
           const { SmsVoiceClient } = await import('@stacksjs/ts-cloud')
         const smsClient = new SmsVoiceClient(process.env.AWS_REGION || 'us-east-1')
 
-        const result: any = await withTimeout(smsClient.addSandboxPhone(phone), 30000)
+        const result = await withTimeout(smsClient.addSandboxPhone(phone), 30000)
 
         if (result.status === 'VERIFIED') {
           console.log('✅ Phone is already verified!')
@@ -365,7 +369,8 @@ export function sms(buddy: CLI): void {
         }
         else {
           console.log('❓ Unexpected status:', result.status)
-          console.log('   Message:', result.message)
+          if ('message' in result && result.message)
+            console.log('   Message:', result.message)
         }
       }
       catch (error: unknown) {
@@ -389,7 +394,7 @@ export function sms(buddy: CLI): void {
           const { SmsVoiceClient } = await import('@stacksjs/ts-cloud')
         const smsClient = new SmsVoiceClient(process.env.AWS_REGION || 'us-east-1')
 
-        const result: any = await withTimeout(smsClient.verifySandboxPhone(id, code), 30000)
+        const result = await withTimeout(smsClient.verifySandboxPhone(id, code), 30000)
 
         if (result.success) {
           console.log('✅ Phone verified successfully!')
@@ -399,7 +404,8 @@ export function sms(buddy: CLI): void {
         }
         else {
           console.error('❌ Verification failed')
-          console.error(`   Error: ${result.message}`)
+          if ('message' in result && result.message)
+            console.error(`   Error: ${result.message}`)
           console.log('\n💡 Make sure you entered the correct 6-digit code.')
           console.log('   Run `buddy sms:add-phone <phone>` to resend the code.')
           process.exit(1)
@@ -422,7 +428,7 @@ export function sms(buddy: CLI): void {
           const { SmsVoiceClient } = await import('@stacksjs/ts-cloud')
         const smsClient = new SmsVoiceClient(process.env.AWS_REGION || 'us-east-1')
 
-        const phones: any = await withTimeout(smsClient.listSandboxPhones(), 30000)
+        const phones = await withTimeout(smsClient.listSandboxPhones(), 30000)
 
         if (phones.length === 0) {
           console.log('No verified sandbox numbers yet.')

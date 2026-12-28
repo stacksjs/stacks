@@ -464,7 +464,7 @@ export class GooglePlayPublisher {
     return `Bearer ${this.token}`
   }
 
-  private async request<T = any>(url: string, init: RequestInit = {}, packageName?: string): Promise<T> {
+  private async request<T = unknown>(url: string, init: RequestInit = {}, packageName?: string): Promise<T> {
     const headers: Record<string, string> = {
       Authorization: await this.authorization(),
       ...(init.headers as Record<string, string> | undefined),

@@ -32,8 +32,8 @@ export interface BuddyPlugin {
    * Plugin hooks
    */
   hooks?: {
-    beforeCommand?: (context: any) => void | Promise<void>
-    afterCommand?: (context: any) => void | Promise<void>
+    beforeCommand?: (context: { command?: unknown }) => void | Promise<void>
+    afterCommand?: (context: { command?: string, args?: unknown[] }) => void | Promise<void>
   }
 }
 
@@ -76,7 +76,7 @@ export interface BuddyConfig {
 interface ValidationError {
   path: string
   message: string
-  value?: any
+  value?: unknown
 }
 
 /**
@@ -131,7 +131,7 @@ export function validateConfig(config: unknown): ValidationError[] {
       })
     }
     else {
-      candidate.commands.forEach((cmd: any, index: number) => {
+      candidate.commands.forEach((cmd: unknown, index: number) => {
         if (typeof cmd !== 'function') {
           errors.push({
             path: `commands[${index}]`,
@@ -207,7 +207,7 @@ export function validateConfig(config: unknown): ValidationError[] {
       })
     }
     else {
-      candidate.plugins.forEach((plugin: any, index: number) => {
+      candidate.plugins.forEach((plugin: unknown, index: number) => {
         if (typeof plugin === 'string') {
           // String plugins are module paths, which is valid
           return
@@ -220,26 +220,27 @@ export function validateConfig(config: unknown): ValidationError[] {
           })
           return
         }
-        if (!plugin.name || typeof plugin.name !== 'string') {
+        const candidatePlugin = plugin as Record<string, unknown>
+        if (!candidatePlugin.name || typeof candidatePlugin.name !== 'string') {
           errors.push({
             path: `plugins[${index}].name`,
             message: 'Plugin must have a name property of type string',
-            value: plugin.name,
+            value: candidatePlugin.name,
           })
         }
-        if (!plugin.setup || typeof plugin.setup !== 'function') {
+        if (!candidatePlugin.setup || typeof candidatePlugin.setup !== 'function') {
           errors.push({
             path: `plugins[${index}].setup`,
             message: 'Plugin must have a setup function',
-            value: plugin.setup,
+            value: candidatePlugin.setup,
           })
         }
-        if (plugin.hooks !== undefined) {
-          if (typeof plugin.hooks !== 'object' || plugin.hooks === null) {
+        if (candidatePlugin.hooks !== undefined) {
+          if (typeof candidatePlugin.hooks !== 'object' || candidatePlugin.hooks === null) {
             errors.push({
               path: `plugins[${index}].hooks`,
               message: 'Plugin hooks must be an object',
-              value: plugin.hooks,
+              value: candidatePlugin.hooks,
             })
           }
         }
@@ -354,10 +355,10 @@ export async function loadPlugins(cli: CLI, config: BuddyConfig): Promise<void> 
         }
         if (plugin.hooks.afterCommand) {
           const afterHook = plugin.hooks.afterCommand
-          for (const cmd of (cli.commands ?? []) as Array<{ name?: string, commandAction?: (...args: any[]) => any }>) {
+          for (const cmd of (cli.commands ?? []) as Array<{ name?: string, commandAction?: (...args: unknown[]) => unknown }>) {
             if (typeof cmd.commandAction === 'function') {
               const originalAction = cmd.commandAction
-              cmd.commandAction = async (...actionArgs: any[]) => {
+              cmd.commandAction = async (...actionArgs: unknown[]) => {
                 const res = await originalAction(...actionArgs)
                 await afterHook({ command: cmd.name, args: actionArgs })
                 return res

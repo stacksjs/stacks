@@ -15,25 +15,25 @@ export interface ProtectableSite {
   start?: string
   auth?: SiteAuth
   healthCheck?: { path?: string, [key: string]: unknown }
-  env?: Record<string, any>
-  [key: string]: any
+  env?: Record<string, unknown>
+  [key: string]: unknown
 }
 
-type Sites = Record<string, any>
+type Sites = Record<string, ProtectableSite | null | undefined>
 
 /** `required`, as the config proxy types it. */
 type Required = boolean | readonly (string | undefined)[]
 
-export interface SiteProtectionOptions {
+export interface SiteProtectionOptions<TSite extends ProtectableSite = ProtectableSite> {
   /** The environment being deployed, as `buddy deploy` names it. */
   environment: string
   /** `config.security.passwordProtection`. */
   settings?: { password?: string, username?: string, required?: Required }
-  resolveSiteKind: (site: any) => DeploymentSiteKind
+  resolveSiteKind: (site: TSite) => DeploymentSiteKind
 }
 
-export interface SiteProtection {
-  sites: Sites
+export interface SiteProtection<TSite extends ProtectableSite = ProtectableSite> {
+  sites: Record<string, TSite | null | undefined>
   /** Why this deploy may not go out. Empty when it may. */
   problems: string[]
   /** The sites a visitor needs the password for. */
@@ -57,7 +57,7 @@ function runsStacksServer(site: ProtectableSite): boolean {
   return /runtime\/production\/|\bbuddy\b[^&|;]*\bserve\b/.test(text(site.start))
 }
 
-function healthReachable(site: ProtectableSite): ProtectableSite {
+function healthReachable<TSite extends ProtectableSite>(site: TSite): TSite {
   const path = text(site.healthCheck?.path)
   if (!path || path === HEALTH_PATH)
     return site
@@ -83,13 +83,16 @@ function healthReachable(site: ProtectableSite): ProtectableSite {
  * A site opts out with `auth: { enabled: false }`, or with an empty
  * `APP_ACCESS_PASSWORD` in its own `env`.
  */
-export function protectSites(sites: Sites, options: SiteProtectionOptions): SiteProtection {
+export function protectSites<TSite extends ProtectableSite>(
+  sites: Record<string, TSite | null | undefined>,
+  options: SiteProtectionOptions<TSite>,
+): SiteProtection<TSite> {
   const { environment, settings } = options
+  const result: SiteProtection<TSite> = { sites: {}, problems: [], protected: [], open: [] }
   const required = protectionRequired(settings?.required, environment)
-  const result: SiteProtection = { sites: {}, problems: [], protected: [], open: [] }
   let missing = false
 
-  for (const [name, site] of Object.entries(sites) as Array<[string, ProtectableSite | null | undefined]>) {
+  for (const [name, site] of Object.entries(sites) as Array<[string, TSite | null | undefined]>) {
     result.sites[name] = site
     if (!site)
       continue

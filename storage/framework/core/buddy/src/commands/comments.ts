@@ -90,7 +90,7 @@ export function commentsCommands(buddy: CLI): void {
       }
 
       const { db } = await import('@stacksjs/database/runtime')
-      let query = db.selectFrom('commentables') as any
+      let query = db.selectFrom('commentables')
       if (options.status)
         query = query.where('status', '=', options.status)
       if (options.type)

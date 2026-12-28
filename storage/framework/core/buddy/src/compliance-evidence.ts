@@ -18,7 +18,9 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { connect } from 'node:tls'
 
-type Loose = Record<string, any>
+import type { ComplianceSettings } from './compliance-inputs'
+
+type Loose = Record<string, unknown>
 
 export interface EvidenceOptions {
   /** The standard the bundle is collected against. */
@@ -78,7 +80,7 @@ async function passwordPolicies(root: string): Promise<Loose[]> {
   const { loadIdentityModels } = await import('./compliance-inputs')
   const policies: Loose[] = []
   for (const model of await loadIdentityModels(root)) {
-    const rules: Loose[] = model.attributes?.password?.validation?.rule?.rules ?? []
+    const rules = model.attributes?.password?.validation?.rule?.rules ?? []
     const param = (name: string): number | null => {
       const value = rules.find(rule => rule?.name === name)?.params?.[name]
       return typeof value === 'number' ? value : null
@@ -181,8 +183,8 @@ export function apiKeyLifetime(read: () => number, inUse: ComplianceInputs['apiK
   }
 }
 
-async function authentication(settings: Loose, root: string, inputs: ComplianceInputs): Promise<Loose> {
-  const auth: Loose = settings.auth ?? {}
+async function authentication(settings: ComplianceSettings, root: string, inputs: ComplianceInputs): Promise<Loose> {
+  const auth = settings.auth ?? {}
   const { apiKeyMaxLifetimeMs, authCookie, idleTimeoutMs, mfaRequirement, passwordPolicy, rememberMeAllowed, resolveBrowserSessionPolicy, sessionLifetimeMs } = await import('@stacksjs/auth')
   const browser = resolveBrowserSessionPolicy(false, auth as never)
   const remembered = resolveBrowserSessionPolicy(true, auth as never)
@@ -190,13 +192,13 @@ async function authentication(settings: Loose, root: string, inputs: ComplianceI
     // What the app enforces: config/auth.ts, else its compliance profile (stacksjs/stacks#3602).
     sessions: {
       // Null: no idle limit, so a session left open works for its whole lifetime.
-      idleTimeoutMinutes: minutes(idleTimeoutMs(auth)),
+      idleTimeoutMinutes: minutes(idleTimeoutMs(auth as Parameters<typeof idleTimeoutMs>[0])),
       // Null: no limit, so a session that keeps refreshing never has to sign in again.
-      sessionLifetimeMinutes: minutes(sessionLifetimeMs(auth)),
+      sessionLifetimeMinutes: minutes(sessionLifetimeMs(auth as Parameters<typeof sessionLifetimeMs>[0])),
       browserSessionMinutes: browser.lifetimeMs / 60_000,
       rememberedBrowserSessionMinutes: remembered.lifetimeMs / 60_000,
       // Whether a remember-me cookie can sign a person back in once their session ends.
-      rememberMe: rememberMeAllowed(auth),
+      rememberMe: rememberMeAllowed(auth as Parameters<typeof rememberMeAllowed>[0]),
       refreshTokens: browser.withRefreshToken,
       accessTokenMinutes: minutes(auth.tokenExpiry ?? 3_600_000),
       refreshTokenDays: Number(auth.refreshTokenExpiry ?? 30 * 86_400_000) / 86_400_000,
@@ -214,10 +216,10 @@ async function authentication(settings: Loose, root: string, inputs: ComplianceI
       secondsBetweenRequests: Number(auth.passwordReset?.throttle ?? 60),
     },
     // What a new password must meet: config/auth.ts, else the profile (stacksjs/stacks#3604).
-    passwordPolicy: newPasswordPolicy(() => passwordPolicy(auth)),
+    passwordPolicy: newPasswordPolicy(() => passwordPolicy(auth as Parameters<typeof passwordPolicy>[0])),
     passwords: await passwordPolicies(root),
     // The longest an API key may live: config/auth.ts, else the profile (stacksjs/stacks#3607).
-    apiKeys: apiKeyLifetime(() => apiKeyMaxLifetimeMs(auth), inputs.apiKeys),
+    apiKeys: apiKeyLifetime(() => apiKeyMaxLifetimeMs(auth as Parameters<typeof apiKeyMaxLifetimeMs>[0]), inputs.apiKeys),
   }
 }
 
@@ -304,7 +306,7 @@ async function ask(url: string): Promise<Response> {
   return await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) })
 }
 
-async function transport(settings: Loose, options: EvidenceOptions, now: Date): Promise<Loose> {
+async function transport(settings: ComplianceSettings, options: EvidenceOptions, now: Date): Promise<Loose> {
   const url = probeUrl(options.url ?? String(settings.app?.url ?? ''))
   const encrypted = url.protocol === 'https:'
   let tls: Loose | null = null
@@ -372,7 +374,7 @@ async function accessReviewExport(): Promise<Loose> {
   return { ...review, findings: accessReviewFindings(review) }
 }
 
-async function backups(settings: Loose, root: string, inputs: ComplianceInputs): Promise<Loose> {
+async function backups(settings: ComplianceSettings, root: string, inputs: ComplianceInputs): Promise<Loose> {
   const { newestBackupRecords } = await import('./compliance-inputs')
   const { dump, receipt } = await newestBackupRecords(settings, root)
   const backup = inputs.backup
@@ -403,9 +405,9 @@ async function auditLog(): Promise<Loose> {
   return { intact: !auditVerifyFailed(chains), chains }
 }
 
-async function retention(settings: Loose, profile: ComplianceStandard | false): Promise<Loose> {
+async function retention(settings: ComplianceSettings, profile: ComplianceStandard | false): Promise<Loose> {
   const { resolveProfileRetentionDays, resolveRetentionDays } = await import('@stacksjs/logging/retention')
-  const logging: Loose = settings.logging ?? {}
+  const logging: Record<string, unknown> = settings.logging ?? {}
   const whole = (value: unknown): boolean => typeof value === 'number' && Number.isInteger(value) && value >= 0
   const source = (envName: string, key: string, profiled: boolean): string => {
     const fromEnv = process.env[envName]
@@ -415,19 +417,19 @@ async function retention(settings: Loose, profile: ComplianceStandard | false): 
     return 'the default'
   }
   const profiled = async (setting: 'auditRetentionDays' | 'activityRetentionDays' | 'requestRetentionDays', envName: string) => ({
-    days: await resolveProfileRetentionDays(setting, { env: process.env[envName], cfg: logging[setting], profile }),
+    days: await resolveProfileRetentionDays(setting, { env: process.env[envName], cfg: logging[setting] as number | undefined, profile }),
     source: source(envName, setting, true),
   })
   return {
     note: 'Days each kind of record is kept before it is deleted; 0 keeps it forever.',
-    logFiles: { days: resolveRetentionDays({ env: process.env.LOG_RETENTION_DAYS, cfg: logging.retentionDays }), source: source('LOG_RETENTION_DAYS', 'retentionDays', false) },
+    logFiles: { days: resolveRetentionDays({ env: process.env.LOG_RETENTION_DAYS, cfg: logging.retentionDays as number | undefined }), source: source('LOG_RETENTION_DAYS', 'retentionDays', false) },
     auditRows: await profiled('auditRetentionDays', 'AUDIT_RETENTION_DAYS'),
     activityFeed: await profiled('activityRetentionDays', 'ACTIVITY_RETENTION_DAYS'),
     requestLog: await profiled('requestRetentionDays', 'REQUEST_RETENTION_DAYS'),
   }
 }
 
-async function processingRegister(): Promise<Loose> {
+async function processingRegister(): Promise<unknown> {
   const { buildProcessingRegister, gdprRetentionDefaults, loadGdprModels, resolveGdprPlan } = await import('@stacksjs/orm')
   const plan = resolveGdprPlan(await loadGdprModels(), { retentionDefaults: await gdprRetentionDefaults() })
   if (plan.problems.length > 0) {
@@ -440,7 +442,7 @@ async function processingRegister(): Promise<Loose> {
 export async function collectEvidence(root: string, options: EvidenceOptions): Promise<EvidenceBundle> {
   const { config, overridesReady } = await import('@stacksjs/config')
   await overridesReady
-  const settings = config as unknown as Loose
+  const settings = config as unknown as ComplianceSettings
   const { EVIDENCE_ITEMS, evidenceFile, runComplianceChecks } = await import('@stacksjs/compliance')
   const { gatherComplianceInputs } = await import('./compliance-inputs')
   const now = options.now ?? new Date()

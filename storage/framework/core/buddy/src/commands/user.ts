@@ -35,7 +35,25 @@ function generatePassword(): string {
  * fails on its first line. The app's own override wins over the framework
  * default, exactly as it does everywhere else.
  */
-async function loadUserModel(): Promise<any> {
+interface UserRecord {
+  id?: number | string
+  email?: string
+  name?: string | null
+  [key: string]: unknown
+}
+
+interface UserQueryBuilder {
+  first: () => Promise<UserRecord | undefined>
+  update: (values: Record<string, unknown>) => Promise<unknown>
+}
+
+interface UserModelLike {
+  where: (column: string, value: unknown) => UserQueryBuilder
+  create: (values: Record<string, unknown>) => Promise<unknown>
+  orderBy: (column: string) => { limit: (count: number) => { get: () => Promise<UserRecord[]> } }
+}
+
+async function loadUserModel(): Promise<UserModelLike> {
   const { existsSync } = await import('node:fs')
   const { join } = await import('node:path')
 
@@ -49,7 +67,7 @@ async function loadUserModel(): Promise<any> {
     if (!existsSync(candidate))
       continue
 
-    const loaded = (await import(candidate)).default
+    const loaded = (await import(candidate)).default as UserModelLike | undefined
     if (loaded?.where)
       return loaded
   }
@@ -60,7 +78,7 @@ async function loadUserModel(): Promise<any> {
   // `User.where` is a method on the model and so always defined - the probe
   // never decided anything. The import either resolves a model or it does not.
   if (User)
-    return User
+    return User as unknown as UserModelLike
 
   await log.error('Could not find a User model. Looked in app/Models, the framework defaults and @stacksjs/orm.')
   await log.flush()
@@ -76,12 +94,12 @@ export interface PasswordColumn {
 const usersTable: PasswordColumn = {
   async read(address) {
     const { db } = await import('@stacksjs/database')
-    const row = await (db as any).selectFrom('users').select(['password']).where('email', '=', address).executeTakeFirst()
+    const row = await db.selectFrom('users').select(['password']).where('email', '=', address).executeTakeFirst() as { password?: unknown } | undefined
     return String(row?.password ?? '')
   },
   async write(address, hash) {
     const { db } = await import('@stacksjs/database')
-    await (db as any).updateTable('users').set({ password: hash }).where('email', '=', address).execute()
+    await db.updateTable('users').set({ password: hash }).where('email', '=', address).execute()
   },
 }
 
@@ -183,7 +201,7 @@ export async function findNamedAccount(value: string): Promise<NamedAccount | un
   let row: Record<string, unknown> | undefined
   if (/^[1-9]\d*$/.test(named) && Number.isSafeInteger(Number(named))) {
     const { db } = await import('@stacksjs/database')
-    row = await (db as any).selectFrom('users').select(['id', 'email']).where('id', '=', Number(named)).executeTakeFirst()
+    row = await db.selectFrom('users').select(['id', 'email']).where('id', '=', Number(named)).executeTakeFirst() as Record<string, unknown> | undefined
   }
   else if (named.includes('@')) {
     const { findAuthUserRowByEmail } = await import('@stacksjs/auth')
@@ -211,7 +229,7 @@ const accountMarks: AccountMarkStore = {
   async verify(id) {
     const { db, sqlDateTime } = await import('@stacksjs/database')
     // Kept when it is already there: it says when the address was proven.
-    await (db as any).updateTable('users').set({ email_verified_at: sqlDateTime() }).where('id', '=', id).where('email_verified_at', 'is', null).execute()
+    await db.updateTable('users').set({ email_verified_at: sqlDateTime() }).where('id', '=', id).where('email_verified_at', 'is', null).execute()
   },
 }
 
@@ -386,7 +404,9 @@ export function user(buddy: CLI): void {
           // seed. Seeding first is idempotent.
           await seedDefaultRoles()
 
-          await Rbac.assignRole(account, options.role)
+          if (account?.id == null)
+            throw new Error('Could not resolve account id after creation.')
+          await Rbac.assignRole({ id: Number(account.id) }, options.role)
           log.success(`Assigned the ${options.role} role`)
         }
         catch (error) {
@@ -475,7 +495,7 @@ export function user(buddy: CLI): void {
       // It lists. It never changes or removes an account; what to do with
       // one is a person's decision.
       const { db } = await import('@stacksjs/database')
-      const rows = await (db as any).selectFrom('users').selectAll().orderBy('id').execute() as Array<Record<string, unknown>>
+      const rows = await db.selectFrom('users').selectAll().orderBy('id').execute() as Array<Record<string, unknown>>
       const suspects = await suspectAccounts(rows)
 
       if (options.json) {

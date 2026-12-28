@@ -101,7 +101,7 @@ export function renderReviewOsWorkflow(config: WorkflowConfig): string {
     const value = config.priorities?.[stage]
     return value === undefined ? {} : { priority: value }
   }
-  const jobs: Record<string, any> = {}
+  const jobs: Record<string, unknown> = {}
   for (const name of ['lint', 'typecheck', 'test', 'build']) jobs[name] = {
     'runs-on': config.runners.checks,
     'timeout-minutes': name === 'test' ? 90 : 30,

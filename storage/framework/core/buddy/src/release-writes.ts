@@ -61,9 +61,17 @@ export function releaseWritesCommand(): string {
   ].join(' ')
 }
 
+interface ReleaseWriteSite {
+  start?: unknown
+  preStart?: unknown[]
+  sharedPaths?: unknown[]
+  env?: Record<string, unknown>
+  [key: string]: unknown
+}
+
 /** A site ts-cloud runs as a process on the box: it has a start command. */
-function runsOnBox(site: any): boolean {
-  return !!site && typeof site.start === 'string'
+function runsOnBox(site: unknown): site is ReleaseWriteSite {
+  return Boolean(site && typeof site === 'object' && typeof (site as ReleaseWriteSite).start === 'string')
 }
 
 /**
@@ -71,9 +79,9 @@ function runsOnBox(site: any): boolean {
  * and bucket sites write nothing on the box, so they are left alone.
  * Idempotent.
  */
-export function applyReleaseWriteCheck<T extends Record<string, any>>(sites: T): T {
+export function applyReleaseWriteCheck<T extends Record<string, unknown>>(sites: T): T {
   const step = releaseWritesCommand()
-  const out: Record<string, any> = {}
+  const out: Record<string, unknown> = {}
   for (const [name, site] of Object.entries(sites)) {
     if (!runsOnBox(site)) {
       out[name] = site
@@ -88,7 +96,7 @@ export function applyReleaseWriteCheck<T extends Record<string, any>>(sites: T):
 }
 
 /** Does a site's sharedPaths keep `dir` (or a directory above it)? */
-function keeps(site: any, dir: string): boolean {
+function keeps(site: ReleaseWriteSite, dir: string): boolean {
   const declared: unknown[] = Array.isArray(site.sharedPaths) ? site.sharedPaths : []
   return declared.some((entry) => {
     const path = typeof entry === 'string' ? entry : (entry as { path?: unknown } | null)?.path
@@ -108,7 +116,7 @@ function keeps(site: any, dir: string): boolean {
  * `<release>/storage/app`. Read from each site's resolved env, after the
  * production env file is merged in.
  */
-export function releaseTreeStorageWarnings(sites: Record<string, any>): string[] {
+export function releaseTreeStorageWarnings(sites: Record<string, unknown>): string[] {
   const warnings: string[] = []
   for (const [name, site] of Object.entries(sites)) {
     if (!runsOnBox(site))

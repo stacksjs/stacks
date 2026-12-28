@@ -83,10 +83,10 @@ async function appUrl(): Promise<string | undefined> {
   // (stacksjs/stacks#2333).
   const { config, overridesReady } = await import('@stacksjs/config')
   await overridesReady.catch(() => {})
-  return (config as any)?.app?.url
+  return (config as { app?: { url?: string } })?.app?.url
 }
 
-async function database(): Promise<any> {
+async function database(): Promise<typeof import('@stacksjs/database/runtime').db> {
   const { db } = await import('@stacksjs/database/runtime')
   return db
 }
@@ -112,7 +112,7 @@ async function reportDatabaseError(err: unknown): Promise<never> {
 }
 
 /** The board a link files into, created only when asked for. */
-async function resolveBoard(db: any, ref: RowRef, create: boolean): Promise<number> {
+async function resolveBoard(db: Awaited<ReturnType<typeof database>>, ref: RowRef, create: boolean): Promise<number> {
   const query = db.selectFrom('boards').select(['id', 'name'])
   const found = ref.kind === 'id'
     ? await query.where('id', '=', ref.id).executeTakeFirst()

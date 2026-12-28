@@ -6,7 +6,16 @@ import { onUnknownSubcommand } from '@stacksjs/cli'
 import { getErrorMessage } from '@stacksjs/utils'
 import { reprocessInboundEmails } from '../email-reprocess'
 
-async function loadEmailConfig(): Promise<any> {
+interface InboxEmailSummary {
+  messageId?: string
+  from?: string
+  subject?: string
+  date?: string
+  path?: string
+  read?: boolean
+}
+
+async function loadEmailConfig() {
   const { email, overridesReady } = await import('@stacksjs/config')
   await overridesReady.catch(() => {})
   return email
@@ -211,7 +220,7 @@ export function email(buddy: CLI): void {
           name: emailConfig?.from?.name || 'Stacks',
           address: emailConfig?.from?.address || `hello@${(emailConfig)?.domain || process.env.MAIL_DOMAIN || process.env.APP_DOMAIN || 'example.com'}`,
         }
-        const result: any = await mail.send({
+        const result = await mail.send({
           to: [to],
           from,
           subject: `Test Email from ${appName}`,
@@ -222,7 +231,7 @@ export function email(buddy: CLI): void {
             <p>If you received this, your mail setup is working correctly!</p>
             <hr><p style="color:#666;font-size:12px;">Sent from ${from.address} via the '${driver}' mailer.</p>
           </body></html>`,
-        })
+        }) as { success?: boolean, message?: string, messageId?: string } | null | undefined
 
         if (result?.success === false)
           throw new Error(result?.message || 'send returned success=false')
@@ -353,7 +362,7 @@ export function email(buddy: CLI): void {
 
         const result = await withTimeout(cf.listStackResources(stackName))
         const emailResources = result.StackResourceSummaries?.filter(
-          (r: any) => r.LogicalResourceId.includes('Email') || r.LogicalResourceId.includes('Inbound') || r.LogicalResourceId.includes('Outbound')
+          r => r.LogicalResourceId.includes('Email') || r.LogicalResourceId.includes('Inbound') || r.LogicalResourceId.includes('Outbound'),
         ) || []
 
         if (emailResources.length === 0) {
@@ -372,7 +381,7 @@ export function email(buddy: CLI): void {
         // Get outputs
         const stacks = await withTimeout(cf.describeStacks({ stackName }))
         const outputs = stacks.Stacks?.[0]?.Outputs || []
-        const emailOutputs = outputs.filter((o: any) => o.OutputKey?.includes('Email'))
+        const emailOutputs = outputs.filter(o => o.OutputKey?.includes('Email'))
 
         if (emailOutputs.length > 0) {
           console.log('\nConfiguration:')
@@ -439,7 +448,7 @@ export function email(buddy: CLI): void {
               // v2 field name, so this read was always `undefined` and the
               // lookup below always found nothing.
               const matchingKey = listResult.objects?.find(
-                (obj: any) => obj.Key.includes(options!.raw!) && obj.Key.endsWith('/raw.eml')
+                obj => obj.Key.includes(options!.raw!) && obj.Key.endsWith('/raw.eml'),
               )
               if (matchingKey) {
                 rawContent = await withTimeout(s3.getObject(bucketName, matchingKey.Key))
@@ -476,14 +485,14 @@ export function email(buddy: CLI): void {
 
         // Strategy 1: Try reading inbox.json (EmailSDK structure)
         const inboxKey = `mailboxes/${domain}/${localPart}/inbox.json`
-        let inboxEmails: any[] = []
+        let inboxEmails: InboxEmailSummary[] = []
         let source = 'mailboxes'
 
         try {
           const inboxData = await withTimeout(s3.getObject(bucketName, inboxKey))
           if (inboxData) {
             try {
-              inboxEmails = JSON.parse(inboxData) as unknown[]
+              inboxEmails = JSON.parse(inboxData) as InboxEmailSummary[]
               source = 'mailboxes'
             }
             catch {
@@ -534,7 +543,7 @@ export function email(buddy: CLI): void {
                   date: headers.date || obj.LastModified || 'unknown',
                   path: obj.Key,
                 })
-              } catch (parseErr: any) {
+              } catch {
                 inboxEmails.push({
                   messageId: obj.Key.split('/').pop() || obj.Key,
                   from: 'unknown',
@@ -544,8 +553,8 @@ export function email(buddy: CLI): void {
                 })
               }
             }
-          } catch (listErr: any) {
-            console.error('Error listing emails:', listErr.message)
+          } catch (listErr: unknown) {
+            console.error('Error listing emails:', getErrorMessage(listErr))
           }
         }
 
@@ -564,6 +573,7 @@ export function email(buddy: CLI): void {
 
         for (let i = 0; i < Math.min(inboxEmails.length, limit); i++) {
           const e = inboxEmails[i]
+          if (!e) continue
           const date = e.date ? new Date(e.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '?'
           const from = (e.from || '').substring(0, 20).padEnd(20)
           const subject = (e.subject || '').substring(0, 40)

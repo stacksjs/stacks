@@ -166,13 +166,14 @@ export function findModelFile(query: string, projectRoot: string = process.cwd()
   return null
 }
 
-function inferAttributeType(attr: Record<string, any>): string {
+function inferAttributeType(attr: Record<string, unknown>): string {
   if (typeof attr.type === 'string' && attr.type.trim())
     return attr.type.trim()
   if (typeof attr.cast === 'string' && attr.cast.trim())
     return attr.cast.trim()
 
-  const rule = attr.validation?.rule
+  const validation = attr.validation as { rule?: Record<string, unknown> } | undefined
+  const rule = validation?.rule
   if (rule && typeof rule === 'object') {
     if (typeof rule.name === 'string' && rule.name)
       return rule.name
@@ -180,7 +181,7 @@ function inferAttributeType(attr: Record<string, any>): string {
       return rule.type
     if (typeof rule._type === 'string' && rule._type)
       return rule._type
-    const ctor = rule.constructor?.name
+    const ctor = (rule as { constructor?: { name?: string } }).constructor?.name
     if (ctor && ctor !== 'Object')
       return ctor.replace(/Validator$/i, '').toLowerCase()
   }
@@ -191,22 +192,23 @@ function inferAttributeType(attr: Record<string, any>): string {
   return 'string'
 }
 
-function isRuleOptional(attr: Record<string, any>): boolean {
+function isRuleOptional(attr: Record<string, unknown>): boolean {
   if (typeof attr.nullable === 'boolean')
     return attr.nullable
-  const rule = attr.validation?.rule
+  const validation = attr.validation as { rule?: Record<string, unknown> } | undefined
+  const rule = validation?.rule
   if (!rule || typeof rule !== 'object')
     return true
   if (rule.isOptional === true || rule.isNullable === true)
     return true
   if (rule.isRequired === true)
     return false
-  if (Array.isArray(rule.rules) && rule.rules.some((r: any) => r?.name === 'required'))
+  if (Array.isArray(rule.rules) && rule.rules.some(r => typeof r === 'object' && r !== null && (r as { name?: unknown }).name === 'required'))
     return false
   return false
 }
 
-function extractRelationships(def: Record<string, any>): ModelRelationshipInfo[] {
+function extractRelationships(def: Record<string, unknown>): ModelRelationshipInfo[] {
   const list: ModelRelationshipInfo[] = []
 
   const addEntry = (kind: string, entry: unknown, keyHint?: string) => {
@@ -215,14 +217,14 @@ function extractRelationships(def: Record<string, any>): ModelRelationshipInfo[]
       return
     }
     if (entry && typeof entry === 'object') {
-      const obj = entry as Record<string, any>
+      const obj = entry as Record<string, unknown>
       const target = String(obj.model ?? obj.related ?? obj.table ?? keyHint ?? 'polymorphic')
       const detailParts: string[] = []
-      if (obj.foreignKey) detailParts.push(`fk=${obj.foreignKey}`)
-      if (obj.localKey) detailParts.push(`lk=${obj.localKey}`)
-      if (obj.pivotTable) detailParts.push(`pivot=${obj.pivotTable}`)
-      if (obj.through) detailParts.push(`through=${obj.through}`)
-      if (obj.morphName) detailParts.push(`morph=${obj.morphName}`)
+      if (obj.foreignKey) detailParts.push(`fk=${String(obj.foreignKey)}`)
+      if (obj.localKey) detailParts.push(`lk=${String(obj.localKey)}`)
+      if (obj.pivotTable) detailParts.push(`pivot=${String(obj.pivotTable)}`)
+      if (obj.through) detailParts.push(`through=${String(obj.through)}`)
+      if (obj.morphName) detailParts.push(`morph=${String(obj.morphName)}`)
       if (obj.orderBy) detailParts.push(`orderBy=${typeof obj.orderBy === 'string' ? obj.orderBy : JSON.stringify(obj.orderBy)}`)
       list.push({
         kind,
@@ -262,11 +264,11 @@ function extractRelationships(def: Record<string, any>): ModelRelationshipInfo[]
  * (or a `defineModel(...)` runtime object exposing `definition` / properties).
  */
 export function inspectModelDefinition(
-  rawModel: Record<string, any>,
+  rawModel: Record<string, unknown>,
   meta: { name: string, file: string, source: 'app' | 'default' },
 ): ModelInspection {
-  const def: Record<string, any> = (rawModel?.definition && typeof rawModel.definition === 'object')
-    ? rawModel.definition
+  const def: Record<string, unknown> = (rawModel?.definition && typeof rawModel.definition === 'object')
+    ? rawModel.definition as Record<string, unknown>
     : rawModel
 
   const name = String(def.name ?? meta.name)
@@ -275,7 +277,7 @@ export function inspectModelDefinition(
   const autoIncrement = def.autoIncrement !== false
 
   const rawAttrs = (def.attributes && typeof def.attributes === 'object')
-    ? def.attributes as Record<string, Record<string, any>>
+    ? def.attributes as Record<string, Record<string, unknown>>
     : {}
 
   const casts: Record<string, string> = {}
@@ -427,9 +429,9 @@ export function formatModelInspection(info: ModelInspection): string {
   return sections.join('\n')
 }
 
-async function loadModelModule(filePath: string): Promise<Record<string, any>> {
-  const mod = await import(pathToFileURL(filePath).href) as Record<string, any>
-  return mod.default ?? mod
+async function loadModelModule(filePath: string): Promise<Record<string, unknown>> {
+  const mod = await import(pathToFileURL(filePath).href) as Record<string, unknown>
+  return (mod.default && typeof mod.default === 'object' ? mod.default : mod) as Record<string, unknown>
 }
 
 export function model(buddy: CLI): void {
@@ -487,7 +489,7 @@ export function model(buddy: CLI): void {
       try {
         const { pruneAllModels } = await import('@stacksjs/orm')
 
-        let explicitModels: any[] | undefined
+        let explicitModels: NonNullable<Parameters<typeof pruneAllModels>[0]>['models']
         if (options.model) {
           const names = options.model.split(',').map(s => s.trim()).filter(Boolean)
           explicitModels = []
@@ -497,7 +499,7 @@ export function model(buddy: CLI): void {
               await log.error(`Model "${name}" could not be found.`)
               process.exit(ExitCode.FatalError)
             }
-            explicitModels.push(await loadModelModule(resolved.filePath))
+            explicitModels.push(await loadModelModule(resolved.filePath) as NonNullable<NonNullable<Parameters<typeof pruneAllModels>[0]>['models']>[number])
           }
         }
 

@@ -68,7 +68,7 @@ export function phone(buddy: CLI): void {
 
         const instances = await withTimeout(connect.listInstances({ MaxResults: 100 }))
         const instance = instances.InstanceSummaryList?.find(
-          (i: any) => i.InstanceAlias === instanceAlias
+          i => i.InstanceAlias === instanceAlias
         )
 
         if (instance) {
@@ -127,7 +127,7 @@ export function phone(buddy: CLI): void {
 
         const instances = await withTimeout(connect.listInstances({ MaxResults: 100 }))
         const instance = instances.InstanceSummaryList?.find(
-          (i: any) => i.InstanceAlias === instanceAlias
+          i => i.InstanceAlias === instanceAlias
         )
 
         if (!instance?.Id) {
@@ -182,7 +182,7 @@ export function phone(buddy: CLI): void {
 
         const instances = await withTimeout(connect.listInstances({ MaxResults: 100 }))
         const instance = instances.InstanceSummaryList?.find(
-          (i: any) => i.InstanceAlias === instanceAlias
+          i => i.InstanceAlias === instanceAlias
         )
 
         if (!instance?.Arn) {

@@ -46,12 +46,12 @@ export interface AboutInfo {
   }
 }
 
-function pickConfigValue(cfg: Record<string, any>, paths: string[]): string | undefined {
+function pickConfigValue(cfg: Record<string, unknown>, paths: string[]): string | undefined {
   for (const path of paths) {
-    let cur: any = cfg
+    let cur: unknown = cfg
     for (const part of path.split('.')) {
       if (cur && typeof cur === 'object' && part in cur)
-        cur = cur[part]
+        cur = (cur as Record<string, unknown>)[part]
       else {
         cur = undefined
         break
@@ -66,7 +66,7 @@ function pickConfigValue(cfg: Record<string, any>, paths: string[]): string | un
 }
 
 function readSetting(
-  cfg: Record<string, any>,
+  cfg: Record<string, unknown>,
   env: NodeJS.ProcessEnv,
   configPaths: string[],
   envKeys: string[],
@@ -84,7 +84,7 @@ function readSetting(
 }
 
 function readBoolSetting(
-  cfg: Record<string, any>,
+  cfg: Record<string, unknown>,
   env: NodeJS.ProcessEnv,
   configPaths: string[],
   envKeys: string[],
@@ -109,7 +109,7 @@ function readBoolSetting(
 export async function gatherAboutInfo(options: {
   cwd?: string
   env?: NodeJS.ProcessEnv
-  config?: Record<string, any>
+  config?: Record<string, unknown>
   routeCachePath?: string
 } = {}): Promise<AboutInfo> {
   const cwd = options.cwd ?? process.cwd()
@@ -119,12 +119,12 @@ export async function gatherAboutInfo(options: {
   const release = env.APP_RELEASE?.trim() || undefined
   const releaseId = env.APP_RELEASE_ID?.trim() || undefined
 
-  let cfg: Record<string, any> = options.config ?? {}
+  let cfg: Record<string, unknown> = options.config ?? {}
   if (!options.config) {
     try {
       const { config, overridesReady } = await import('@stacksjs/config')
       await overridesReady.catch(() => {})
-      cfg = (config as Record<string, any>) ?? {}
+      cfg = (config as unknown as Record<string, unknown>) ?? {}
     }
     catch {
       cfg = {}

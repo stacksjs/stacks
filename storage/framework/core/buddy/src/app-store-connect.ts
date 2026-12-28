@@ -25,6 +25,18 @@ import type { AppStoreVersionSyncResult, SyncAppStoreVersionOptions } from './io
 import { reconcileAppleSigningResources } from './apple-provisioning'
 import { syncAppStoreVersionAndMetadata } from './ios-appstore-delivery'
 
+interface AscResource {
+  id: string
+  type?: string
+  attributes?: Record<string, unknown>
+  relationships?: Record<string, unknown>
+}
+
+interface AscResponse<TData = AscResource> {
+  data?: TData
+  links?: { next?: string }
+}
+
 export {
   AppleProvisioningError,
   diagnoseAppleApiError,
@@ -354,7 +366,7 @@ export class AppStoreConnect {
     return `Bearer ${this.token}`
   }
 
-  private async request<T = any>(path: string, init: RequestInit = {}): Promise<T> {
+  private async request<T = AscResponse>(path: string, init: RequestInit = {}): Promise<T> {
     const response = await this.fetchImpl(`${API}${path}`, {
       ...init,
       signal: init.signal ?? AbortSignal.timeout(30_000),
@@ -367,13 +379,13 @@ export class AppStoreConnect {
     return (response.status === 204 ? null : await response.json()) as T
   }
 
-  private async pages(path: string, signal?: AbortSignal): Promise<any[]> {
-    const rows: any[] = []
+  private async pages(path: string, signal?: AbortSignal): Promise<AscResource[]> {
+    const rows: AscResource[] = []
     const visited = new Set<string>()
     while (path) {
       if (visited.has(path)) throw new Error('App Store Connect repeated a pagination link')
       visited.add(path)
-      const page = await this.request(path, signal ? { signal } : {})
+      const page = await this.request<AscResponse<AscResource[]>>(path, signal ? { signal } : {})
       rows.push(...(page?.data ?? []))
       if (!page?.links?.next) break
       const next = new URL(page.links.next, API)
@@ -442,7 +454,7 @@ export class AppStoreConnect {
     return groups
   }
 
-  private async buildTestFlightGroups(buildId: string): Promise<any[]> {
+  private async buildTestFlightGroups(buildId: string): Promise<AscResource[]> {
     // Apple exposes membership through the filtered collection. A build's
     // betaGroups relationship supports writes, but rejects GET_RELATED.
     return this.pages(`/v1/betaGroups?filter[builds]=${encodeURIComponent(buildId)}&limit=200&fields[betaGroups]=name,isInternalGroup`)
@@ -450,7 +462,7 @@ export class AppStoreConnect {
 
   async testFlightStatus(buildId: string): Promise<{ internalBuildState: string, groupIds: string[] }> {
     const [detail, groups] = await Promise.all([
-      this.request(`/v1/builds/${encodeURIComponent(buildId)}/buildBetaDetail`),
+      this.request<AscResponse<AscResource>>(`/v1/builds/${encodeURIComponent(buildId)}/buildBetaDetail`),
       this.buildTestFlightGroups(buildId),
     ])
     return { internalBuildState: String(detail?.data?.attributes?.internalBuildState ?? ''), groupIds: groups.map(group => String(group.id)) }
@@ -577,7 +589,7 @@ export class AppStoreConnect {
       if (usable) {
         const certificates = await this.pages(`/v1/profiles/${encodeURIComponent(profile.id)}/certificates?limit=200&fields[certificates]=serialNumber`)
         if (certificates.some(certificate => String(certificate.id) === certificateId))
-          return { id: String(profile.id), name: String(attributes.name), uuid: String(attributes.uuid), content: attributes.profileContent, bundleId: bundleIdentifier, created: false, ...(registeredBundleId ? { registeredBundleId } : {}) }
+          return { id: String(profile.id), name: String(attributes.name), uuid: String(attributes.uuid), content: String(attributes.profileContent), bundleId: bundleIdentifier, created: false, ...(registeredBundleId ? { registeredBundleId } : {}) }
       }
       if (attributes.name === managedName) stale.push(String(profile.id))
     }
@@ -598,7 +610,7 @@ export class AppStoreConnect {
       }),
     })
     const attributes = created?.data?.attributes ?? {}
-    if (typeof attributes.profileContent !== 'string' || !attributes.uuid)
+    if (!created?.data?.id || typeof attributes.profileContent !== 'string' || !attributes.uuid)
       throw new Error(`App Store Connect created no usable App Store profile for ${bundleIdentifier}`)
     return { id: String(created.data.id), name: String(attributes.name ?? managedName), uuid: String(attributes.uuid), content: attributes.profileContent, bundleId: bundleIdentifier, created: true, ...(registeredBundleId ? { registeredBundleId } : {}) }
   }
@@ -623,11 +635,11 @@ export class AppStoreConnect {
       throw new Error(`${JSON.stringify(invitation.role)} is not a role an invitation can carry (${[...INVITABLE_ROLES].join(', ')})`)
 
     const lower = email!.toLowerCase()
-    const user = (await this.request(`/v1/users?filter[username]=${encodeURIComponent(email!)}&limit=10&fields[users]=username`))
-      ?.data?.find((row: any) => String(row.attributes?.username ?? '').toLowerCase() === lower)
+    const user = (await this.request<AscResponse<AscResource[]>>(`/v1/users?filter[username]=${encodeURIComponent(email!)}&limit=10&fields[users]=username`))
+      ?.data?.find(row => String(row.attributes?.username ?? '').toLowerCase() === lower)
     if (user) return { email: email!, outcome: 'on-team', role }
-    const invited = (await this.request(`/v1/userInvitations?filter[email]=${encodeURIComponent(email!)}&limit=10&fields[userInvitations]=email`))
-      ?.data?.some((row: any) => String(row.attributes?.email ?? '').toLowerCase() === lower)
+    const invited = (await this.request<AscResponse<AscResource[]>>(`/v1/userInvitations?filter[email]=${encodeURIComponent(email!)}&limit=10&fields[userInvitations]=email`))
+      ?.data?.some(row => String(row.attributes?.email ?? '').toLowerCase() === lower)
     if (invited) return { email: email!, outcome: 'invitation-pending', role }
     if (invitation.dryRun) return { email: email!, outcome: 'would-invite', role }
 
@@ -697,7 +709,7 @@ export class AppStoreConnect {
       }
       // Automatic distribution: every processed build reaches the team's own
       // testers without a per-build assignment.
-      const created = await this.request('/v1/betaGroups', {
+      const created = await this.request<AscResponse<AscResource>>('/v1/betaGroups', {
         method: 'POST',
         body: JSON.stringify({ data: { type: 'betaGroups', attributes: { name, isInternalGroup: true, hasAccessToAllBuilds: true }, relationships: { app: { data: { type: 'apps', id: appId } } } } }),
       })
@@ -725,11 +737,11 @@ export class AppStoreConnect {
           results.push({ email, group: name, outcome, ...(created ? { createdGroup: true } : {}), ...extra })
       }
       try {
-        const user = (await this.request(`/v1/users?filter[username]=${encodeURIComponent(email)}&limit=10&fields[users]=username,firstName,lastName,allAppsVisible`))
-          ?.data?.find((row: any) => String(row.attributes?.username ?? '').toLowerCase() === lower)
+        const user = (await this.request<AscResponse<AscResource[]>>(`/v1/users?filter[username]=${encodeURIComponent(email)}&limit=10&fields[users]=username,firstName,lastName,allAppsVisible`))
+          ?.data?.find(row => String(row.attributes?.username ?? '').toLowerCase() === lower)
         if (!user) {
-          const invited = (await this.request(`/v1/userInvitations?filter[email]=${encodeURIComponent(email)}&limit=10&fields[userInvitations]=email`))
-            ?.data?.some((row: any) => String(row.attributes?.email ?? '').toLowerCase() === lower)
+          const invited = (await this.request<AscResponse<AscResource[]>>(`/v1/userInvitations?filter[email]=${encodeURIComponent(email)}&limit=10&fields[userInvitations]=email`))
+            ?.data?.some(row => String(row.attributes?.email ?? '').toLowerCase() === lower)
           report(invited ? 'invitation-pending' : 'not-on-team')
           continue
         }
@@ -753,8 +765,8 @@ export class AppStoreConnect {
         // A tester record belongs to one app. The same address tests other
         // apps under other records, and Apple refuses one of those in this
         // app's group ("Tester(s) cannot be assigned"), so only this app's counts.
-        const tester = (await this.request(`/v1/betaTesters?filter[email]=${encodeURIComponent(email)}&filter[apps]=${encodeURIComponent(appId)}&limit=10&fields[betaTesters]=email`))
-          ?.data?.find((row: any) => String(row.attributes?.email ?? '').toLowerCase() === lower)
+        const tester = (await this.request<AscResponse<AscResource[]>>(`/v1/betaTesters?filter[email]=${encodeURIComponent(email)}&filter[apps]=${encodeURIComponent(appId)}&limit=10&fields[betaTesters]=email`))
+          ?.data?.find(row => String(row.attributes?.email ?? '').toLowerCase() === lower)
         let testerId: string | null = tester ? String(tester.id) : null
         for (const entry of pending) {
           const group = entry.group!
@@ -766,7 +778,7 @@ export class AppStoreConnect {
               })
             }
             else {
-              const created = await this.request('/v1/betaTesters', {
+              const created = await this.request<AscResponse<AscResource>>('/v1/betaTesters', {
                 method: 'POST',
                 body: JSON.stringify({
                   data: {
@@ -796,7 +808,7 @@ export class AppStoreConnect {
 
   /** The app's App Store Connect id, from its bundle id. */
   async appId(bundleId: string): Promise<string> {
-    const body = await this.request(`/v1/apps?filter[bundleId]=${encodeURIComponent(bundleId)}&limit=1`)
+    const body = await this.request<AscResponse<AscResource[]>>(`/v1/apps?filter[bundleId]=${encodeURIComponent(bundleId)}&limit=1`)
     const id = body?.data?.[0]?.id
     if (!id)
       throw new Error(`App Store Connect has no app with the bundle id ${bundleId}`)
@@ -808,11 +820,11 @@ export class AppStoreConnect {
    * no Xcode Cloud product. Every run takes one, finished or not.
    */
   async latestXcodeCloudRun(appId: string): Promise<number | null> {
-    const products = await this.request(`/v1/ciProducts?filter[app]=${appId}&limit=1`)
+    const products = await this.request<AscResponse<AscResource[]>>(`/v1/ciProducts?filter[app]=${appId}&limit=1`)
     const productId = products?.data?.[0]?.id
     if (!productId)
       return null
-    const runs = await this.request(`/v1/ciProducts/${productId}/buildRuns?sort=-number&limit=1&fields[ciBuildRuns]=number`)
+    const runs = await this.request<AscResponse<AscResource[]>>(`/v1/ciProducts/${productId}/buildRuns?sort=-number&limit=1&fields[ciBuildRuns]=number`)
     const number = Number(runs?.data?.[0]?.attributes?.number)
     return Number.isSafeInteger(number) && number >= 0 ? number : null
   }
@@ -820,7 +832,7 @@ export class AppStoreConnect {
   /** The app's TestFlight builds, newest first; only those of one marketing version when `version` is given. */
   async builds(appId: string, version?: string): Promise<TestFlightBuild[]> {
     const rows = await this.pages(`/v1/builds?filter[app]=${encodeURIComponent(appId)}${version ? `&filter[preReleaseVersion.version]=${encodeURIComponent(version)}` : ''}&sort=-uploadedDate&limit=200&fields[builds]=version,uploadedDate,processingState,expired`)
-    return rows.map((build: any) => ({
+    return rows.map(build => ({
       id: build.id,
       number: Number(build.attributes?.version),
       uploadedDate: String(build.attributes?.uploadedDate ?? ''),
@@ -832,7 +844,7 @@ export class AppStoreConnect {
   /** The build `number` of `version`, once App Store Connect lists it, else null. */
   async build(appId: string, version: string, number: number): Promise<TestFlightBuild | null> {
     const query = `filter[app]=${appId}&filter[version]=${encodeURIComponent(String(number))}&filter[preReleaseVersion.version]=${encodeURIComponent(version)}&limit=1&fields[builds]=version,uploadedDate,processingState,expired`
-    const build = (await this.request(`/v1/builds?${query}`))?.data?.[0]
+    const build = (await this.request<AscResponse<AscResource[]>>(`/v1/builds?${query}`))?.data?.[0]
     return build
       ? { id: build.id, number: Number(build.attributes?.version), uploadedDate: String(build.attributes?.uploadedDate ?? ''), processingState: String(build.attributes?.processingState ?? ''), expired: Boolean(build.attributes?.expired) }
       : null
@@ -843,8 +855,8 @@ export class AppStoreConnect {
    * updated where the build has one and created where it does not.
    */
   async setWhatToTest(buildId: string, notes: Record<string, string>): Promise<void> {
-    const existing = await this.request(`/v1/builds/${buildId}/betaBuildLocalizations?limit=50&fields[betaBuildLocalizations]=locale,whatsNew`)
-    const byLocale = new Map<string, string>((existing?.data ?? []).map((row: any) => [String(row.attributes?.locale), String(row.id)]))
+    const existing = await this.request<AscResponse<AscResource[]>>(`/v1/builds/${buildId}/betaBuildLocalizations?limit=50&fields[betaBuildLocalizations]=locale,whatsNew`)
+    const byLocale = new Map<string, string>((existing?.data ?? []).map(row => [String(row.attributes?.locale), String(row.id)]))
     for (const [locale, whatsNew] of Object.entries(notes)) {
       const id = byLocale.get(locale)
       if (id) {

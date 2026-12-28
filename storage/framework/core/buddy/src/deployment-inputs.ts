@@ -10,16 +10,25 @@ export function explicitDeploymentEnvFile(root: string, file?: string): string |
   return path
 }
 
+interface RetirementConfig {
+  cloud?: { retiredDomains?: unknown, [key: string]: unknown }
+  sites?: Record<string, { domain?: unknown, aliases?: unknown[] } | null | undefined>
+}
+
 /** Explicit operator retirement keeps application names out of a shared host's config. */
-export function deploymentRetirements<T extends { cloud?: any, sites?: Record<string, any> }>(config: T, input?: string): T {
+export function deploymentRetirements<T extends RetirementConfig>(config: T, input?: string): T {
   if (input === undefined) return config
   const domains = [...new Set(input.split(',').map(domain => domain.trim().toLowerCase()))]
   if (!domains.length || domains.some(domain => domain.length > 253 || domain.replace(/^\*\./, '').split('.').some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))))
     throw new Error('--retire-domains must contain comma-separated hostnames')
-  const declared = Object.values(config.sites ?? {}).flatMap(site => [site.domain, ...(site.aliases ?? [])]).filter(Boolean).map(domain => String(domain).toLowerCase())
+  const declared = Object.values(config.sites ?? {})
+    .flatMap(site => site ? [site.domain, ...(Array.isArray(site.aliases) ? site.aliases : [])] : [])
+    .filter(Boolean)
+    .map(domain => String(domain).toLowerCase())
   if (domains.some(domain => declared.includes(domain)))
     throw new Error('A retired domain is still declared in sites. Remove its site first.')
-  return { ...config, cloud: { ...config.cloud, retiredDomains: [...new Set([...(config.cloud?.retiredDomains ?? []), ...domains])] } }
+  const existingRetired = Array.isArray(config.cloud?.retiredDomains) ? config.cloud.retiredDomains.map(String) : []
+  return { ...config, cloud: { ...config.cloud, retiredDomains: [...new Set([...existingRetired, ...domains])] } }
 }
 
 /**

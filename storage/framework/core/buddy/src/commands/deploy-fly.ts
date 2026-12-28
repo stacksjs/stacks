@@ -1,4 +1,5 @@
 import type { FlyDeployResult } from '@stacksjs/ts-cloud'
+import type { TsCloudConfig } from './deploy'
 
 /**
  * `buddy deploy` for `cloud.provider: 'fly'` (stacksjs/stacks#1044).
@@ -33,7 +34,7 @@ function resolveFlyDockerfile(projectRoot: string, exists: (path: string) => boo
 }
 
 export interface FlyDeployInput {
-  config: any
+  config: TsCloudConfig | Parameters<typeof import('@stacksjs/ts-cloud').flyDeployOptions>[0]
   environment: string
   /** `FLY_API_TOKEN`. */
   token: string | undefined
@@ -80,7 +81,7 @@ export async function runFlyDeploy(input: FlyDeployInput, deps: FlyDeployDeps): 
   if (input.commit && !secrets.APP_RELEASE)
     env.APP_RELEASE = input.commit
   // The image name needs the app name, so resolve the options once without it.
-  const planned = deps.api.flyDeployOptions(input.config, { environment: input.environment, image: '', release: input.release, env, secrets })
+  const planned = deps.api.flyDeployOptions(input.config as Parameters<typeof deps.api.flyDeployOptions>[0], { environment: input.environment, image: '', release: input.release, env, secrets })
   const image = `registry.fly.io/${planned.app}:${input.release}`
   const options = { ...planned, image }
 

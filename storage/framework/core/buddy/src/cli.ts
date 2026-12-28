@@ -289,15 +289,16 @@ async function runCli(): Promise<void> {
         : process.argv
       await buddy.parse(parseArgv)
     }
-    catch (error: any) {
-      const isUsageError = error?.name === 'ClappError' || error?.isUsageError === true
+    catch (error: unknown) {
+      const clappErr = error as { name?: string, isUsageError?: boolean, message?: string, usage?: string, exitCode?: number } | null
+      const isUsageError = clappErr?.name === 'ClappError' || clappErr?.isUsageError === true
       if (!isUsageError)
         throw error
 
-      process.stderr.write(`${error.message}\n`)
-      if (error.usage)
-        process.stderr.write(`${error.usage}\n`)
-      process.exit(typeof error.exitCode === 'number' ? error.exitCode : 2)
+      process.stderr.write(`${clappErr?.message ?? String(error)}\n`)
+      if (clappErr?.usage)
+        process.stderr.write(`${clappErr.usage}\n`)
+      process.exit(typeof clappErr?.exitCode === 'number' ? clappErr.exitCode : 2)
     }
   }
 

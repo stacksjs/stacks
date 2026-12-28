@@ -91,7 +91,7 @@ export function storageBackup(buddy: CLI): void {
 
       try {
         await overridesReady.catch(() => {})
-        const resolution = resolveStorageTarget(config.filesystems as any, diskName, process.cwd())
+        const resolution = resolveStorageTarget(config.filesystems as Parameters<typeof resolveStorageTarget>[0], diskName, process.cwd())
         if (!resolution.ok) {
           await log.error(resolution.refusal.reason)
           process.exit(ExitCode.InvalidArgument)
@@ -190,7 +190,7 @@ export function storageBackup(buddy: CLI): void {
       try {
         await overridesReady.catch(() => {})
         const diskName = disk?.trim() || 'local'
-        const resolution = resolveStorageTarget(config.filesystems as any, diskName, process.cwd())
+        const resolution = resolveStorageTarget(config.filesystems as Parameters<typeof resolveStorageTarget>[0], diskName, process.cwd())
         if (!resolution.ok) {
           await log.error(resolution.refusal.reason)
           process.exit(ExitCode.InvalidArgument)
