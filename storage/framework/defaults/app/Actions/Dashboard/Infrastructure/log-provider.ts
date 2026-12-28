@@ -109,21 +109,18 @@ export const localLogsProvider: DashboardLogsProvider = {
     const cutoff = query.range === 'all' ? 0 : Date.now() - Number(query.range) * 86400000
     const searchPattern = query.search ? containsPattern(query.search) : ''
 
-    const applyFilters = <T extends {
-      where: (...args: any[]) => T
-      whereGroup: (fn: (group: any) => any) => T
-    }>(builder: T): T => {
-      let filtered = builder
+    const filteredLogs = () => {
+      let filtered = db.selectFrom('logs')
       if (cutoff)
         filtered = filtered.where('timestamp', '>=', cutoff)
       if (query.type)
-        filtered = filtered.where('type', '=', query.type)
+        filtered = filtered.where('type', '=', query.type as 'warning' | 'error' | 'info' | 'success')
       if (query.source)
-        filtered = filtered.where('source', '=', query.source)
+        filtered = filtered.where('source', '=', query.source as 'file' | 'cli' | 'system')
       if (query.project)
         filtered = filtered.where('project', '=', query.project)
       if (searchPattern) {
-        filtered = filtered.whereGroup((group: any) => group
+        filtered = filtered.whereGroup(group => group
           .whereRaw(raw`LOWER(message) LIKE ${searchPattern} ESCAPE '!'`)
           .orWhereRaw(raw`LOWER(project) LIKE ${searchPattern} ESCAPE '!'`)
           .orWhereRaw(raw`LOWER(file) LIKE ${searchPattern} ESCAPE '!'`)
@@ -133,9 +130,9 @@ export const localLogsProvider: DashboardLogsProvider = {
     }
 
     const [countRow, typeRows, sourceRows, projectRows] = await Promise.all([
-      applyFilters(db.selectFrom('logs').select(db.fn.count('id').as('count')))
+      filteredLogs().select(db.fn.count('id').as('count'))
         .executeTakeFirst() as unknown as { count: number | string } | undefined,
-      applyFilters(db.selectFrom('logs').select(['type', db.fn.count('id').as('count')]))
+      filteredLogs().select(['type', db.fn.count('id').as('count')])
         .groupBy('type')
         .execute() as unknown as Array<{ type: string, count: number | string }>,
       db.selectFrom('logs').select('source').distinct().orderBy('source', 'asc').limit(100).execute() as unknown as Array<{ source: string }>,
@@ -145,7 +142,7 @@ export const localLogsProvider: DashboardLogsProvider = {
     const total = Number(countRow?.count || 0)
     const totalPages = Math.max(1, Math.ceil(total / query.perPage))
     const page = Math.min(query.page, totalPages)
-    const rows = await applyFilters(db.selectFrom('logs').select([
+    const rows = await filteredLogs().select([
       'id',
       'timestamp',
       'type',
@@ -156,7 +153,7 @@ export const localLogsProvider: DashboardLogsProvider = {
       'file',
       'created_at',
       'updated_at',
-    ]))
+    ])
       .orderBy('timestamp', 'desc')
       .orderBy('id', 'desc')
       .limit(query.perPage)

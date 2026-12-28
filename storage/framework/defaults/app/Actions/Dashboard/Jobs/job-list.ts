@@ -56,29 +56,27 @@ function idNamed(term: string, source: 'job' | 'failed'): number | null {
  * A job is reserved when `reserved_at` is set and not 0, `queuedJobState`'s
  * rule in `@stacksjs/queue`. The queue writes NULL or a timestamp, never 0.
  */
-function activeQuery(query: JobListQuery): any | null {
+function activeQuery(query: JobListQuery) {
   if (query.status === 'failed')
     return null
 
-  let chain: any = db.selectFrom('jobs')
+  let base = db.selectFrom('jobs')
   if (query.queue)
-    chain = chain.where('queue', '=', query.queue)
-  if (query.status === 'processing')
-    chain = chain.whereNotNull('reserved_at').where('reserved_at', '!=', 0)
-  else if (query.status === 'queued')
-    chain = chain.whereGroup((group: any) => group.whereNull('reserved_at').orWhere('reserved_at', '=', 0))
+    base = base.where('queue', '=', query.queue)
 
   const term = query.search.toLowerCase()
-  if (term) {
+  const applySearch = <T extends typeof base>(target: T): T => {
+    if (!term)
+      return target
     const states = statesNamed(term)
     // Every waiting job's reference is `job-<id>`, so a search inside that
     // word names them all, as it did when the reference itself was searched.
     if ((states.has('queued') && states.has('processing')) || 'job-'.includes(term))
-      return chain
+      return target
     const id = idNamed(term, 'job')
     const pattern = containsPattern(term)
     const dialect = getDatabaseDialect()
-    chain = chain.whereGroup((group: any) => {
+    return target.whereGroup((group) => {
       let match = group
         .whereRaw(lowerLike(asText('queue', dialect), pattern))
         .orWhereRaw(lowerLike(asText('payload', dialect), pattern))
@@ -89,16 +87,21 @@ function activeQuery(query: JobListQuery): any | null {
       if (states.has('processing'))
         match = match.orWhere('reserved_at', '!=', 0)
       return match
-    })
+    }) as T
   }
-  return chain
+
+  if (query.status === 'processing')
+    return applySearch(base).whereNotNull('reserved_at').where('reserved_at', '!=', 0)
+  if (query.status === 'queued')
+    return applySearch(base.whereGroup(group => group.whereNull('reserved_at').orWhere('reserved_at', '=', 0)))
+  return applySearch(base)
 }
 
-function failedQuery(query: JobListQuery): any | null {
+function failedQuery(query: JobListQuery) {
   if (query.status === 'queued' || query.status === 'processing')
     return null
 
-  let chain: any = db.selectFrom('failed_jobs')
+  let chain = db.selectFrom('failed_jobs')
   if (query.queue)
     chain = chain.where('queue', '=', query.queue)
 
@@ -107,7 +110,7 @@ function failedQuery(query: JobListQuery): any | null {
     const id = idNamed(term, 'failed')
     const pattern = containsPattern(term)
     const dialect = getDatabaseDialect()
-    chain = chain.whereGroup((group: any) => {
+    chain = chain.whereGroup((group) => {
       let match = group
         .whereRaw(lowerLike(asText('queue', dialect), pattern))
         .orWhereRaw(lowerLike(asText('payload', dialect), pattern))
@@ -126,15 +129,19 @@ function asRecord(row: Record<string, unknown>): ModelRecord {
   return { get: (key: string) => row[key] } as unknown as ModelRecord
 }
 
-async function countOf(chain: any | null): Promise<number> {
+type JobQueryChain = NonNullable<ReturnType<typeof activeQuery>> | NonNullable<ReturnType<typeof failedQuery>>
+
+async function countOf(chain: JobQueryChain | null): Promise<number> {
   if (!chain)
     return 0
   const row = await chain.select(db.fn.count('id').as('count')).executeTakeFirst() as { count?: unknown } | undefined
   return Number(row?.count ?? 0) || 0
 }
 
-async function newestRows(chain: any, limit: number): Promise<Record<string, unknown>[]> {
-  return await chain.selectAll().orderBy('created_at', 'desc').orderBy('id', 'desc').limit(limit).execute() as Record<string, unknown>[]
+async function newestRows(chain: JobQueryChain | null, limit: number): Promise<Record<string, unknown>[]> {
+  if (!chain)
+    return []
+  return await chain.selectAll().orderBy('created_at', 'desc').orderBy('id', 'desc').limit(limit).execute() as unknown as Record<string, unknown>[]
 }
 
 /** Newest first; at the same moment a waiting job before a failure, then the higher id, as before. */

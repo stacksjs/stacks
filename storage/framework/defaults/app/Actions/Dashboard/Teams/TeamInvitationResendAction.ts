@@ -46,7 +46,7 @@ export default new Action({
     try {
       const txResult = await db.transaction(async (rawTrx) => {
         const trx = rawTrx as unknown as typeof db
-        const invitation = await (trx
+        const invitation = await trx
           .selectFrom('team_invitations')
           .innerJoin('teams', 'teams.id', '=', 'team_invitations.team_id')
           .where('team_invitations.id', '=', invitationId)
@@ -59,8 +59,16 @@ export default new Action({
             'team_invitations.token_hash as token_hash',
             'team_invitations.expires_at as expires_at',
             'teams.name as team_name',
-          ] as any) as any)
-          .executeTakeFirst()
+          ])
+          .executeTakeFirst() as {
+            id: unknown
+            email: unknown
+            role: unknown
+            status: unknown
+            token_hash: unknown
+            expires_at: unknown
+            team_name: unknown
+          } | undefined
 
         if (!invitation)
           return { error: response.json({ message: 'Invitation not found.' }, 404) }
@@ -68,7 +76,14 @@ export default new Action({
           return { error: response.json({ message: 'Only pending or expired invitations can be resent.' }, 409) }
 
         const normalizedEmail = String(invitation.email).trim().toLowerCase()
-        const existingUser = await (trx.selectFrom('users') as any)
+        const usersQuery = trx.selectFrom('users') as unknown as {
+          whereRaw: (expr: ReturnType<typeof raw>) => {
+            select: (cols: readonly ['id']) => {
+              executeTakeFirst: () => Promise<{ id: unknown } | undefined>
+            }
+          }
+        }
+        const existingUser = await usersQuery
           .whereRaw(raw`LOWER(email) = ${normalizedEmail}`)
           .select(['id'])
           .executeTakeFirst()

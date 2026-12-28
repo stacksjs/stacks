@@ -7,13 +7,35 @@ import { canAccessDashboardModel, dashboardModelSources, resolveDashboardModelDe
 import { containsPattern } from '../Content/content-list'
 import { dashboardOperationalError, dashboardOperationalIssue } from '../dashboard-response'
 
+interface SearchQueryGroup {
+  whereRaw: (sql: string, ...bindings: unknown[]) => SearchQueryGroup
+  orWhereRaw: (sql: string, ...bindings: unknown[]) => SearchQueryGroup
+}
+
+interface SearchRowLike {
+  toJSON?: () => Record<string, unknown>
+  attributes?: Record<string, unknown>
+}
+
+interface SearchModelQuery {
+  select: (...cols: string[]) => SearchModelQuery
+  whereGroup: (fn: (group: SearchQueryGroup) => SearchQueryGroup) => SearchModelQuery
+  orderBy: (col: string, dir: 'asc' | 'desc') => SearchModelQuery
+  limit: (n: number) => SearchModelQuery
+  get: () => Promise<Array<SearchRowLike | Record<string, unknown>>>
+}
+
+type SearchableModelDefinition = NonNullable<Awaited<ReturnType<typeof resolveDashboardModelDefinition>>> & {
+  query: () => SearchModelQuery
+}
+
 interface SearchableModel {
   name: string
   table: string
   slug: string
   fields: string[]
   primaryKey: string
-  model: any
+  model: SearchableModelDefinition
   icon: string
 }
 
@@ -113,7 +135,7 @@ async function loadSearchableModels(): Promise<SearchableModel[]> {
         slug: kebabCase(name),
         fields: [...new Set(fields)],
         primaryKey: String(definition.primaryKey || 'id'),
-        model: definition,
+        model: definition as SearchableModelDefinition,
         icon: iconForModel(name),
       })
     }
@@ -160,7 +182,7 @@ function resultSubtitle(model: SearchableModel, row: Record<string, unknown>, ti
 }
 
 /** Use the configured ORM connection, including PostgreSQL, and select only approved fields. */
-export async function searchModelRows(Model: any, fields: string[], primaryKey: string, term: string, limit = RESULTS_PER_MODEL): Promise<Array<Record<string, unknown>>> {
+export async function searchModelRows(Model: { query: () => SearchModelQuery }, fields: string[], primaryKey: string, term: string, limit = RESULTS_PER_MODEL): Promise<Array<Record<string, unknown>>> {
   if (!isSafeIdentifier(primaryKey) || fields.some(field => !isSafeIdentifier(field)))
     throw new TypeError('Search columns must be model identifiers.')
   if (fields.length === 0) return []
@@ -169,7 +191,7 @@ export async function searchModelRows(Model: any, fields: string[], primaryKey: 
   const pattern = containsPattern(term)
   const rows = await Model.query()
     .select(...new Set([primaryKey, ...fields]))
-    .whereGroup((group: any) => {
+    .whereGroup((group) => {
       for (const [index, column] of fields.entries()) {
         const match = `LOWER(CAST(${quote(column)} AS ${dialect.isMysql ? 'CHAR' : 'TEXT'})) LIKE ? ESCAPE '!'`
         group = index === 0 ? group.whereRaw(match, pattern) : group.orWhereRaw(match, pattern)
@@ -179,7 +201,12 @@ export async function searchModelRows(Model: any, fields: string[], primaryKey: 
     .orderBy(primaryKey, 'asc')
     .limit(limit)
     .get()
-  return rows.map((row: any) => typeof row.toJSON === 'function' ? row.toJSON() : row.attributes ?? row)
+  return rows.map((row) => {
+    const candidate = row as SearchRowLike
+    if (typeof candidate.toJSON === 'function')
+      return candidate.toJSON()
+    return candidate.attributes ?? (row as Record<string, unknown>)
+  })
 }
 
 export default new Action({

@@ -57,7 +57,7 @@ async function appendSamples(snapshot: DashboardData, nowIso: string): Promise<v
     const r = runners[org] ?? { running: 0, queued: 0, cap: 0 }
     return { org, running: r.running, queued: r.queued, cap: r.cap, sampled_at: nowIso }
   })
-  await db.insertInto('ci_runner_samples').values(rows as any).execute()
+  await db.insertInto('ci_runner_samples').values(rows).execute()
 }
 
 async function pruneOldSamples(retentionHours: number, nowMs: number): Promise<void> {
@@ -118,13 +118,12 @@ async function upsertAlertState(org: string, alerting: boolean, nowIso: string):
   ).execute() as Array<{ org: string }>
 
   if (existing?.length) {
-    const set: Record<string, unknown> = {
+    const set = {
       alerting: alertingValue,
       updated_at: nowIso,
+      ...(alerting ? { last_alerted_at: nowIso } : { last_cleared_at: nowIso }),
     }
-    if (alerting) set.last_alerted_at = nowIso
-    else set.last_cleared_at = nowIso
-    await db.updateTable('ci_runner_alert_states').set(set as any).where('org', '=', org).execute()
+    await db.updateTable('ci_runner_alert_states').set(set).where('org', '=', org).execute()
   }
   else {
     await db.insertInto('ci_runner_alert_states').values({
@@ -133,7 +132,7 @@ async function upsertAlertState(org: string, alerting: boolean, nowIso: string):
       last_alerted_at: alerting ? nowIso : null,
       last_cleared_at: alerting ? null : nowIso,
       updated_at: nowIso,
-    } as any).execute()
+    }).execute()
   }
 }
 

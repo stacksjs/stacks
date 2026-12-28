@@ -25,23 +25,21 @@ export default new Action({
       if (!prepared.success)
         throw new Error(prepared.error)
 
-      let query = (db as any).selectFrom('outbound_webhook_endpoints')
-      let count = (db as any).selectFrom('outbound_webhook_endpoints')
-      if (owner) {
-        query = query.where('owner_type', '=', owner.type).where('owner_id', '=', owner.id)
-        count = count.where('owner_type', '=', owner.type).where('owner_id', '=', owner.id)
-      }
-      if (status) {
-        query = query.where('status', '=', status)
-        count = count.where('status', '=', status)
+      const filteredEndpoints = () => {
+        let builder = db.selectFrom('outbound_webhook_endpoints')
+        if (owner)
+          builder = builder.where('owner_type', '=', owner.type).where('owner_id', '=', owner.id)
+        if (status)
+          builder = builder.where('status', '=', status)
+        return builder
       }
       const [rows, counted] = await Promise.all([
-        query.select([...ENDPOINT_LIST_COLUMNS]).orderBy('created_at', 'desc').limit(perPage).offset((page - 1) * perPage).execute(),
-        count.select(sql`count(*) as total`).executeTakeFirst(),
+        filteredEndpoints().select([...ENDPOINT_LIST_COLUMNS]).orderBy('created_at', 'desc').limit(perPage).offset((page - 1) * perPage).execute(),
+        filteredEndpoints().select(sql`count(*) as total`).executeTakeFirst(),
       ])
       const total = Number((counted as { total?: unknown } | undefined)?.total ?? 0)
       return response.json({
-        endpoints: (rows as Array<Record<string, any>>).map(serializeWebhookEndpointRow),
+        endpoints: (rows as Array<Record<string, unknown>>).map(serializeWebhookEndpointRow),
         pagination: { page, per_page: perPage, total, total_pages: Math.max(1, Math.ceil(total / perPage)) },
       })
     }

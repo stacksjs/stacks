@@ -79,7 +79,7 @@ async function upsertSnapshotStates(snapshot: DashboardData): Promise<void> {
         last_run_id: runId,
         last_seen_at: nowIso,
         updated_at: nowIso,
-      } as any).where('repo_full_name', '=', r.fullName).execute()
+      }).where('repo_full_name', '=', r.fullName).execute()
     }
     else {
       await db.insertInto('ci_run_states').values({
@@ -88,7 +88,7 @@ async function upsertSnapshotStates(snapshot: DashboardData): Promise<void> {
         last_run_id: runId,
         last_seen_at: nowIso,
         updated_at: nowIso,
-      } as any).execute()
+      }).execute()
     }
   }
 }
@@ -99,7 +99,7 @@ async function markNotified(transitions: FailedTransition[]): Promise<void> {
   const nowIso = new Date().toISOString()
   for (const t of transitions) {
     await db.updateTable('ci_run_states')
-      .set({ last_notified_at: nowIso } as any)
+      .set({ last_notified_at: nowIso })
       .where('repo_full_name', '=', t.repoFullName)
       .execute()
   }

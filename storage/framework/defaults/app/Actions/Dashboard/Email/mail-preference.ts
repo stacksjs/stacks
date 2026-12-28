@@ -122,18 +122,43 @@ export function mailPreferenceAttributes(input: MailPreferenceInput): Record<str
   }
 }
 
-export function serializeMailPreference(record: any, mailbox = defaultMailbox()): MailPreferenceInput & { id: number | null } {
+type MailPreferenceKey
+  = | 'id'
+    | 'mailbox'
+    | 'account_name'
+    | 'signature'
+    | 'display_density'
+    | 'theme'
+    | 'language'
+    | 'default_reply_behavior'
+    | 'send_and_archive'
+    | 'auto_advance'
+    | 'desktop_notifications'
+    | 'notification_sound'
+    | 'notification_preview'
+    | 'filters'
+    | 'blocked_senders'
+    | 'labels'
+    | 'load_remote_images'
+    | 'show_external_content'
+    | 'vacation_enabled'
+    | 'vacation_start_date'
+    | 'vacation_end_date'
+    | 'vacation_subject'
+    | 'vacation_message'
+
+export function serializeMailPreference(record: { get: (key: MailPreferenceKey) => unknown } | null | undefined, mailbox = defaultMailbox()): MailPreferenceInput & { id: number | null } {
   const defaults = defaultMailPreference(mailbox)
   if (!record)
     return { id: null, ...defaults }
 
-  const requiredString = (key: string): string => {
+  const requiredString = (key: MailPreferenceKey): string => {
     const value = record.get(key)
     if (typeof value !== 'string')
       throw new TypeError(`MailPreference.${key} must be a string.`)
     return value
   }
-  const optionalString = (key: string): string => {
+  const optionalString = (key: MailPreferenceKey): string => {
     const value = record.get(key)
     if (value === null || value === undefined)
       return ''
@@ -141,13 +166,13 @@ export function serializeMailPreference(record: any, mailbox = defaultMailbox())
       throw new TypeError(`MailPreference.${key} must be a string or null.`)
     return value
   }
-  const enumValue = <T extends string>(key: string, allowed: readonly T[]): T => {
+  const enumValue = <T extends string>(key: MailPreferenceKey, allowed: readonly T[]): T => {
     const value = requiredString(key)
     if (!allowed.includes(value as T))
       throw new TypeError(`MailPreference.${key} contains an unsupported value.`)
     return value as T
   }
-  const booleanValue = (key: string): boolean => {
+  const booleanValue = (key: MailPreferenceKey): boolean => {
     const value = record.get(key)
     if (value === true || value === 1 || value === '1' || value === 'true')
       return true

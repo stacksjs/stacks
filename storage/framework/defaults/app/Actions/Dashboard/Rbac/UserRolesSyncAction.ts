@@ -33,7 +33,7 @@ async function withAdminSyncLock<T>(task: () => Promise<T>): Promise<T> {
 }
 
 async function queryRemainingAdmins(guardName: string, excludeUserId?: number): Promise<unknown[]> {
-  let query = (db as any)
+  let query = db
     .selectFrom('user_roles')
     .innerJoin('roles', 'roles.id', '=', 'user_roles.role_id')
     .innerJoin('users', 'users.id', '=', 'user_roles.user_id')

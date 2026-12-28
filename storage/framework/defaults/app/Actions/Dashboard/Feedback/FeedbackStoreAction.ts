@@ -49,7 +49,7 @@ export async function storeAttachment(
     // from `filesystems.driver`, which an app may point at `public`: an
     // unauthenticated stranger's upload does not belong in a web-served
     // directory.
-    const disk = String((dashboard as any)?.feedback?.attachments?.disk || 'local')
+    const disk = String((dashboard as { feedback?: { attachments?: { disk?: string } } } | undefined)?.feedback?.attachments?.disk || 'local')
     const path = feedbackAttachmentPath(cardId, randomUUID(), attachment.extension)
 
     // The one unauthenticated write path the dashboard has: the screenshot is
@@ -141,18 +141,18 @@ export default new Action({
     }
 
     try {
-      const token = await (db as any)
+      const token = await db
         .selectFrom('feedback_tokens')
         .where('token', '=', hashFeedbackToken(raw))
         .select(['id', 'board_id', 'revoked_at', 'expires_at', 'label'])
         .executeTakeFirst()
 
       const verdict = authorizeFeedbackToken(token)
-      if (!verdict.ok) {
+      if (!verdict.ok || !token) {
         // Logged with its reason and never with the token, so an operator can
         // tell a revoked link from a guessed one without the log holding a
         // live credential.
-        console.warn(`[FeedbackStoreAction] refused a submission: ${verdict.reason}`)
+        console.warn(`[FeedbackStoreAction] refused a submission: ${verdict.ok ? 'missing-token' : verdict.reason}`)
         return response.json({ message: refusalMessage() }, 404)
       }
 

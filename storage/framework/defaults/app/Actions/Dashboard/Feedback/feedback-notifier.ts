@@ -159,7 +159,7 @@ export function feedbackNotification(input: FeedbackNotificationInput): {
 async function boardName(boardId: number): Promise<string | null> {
   try {
     const { db } = await import('@stacksjs/database/runtime')
-    const row = await (db as any).selectFrom('boards').select(['name']).where('id', '=', boardId).executeTakeFirst()
+    const row = await db.selectFrom('boards').select(['name']).where('id', '=', boardId).executeTakeFirst()
     const name = row?.name
     return typeof name === 'string' && name.trim() ? name : null
   }
@@ -181,7 +181,7 @@ async function boardName(boardId: number): Promise<string | null> {
 export async function notifyFeedbackFiled(input: FeedbackNotificationInput): Promise<void> {
   try {
     const { dashboard } = await import('@stacksjs/config')
-    const plan = planFeedbackFanout((dashboard as any)?.feedback?.notifications)
+    const plan = planFeedbackFanout((dashboard as { feedback?: { notifications?: FeedbackNotificationSettings } } | undefined)?.feedback?.notifications)
     if (!plan.send)
       return
 

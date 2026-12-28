@@ -48,8 +48,8 @@ export interface DeliveryHistoryPage {
  * page instead of whatever the database returns that time.
  */
 export async function readDeliveryHistory(query: DeliveryHistoryQuery): Promise<DeliveryHistoryPage> {
-  const applyFilters = (chain: any): any => {
-    let filtered = chain
+  const filteredDeliveries = () => {
+    let filtered = db.selectFrom('notification_deliveries')
     if (query.channel)
       filtered = filtered.where('channel', '=', query.channel)
     if (query.status)
@@ -60,7 +60,7 @@ export async function readDeliveryHistory(query: DeliveryHistoryQuery): Promise<
       const castType = dialect === 'mysql' ? 'CHAR' : 'TEXT'
       // One fragment per column, grouped: a `db` builder's whereRaw binds
       // nothing, so the pattern is inlined as an escaped literal (lowerLike).
-      filtered = filtered.whereGroup((group: any) => {
+      filtered = filtered.whereGroup((group) => {
         for (const [index, column] of DELIVERY_SEARCH_COLUMNS.entries()) {
           const match = lowerLike(`COALESCE(CAST(${column} AS ${castType}), '')`, pattern)
           group = index === 0 ? group.whereRaw(match) : group.orWhereRaw(match)
@@ -71,14 +71,14 @@ export async function readDeliveryHistory(query: DeliveryHistoryQuery): Promise<
     return filtered
   }
 
-  const countRow = await applyFilters(
-    db.selectFrom('notification_deliveries').select(db.fn.count('id').as('count')),
-  ).executeTakeFirst() as { count: number | string } | undefined
+  const countRow = await filteredDeliveries()
+    .select(db.fn.count('id').as('count'))
+    .executeTakeFirst() as { count: number | string } | undefined
   const totalCount = Number(countRow?.count ?? 0)
   const totalPages = Math.max(1, Math.ceil((Number.isSafeInteger(totalCount) && totalCount > 0 ? totalCount : 0) / query.perPage))
   const effectivePage = Math.min(Math.max(1, query.page), totalPages)
 
-  let rowsQuery = applyFilters(db.selectFrom('notification_deliveries').selectAll())
+  let rowsQuery = filteredDeliveries().selectAll()
     .orderBy(query.sort, query.direction)
   if (query.sort !== 'id')
     rowsQuery = rowsQuery.orderBy('id', query.direction)
@@ -86,6 +86,6 @@ export async function readDeliveryHistory(query: DeliveryHistoryQuery): Promise<
   const rows = await rowsQuery
     .limit(query.perPage)
     .offset((effectivePage - 1) * query.perPage)
-    .execute() as NotificationDeliveryRow[]
+    .execute() as unknown as NotificationDeliveryRow[]
   return { rows, total: countRow?.count ?? 0, page: effectivePage }
 }

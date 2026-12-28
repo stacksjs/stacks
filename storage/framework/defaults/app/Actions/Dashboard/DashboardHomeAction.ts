@@ -191,9 +191,9 @@ export default new Action({
       commerce
         ? async () => {
             const statusText = asText('status', getDatabaseDialect())
-            const rows = await (db as any)
+            const rows = await db
               .unsafe(`SELECT currency, SUM(total_amount) AS total FROM orders WHERE LOWER(COALESCE(${statusText}, '')) NOT IN ('cancelled', 'canceled', 'refunded') GROUP BY currency`)
-              .execute()
+              .execute() as Array<{ currency?: unknown, total?: unknown }>
             const totals = new Map<string, number>()
             for (const row of Array.isArray(rows) ? rows : []) {
               const code = String(row?.currency || 'USD').trim().toUpperCase() || 'USD'

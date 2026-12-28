@@ -65,10 +65,16 @@ export default new Action({
         iconBg: 'success',
         count: async () => {
           const statusText = asText('status', getDatabaseDialect())
-          const row = await (db as any)
-            .selectFrom('orders')
+          const ordersQuery = db.selectFrom('orders') as unknown as {
+            whereRaw: (sql: string) => {
+              select: (cols: readonly unknown[]) => {
+                executeTakeFirst: () => Promise<{ total?: unknown } | undefined>
+              }
+            }
+          }
+          const row = await ordersQuery
             .whereRaw(`LOWER(COALESCE(${statusText}, '')) NOT IN ('cancelled', 'canceled', 'refunded')`)
-            .select([(db as any).fn.count('id').as('total')])
+            .select([db.fn.count('id').as('total')])
             .executeTakeFirst()
           return Number(row?.total ?? 0)
         },

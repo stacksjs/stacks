@@ -1,6 +1,17 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { config } from '@stacksjs/config'
 
+interface FirewallSettings {
+  enabled?: boolean
+  rateLimitPerMinute?: number
+  useIpReputationLists?: boolean
+  useKnownBadInputsRuleSet?: boolean
+  countryCodes?: string[]
+  ipAddresses?: string[]
+  queryString?: string[]
+  httpHeaders?: string[]
+}
+
 export default new Action({
   name: 'PermissionIndexAction',
   description: 'Returns security and permission configuration from config files.',
@@ -9,7 +20,7 @@ export default new Action({
     const securityConfig = config.security || {}
 
     // Read firewall settings from config/security.ts
-    const firewall = (securityConfig as any).firewall || {}
+    const firewall = (securityConfig as { firewall?: FirewallSettings }).firewall || {}
 
     const firewallRules = {
       enabled: firewall.enabled ?? false,

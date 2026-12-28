@@ -550,8 +550,8 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
 
   switch (block.type) {
     case 'navbar': {
-      const links = Array.isArray(p.links) ? p.links.slice(0, 8) : []
-      const linkHtml = links.map((lnk: any) =>
+      const links = (Array.isArray(p.links) ? p.links.slice(0, 8) : []) as Array<{ href?: unknown, label?: unknown } | null | undefined>
+      const linkHtml = links.map(lnk =>
         `        <a href="${escapeHtml(safeBuilderUrl(lnk?.href))}" class="text-sm opacity-80 hover:opacity-100 transition-opacity">${escapeHtml(lnk?.label || 'Link')}</a>`,
       ).join('\n')
       return [
@@ -618,7 +618,7 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
 
     case 'features': {
       const cols = Number(p.columns) === 2 ? 'md:grid-cols-2' : Number(p.columns) === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3'
-      const items = Array.isArray(p.items) ? p.items.slice(0, 12) : []
+      const items = (Array.isArray(p.items) ? p.items.slice(0, 12) : []) as Array<{ title?: unknown, description?: unknown } | null | undefined>
       return [
         `  <section id="features" data-builder-block="${escapeHtml(block.id)}" class="px-6 py-20">`,
         '    <div class="mx-auto max-w-6xl">',
@@ -628,7 +628,7 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
         p.subheading ? `        <p class="mt-3 text-base ${theme.body}">${escapeHtml(p.subheading)}</p>` : '',
         '      </div>',
         `      <div class="grid gap-6 grid-cols-1 ${cols} mt-12">`,
-        ...items.map((item: any) => [
+        ...items.map(item => [
           `        <article class="p-6 rounded-2xl ${theme.surface}">`,
           `          <h3 class="font-semibold text-lg ${theme.heading}">${escapeHtml(item?.title || 'Feature')}</h3>`,
           `          <p class="mt-2 text-sm leading-relaxed ${theme.body}">${escapeHtml(item?.description || '')}</p>`,
@@ -676,11 +676,11 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
     }
 
     case 'stats': {
-      const items = Array.isArray(p.items) ? p.items.slice(0, 6) : []
+      const items = (Array.isArray(p.items) ? p.items.slice(0, 6) : []) as Array<{ value?: unknown, label?: unknown } | null | undefined>
       return [
         `  <section data-builder-block="${escapeHtml(block.id)}" class="px-6 py-14 border-y ${theme.border} ${theme.mutedSurface}">`,
         '    <div class="grid gap-8 grid-cols-2 md:grid-cols-4 mx-auto max-w-6xl text-center">',
-        ...items.map((item: any) => [
+        ...items.map(item => [
           '      <div>',
           `        <p class="font-bold tabular-nums text-3xl sm:text-4xl ${theme.heading}">${escapeHtml(item?.value || '0')}</p>`,
           `        <p class="mt-1 text-sm ${theme.body}">${escapeHtml(item?.label || '')}</p>`,
@@ -692,7 +692,7 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
     }
 
     case 'pricing': {
-      const tiers = Array.isArray(p.tiers) ? p.tiers.slice(0, 4) : []
+      const tiers = (Array.isArray(p.tiers) ? p.tiers.slice(0, 4) : []) as Array<{ name?: unknown, price?: unknown, period?: unknown, description?: unknown, features?: unknown, highlighted?: unknown, ctaHref?: unknown, ctaLabel?: unknown } | null | undefined>
       const gridCols = tiers.length === 2 ? 'md:grid-cols-2 max-w-4xl' : 'lg:grid-cols-3 max-w-6xl'
       return [
         `  <section id="pricing" data-builder-block="${escapeHtml(block.id)}" class="px-6 py-20">`,
@@ -703,7 +703,7 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
         p.subheading ? `        <p class="mt-3 text-base ${theme.body}">${escapeHtml(p.subheading)}</p>` : '',
         '      </div>',
         `      <div class="grid gap-6 grid-cols-1 ${tiers.length === 2 ? 'md:grid-cols-2' : 'lg:grid-cols-3'} mt-12">`,
-        ...tiers.map((tier: any) => {
+        ...tiers.map((tier) => {
           const feats = Array.isArray(tier?.features) ? tier.features.slice(0, 10) : []
           const highlighted = Boolean(tier?.highlighted)
           return [
@@ -731,7 +731,7 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
     }
 
     case 'testimonials': {
-      const items = Array.isArray(p.items) ? p.items.slice(0, 6) : []
+      const items = (Array.isArray(p.items) ? p.items.slice(0, 6) : []) as Array<{ quote?: unknown, author?: unknown, role?: unknown } | null | undefined>
       return [
         `  <section data-builder-block="${escapeHtml(block.id)}" class="px-6 py-20 ${theme.mutedSurface}">`,
         '    <div class="mx-auto max-w-6xl">',
@@ -740,7 +740,7 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
         `        <h2 class="mt-2 font-bold text-3xl tracking-tight ${theme.heading}">${escapeHtml(p.heading || '')}</h2>`,
         '      </div>',
         '      <div class="grid gap-6 grid-cols-1 md:grid-cols-2 mt-12">',
-        ...items.map((item: any) => [
+        ...items.map(item => [
           `        <figure class="p-6 rounded-2xl ${theme.surface}">`,
           `          <blockquote class="text-base leading-relaxed ${theme.heading}">&ldquo;${escapeHtml(item?.quote || '')}&rdquo;</blockquote>`,
           '          <figcaption class="mt-4 text-sm">',
@@ -756,7 +756,7 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
     }
 
     case 'faq': {
-      const items = Array.isArray(p.items) ? p.items.slice(0, 12) : []
+      const items = (Array.isArray(p.items) ? p.items.slice(0, 12) : []) as Array<{ question?: unknown, answer?: unknown } | null | undefined>
       return [
         `  <section id="faq" data-builder-block="${escapeHtml(block.id)}" class="px-6 py-20">`,
         '    <div class="mx-auto max-w-3xl">',
@@ -765,7 +765,7 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
         `        <h2 class="mt-2 font-bold text-3xl tracking-tight ${theme.heading}">${escapeHtml(p.heading || '')}</h2>`,
         '      </div>',
         '      <div class="mt-10 space-y-3">',
-        ...items.map((item: any) => [
+        ...items.map(item => [
           `        <details class="p-5 rounded-xl ${theme.surface}">`,
           `          <summary class="font-semibold text-base cursor-pointer ${theme.heading}">${escapeHtml(item?.question || '')}</summary>`,
           `          <p class="mt-3 text-sm leading-relaxed ${theme.body}">${escapeHtml(item?.answer || '')}</p>`,
@@ -797,7 +797,7 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
     }
 
     case 'footer': {
-      const links = Array.isArray(p.links) ? p.links.slice(0, 10) : []
+      const links = (Array.isArray(p.links) ? p.links.slice(0, 10) : []) as Array<{ href?: unknown, label?: unknown } | null | undefined>
       return [
         `  <footer data-builder-block="${escapeHtml(block.id)}" class="px-6 py-12 border-t ${theme.border}">`,
         '    <div class="flex flex-wrap gap-6 items-center justify-between mx-auto max-w-6xl">',
@@ -806,7 +806,7 @@ function compileBlockMarkup(block: PageBuilderBlock, theme: (typeof PALETTE_CLAS
         p.tagline ? `        <p class="mt-1 text-xs ${theme.body}">${escapeHtml(p.tagline)}</p>` : '',
         '      </div>',
         '      <nav aria-label="Footer navigation" class="flex flex-wrap gap-5 text-sm">',
-        ...links.map((lnk: any) => `        <a href="${escapeHtml(safeBuilderUrl(lnk?.href))}" class="opacity-75 hover:opacity-100 transition-opacity">${escapeHtml(lnk?.label || 'Link')}</a>`),
+        ...links.map(lnk => `        <a href="${escapeHtml(safeBuilderUrl(lnk?.href))}" class="opacity-75 hover:opacity-100 transition-opacity">${escapeHtml(lnk?.label || 'Link')}</a>`),
         '      </nav>',
         '    </div>',
         p.copyright ? `    <p class="mt-8 mx-auto max-w-6xl text-xs opacity-60">${escapeHtml(p.copyright)}</p>` : '',

@@ -54,10 +54,19 @@ export default new Action({
             'users.name as name',
             'users.email as email',
             ...(hasLastLogin ? ['users.last_login_at as last_login_at'] : []),
-          ] as any)
+          ])
           .orderBy('users.name', 'asc')
           .limit(1000)
-          .execute(),
+          .execute() as Promise<Array<{
+            id: unknown
+            user_id: unknown
+            name?: unknown
+            email?: unknown
+            role?: unknown
+            status?: unknown
+            created_at?: unknown
+            last_login_at?: unknown
+          }>>,
         db
           .selectFrom('team_invitations')
           .where('team_id', '=', teamId)
@@ -81,7 +90,7 @@ export default new Action({
           id: Number(team.id),
           name: String(team.name),
         },
-        members: members.map((member: any) => ({
+        members: members.map(member => ({
           id: Number(member.id),
           userId: Number(member.user_id),
           name: String(member.name || member.email || 'Team member'),
@@ -91,7 +100,7 @@ export default new Action({
           joinedAt: teamRecordTime(member.created_at),
           lastActiveAt: parseSqlDateTime(member.last_login_at)?.toISOString() ?? null,
         })),
-        invitations: invitations.map((invitation: any) => ({
+        invitations: invitations.map(invitation => ({
           id: Number(invitation.id),
           email: String(invitation.email),
           role: String(invitation.role || 'member'),

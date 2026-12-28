@@ -15,6 +15,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { isUniqueViolation, ModelValidationError, toSnakeCaseKeys } from '@stacksjs/orm'
+import type { DashboardModelLike, DashboardModelRecord } from '../Models/model-types'
 import { prepareModelFields } from '../Models/model-write'
 
 /** How long the link in the invitation works. Long enough to survive a weekend. */
@@ -27,9 +28,14 @@ export interface InviteUserInput {
   email?: unknown
 }
 
+export interface InviteUserModel extends DashboardModelLike {
+  create: (data: Record<string, unknown>) => Promise<DashboardModelRecord> | DashboardModelRecord
+  find: (id: number | string) => Promise<DashboardModelRecord | null | undefined> | DashboardModelRecord | null | undefined
+}
+
 export interface InviteUserDependencies {
   /** The `User` model: validates, hashes the password and writes the row. */
-  Model: any
+  Model: InviteUserModel
   /** The account that already holds this address, when there is one. */
   findUserByEmail: (email: string) => Promise<unknown>
   /**
@@ -73,9 +79,10 @@ export async function inviteUser(input: InviteUserInput, dependencies: InviteUse
     // the person replaces it. The model hashes it like any other password.
     const password = randomBytes(24).toString('base64url')
     const row = await Model.create({ ...toSnakeCaseKeys(data), password })
-    id = row?.id ?? row?.attributes?.id
-    if (id === undefined || id === null)
+    const createdId = (row?.id ?? row?.attributes?.id) as number | string | null | undefined
+    if (createdId === undefined || createdId === null)
       throw new Error('The created user came back without an id.')
+    id = createdId
   }
   catch (error) {
     if (error instanceof ModelValidationError)
@@ -99,7 +106,7 @@ export async function inviteUser(input: InviteUserInput, dependencies: InviteUse
 
   try {
     const row = await Model.find(id)
-    await row?.delete()
+    await row?.delete?.()
     await dependencies.clearSetupLinks(email)
   }
   catch (error) {
