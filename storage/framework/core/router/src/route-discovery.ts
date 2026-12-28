@@ -304,7 +304,7 @@ interface DiscoveredPackageMeta {
   routes?: string | string[]
   root?: string
   routePrefix?: string
-  routeMiddleware?: string | string[]
+  routeMiddleware?: NonNullable<Parameters<ResourceRouterSurface['register']>[1]>['middleware']
 }
 
 export async function runLoadDiscoveredRoutes(router: ResourceRouterSurface): Promise<void> {
