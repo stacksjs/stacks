@@ -1,0 +1,257 @@
+import { afterEach, describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { deflateRawSync } from 'node:zlib'
+import {
+  extractHomeAppBinary,
+  HOME_APP_ASSETS,
+  HOME_APP_REPO,
+  HOME_APP_TAG,
+  HOME_APP_VERSION,
+  resolveHomeAppRuntime,
+  sha256File,
+} from '../src/home-app'
+import type { HomeAppAsset } from '../src/home-app'
+
+const tempDirs: string[] = []
+
+function makeTempDir(prefix = 'stacks-home-app-test-'): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0))
+    rmSync(dir, { recursive: true, force: true })
+})
+
+function sha256Hex(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex')
+}
+
+/** Build a valid minimal ZIP archive containing a single deflated or stored entry. */
+function makeSingleEntryZip(entryName: string, content: Uint8Array, compress = true): Uint8Array {
+  const nameBytes = Buffer.from(entryName, 'utf8')
+  const payload = compress ? deflateRawSync(content) : Buffer.from(content)
+  const method = compress ? 8 : 0
+
+  // Local file header (30 bytes + name + payload)
+  const local = Buffer.alloc(30 + nameBytes.length + payload.length)
+  local.writeUInt32LE(0x04034B50, 0)
+  local.writeUInt16LE(20, 4)
+  local.writeUInt16LE(0, 6)
+  local.writeUInt16LE(method, 8)
+  local.writeUInt32LE(0, 14) // CRC unused by extractor (SHA-256 verified instead)
+  local.writeUInt32LE(payload.length, 18)
+  local.writeUInt32LE(content.length, 22)
+  local.writeUInt16LE(nameBytes.length, 26)
+  local.writeUInt16LE(0, 28)
+  nameBytes.copy(local, 30)
+  payload.copy(local, 30 + nameBytes.length)
+
+  // Central directory header (46 bytes + name)
+  const central = Buffer.alloc(46 + nameBytes.length)
+  central.writeUInt32LE(0x02014B50, 0)
+  central.writeUInt16LE(20, 4)
+  central.writeUInt16LE(20, 6)
+  central.writeUInt16LE(0, 8)
+  central.writeUInt16LE(method, 10)
+  central.writeUInt32LE(0, 16)
+  central.writeUInt32LE(payload.length, 20)
+  central.writeUInt32LE(content.length, 24)
+  central.writeUInt16LE(nameBytes.length, 28)
+  central.writeUInt16LE(0, 30)
+  central.writeUInt16LE(0, 32)
+  central.writeUInt16LE(0, 34)
+  central.writeUInt16LE(0, 36)
+  central.writeUInt32LE(0, 38)
+  central.writeUInt32LE(0, 42) // local header offset
+  nameBytes.copy(central, 46)
+
+  // End of central directory record (22 bytes)
+  const eocd = Buffer.alloc(22)
+  eocd.writeUInt32LE(0x06054B50, 0)
+  eocd.writeUInt16LE(0, 4)
+  eocd.writeUInt16LE(0, 6)
+  eocd.writeUInt16LE(1, 8)
+  eocd.writeUInt16LE(1, 10)
+  eocd.writeUInt32LE(central.length, 12)
+  eocd.writeUInt32LE(local.length, 16)
+  eocd.writeUInt16LE(0, 20)
+
+  return Buffer.concat([local, central, eocd])
+}
+
+describe('home-app runtime metadata and archive resolution (#3770)', () => {
+  test('pins published home-lang/home release archives with valid SHA-256 digests', () => {
+    expect(HOME_APP_REPO).toBe('home-lang/home')
+    expect(HOME_APP_VERSION).toBe('0.1.1')
+    expect(HOME_APP_TAG).toBe('v0.1.1')
+
+    for (const [target, asset] of Object.entries(HOME_APP_ASSETS)) {
+      expect(asset.url).toStartWith(`https://github.com/${HOME_APP_REPO}/releases/download/v`)
+      expect(asset.url).not.toContain('home-app-v0.3.6')
+      expect(asset.sha256).toMatch(/^[a-f0-9]{64}$/)
+      expect(asset.archiveSha256).toMatch(/^[a-f0-9]{64}$/)
+      expect(asset.archiveEntry).toBe(target === 'windows-x64' ? 'home.exe' : 'home')
+      expect(asset.archiveFormat).toBe(target === 'windows-x64' ? 'zip' : 'tar.gz')
+      expect(asset.releaseTag).toMatch(/^v\d+\.\d+\.\d+$/)
+    }
+  })
+
+  test('extractHomeAppBinary extracts target entry from tar.gz archives (with or without leading ./)', async () => {
+    const payload = Buffer.from('#!/bin/sh\necho home-ok\n')
+    const tarGz = await new Bun.Archive({ './home': payload, './README.txt': Buffer.from('ignore') }, { compress: 'gzip' }).bytes()
+    const asset: HomeAppAsset = {
+      filename: 'home-linux-x64',
+      url: 'https://example.invalid/home-linux-x64.tar.gz',
+      sha256: sha256Hex(payload),
+      archiveFormat: 'tar.gz',
+      archiveSha256: sha256Hex(tarGz),
+      archiveEntry: 'home',
+      releaseTag: 'v0.1.0',
+    }
+
+    const extracted = await extractHomeAppBinary(tarGz, asset)
+    expect(extracted.equals(payload)).toBe(true)
+  })
+
+  test('extractHomeAppBinary extracts stored and deflated entries from zip archives', async () => {
+    const payload = Buffer.from('MZ-fake-home-windows-binary-'.repeat(64))
+
+    for (const compress of [true, false]) {
+      const zipBytes = makeSingleEntryZip('home.exe', payload, compress)
+      const asset: HomeAppAsset = {
+        filename: 'home-windows-x64.exe',
+        url: 'https://example.invalid/home-windows-x64.zip',
+        sha256: sha256Hex(payload),
+        archiveFormat: 'zip',
+        archiveSha256: sha256Hex(zipBytes),
+        archiveEntry: 'home.exe',
+        releaseTag: 'v0.1.0',
+      }
+      const extracted = await extractHomeAppBinary(zipBytes, asset)
+      expect(extracted.equals(payload)).toBe(true)
+    }
+  })
+
+  test('extractHomeAppBinary rejects archives missing the expected binary entry', async () => {
+    const tarGz = await new Bun.Archive({ './something-else': Buffer.from('nope') }, { compress: 'gzip' }).bytes()
+    const asset: HomeAppAsset = {
+      filename: 'home-darwin-arm64',
+      url: 'https://example.invalid/home.tar.gz',
+      sha256: '0'.repeat(64),
+      archiveFormat: 'tar.gz',
+      archiveEntry: 'home',
+    }
+    await expect(extractHomeAppBinary(tarGz, asset)).rejects.toThrow('did not contain expected executable "home"')
+  })
+
+  test('resolveHomeAppRuntime downloads, verifies archive + binary SHA-256, caches, and reuses cache', async () => {
+    const cacheDir = makeTempDir('stacks-home-cache-')
+    const binaryBytes = Buffer.from('#!/bin/sh\necho home-runtime\n')
+    const archiveBytes = await new Bun.Archive({ home: binaryBytes }, { compress: 'gzip' }).bytes()
+    const asset: HomeAppAsset = {
+      filename: 'home-darwin-arm64',
+      url: 'https://example.invalid/releases/download/v0.1.1/home-darwin-arm64.tar.gz',
+      sha256: sha256Hex(binaryBytes),
+      archiveFormat: 'tar.gz',
+      archiveSha256: sha256Hex(archiveBytes),
+      archiveEntry: 'home',
+      releaseTag: 'v0.1.1',
+    }
+
+    let fetchCount = 0
+    const fetcher = async (url: string): Promise<Response> => {
+      fetchCount++
+      expect(url).toBe(asset.url)
+      return new Response(archiveBytes, { status: 200 })
+    }
+
+    const first = await resolveHomeAppRuntime('darwin-arm64', { cacheDir, env: {}, fetch: fetcher, asset })
+    expect(fetchCount).toBe(1)
+    expect(existsSync(first)).toBe(true)
+    expect(sha256File(first)).toBe(asset.sha256)
+    expect(readFileSync(first).equals(binaryBytes)).toBe(true)
+    if (process.platform !== 'win32')
+      expect(statSync(first).mode & 0o111).toBeGreaterThan(0)
+
+    // Second call hits the verified cache without downloading again.
+    const second = await resolveHomeAppRuntime('darwin-arm64', { cacheDir, env: {}, fetch: fetcher, asset })
+    expect(second).toBe(first)
+    expect(fetchCount).toBe(1)
+
+    // Corrupting the cached binary evicts it and re-downloads cleanly.
+    writeFileSync(first, 'corrupted')
+    const third = await resolveHomeAppRuntime('darwin-arm64', { cacheDir, env: {}, fetch: fetcher, asset })
+    expect(third).toBe(first)
+    expect(fetchCount).toBe(2)
+    expect(sha256File(third)).toBe(asset.sha256)
+  })
+
+  test('resolveHomeAppRuntime rejects archive SHA-256 mismatch before extraction and binary SHA-256 mismatch', async () => {
+    const cacheDir = makeTempDir('stacks-home-badhash-')
+    const binaryBytes = Buffer.from('good-binary')
+    const archiveBytes = await new Bun.Archive({ home: binaryBytes }, { compress: 'gzip' }).bytes()
+
+    const badArchiveAsset: HomeAppAsset = {
+      filename: 'home-darwin-arm64',
+      url: 'https://example.invalid/home.tar.gz',
+      sha256: sha256Hex(binaryBytes),
+      archiveFormat: 'tar.gz',
+      archiveSha256: 'f'.repeat(64),
+      archiveEntry: 'home',
+      releaseTag: 'v0.1.1',
+    }
+    await expect(resolveHomeAppRuntime('darwin-arm64', {
+      cacheDir,
+      env: {},
+      asset: badArchiveAsset,
+      fetch: async () => new Response(archiveBytes, { status: 200 }),
+    })).rejects.toThrow('SHA-256 mismatch')
+
+    const badBinaryAsset: HomeAppAsset = {
+      filename: 'home-darwin-arm64',
+      url: 'https://example.invalid/home.tar.gz',
+      sha256: 'a'.repeat(64),
+      archiveFormat: 'tar.gz',
+      archiveSha256: sha256Hex(archiveBytes),
+      archiveEntry: 'home',
+      releaseTag: 'v0.1.1',
+    }
+    await expect(resolveHomeAppRuntime('darwin-arm64', {
+      cacheDir,
+      env: {},
+      asset: badBinaryAsset,
+      fetch: async () => new Response(archiveBytes, { status: 200 }),
+    })).rejects.toThrow('Extracted binary SHA-256 mismatch')
+  })
+
+  test('resolveHomeAppRuntime respects env override and surfaces actionable 404 guidance', async () => {
+    const dir = makeTempDir('stacks-home-env-')
+    const localBin = join(dir, 'custom-home')
+    const content = Buffer.from('local-home-binary')
+    writeFileSync(localBin, content)
+
+    const fromEnv = await resolveHomeAppRuntime('darwin-arm64', {
+      cacheDir: dir,
+      env: { HOME_APP_RUNTIME_DARWIN_ARM64: localBin },
+    })
+    expect(fromEnv).toBe(localBin)
+
+    await expect(resolveHomeAppRuntime('darwin-arm64', {
+      cacheDir: dir,
+      env: { HOME_APP_RUNTIME: localBin },
+      verifyEnvHash: true,
+    })).rejects.toThrow('SHA-256 mismatch')
+
+    await expect(resolveHomeAppRuntime('darwin-arm64', {
+      cacheDir: dir,
+      env: {},
+      fetch: async () => new Response('Not Found', { status: 404 }),
+    })).rejects.toThrow(/HTTP 404.*DESKTOP_AGENT_RUNTIME=bun/)
+  })
+})

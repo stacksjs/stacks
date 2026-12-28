@@ -13,36 +13,68 @@ import * as fs from 'node:fs'
 import { homedir } from 'node:os'
 import * as path from 'node:path'
 import process from 'node:process'
+import { inflateRawSync } from 'node:zlib'
 
-export const HOME_APP_VERSION = '0.3.6'
-export const HOME_APP_TAG: string = `home-app-v${HOME_APP_VERSION}`
+export const HOME_APP_VERSION = '0.1.1'
+export const HOME_APP_TAG: string = `v${HOME_APP_VERSION}`
 export const HOME_APP_REPO = 'home-lang/home'
 
 export type HomeAppTarget = 'darwin-arm64' | 'linux-x64' | 'windows-x64'
+export type HomeAppArchiveFormat = 'raw' | 'tar.gz' | 'zip'
 
 export interface HomeAppAsset {
   readonly filename: string
   readonly url: string
+  /** SHA-256 of the extracted executable binary. */
   readonly sha256: string
+  /** Archive format published on GitHub Releases (`tar.gz`, `zip`, or `raw`). */
+  readonly archiveFormat?: HomeAppArchiveFormat
+  /** SHA-256 of the downloaded release archive verified before extraction. */
+  readonly archiveSha256?: string
+  /** Expected executable entry path inside the archive (`home` or `home.exe`). */
+  readonly archiveEntry?: string
+  /** GitHub Release tag hosting this target's asset. */
+  readonly releaseTag?: string
 }
 
-const RELEASE_BASE = `https://github.com/${HOME_APP_REPO}/releases/download/${HOME_APP_TAG}`
+function homeReleaseUrl(tag: string, archiveName: string): string {
+  return `https://github.com/${HOME_APP_REPO}/releases/download/${tag}/${archiveName}`
+}
 
+/**
+ * Published unified `home` runtime releases from `home-lang/home`.
+ * The standalone `home-app` binary was retired into the unified `home` binary,
+ * which auto-boots sibling `../Resources/launcher.bundle.js.zst` (macOS) or
+ * `resources/launcher.bundle.js.zst` (Linux/Windows) without modifying the
+ * signed executable (stacksjs/stacks#3770).
+ */
 export const HOME_APP_ASSETS: Record<HomeAppTarget, HomeAppAsset> = {
   'darwin-arm64': {
-    filename: 'home-app-darwin-arm64',
-    url: `${RELEASE_BASE}/home-app-darwin-arm64`,
-    sha256: '3f564bf95af7590f72f88eb4e8c87979ed8697f8c2718fbd68a21214b3031dd6',
+    filename: 'home-darwin-arm64',
+    url: homeReleaseUrl('v0.1.1', 'home-darwin-arm64.tar.gz'),
+    sha256: 'cec6b0908a60600508d7832ab27500b25b2422d95762afdbb088f34639fef954',
+    archiveFormat: 'tar.gz',
+    archiveSha256: '0180560735d3867dae0815f5652ceea1a056034e264e9d6270a19c2d5da02ac8',
+    archiveEntry: 'home',
+    releaseTag: 'v0.1.1',
   },
   'linux-x64': {
-    filename: 'home-app-linux-x64',
-    url: `${RELEASE_BASE}/home-app-linux-x64`,
-    sha256: 'b77a6358b9ec5e3d67f06d222f94c52e2efa38d26f63bd8bc670bb60f0c7e379',
+    filename: 'home-linux-x64',
+    url: homeReleaseUrl('v0.1.0', 'home-linux-x64.tar.gz'),
+    sha256: '2fe77808250bea18a6bfbc052e2987c68f18af0fc10ff56aceb334315ed304e9',
+    archiveFormat: 'tar.gz',
+    archiveSha256: '05c74dcb2ce0ba528827fa3659ca1f5530afa91fa2832f936aa185b7e6891ffd',
+    archiveEntry: 'home',
+    releaseTag: 'v0.1.0',
   },
   'windows-x64': {
-    filename: 'home-app-windows-x64.exe',
-    url: `${RELEASE_BASE}/home-app-windows-x64.exe`,
-    sha256: '75542ca2a4fe606d292fff115df10a5fb57ec71015350e37d7b70a5de8d236fc',
+    filename: 'home-windows-x64.exe',
+    url: homeReleaseUrl('v0.1.0', 'home-windows-x64.zip'),
+    sha256: 'ebbcebbe361cbd1b464d6378e7f2440526f0168d33a27483bd2ea71c90ad8afd',
+    archiveFormat: 'zip',
+    archiveSha256: 'fe5dcf58e32b3f0061155be29e7f82c4a3c0dfa0cf4e46912cb7be7819ba2233',
+    archiveEntry: 'home.exe',
+    releaseTag: 'v0.1.0',
   },
 }
 
@@ -137,6 +169,7 @@ export function resolveSlimZigJs(
 ): SlimZigJsToolchain | undefined {
   if (env.CRAFT_ZIG_JS_SLIM === '0')
     return undefined
+
   const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64'
   const defaultLib = path.join(
     homedir(),
@@ -151,41 +184,160 @@ export function resolveSlimZigJs(
 
   if (fs.existsSync(library) && fs.existsSync(path.join(source, 'include/module.modulemap')))
     return { source, library }
+
   return undefined
 }
 
+function normalizeArchiveEntryPath(entryPath: string): string {
+  return entryPath.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '')
+}
+
+function extractZipEntry(zipBytes: Buffer, expectedEntry: string): Buffer {
+  const minEocdOffset = Math.max(0, zipBytes.length - 65557)
+  let eocdOffset = -1
+
+  for (let i = zipBytes.length - 22; i >= minEocdOffset; i--) {
+    if (zipBytes.readUInt32LE(i) === 0x06054B50) {
+      eocdOffset = i
+      break
+    }
+  }
+
+  if (eocdOffset < 0)
+    throw new Error('Invalid zip archive: missing end-of-central-directory record')
+
+  const totalEntries = zipBytes.readUInt16LE(eocdOffset + 10)
+  const cdSize = zipBytes.readUInt32LE(eocdOffset + 12)
+  const cdOffset = zipBytes.readUInt32LE(eocdOffset + 16)
+  if (cdOffset + cdSize > zipBytes.length)
+    throw new Error('Invalid zip archive: central directory exceeds archive bounds')
+
+  const target = normalizeArchiveEntryPath(expectedEntry)
+  let cursor = cdOffset
+
+  for (let entryIndex = 0; entryIndex < totalEntries; entryIndex++) {
+    if (cursor + 46 > cdOffset + cdSize || zipBytes.readUInt32LE(cursor) !== 0x02014B50)
+      throw new Error('Invalid zip archive: malformed central directory header')
+
+    const method = zipBytes.readUInt16LE(cursor + 10)
+    const compressedSize = zipBytes.readUInt32LE(cursor + 20)
+    const uncompressedSize = zipBytes.readUInt32LE(cursor + 24)
+    const nameLen = zipBytes.readUInt16LE(cursor + 28)
+    const extraLen = zipBytes.readUInt16LE(cursor + 30)
+    const commentLen = zipBytes.readUInt16LE(cursor + 32)
+    const localHeaderOffset = zipBytes.readUInt32LE(cursor + 42)
+    const name = normalizeArchiveEntryPath(zipBytes.subarray(cursor + 46, cursor + 46 + nameLen).toString('utf8'))
+    cursor += 46 + nameLen + extraLen + commentLen
+
+    if (name !== target)
+      continue
+
+    if (localHeaderOffset + 30 > zipBytes.length || zipBytes.readUInt32LE(localHeaderOffset) !== 0x04034B50)
+      throw new Error(`Invalid zip archive: malformed local header for "${expectedEntry}"`)
+
+    const lhNameLen = zipBytes.readUInt16LE(localHeaderOffset + 26)
+    const lhExtraLen = zipBytes.readUInt16LE(localHeaderOffset + 28)
+    const dataStart = localHeaderOffset + 30 + lhNameLen + lhExtraLen
+    const dataEnd = dataStart + compressedSize
+    if (dataEnd > zipBytes.length)
+      throw new Error(`Invalid zip archive: entry "${expectedEntry}" exceeds archive bounds`)
+
+    const compressed = zipBytes.subarray(dataStart, dataEnd)
+    let extracted: Buffer
+    if (method === 0)
+      extracted = Buffer.from(compressed)
+    else if (method === 8)
+      extracted = inflateRawSync(compressed)
+    else
+      throw new Error(`Unsupported zip compression method ${method} for "${expectedEntry}"`)
+
+    if (extracted.length !== uncompressedSize)
+      throw new Error(`Invalid zip archive: entry "${expectedEntry}" size mismatch (expected ${uncompressedSize}, got ${extracted.length})`)
+
+    return extracted
+  }
+
+  throw new Error(`Archive did not contain expected executable "${expectedEntry}"`)
+}
+
 /**
- * Resolve a slim `home-app` binary for the given target:
+ * Extract the target executable from a downloaded `home-lang/home` release
+ * archive (`.tar.gz`, `.zip`, or raw binary) without spawning shell tools.
+ */
+export async function extractHomeAppBinary(
+  archiveBytes: Buffer | Uint8Array,
+  asset: HomeAppAsset,
+): Promise<Buffer> {
+  const bytes = Buffer.isBuffer(archiveBytes) ? archiveBytes : Buffer.from(archiveBytes)
+  const format = asset.archiveFormat ?? 'raw'
+  if (format === 'raw')
+    return bytes
+
+  const expectedEntry = normalizeArchiveEntryPath(asset.archiveEntry ?? (asset.filename.endsWith('.exe') ? 'home.exe' : 'home'))
+
+  if (format === 'tar.gz') {
+    const files = await new Bun.Archive(bytes).files()
+
+    for (const [entryPath, file] of files) {
+      if (normalizeArchiveEntryPath(entryPath) === expectedEntry)
+        return Buffer.from(await file.arrayBuffer())
+    }
+
+    throw new Error(`Archive ${asset.url} did not contain expected executable "${expectedEntry}"`)
+  }
+
+  if (format === 'zip')
+    return extractZipEntry(bytes, expectedEntry)
+
+  throw new Error(`Unsupported home runtime archive format: ${String(format)}`)
+}
+
+export interface ResolveHomeAppRuntimeOptions {
+  readonly root?: string
+  readonly cacheDir?: string
+  readonly verifyEnvHash?: boolean
+  readonly env?: Record<string, string | undefined>
+  readonly fetch?: (url: string, init?: RequestInit) => Promise<Response>
+  readonly asset?: HomeAppAsset
+}
+
+/**
+ * Resolve a unified `home` standalone runtime binary for the given target:
  * 1. Explicit env override (`HOME_APP_RUNTIME_<TARGET>`, `HOME_APP_RUNTIME`, `ZIG_JS_RUNTIME`)
  * 2. Cached release binary under project `storage/framework/cache/home-app/` or `~/.cache/stacks/home-app/`
  * 3. Download from `home-lang/home` GitHub Releases with strict SHA-256 verification
+ *    on both the downloaded archive and extracted executable.
  */
 export async function resolveHomeAppRuntime(
   target: HomeAppTarget,
-  options: { root?: string, cacheDir?: string, verifyEnvHash?: boolean } = {},
+  options: ResolveHomeAppRuntimeOptions = {},
 ): Promise<string> {
-  const asset = HOME_APP_ASSETS[target]
+  const asset = options.asset ?? HOME_APP_ASSETS[target]
+  const env = options.env ?? process.env
   const targetEnvKey = `HOME_APP_RUNTIME_${target.toUpperCase().replace(/-/g, '_')}`
   const envOverride = [
-    process.env[targetEnvKey],
-    process.env.HOME_APP_RUNTIME,
-    process.env.ZIG_JS_RUNTIME,
+    env[targetEnvKey],
+    env.HOME_APP_RUNTIME,
+    env.ZIG_JS_RUNTIME,
   ].find((candidate): candidate is string => Boolean(candidate && candidate.trim()))
 
   if (envOverride) {
     const resolved = path.resolve(envOverride.trim())
     if (!fs.existsSync(resolved))
       throw new Error(`Configured home-app runtime does not exist: ${resolved}`)
+
     if (options.verifyEnvHash) {
       const actual = sha256File(resolved)
       if (actual !== asset.sha256)
         throw new Error(`SHA-256 mismatch for ${resolved}: expected ${asset.sha256}, got ${actual}`)
     }
+
     return resolved
   }
 
-  const sharedCacheDir = path.join(homedir(), '.cache/stacks/home-app', HOME_APP_TAG)
-  const projectCacheDir = options.root ? path.join(options.root, 'storage/framework/cache/home-app', HOME_APP_TAG) : undefined
+  const releaseTag = asset.releaseTag ?? HOME_APP_TAG
+  const sharedCacheDir = path.join(homedir(), '.cache/stacks/home-app', releaseTag)
+  const projectCacheDir = options.root ? path.join(options.root, 'storage/framework/cache/home-app', releaseTag) : undefined
   const cacheDir = options.cacheDir ?? sharedCacheDir
   const candidateDirs = [options.cacheDir, projectCacheDir, sharedCacheDir].filter((dir): dir is string => Boolean(dir))
 
@@ -193,28 +345,47 @@ export async function resolveHomeAppRuntime(
     const cached = path.join(dir, asset.filename)
     if (!fs.existsSync(cached))
       continue
+
     const actual = sha256File(cached)
+
     if (actual === asset.sha256) {
       if (process.platform !== 'win32' && !cached.endsWith('.exe'))
         fs.chmodSync(cached, 0o755)
       return cached
     }
+
     fs.rmSync(cached, { force: true })
   }
 
   const cached = path.join(cacheDir, asset.filename)
   fs.mkdirSync(cacheDir, { recursive: true })
-  const response = await fetch(asset.url, { redirect: 'follow' })
-  if (!response.ok)
-    throw new Error(`Could not download ${asset.url}: HTTP ${response.status}`)
+  const fetcher = options.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init))
+  const response = await fetcher(asset.url, { redirect: 'follow' })
+  if (!response.ok) {
+    throw new Error(
+      `Could not download ${asset.url}: HTTP ${response.status}. `
+      + `Set ${targetEnvKey} / HOME_APP_RUNTIME to a local Home binary, or set DESKTOP_AGENT_RUNTIME=bun to compile with Bun instead.`,
+    )
+  }
 
-  const bytes = Buffer.from(await response.arrayBuffer())
-  const actual = createHash('sha256').update(bytes).digest('hex')
-  if (actual !== asset.sha256)
-    throw new Error(`SHA-256 mismatch for ${asset.url}: expected ${asset.sha256}, got ${actual}`)
+  const downloaded = Buffer.from(await response.arrayBuffer())
+
+  if (asset.archiveSha256) {
+    const archiveHash = createHash('sha256').update(downloaded).digest('hex')
+    if (archiveHash !== asset.archiveSha256)
+      throw new Error(`SHA-256 mismatch for ${asset.url}: expected ${asset.archiveSha256}, got ${archiveHash}`)
+  }
+
+  const binaryBytes = await extractHomeAppBinary(downloaded, asset)
+  const actual = createHash('sha256').update(binaryBytes).digest('hex')
+
+  if (actual !== asset.sha256) {
+    const label = asset.archiveFormat && asset.archiveFormat !== 'raw' ? 'Extracted binary SHA-256 mismatch' : 'SHA-256 mismatch'
+    throw new Error(`${label} for ${asset.url}: expected ${asset.sha256}, got ${actual}`)
+  }
 
   const tmp = `${cached}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, bytes)
+  fs.writeFileSync(tmp, binaryBytes)
   if (process.platform !== 'win32' && !cached.endsWith('.exe'))
     fs.chmodSync(tmp, 0o755)
   fs.renameSync(tmp, cached)
@@ -260,6 +431,7 @@ export async function bundleForHomeApp(
           contents: builtinShims[args.path] ?? `module.exports = (globalThis.__home_require || globalThis.__zigjs_require)(${JSON.stringify(args.path)});`,
           loader: 'js',
         }))
+
         if (packageShimFilter) {
           build.onResolve({ filter: packageShimFilter }, args => ({
             path: args.path,
@@ -270,12 +442,14 @@ export async function bundleForHomeApp(
             loader: 'js',
           }))
         }
+
         for (const regex of pruneRegexes) {
           build.onResolve({ filter: regex }, args => ({
             path: args.path,
             namespace: 'home-app-pruned',
           }))
         }
+
         build.onLoad({ filter: /.*/, namespace: 'home-app-pruned' }, () => ({
           contents: HOME_APP_PRUNED_MODULE_SHIM,
           loader: 'js',
@@ -286,6 +460,7 @@ export async function bundleForHomeApp(
 
   if (!built.success)
     throw new Error(`Bundling ${entrypoint} for home-app failed: ${built.logs.map(l => l.message).join('; ')}`)
+
   const output = built.outputs[0]
   if (!output)
     throw new Error(`Bundling ${entrypoint} for home-app produced no output.`)
@@ -335,10 +510,12 @@ export function buildOptimizedIcns(sourcePng: string, outIcns: string, scratch: 
 
   fs.mkdirSync(scratch, { recursive: true })
   const chunks: Buffer[] = []
+
   for (const spec of specs) {
     const rawPng = path.join(scratch, `raw-${spec.size}.png`)
     const finalPng = path.join(scratch, `opt-${spec.size}.png`)
     execFileSync('sips', ['-z', String(spec.size), String(spec.size), sourcePng, '--out', rawPng], { stdio: 'ignore' })
+
     if (hasFfmpeg) {
       try {
         execFileSync('ffmpeg', [
