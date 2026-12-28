@@ -6,6 +6,7 @@
  * casts and no observers; writing to it from a generic admin screen would
  * bypass every guarantee the ORM makes. Those rows stay read-only.
  */
+import type { DashboardModelAttributeDef, DashboardModelLike, DashboardValidationRule, WritableDashboardModel } from './model-types'
 import { GDPR_SUBJECT_MODEL } from '@stacksjs/orm'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
 import { SENSITIVE_MODEL_COLUMNS } from '../../../../resources/functions/dashboard/model-columns'
@@ -38,7 +39,7 @@ export function isValidModelSlug(str: string): boolean {
 }
 
 export interface ResolvedModel {
-  Model: any
+  Model: WritableDashboardModel
   modelName: string
 }
 
@@ -175,13 +176,13 @@ function defaultColumnLabel(column: string): string {
  * name in words. One function, so a field is not "Joined" in the list and
  * "Created At" in the form.
  */
-export function modelColumnLabel(Model: any, name: string, relationLabel?: string): string {
+export function modelColumnLabel(Model: DashboardModelLike | null | undefined, name: string, relationLabel?: string): string {
   const column = snakeCase(name)
   return modelFieldOverrides(Model).fields[column]?.label ?? relationLabel ?? defaultColumnLabel(column)
 }
 
 /** How the model says a column's value is shown, when it says. */
-export function modelColumnDisplay(Model: any, name: string): ModelFieldDisplay | undefined {
+export function modelColumnDisplay(Model: DashboardModelLike | null | undefined, name: string): ModelFieldDisplay | undefined {
   return modelFieldOverrides(Model).fields[snakeCase(name)]?.display
 }
 
@@ -191,7 +192,7 @@ export function modelColumnDisplay(Model: any, name: string): ModelFieldDisplay 
  * generic browser to render and sort an empty model without falling back to
  * raw SQLite.
  */
-export function modelSchemaColumns(Model: any): string[] {
+export function modelSchemaColumns(Model: DashboardModelLike | null | undefined): string[] {
   const columns: string[] = []
   const add = (column: string) => {
     if (column && !columns.includes(column))
@@ -227,7 +228,7 @@ export function modelSchemaColumns(Model: any): string[] {
  * instead of drawn as an empty column, and a list of nothing but such names
  * falls back to every column: a typo should not empty the page.
  */
-export function modelListColumns(Model: any, available: string[]): { columns: string[], unknown: string[], declared: boolean } {
+export function modelListColumns(Model: DashboardModelLike | null | undefined, available: string[]): { columns: string[], unknown: string[], declared: boolean } {
   const names = Model?.dashboard?.columns
   if (!Array.isArray(names) || names.length === 0)
     return { columns: available, unknown: [], declared: false }
@@ -267,9 +268,9 @@ function isProtectedField(name: string): boolean {
  * that position needs a flow of its own (registration, an invitation), not
  * the generic form.
  */
-export function uncollectableRequiredFields(Model: any): string[] {
+export function uncollectableRequiredFields(Model: DashboardModelLike | null | undefined): string[] {
   const names: string[] = []
-  for (const [name, definition] of Object.entries((Model?.attributes ?? {}) as Record<string, any>)) {
+  for (const [name, definition] of Object.entries(Model?.attributes ?? {})) {
     if (!definition?.fillable || definition.default !== undefined)
       continue
     const required = definition.required === true || definition.validation?.rule?.isRequired === true
@@ -294,19 +295,19 @@ const MODEL_WRITE_OPERATIONS: readonly ModelWriteOperation[] = ['store', 'update
  * Anything in the list that is not a write is ignored rather than trusted,
  * and a value that is not a list reads as unset.
  */
-export function modelDashboardWrites(Model: any): ModelWriteOperation[] {
+export function modelDashboardWrites(Model: DashboardModelLike | null | undefined): ModelWriteOperation[] {
   const declared = Model?.dashboard?.writes
   const source: unknown[] = Array.isArray(declared) ? declared : modelApiConfiguration(Model).routes
   return MODEL_WRITE_OPERATIONS.filter(operation => source.includes(operation))
 }
 
 /** Whether rows of this model are the accounts people sign in with. */
-export function isAccountModel(Model: any): boolean {
+export function isAccountModel(Model: DashboardModelLike | null | undefined): boolean {
   const traits = Model?.traits ?? {}
   return Boolean(traits.useAuth ?? traits.authenticatable)
 }
 
-export function modelWriteCapabilities(Model: any): ModelWriteCapabilities {
+export function modelWriteCapabilities(Model: DashboardModelLike | null | undefined): ModelWriteCapabilities {
   const writes = modelDashboardWrites(Model)
   return {
     // Being allowed to create is not enough: the form has to be able to
@@ -326,7 +327,7 @@ export function modelWriteCapabilities(Model: any): ModelWriteCapabilities {
  * data-subject request names, whose rows every other model's `gdpr` trait
  * says to delete, anonymize or keep. `User`, by `GDPR_SUBJECT_MODEL`.
  */
-export function isErasureSubject(Model: any): boolean {
+export function isErasureSubject(Model: DashboardModelLike | null | undefined): boolean {
   return Model?.name === GDPR_SUBJECT_MODEL
 }
 
@@ -340,12 +341,12 @@ export function isErasureSubject(Model: any): boolean {
  * named, because any of them may be. Keyed by attribute name, like every
  * other field error these endpoints return.
  */
-export function duplicateFieldErrors(Model: any, columns: string[], error?: unknown): Record<string, string[]> {
+export function duplicateFieldErrors(Model: DashboardModelLike | null | undefined, columns: string[], error?: unknown): Record<string, string[]> {
   const combination = duplicateIndexErrors(Model, columns, error)
   if (Object.keys(combination).length > 0)
     return combination
   const errors: Record<string, string[]> = {}
-  for (const [name, definition] of Object.entries((Model?.attributes ?? {}) as Record<string, any>)) {
+  for (const [name, definition] of Object.entries(Model?.attributes ?? {})) {
     if (definition?.unique === true && columns.includes(snakeCase(name)))
       errors[name] = [`${modelColumnLabel(Model, name)} is already in use.`]
   }
@@ -363,7 +364,7 @@ export function duplicateFieldErrors(Model: any, columns: string[], error?: unkn
  * columns. Without a match nothing is claimed, and the save reports a failure
  * as before.
  */
-function duplicateIndexErrors(Model: any, columns: string[], error: unknown): Record<string, string[]> {
+function duplicateIndexErrors(Model: DashboardModelLike | null | undefined, columns: string[], error: unknown): Record<string, string[]> {
   const said = sqlErrorText(error)
   if (!said)
     return {}
@@ -414,7 +415,7 @@ const NUMBER_RULES: ReadonlySet<string> = new Set(['number', 'integer', 'float',
  * and a `unix` time were text boxes, and the text they sent was refused by
  * their own rule. And prose and JSON shared one line of text with a name.
  */
-export function modelFieldType(name: string, definition: any): ModelFieldType {
+export function modelFieldType(name: string, definition: DashboardModelAttributeDef | null | undefined): ModelFieldType {
   const rule = definition?.validation?.rule
   const ruleName = String(rule?.name || definition?.type || 'string')
   const declared = String(definition?.type || '').toLowerCase()
@@ -439,12 +440,12 @@ export function modelFieldType(name: string, definition: any): ModelFieldType {
   return 'text'
 }
 
-export function modelCreateFields(Model: any): ModelCreateField[] {
+export function modelCreateFields(Model: DashboardModelLike | null | undefined): ModelCreateField[] {
   const fields: ModelCreateField[] = []
   const attributes = Model?.attributes ?? {}
   const overrides = modelFieldOverrides(Model).fields
 
-  for (const [name, definition] of Object.entries(attributes as Record<string, any>)) {
+  for (const [name, definition] of Object.entries(attributes)) {
     if (!definition?.fillable || definition.hidden || isProtectedField(name))
       continue
     const rule = definition.validation?.rule
@@ -504,7 +505,7 @@ export function modelCreateFields(Model: any): ModelCreateField[] {
  * input asked of a field that is not text. `tableColumns` are the columns a
  * row of the table was seen to carry, when one was read.
  */
-export function modelFieldProblems(Model: any, tableColumns: string[] = []): string[] {
+export function modelFieldProblems(Model: DashboardModelLike | null | undefined, tableColumns: string[] = []): string[] {
   const { fields, problems } = modelFieldOverrides(Model)
   const found = [...problems]
   // The model's own, and the ones its table is seen to have: a trait can add
@@ -535,7 +536,7 @@ export function modelFieldProblems(Model: any, tableColumns: string[] = []): str
 }
 
 /** Physical database columns accepted by the model's generic update API. */
-export function modelWritableColumns(Model: any): string[] {
+export function modelWritableColumns(Model: DashboardModelLike | null | undefined): string[] {
   return modelCreateFields(Model).map(field => snakeCase(field.name))
 }
 
@@ -555,7 +556,7 @@ function storedMoment(date: Date): string {
   return date.toISOString().slice(0, 19).replace('T', ' ')
 }
 
-function normalizeModelValue(type: ModelCreateField['type'], value: unknown, rule?: any): unknown {
+function normalizeModelValue(type: ModelCreateField['type'], value: unknown, rule?: DashboardValidationRule): unknown {
   if (type === 'relation')
     return value === '' || value == null ? null : parseRowId(value) ?? value
   if (type === 'number') {
@@ -608,7 +609,7 @@ export function isSafeUploadUrl(value: unknown): boolean {
   }
 }
 
-function normalizeValidationValue(rule: any, value: unknown): unknown {
+function normalizeValidationValue(rule: DashboardValidationRule | undefined, value: unknown): unknown {
   if (typeof value !== 'string')
     return value
   if (rule?.name === 'date') {
@@ -627,7 +628,7 @@ function normalizeValidationValue(rule: any, value: unknown): unknown {
  * Partial mode validates only supplied fields for PATCH requests.
  */
 export function prepareModelFields(
-  Model: any,
+  Model: DashboardModelLike | null | undefined,
   body: Record<string, unknown>,
   partial = false,
   /** Relation fields whose model is keyed by a string it declares ({@link stringKeyedRelations}). */
@@ -713,8 +714,8 @@ export function prepareModelFields(
     if (rule && typeof rule.validate === 'function') {
       const result = rule.validate(normalizeValidationValue(rule, value))
       if (!result?.valid && Array.isArray(result?.errors)) {
-        errors[field.name] = result.errors.map((error: any) =>
-          definition?.validation?.message?.[error?.code] ?? error?.message ?? 'Invalid value.',
+        errors[field.name] = result.errors.map(error =>
+          (error?.code ? definition?.validation?.message?.[error.code] : undefined) ?? error?.message ?? 'Invalid value.',
         )
         continue
       }
@@ -736,9 +737,9 @@ export async function resolveWritableModel(slug: string, operation?: ModelWriteO
     return { error: 'Model slug must be lowercase kebab-case.', status: 400 }
 
   const modelName = slugToPascal(slug)
-  let Model: any
+  let Model: DashboardModelLike | null
   try {
-    Model = await resolveDashboardModel(modelName)
+    Model = await resolveDashboardModel(modelName) as DashboardModelLike | null
   }
   catch (error) {
     return {
@@ -763,14 +764,14 @@ export async function resolveWritableModel(slug: string, operation?: ModelWriteO
       }
     }
   }
-  return { Model, modelName }
+  return { Model: Model as WritableDashboardModel, modelName }
 }
 
 /** A row's key as a route names it: an auto-increment number, or a declared key's own value. */
 export type RowKey = number | string
 
 /** The column a model's rows are keyed by: its declared `primaryKey`, else `id`. */
-export function modelRowKey(Model: any): string {
+export function modelRowKey(Model: DashboardModelLike | null | undefined): string {
   return snakeCase(String(Model?.primaryKey || 'id'))
 }
 
@@ -782,7 +783,7 @@ export function modelRowKey(Model: any): string {
  * declares with `autoIncrement: false` (`worker_id`, a slug, a UUID) is its
  * value as given, up to 512 characters.
  */
-export function parseRowKey(Model: any, raw: unknown): RowKey | null {
+export function parseRowKey(Model: DashboardModelLike | null | undefined, raw: unknown): RowKey | null {
   if (Model?.autoIncrement !== false)
     return parseRowId(raw)
   return parseStringKey(raw)
@@ -797,7 +798,7 @@ function parseStringKey(raw: unknown): string | null {
  * The relation fields of a model whose related model is keyed by a string it
  * declares (`autoIncrement: false`): those links are that string, not a number.
  */
-export async function stringKeyedRelations(Model: any): Promise<Set<string>> {
+export async function stringKeyedRelations(Model: DashboardModelLike | null | undefined): Promise<Set<string>> {
   const keyed = new Set<string>()
   for (const relation of belongsToRelations(Model)) {
     const Related = await resolveDashboardModel(relation.model).catch(() => null)

@@ -15,6 +15,7 @@
  * that saves a record and its rows together, all or nothing, is not offered.
  */
 import type { ModelHasRelation } from './model-relations'
+import type { DashboardModelLike } from './model-types'
 import { tableExists } from '@stacksjs/database/runtime'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
@@ -92,7 +93,7 @@ const SUMMARY_LIMIT = 5
  * is left out: every row has the same value there. A model with neither a
  * name nor another record to show leads with the id.
  */
-export function relatedSummaryColumns(Related: any, foreignKey: string, reachable: ReadonlySet<string>): SummaryColumn[] {
+export function relatedSummaryColumns(Related: DashboardModelLike | null | undefined, foreignKey: string, reachable: ReadonlySet<string>): SummaryColumn[] {
   const hidden = hiddenModelColumns(Related)
   // Called what the related model calls it, and shown the way it says: its
   // `dashboard.fields`, as its own list does. `label` going in is the name
@@ -287,7 +288,7 @@ export async function relatedPanelMeta(parentName: string, relation: ModelHasRel
 }
 
 /** Every panel a record's page shows, in the order the model declares them. */
-export async function relatedPanels(Model: any, parentName: string, parentId: RowKey): Promise<RelatedPanel[]> {
+export async function relatedPanels(Model: DashboardModelLike | null | undefined, parentName: string, parentId: RowKey): Promise<RelatedPanel[]> {
   const relations = hasRelations(Model)
   const settled = await Promise.all(relations.map(async (relation) => {
     try {

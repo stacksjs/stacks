@@ -1,3 +1,4 @@
+import type { DashboardModelLike } from './model-types'
 import { Action } from '@stacksjs/actions/runtime'
 import { overridesReady } from '@stacksjs/config'
 import { countRows } from '../../../../resources/functions/dashboard/data'
@@ -133,10 +134,10 @@ export default new Action({
     const CONCURRENCY = 8
     for (let i = 0; i < merged.length; i += CONCURRENCY) {
       const batch = await Promise.all(merged.slice(i, i + CONCURRENCY).map(async (m): Promise<ModelRow | null> => {
-        let Model: any
+        let Model: DashboardModelLike | null
         try {
           const module = await import(m.file)
-          Model = await resolveDashboardModel(m.name, module.default ?? module, sources)
+          Model = await resolveDashboardModel(m.name, module.default ?? module, sources) as DashboardModelLike | null
           if (!Model) return null
         }
         catch (error) {

@@ -1,4 +1,5 @@
 import type { RequestInstance } from '@stacksjs/types'
+import type { DashboardModelLike } from './model-types'
 import { Action } from '@stacksjs/actions/runtime'
 import { getDatabaseDialect } from '@stacksjs/database/runtime'
 import { auditsModelReads, recordModelRead } from '@stacksjs/orm'
@@ -116,9 +117,9 @@ export default new Action({
       }, 422)
     }
 
-    let Model: any
+    let Model: DashboardModelLike | null
     try {
-      Model = await resolveDashboardModel(modelName)
+      Model = await resolveDashboardModel(modelName) as DashboardModelLike | null
     }
     catch (error) {
       return dashboardOperationalError(error, `${modelName} could not be loaded.`, 'ModelExportAction.resolve')
@@ -132,7 +133,7 @@ export default new Action({
     try {
       const schemaColumns = modelSchemaColumns(Model)
       const primaryKey = schemaColumns[0] || 'id'
-      const probe = await Model.orderByDesc(primaryKey).take(1).get() as Array<Record<string, unknown>>
+      const probe = await Model.orderByDesc!(primaryKey).take(1).get() as Array<Record<string, unknown>>
       const first = Array.isArray(probe) ? probe[0] : undefined
       const shape = first && typeof first === 'object'
         ? ((first as { attributes?: Record<string, unknown> }).attributes ?? first)
@@ -159,18 +160,18 @@ export default new Action({
       const offered = modelFilters(Model, columns)
       offered.filters = await withStoredChoices(tableName, offered.filters)
       const called = (column: string) => modelColumnLabel(Model, column)
-      const narrowed = applyModelFilters(Model.query() as any, filters, offered.filters, called)
+      const narrowed = applyModelFilters(Model.query!(), filters, offered.filters, called)
       if (narrowed.error)
         return routerResponse.json({ message: narrowed.error }, 422)
 
       let rows: Array<Record<string, unknown>> = []
       let exportedIds: unknown[] = []
       if (!(q && searchColumns.length === 0)) {
-        let chain = applyModelFilters(Model.query() as any, filters, offered.filters).query as any
+        let chain = applyModelFilters(Model.query!(), filters, offered.filters).query
         if (q && searchColumns.length > 0) {
           const dialect = getDatabaseDialect()
           const pattern = containsPattern(q)
-          chain = chain.whereGroup((group: any) => {
+          chain = chain.whereGroup((group) => {
             for (const [index, column] of searchColumns.entries()) {
               const target = dialect === 'postgres' ? `CAST(${column} AS TEXT)` : column
               const match = `LOWER(${target}) LIKE ? ESCAPE '!'`

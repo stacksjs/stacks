@@ -1,5 +1,6 @@
 import type { RequestInstance } from '@stacksjs/types'
 import type { ModelOption } from './model-relations'
+import type { DashboardModelLike } from './model-types'
 import { Action } from '@stacksjs/actions/runtime'
 import { getDatabaseDialect } from '@stacksjs/database/runtime'
 import { auditsModelReads, recordModelRead } from '@stacksjs/orm'
@@ -61,9 +62,9 @@ export default new Action({
       return response.json({ message: 'Model slug must be lowercase kebab-case.' }, 400)
 
     const modelName = slugToPascal(slug)
-    let Model: any
+    let Model: DashboardModelLike | null
     try {
-      Model = await resolveDashboardModel(modelName)
+      Model = await resolveDashboardModel(modelName) as DashboardModelLike | null
     }
     catch (error) {
       return dashboardOperationalError(error, `${modelName} could not be loaded.`, 'ModelOptionsAction.resolve')
@@ -88,7 +89,7 @@ export default new Action({
       // Built the way the model browser builds its search: from the model's
       // own query, with raw conditions inside the group.
       const dialect = getDatabaseDialect()
-      let query = Model.query() as any
+      let query = Model.query!()
       if (ids.length > 0) {
         query = query.whereIn(key, ids)
       }
@@ -109,14 +110,14 @@ export default new Action({
         // Nothing to search by name and the term is not an id: no match, not everything.
         if (conditions.length === 0)
           return { options: [], modelLabel, labelColumn }
-        query = query.whereGroup((group: any) => {
+        query = query.whereGroup((group) => {
           for (const [index, [condition, value]] of conditions.entries())
             group = index === 0 ? group.whereRaw(condition, value) : group.orWhereRaw(condition, value)
           return group
         })
       }
 
-      const rows = await query.orderBy(labelColumn ?? key, 'asc').take(ids.length > 0 ? ID_LIMIT : OPTION_LIMIT).get() as any[]
+      const rows = await query.orderBy(labelColumn ?? key, 'asc').take(ids.length > 0 ? ID_LIMIT : OPTION_LIMIT).get()
       const list = Array.isArray(rows) ? rows : []
 
       const options: ModelOption[] = await optionsFromRows(Model, modelName, list)

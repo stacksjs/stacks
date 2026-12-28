@@ -9,6 +9,7 @@
  * as a column that is shown and never sorted, filtered or searched.
  */
 import type { MfaStatus } from '@stacksjs/auth'
+import type { DashboardModelLike } from './model-types'
 import type { ModelFieldDisplay } from './model-fields'
 import { isAccountModel } from './model-write'
 
@@ -57,7 +58,7 @@ export function secondFactorWords(status: MfaStatus): string {
  * Whether a model's rows carry the column: the accounts the auth package
  * writes (`User`, on `users`), as the two-factor switch is.
  */
-export function hasSecondFactorColumn(Model: any): boolean {
+export function hasSecondFactorColumn(Model: DashboardModelLike | null | undefined): boolean {
   return Model?.name === 'User' && isAccountModel(Model)
 }
 

@@ -21,6 +21,7 @@
  * that only finds an exact match (which is what every column had) finds
  * nothing for "act" under Status.
  */
+import type { DashboardModelAttributeDef, DashboardModelLike } from './model-types'
 import { db, sqlDateTime } from '@stacksjs/database/runtime'
 import { belongsToRelations } from './model-relations'
 import { humanizeIdentifier, isModelDate, modelColumnLabel, modelFieldType } from './model-write'
@@ -60,16 +61,17 @@ function snakeCase(name: string): string {
 }
 
 /** A model's attributes by the column each is stored in. */
-function attributesByColumn(Model: any): Map<string, { name: string, definition: any }> {
-  const byColumn = new Map<string, { name: string, definition: any }>()
-  for (const [name, definition] of Object.entries((Model?.attributes ?? {}) as Record<string, any>))
+function attributesByColumn(Model: DashboardModelLike | null | undefined): Map<string, { name: string, definition: DashboardModelAttributeDef }> {
+  const byColumn = new Map<string, { name: string, definition: DashboardModelAttributeDef }>()
+  for (const [name, definition] of Object.entries(Model?.attributes ?? {}))
     byColumn.set(snakeCase(name), { name, definition })
   return byColumn
 }
 
 /** The columns a model's own search trait says results are narrowed by. */
-function searchFilterable(Model: any): string[] {
-  const names = Model?.traits?.useSearch?.filterable
+function searchFilterable(Model: DashboardModelLike | null | undefined): string[] {
+  const useSearch = Model?.traits?.useSearch as { filterable?: unknown } | undefined
+  const names = useSearch?.filterable
   return Array.isArray(names) ? names.filter((name): name is string => typeof name === 'string' && name.trim() !== '').map(name => snakeCase(name.trim())) : []
 }
 
@@ -79,7 +81,7 @@ function searchFilterable(Model: any): string[] {
  * `allowed` is those columns: the list endpoint has already left out the
  * hidden ones, so a filter is never built for a column it does not hold.
  */
-export function modelFilters(Model: any, allowed: readonly string[]): { filters: ModelFilter[], problems: string[] } {
+export function modelFilters(Model: DashboardModelLike | null | undefined, allowed: readonly string[]): { filters: ModelFilter[], problems: string[] } {
   const attributes = attributesByColumn(Model)
   const relations = belongsToRelations(Model)
   const has = (column: string) => allowed.includes(column)
@@ -102,7 +104,7 @@ export function modelFilters(Model: any, allowed: readonly string[]): { filters:
       return null
     const kind = modelFieldType(attribute.name, attribute.definition)
     if (kind === 'enum') {
-      const values: unknown[] = attribute.definition?.validation?.rule?.allowedValues ?? []
+      const values: readonly unknown[] = attribute.definition?.validation?.rule?.allowedValues ?? []
       return { name: column, label, kind: 'choice', options: values.map(value => ({ value: String(value), label: humanizeIdentifier(String(value)) })) }
     }
     if (kind === 'boolean')
@@ -174,7 +176,7 @@ export function modelFilters(Model: any, allowed: readonly string[]): { filters:
  * a structure, and not a column that points at another record: the cell
  * shows that record's name, and ordering by its id would look random.
  */
-export function modelSortableColumns(Model: any, allowed: readonly string[]): string[] {
+export function modelSortableColumns(Model: DashboardModelLike | null | undefined, allowed: readonly string[]): string[] {
   const attributes = attributesByColumn(Model)
   const relations = new Set(belongsToRelations(Model).map(relation => relation.column))
   return allowed.filter((column) => {
@@ -337,7 +339,7 @@ export function parseFilters(raw: string | null): Record<string, ModelFilterValu
 
 /** A model's query, as far as a filter needs it. */
 interface FilterQuery {
-  where: (...args: any[]) => FilterQuery
+  where: (...args: unknown[]) => FilterQuery
   whereIn: (column: string, values: unknown[]) => FilterQuery
 }
 

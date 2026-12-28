@@ -14,6 +14,7 @@
  * package writes (`User`, on `users`) has any.
  */
 import type { ModelCreateField } from './model-write'
+import type { DashboardModelLike } from './model-types'
 import { db } from '@stacksjs/database/runtime'
 import { isAccountModel, modelColumnLabel } from './model-write'
 
@@ -56,7 +57,7 @@ const ACCOUNT_SWITCHES: ModelSwitch[] = [
 ]
 
 /** The switches a model's edit form has beside its own fields. */
-export function modelSwitches(Model: any): ModelSwitch[] {
+export function modelSwitches(Model: DashboardModelLike | null | undefined): ModelSwitch[] {
   // The auth package writes `users`, as the invitation does, so this is
   // `User` and not every model with `useAuth`.
   return Model?.name === 'User' && isAccountModel(Model) ? ACCOUNT_SWITCHES : []
@@ -68,7 +69,7 @@ export function modelSwitchOn(stored: unknown): boolean {
 }
 
 /** The switches as fields of the edit form. */
-export function modelSwitchFields(Model: any): ModelCreateField[] {
+export function modelSwitchFields(Model: DashboardModelLike | null | undefined): ModelCreateField[] {
   return modelSwitches(Model).map(entry => ({
     name: entry.name,
     label: modelColumnLabel(Model, entry.name),
@@ -85,7 +86,7 @@ export function modelSwitchFields(Model: any): ModelCreateField[] {
 }
 
 /** The columns the switches read, for the page to know they are asked for and not only shown. */
-export function modelSwitchColumns(Model: any): string[] {
+export function modelSwitchColumns(Model: DashboardModelLike | null | undefined): string[] {
   return modelSwitches(Model).map(entry => entry.column)
 }
 
@@ -108,7 +109,7 @@ function askedState(value: unknown): boolean | null {
  * each. A value that is not a yes or a no is refused and not guessed at: a
  * date sent for `email_verified_at` must not read as "off".
  */
-export function requestedSwitches(Model: any, body: Record<string, unknown>): { asked: ModelSwitchRequest[], errors: Record<string, string[]> } {
+export function requestedSwitches(Model: DashboardModelLike | null | undefined, body: Record<string, unknown>): { asked: ModelSwitchRequest[], errors: Record<string, string[]> } {
   const asked: ModelSwitchRequest[] = []
   const errors: Record<string, string[]> = {}
   for (const entry of modelSwitches(Model)) {
@@ -131,7 +132,7 @@ export function requestedSwitches(Model: any, body: Record<string, unknown>): { 
  * `stored` is the record's row as the database has it. A switch already
  * where it is asked to be is neither: asking twice is not a mistake.
  */
-export function planSwitches(Model: any, asked: ModelSwitchRequest[], stored: Record<string, unknown>): { turning: ModelSwitchRequest[], errors: Record<string, string[]> } {
+export function planSwitches(Model: DashboardModelLike | null | undefined, asked: ModelSwitchRequest[], stored: Record<string, unknown>): { turning: ModelSwitchRequest[], errors: Record<string, string[]> } {
   const turning: ModelSwitchRequest[] = []
   const errors: Record<string, string[]> = {}
   for (const request of asked) {
@@ -147,9 +148,9 @@ export function planSwitches(Model: any, asked: ModelSwitchRequest[], stored: Re
 }
 
 /** What the switches of one record are stored as. Read from the table: the columns are not the model's own. */
-export async function storedSwitches(Model: any, id: number): Promise<Record<string, unknown>> {
+export async function storedSwitches(Model: DashboardModelLike | null | undefined, id: number): Promise<Record<string, unknown>> {
   const columns = modelSwitchColumns(Model)
-  if (columns.length === 0)
+  if (columns.length === 0 || !Model?.table)
     return {}
   const row = await db.selectFrom(String(Model.table) as never)
     .select(columns as never)

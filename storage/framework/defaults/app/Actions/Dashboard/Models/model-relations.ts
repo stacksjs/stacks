@@ -12,6 +12,7 @@
  * and guessing a model from such a name would offer a picker that finds
  * nothing.
  */
+import type { DashboardModelLike } from './model-types'
 import { isForeignKeyViolation } from '@stacksjs/error-handling'
 
 export interface ModelRelation {
@@ -54,13 +55,15 @@ export function modelSlug(name: string): string {
  * A relation is declared as a name (`'Team'`) or as an object naming the
  * model, and optionally the foreign key when it is not the conventional one.
  */
-export function belongsToRelations(Model: any): ModelRelation[] {
+export function belongsToRelations(Model: DashboardModelLike | null | undefined): ModelRelation[] {
   const relations: ModelRelation[] = []
-  for (const declared of Model?.belongsTo ?? []) {
-    const model = typeof declared === 'string' ? declared.trim() : String(declared?.model ?? '').trim()
+  const list = Array.isArray(Model?.belongsTo) ? Model.belongsTo : []
+  for (const declared of list) {
+    const rec = declared && typeof declared === 'object' ? declared as { model?: unknown, foreignKey?: unknown } : null
+    const model = typeof declared === 'string' ? declared.trim() : String(rec?.model ?? '').trim()
     if (!model)
       continue
-    const foreignKey = typeof declared === 'object' && typeof declared?.foreignKey === 'string' ? declared.foreignKey.trim() : ''
+    const foreignKey = typeof rec?.foreignKey === 'string' ? rec.foreignKey.trim() : ''
     const field = foreignKey ? camelCase(foreignKey) : `${camelCase(model)}Id`
     if (relations.some(relation => relation.field === field))
       continue
@@ -84,13 +87,16 @@ export interface ModelHasRelation {
  * Declared as a name or as an object naming the model and, optionally, the
  * foreign key on the other side.
  */
-export function hasRelations(Model: any): ModelHasRelation[] {
+export function hasRelations(Model: DashboardModelLike | null | undefined): ModelHasRelation[] {
   const relations: ModelHasRelation[] = []
   for (const [property, kind] of [['hasMany', 'many'], ['hasOne', 'one']] as const) {
-    for (const declared of Model?.[property] ?? []) {
-      const model = typeof declared === 'string' ? declared.trim() : String(declared?.model ?? '').trim()
-      const foreignKey = typeof declared === 'object' && typeof declared?.foreignKey === 'string' && declared.foreignKey.trim()
-        ? snakeCase(declared.foreignKey.trim())
+    const raw = Model?.[property]
+    const list = Array.isArray(raw) ? raw : []
+    for (const declared of list) {
+      const rec = declared && typeof declared === 'object' ? declared as { model?: unknown, foreignKey?: unknown } : null
+      const model = typeof declared === 'string' ? declared.trim() : String(rec?.model ?? '').trim()
+      const foreignKey = typeof rec?.foreignKey === 'string' && rec.foreignKey.trim()
+        ? snakeCase(rec.foreignKey.trim())
         : null
       if (!model || relations.some(relation => relation.model === model && relation.foreignKey === foreignKey))
         continue
@@ -108,7 +114,7 @@ export function hasRelations(Model: any): ModelHasRelation[] {
  * that column. With none of the three there is no knowing which rows are
  * this record's, and the caller shows no panel instead of a wrong one.
  */
-export function relatedForeignKey(parentName: string, Related: any, relation: ModelHasRelation, relatedColumns: string[]): string | null {
+export function relatedForeignKey(parentName: string, Related: DashboardModelLike | null | undefined, relation: ModelHasRelation, relatedColumns: string[]): string | null {
   if (relation.foreignKey)
     return relation.foreignKey
   const declared = belongsToRelations(Related).find(candidate => candidate.model === parentName)
@@ -132,14 +138,14 @@ export function pluralizeLabel(label: string): string {
 /** The columns a record is called by, most telling first. */
 const LABEL_COLUMNS = ['name', 'title', 'label', 'subject', 'email', 'domain', 'code', 'slug'] as const
 
-function visibleColumns(Model: any): string[] {
-  return Object.entries((Model?.attributes ?? {}) as Record<string, any>)
+function visibleColumns(Model: DashboardModelLike | null | undefined): string[] {
+  return Object.entries(Model?.attributes ?? {})
     .filter(([, definition]) => !definition?.hidden)
     .map(([name]) => snakeCase(name))
 }
 
 /** The column whose value names a record of this model, when it has one. */
-export function modelLabelColumn(Model: any): string | null {
+export function modelLabelColumn(Model: DashboardModelLike | null | undefined): string | null {
   const columns = visibleColumns(Model)
   return LABEL_COLUMNS.find(candidate => columns.includes(candidate)) ?? null
 }
@@ -148,7 +154,7 @@ export function modelLabelColumn(Model: any): string | null {
  * A second column that tells two records of the same name apart. Only a
  * person's email does that usefully, and only when the name is not it.
  */
-export function modelHintColumn(Model: any): string | null {
+export function modelHintColumn(Model: DashboardModelLike | null | undefined): string | null {
   return modelLabelColumn(Model) !== 'email' && visibleColumns(Model).includes('email') ? 'email' : null
 }
 
@@ -163,7 +169,7 @@ export function modelHintColumn(Model: any): string | null {
  * SQLite names nothing, so there every relation being written is named,
  * because any of them may be the one.
  */
-export function missingRelationErrors(Model: any, error: unknown, columns: string[], label: (name: string) => string): Record<string, string[]> {
+export function missingRelationErrors(Model: DashboardModelLike | null | undefined, error: unknown, columns: string[], label: (name: string) => string): Record<string, string[]> {
   if (!isForeignKeyViolation(error))
     return {}
   const written = belongsToRelations(Model).filter(relation => columns.includes(relation.column) || columns.includes(relation.field))

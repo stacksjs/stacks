@@ -1,3 +1,5 @@
+import type { DashboardModelLike } from './model-types'
+
 export const DEFAULT_MODEL_API_ROUTES = ['index', 'show', 'store', 'update', 'destroy'] as const
 
 export interface ModelApiConfiguration {
@@ -10,12 +12,12 @@ export interface ModelApiConfiguration {
  * An enabled trait without explicit routes receives the complete REST set,
  * while an explicit empty routes array remains intentionally empty.
  */
-export function modelApiConfiguration(Model: any): ModelApiConfiguration {
+export function modelApiConfiguration(Model: DashboardModelLike | null | undefined): ModelApiConfiguration {
   const useApi = Model?.traits?.useApi
   if (!useApi)
     return { uri: '', routes: [] }
 
-  const config = typeof useApi === 'object' ? useApi : {}
+  const config = typeof useApi === 'object' ? useApi as { uri?: unknown, routes?: unknown } : {}
   const fallbackUri = String(Model?.table || `${String(Model?.name || '').toLowerCase()}s`)
 
   return {

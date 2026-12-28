@@ -4,6 +4,7 @@
  * panel. One place, so a record has one name everywhere.
  */
 import type { ModelOption } from './model-relations'
+import type { DashboardModelLike } from './model-types'
 import { anonymizedRows } from '@stacksjs/orm'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
@@ -11,7 +12,7 @@ import { modelHintColumn, modelLabelColumn } from './model-relations'
 import { humanizeIdentifier, isErasureSubject, modelRowKey } from './model-write'
 
 /** A model's rows as the options a picker lists: an id, a name, and a line that tells two apart. */
-export async function optionsFromRows(Model: any, modelName: string, rows: unknown[]): Promise<ModelOption[]> {
+export async function optionsFromRows(Model: DashboardModelLike | null | undefined, modelName: string, rows: unknown[]): Promise<ModelOption[]> {
   const labelColumn = modelLabelColumn(Model)
   const hintColumn = modelHintColumn(Model)
   const modelLabel = humanizeIdentifier(modelName)

@@ -10,12 +10,13 @@
  * here, so a field is not a picker on one and a number box on the other.
  */
 import type { ModelRelation } from './model-relations'
+import type { DashboardModelLike } from './model-types'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
 import { belongsToRelations } from './model-relations'
 import { type ModelCreateField, modelColumnLabel, modelCreateFields } from './model-write'
 
 /** The records a model points at that the dashboard can list, and so name and pick. */
-export async function reachableRelations(Model: any): Promise<ModelRelation[]> {
+export async function reachableRelations(Model: DashboardModelLike | null | undefined): Promise<ModelRelation[]> {
   const reachable: ModelRelation[] = []
   for (const relation of belongsToRelations(Model)) {
     const related = await resolveDashboardModel(relation.model).catch(() => null)
@@ -26,7 +27,7 @@ export async function reachableRelations(Model: any): Promise<ModelRelation[]> {
 }
 
 /** The model's form fields, with a relation the dashboard cannot reach asked for as its id. */
-export function modelFormFields(Model: any, reachable: ReadonlySet<string>): ModelCreateField[] {
+export function modelFormFields(Model: DashboardModelLike | null | undefined, reachable: ReadonlySet<string>): ModelCreateField[] {
   return modelCreateFields(Model).map((field) => {
     if (field.type !== 'relation' || reachable.has(field.relation?.model ?? ''))
       return field

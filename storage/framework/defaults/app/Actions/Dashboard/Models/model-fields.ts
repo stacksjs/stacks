@@ -9,6 +9,7 @@
  * stays derived. This file only reads the declaration; `./model-write` is
  * what applies it, since that is where a field's kind and columns are known.
  */
+import type { DashboardModelLike } from './model-types'
 import { belongsToRelations } from './model-relations'
 
 /** How a stored value is shown. */
@@ -130,7 +131,7 @@ function list(values: readonly string[]): string {
  * that cannot be read is dropped on its own and said so: a misspelled format
  * does not cost the field its heading.
  */
-export function modelFieldOverrides(Model: any): { fields: Record<string, ModelFieldOverride>, problems: string[] } {
+export function modelFieldOverrides(Model: DashboardModelLike | null | undefined): { fields: Record<string, ModelFieldOverride>, problems: string[] } {
   const cached = Model && (typeof Model === 'object' || typeof Model === 'function') ? parsed.get(Model) : undefined
   if (cached)
     return cached

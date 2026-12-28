@@ -1,5 +1,6 @@
 import { hiddenModelColumns } from '../../../../resources/functions/dashboard/model-columns'
 import type { RequestInstance } from '@stacksjs/types'
+import type { DashboardModelLike } from './model-types'
 import { Action } from '@stacksjs/actions/runtime'
 import { getDatabaseDialect } from '@stacksjs/database/runtime'
 import { anonymizedRows, auditsModelReads, personalColumns, recordModelRead } from '@stacksjs/orm'
@@ -141,7 +142,7 @@ function inferType(values: unknown[]): ColumnMeta['type'] {
   return 'text'
 }
 
-function isStringKeyedColumn(column: string, Model?: any): boolean {
+function isStringKeyedColumn(column: string, Model?: DashboardModelLike | null): boolean {
   if (!Model)
     return false
   if (column === modelRowKey(Model) && Model.autoIncrement === false)
@@ -158,7 +159,7 @@ function isStringKeyedColumn(column: string, Model?: any): boolean {
 }
 
 /** What a column holds, for its alignment, its words and its filter: by its name first, then by what is stored. */
-export function typeForColumn(column: string, values: unknown[], Model?: any): ColumnMeta['type'] {
+export function typeForColumn(column: string, values: unknown[], Model?: DashboardModelLike | null): ColumnMeta['type'] {
   if (column === 'id' || column.endsWith('_id'))
     return isStringKeyedColumn(column, Model) ? 'text' : 'number'
   if (column.endsWith('_at') || column.endsWith('_date')) return 'date'
@@ -179,7 +180,7 @@ export function typeForColumn(column: string, values: unknown[], Model?: any): C
  */
 const SEARCHABLE_RULE_NAMES = new Set(['string', 'email', 'url', 'enum', 'uuid', 'text'])
 
-function modelTextColumns(Model: any): Set<string> {
+function modelTextColumns(Model: DashboardModelLike | null | undefined): Set<string> {
   const result = new Set<string>()
   for (const [name, rawDef] of Object.entries((Model?.attributes ?? {}) as Record<string, any>)) {
     const column = name.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase()
@@ -192,7 +193,7 @@ function modelTextColumns(Model: any): Set<string> {
   return result
 }
 
-export function searchColumnsFor(columns: Iterable<string>, sample: unknown, Model?: any): string[] {
+export function searchColumnsFor(columns: Iterable<string>, sample: unknown, Model?: DashboardModelLike | null): string[] {
   const schemaText = Model ? modelTextColumns(Model) : null
   return [...columns].filter((column) => {
     const value = safeGet(sample, column, null)
@@ -279,9 +280,9 @@ export default new Action({
       error: null,
     }
 
-    let Model: any
+    let Model: DashboardModelLike | null
     try {
-      Model = await resolveDashboardModel(modelName)
+      Model = await resolveDashboardModel(modelName) as DashboardModelLike | null
     }
     catch (error) {
       return dashboardOperationalError(error, `${modelName} could not be loaded.`, 'ModelShowAction.resolve')
@@ -298,7 +299,7 @@ export default new Action({
       const schemaColumns = modelSchemaColumns(Model)
       const primaryKey = schemaColumns[0] || 'id'
       response.primaryKey = primaryKey
-      const probe = await Model.orderByDesc(primaryKey).take(1).get() as Array<Record<string, unknown>>
+      const probe = await Model.orderByDesc!(primaryKey).take(1).get() as Array<Record<string, unknown>>
       const first = Array.isArray(probe) ? probe[0] : undefined
       const shape = first && typeof first === 'object'
         ? ((first as { attributes?: Record<string, unknown> }).attributes ?? first)
@@ -342,13 +343,13 @@ export default new Action({
           console.warn(`[dashboard] ${modelName} dashboard.filters: ${problem}. It is left out.`)
       }
       const called = (column: string) => modelColumnLabel(Model, column)
-      const narrowed = applyModelFilters(Model.query() as any, filters, offered.filters, called)
+      const narrowed = applyModelFilters(Model.query!(), filters, offered.filters, called)
       if (narrowed.error)
         return routerResponse.json({ message: narrowed.error }, 422)
 
       const dialect = getDatabaseDialect()
       const build = () => {
-        let chain = applyModelFilters(Model.query() as any, filters, offered.filters).query as any
+        let chain = applyModelFilters(Model.query!(), filters, offered.filters).query
         if (record && parsedRecordKey !== null)
           chain = chain.where(primaryKey, parsedRecordKey)
         if (q && searchColumns.length > 0) {
@@ -358,7 +359,7 @@ export default new Action({
           // there (stacksjs/stacks#3202). Cast via asText so uuid/enum columns
           // do not fail on PostgreSQL.
           const pattern = containsPattern(q)
-          chain = chain.whereGroup((group: any) => {
+          chain = chain.whereGroup((group) => {
             for (const [index, column] of searchColumns.entries()) {
               const target = dialect === 'postgres' ? `CAST(${column} AS TEXT)` : column
               const match = `LOWER(${target}) LIKE ? ESCAPE '!'`

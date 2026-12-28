@@ -19,6 +19,7 @@
  * `{ not: null }`.
  */
 import type { ResponseStatus } from '@stacksjs/bun-router'
+import type { DashboardModelLike } from './model-types'
 import { response } from '@stacksjs/router'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { type FieldAsking, MODEL_FIELD_INPUTS, readFieldAsking } from './model-fields'
@@ -201,7 +202,7 @@ function conditions(when: unknown): ModelActionDefinition['when'] | null {
  * badly. A declaration that cannot be read is left out and said so, in words
  * that name it: a button that could only fail is worse than no button.
  */
-export function modelActionDefinitions(Model: any): { actions: ModelActionDefinition[], problems: string[] } {
+export function modelActionDefinitions(Model: DashboardModelLike | null | undefined): { actions: ModelActionDefinition[], problems: string[] } {
   const declared = Model?.dashboard?.actions
   if (declared === undefined || declared === null)
     return { actions: [], problems: [] }
@@ -325,7 +326,7 @@ async function resolveWithRouter(handler: string): Promise<{ validations?: unkno
  * action would otherwise be a button every operator can press and nobody can
  * use, found the first time someone needed it.
  */
-export async function modelActions(Model: any, modelName: string, resolve: ResolveHandler = resolveWithRouter): Promise<ModelActionDefinition[]> {
+export async function modelActions(Model: DashboardModelLike | null | undefined, modelName: string, resolve: ResolveHandler = resolveWithRouter): Promise<ModelActionDefinition[]> {
   const { actions, problems } = modelActionDefinitions(Model)
   const offered: ModelActionDefinition[] = []
   for (const action of actions) {

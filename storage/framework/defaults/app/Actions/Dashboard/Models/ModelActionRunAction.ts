@@ -1,4 +1,5 @@
 import type { RequestInstance } from '@stacksjs/types'
+import type { DashboardModelLike } from './model-types'
 import { Action } from '@stacksjs/actions/runtime'
 import { hasAnyRole } from '@stacksjs/auth'
 import { anonymizedRows } from '@stacksjs/orm'
@@ -37,11 +38,11 @@ export default new Action({
       return response.json({ message: 'Model slug must be lowercase kebab-case.' }, 400)
     const modelName = slugToPascal(slug)
     const name = String(request.getParam('dashboardAction') ?? '')
-    let Model: any
+    let Model: DashboardModelLike | null
     let row: unknown
     let id: string | number | null = null
     try {
-      Model = await resolveDashboardModel(modelName)
+      Model = await resolveDashboardModel(modelName) as DashboardModelLike | null
       if (!Model || typeof Model.find !== 'function')
         return response.json({ message: `No ORM model named ${modelName}.` }, 404)
       // The model's own key: a number, or the value of one it declares (stacksjs/stacks#3350).
