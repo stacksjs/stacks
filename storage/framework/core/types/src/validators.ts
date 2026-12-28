@@ -42,7 +42,7 @@ export type CustomValidatorOutcome = boolean | void | string | readonly string[]
 /**
  * Runtime and compile-time contract produced by `defineValidator()`.
  */
-export interface StacksValidator<TValue = any, TRequired extends boolean = boolean> {
+export interface StacksValidator<TValue = unknown, TRequired extends boolean = boolean> {
   readonly __isStacksValidator: true
   readonly __valueType?: TValue
   readonly __isRequired?: TRequired
@@ -50,9 +50,9 @@ export interface StacksValidator<TValue = any, TRequired extends boolean = boole
   /** Optional synchronous schema rule (or factory `(schema) => rule`) run before `validate()`. */
   readonly rule?: unknown
   /** Optional explicit normalization hook run before `validate()`, whose output replaces the validated field value. */
-  readonly transform?: (value: TValue, ctx: CustomValidatorContext) => TValue | Promise<TValue>
+  transform?(value: TValue, ctx: CustomValidatorContext): TValue | Promise<TValue>
   /** Check-only sync or async validator. */
-  readonly validate: (value: TValue, ctx: CustomValidatorContext) => CustomValidatorOutcome | Promise<CustomValidatorOutcome>
+  validate(value: TValue, ctx: CustomValidatorContext): CustomValidatorOutcome | Promise<CustomValidatorOutcome>
   /** When true, `validate()` runs even if the field is `undefined` / omitted (default: false). */
   readonly runWhenEmpty?: boolean
   /** Marks a validator as accepting positional arguments in tuple form (`['Unique', 'posts', 'slug']`). */
@@ -65,7 +65,7 @@ export interface StacksValidator<TValue = any, TRequired extends boolean = boole
   readonly example?: unknown
 }
 
-export type RegisteredValidatorMap = StacksValidatorTypeRegistry extends { validators: infer M extends Record<string, any> }
+export type RegisteredValidatorMap = StacksValidatorTypeRegistry extends { validators: infer M extends Record<string, unknown> }
   ? M
   : Record<never, never>
 
@@ -83,12 +83,12 @@ export type ValidatorStringRef = keyof RegisteredValidatorMap extends never
 
 export type ValidatorTupleRef = readonly [ValidatorName, string, ...string[]]
 
-export type ActionValidatorItem = ValidatorStringRef | StacksValidator<any, any>
+export type ActionValidatorItem = ValidatorStringRef | StacksValidator<unknown, boolean>
 
 export type ActionValidatorRef = ActionValidatorItem | ValidatorTupleRef
 
 export interface ActionValidationRuleObject {
-  rule?: { validate: (value: any) => any } | ActionValidatorRef | readonly ActionValidatorRef[]
+  rule?: { validate: (value: never) => unknown } | ActionValidatorRef | readonly ActionValidatorRef[]
   validator?: ActionValidatorRef
   validators?: readonly ActionValidatorRef[]
   message?: string | Record<string, string>
@@ -119,15 +119,15 @@ type LookupRegisteredValidator<S extends string> =
 
 /** Extract the inferred value type from a `StacksValidator` or registered validator reference. */
 export type InferCustomValidatorValue<V> =
-  V extends StacksValidator<infer TValue, any>
+  V extends StacksValidator<infer TValue, boolean>
     ? TValue
     : V extends string
-      ? LookupRegisteredValidator<V> extends StacksValidator<infer TValue, any>
+      ? LookupRegisteredValidator<V> extends StacksValidator<infer TValue, boolean>
         ? TValue
         : unknown
       : V extends readonly []
         ? unknown
-        : V extends readonly [infer First, ...any[]]
+        : V extends readonly [infer First, ...unknown[]]
           ? InferCustomValidatorValue<First>
           : V extends readonly (infer Item)[]
             ? InferCustomValidatorValue<Item>
@@ -135,10 +135,10 @@ export type InferCustomValidatorValue<V> =
 
 /** Determine whether a `StacksValidator` or registered validator reference requires the field to be present. */
 export type IsCustomValidatorRequired<V> =
-  V extends StacksValidator<any, infer TRequired>
+  V extends StacksValidator<unknown, infer TRequired>
     ? (boolean extends TRequired ? false : TRequired)
     : V extends string
-      ? LookupRegisteredValidator<V> extends StacksValidator<any, infer TRequired>
+      ? LookupRegisteredValidator<V> extends StacksValidator<unknown, infer TRequired>
         ? (boolean extends TRequired ? false : TRequired)
         : false
       : V extends readonly []
@@ -154,7 +154,7 @@ export type IsCustomValidatorRequired<V> =
             : false
 
 type IsCustomValidatorRefType<R> =
-  R extends StacksValidator<any, any> | string | readonly any[] ? true : false
+  R extends StacksValidator<unknown, boolean> | string | readonly unknown[] ? true : false
 
 /** Infer the TypeScript value type of one `ActionValidations` field entry. */
 export type InferValidationEntryValue<E> =

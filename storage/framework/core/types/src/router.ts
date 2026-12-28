@@ -1,11 +1,10 @@
 import type { Action } from '@stacksjs/actions/action'
-type Request = any
 import type { ValidationType } from '@stacksjs/ts-validation'
 import type { HttpMethod } from './request'
 
 type ActionPath = string
 // need to refactor before, after, view to be a part of some other type
-export type RouteCallback = ((_params?: Record<string, any>) => any | string | object) | ((req: any, res: any) => Promise<void>)
+export type RouteCallback = ((_params?: Record<string, unknown>) => unknown) | ((req: unknown, res: unknown) => Promise<void>)
 
 export interface RequestData {
   [key: string]: unknown
@@ -36,7 +35,7 @@ export interface Route {
   prefix?: string
   method: HttpMethod
   pattern: RegExp
-  callback: RouteCallback | ActionPath | Action | Promise<any> // we may be able to improve the `Promise<any>` if we could narrow this type `import('../app/Actions/BuddyAction')`
+  callback: RouteCallback | ActionPath | Action | Promise<unknown>
   paramNames: string[]
   middleware?: string | string[]
   statusCode?: StatusCode

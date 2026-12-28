@@ -123,7 +123,7 @@ export interface PushMessage {
   /** Notification body */
   body: string
   /** Additional data payload */
-  data?: Record<string, any>
+  data?: Record<string, unknown>
   /** Badge count */
   badge?: number
   /** Sound to play */
@@ -139,5 +139,5 @@ export interface PushTicket {
   id?: string
   status: 'ok' | 'error'
   message?: string
-  details?: Record<string, any>
+  details?: Record<string, unknown>
 }

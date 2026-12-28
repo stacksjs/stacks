@@ -20,7 +20,7 @@ export interface StatEntry {
   size: number
   lastModified: number
   mimeType?: string
-  metadata?: Record<string, any>
+  metadata?: Record<string, unknown>
 }
 
 /**

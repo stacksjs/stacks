@@ -29,6 +29,14 @@ export interface WebFontMeta {
   provider?: WebFontsProviders
 }
 
+export interface UiFontsConfig {
+  email?: FontInfo
+  desktop?: FontInfo
+  mobile?: FontInfo
+  web?: FontInfo
+  [key: string]: FontInfo | WebFontMeta | string | string[] | undefined
+}
+
 /**
  * **UI Engine Options**
  *
@@ -179,7 +187,7 @@ export interface UiOptions extends StxOptions {
    * @see https://stacksjs.com/docs/fonts
    * ```
    */
-  fonts?: any
+  fonts?: UiFontsConfig | null
 
   useWebFonts?: boolean | WebFontsProviders
 

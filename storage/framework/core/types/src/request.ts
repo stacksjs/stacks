@@ -397,7 +397,7 @@ type InferInlineRuleValue<R> =
 
 type IsInlineRuleRequired<R> = R extends { readonly __isRequired: true } ? true : false
 
-type InferInlineValidationRules<TRules extends Record<string, { rule: { validate: (value: any) => any } }>> = {
+type InferInlineValidationRules<TRules extends Record<string, { rule: { validate: (value: never) => unknown } }>> = {
   -readonly [K in keyof TRules as IsInlineRuleRequired<TRules[K]['rule']> extends true ? K : never]: InferInlineRuleValue<TRules[K]['rule']>
 } & {
   -readonly [K in keyof TRules as IsInlineRuleRequired<TRules[K]['rule']> extends true ? never : K]?: InferInlineRuleValue<TRules[K]['rule']>
@@ -431,8 +431,8 @@ export interface RequestInstance<
    * never coerced.
    */
   params: TParams
-  jsonBody?: any
-  formBody?: any
+  jsonBody?: unknown
+  formBody?: unknown
   files: Record<string, File | File[]>
 
   /**
@@ -683,7 +683,7 @@ export interface RequestInstance<
    */
   validate: {
     (): Promise<TFields>
-    <const TRules extends Record<string, { rule: { validate: (value: any) => any } }>>(
+    <const TRules extends Record<string, { rule: { validate: (value: never) => unknown } }>>(
       rules: TRules,
       messages?: Record<string, string>,
     ): Promise<InferInlineValidationRules<TRules>>

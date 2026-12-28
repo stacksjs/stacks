@@ -418,9 +418,9 @@ export interface CloudOptions {
   }
 
   infrastructure: InfrastructureOptions
-  cdn: any
-  api: any
-  firewall: any
+  cdn: Record<string, unknown>
+  api: ApiConfig & { deploy?: boolean, [key: string]: unknown }
+  firewall: FirewallConfig
 }
 
 export type CloudConfig = Partial<CloudOptions>

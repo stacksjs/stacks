@@ -139,13 +139,13 @@ export interface ChatResult {
   /**
    * Any additional provider-specific response data
    */
-  data?: Record<string, any>
+  data?: Record<string, unknown>
 }
 
 /**
  * Chat driver options
  */
-export type ChatOptions = Record<string, any>
+export type ChatOptions = Record<string, unknown>
 
 /**
  * Base chat driver interface

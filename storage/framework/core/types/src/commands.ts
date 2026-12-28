@@ -83,7 +83,7 @@ export interface CommandOptionConfig<TDefault = unknown, TParsed = unknown> {
 }
 
 /** A command's option map, keyed by raw flag (`'--dry-run, -d'`, `'--project <id>'`). */
-export type CommandOptionsMap = Record<string, string | CommandOptionConfig<any, any>>
+export type CommandOptionsMap = Record<string, string | CommandOptionConfig<unknown, unknown>>
 
 type Trim<S extends string> = S extends ` ${infer R}` ? Trim<R> : S extends `${infer R} ` ? Trim<R> : S
 
