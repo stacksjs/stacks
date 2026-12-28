@@ -164,3 +164,48 @@ route.bind('order', async (value, ctx) => {
 route.get('/ctx/health-check', () => ({ ok: true })).monitor({ expect: [200, '2xx'] })
 // @ts-expect-error invalid HTTP status class in monitor expect
 route.get('/ctx/health-bad', () => ({ ok: true })).monitor({ expect: ['9xx'] })
+
+// ── ScopedStacksRouter preserves prefix/controller across version, view, redirect ──
+
+route.group({ prefix: '/orgs/{orgId}', controller: OrderController }, (group) => {
+  group.view('/members/{memberId}', 'member').whereNumber('orgId').whereNumber('memberId')
+  group.redirect('/legacy/{legacyId}', '/next').whereNumber('orgId').whereNumber('legacyId')
+  group.permanentRedirect('/old/{oldId}', '/next').whereNumber('orgId').whereNumber('oldId')
+
+  group.version('v1', (v1) => {
+    v1.get('/items/{itemId}', (request) => {
+      const orgId: string = request.params.orgId
+      const itemId: string = request.params.itemId
+      return { orgId, itemId }
+    })
+    v1.get('/orders', 'index')
+    // @ts-expect-error outer controller methods remain checked inside version()
+    v1.get('/orders/bad', 'typoMethod')
+  })
+
+  group.version('v2', { prefix: '/regions/{region}' }, (v2) => {
+    v2.get('/items/{itemId}', (request) => {
+      const orgId: string = request.params.orgId
+      const region: string = request.params.region
+      const itemId: string = request.params.itemId
+      return { orgId, region, itemId }
+    })
+  })
+})
+
+// ── RequestInstance param() and getParam() preserve optional param types ──
+
+export function requestInstanceParamChecks(
+  req: import('@stacksjs/types').RequestInstance<Record<string, unknown>, { id: string, slug?: string }>,
+): void {
+  const id: string = req.getParam('id')
+  const slug = req.getParam('slug')
+  const _slugIsOptional: Expect<Equal<typeof slug, string | undefined>> = true
+  const slugViaParam = req.param('slug')
+  const _slugParamOptional: Expect<Equal<typeof slugViaParam, string | undefined>> = true
+  const slugWithDefault = req.param('slug', 'latest')
+  const _slugDefaultIsString: Expect<Equal<typeof slugWithDefault, string>> = true
+  const dynamicParam = req.param('other')
+  const _dynamicIsOptional: Expect<Equal<typeof dynamicParam, string | undefined>> = true
+  void [id, _slugIsOptional, _slugParamOptional, _slugDefaultIsString, _dynamicIsOptional]
+}

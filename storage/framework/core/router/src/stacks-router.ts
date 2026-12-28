@@ -7056,7 +7056,7 @@ export interface ScopedStacksRouter<
   TControllerHandler extends string = never,
 > extends Omit<
   StacksRouterInstance,
-  'get' | 'post' | 'put' | 'patch' | 'delete' | 'options' | 'head' | 'any' | 'match' | 'group' | 'domain' | 'controller'
+  'get' | 'post' | 'put' | 'patch' | 'delete' | 'options' | 'head' | 'any' | 'match' | 'group' | 'domain' | 'controller' | 'version' | 'view' | 'redirect' | 'permanentRedirect'
 > {
   get: {
     <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<JoinRoutePath<TPrefix, TPath>>): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
@@ -7090,6 +7090,9 @@ export interface ScopedStacksRouter<
     <TPath extends string>(path: TPath, handler: TypedInlineRouteHandler<JoinRoutePath<TPrefix, TPath>>): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
     <TPath extends string>(path: TPath, handler: TControllerHandler | StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
   }
+  view: <TPath extends string>(path: TPath, viewName: string, data?: Record<string, unknown>) => ChainableRoute<JoinRoutePath<TPrefix, TPath>>
+  redirect: <TPath extends string>(from: TPath, to: string, status?: RedirectStatus) => ChainableRoute<JoinRoutePath<TPrefix, TPath>>
+  permanentRedirect: <TPath extends string>(from: TPath, to: string) => ChainableRoute<JoinRoutePath<TPrefix, TPath>>
   match: {
     <TPath extends string>(methods: readonly ('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD')[], path: TPath, handler: TypedInlineRouteHandler<JoinRoutePath<TPrefix, TPath>>): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
     <TPath extends string>(methods: readonly ('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD')[], path: TPath, handler: TControllerHandler | StacksHandler): ChainableRoute<JoinRoutePath<TPrefix, TPath>>
@@ -7109,6 +7112,20 @@ export interface ScopedStacksRouter<
     ): Promise<StacksRouterInstance>
     <TInnerPrefix extends string = '', TInnerDomain extends string = '', TInnerController extends ControllerReference | undefined = undefined>(
       options: GroupOptions<TInnerPrefix, TInnerDomain, TInnerController>,
+      callback: (router: ScopedStacksRouter<JoinRoutePath<TInnerDomain, JoinRoutePath<TPrefix, TInnerPrefix>>, [TInnerController] extends [undefined] ? TControllerHandler : ControllerMethodName<TInnerController>>) => void,
+    ): StacksRouterInstance
+  }
+  version: {
+    (version: string, callback: (router: ScopedStacksRouter<TPrefix, TControllerHandler>) => Promise<void>): Promise<StacksRouterInstance>
+    (version: string, callback: (router: ScopedStacksRouter<TPrefix, TControllerHandler>) => void): StacksRouterInstance
+    <TInnerPrefix extends string = '', TInnerDomain extends string = '', TInnerController extends ControllerReference | undefined = undefined>(
+      version: string,
+      options: Omit<GroupOptions<TInnerPrefix, TInnerDomain, TInnerController>, 'version'>,
+      callback: (router: ScopedStacksRouter<JoinRoutePath<TInnerDomain, JoinRoutePath<TPrefix, TInnerPrefix>>, [TInnerController] extends [undefined] ? TControllerHandler : ControllerMethodName<TInnerController>>) => Promise<void>,
+    ): Promise<StacksRouterInstance>
+    <TInnerPrefix extends string = '', TInnerDomain extends string = '', TInnerController extends ControllerReference | undefined = undefined>(
+      version: string,
+      options: Omit<GroupOptions<TInnerPrefix, TInnerDomain, TInnerController>, 'version'>,
       callback: (router: ScopedStacksRouter<JoinRoutePath<TInnerDomain, JoinRoutePath<TPrefix, TInnerPrefix>>, [TInnerController] extends [undefined] ? TControllerHandler : ControllerMethodName<TInnerController>>) => void,
     ): StacksRouterInstance
   }

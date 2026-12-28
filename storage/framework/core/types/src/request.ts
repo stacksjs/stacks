@@ -795,16 +795,21 @@ export interface RequestInstance<
    *   const id = request.param('id')              // typed string (from path)
    *   const note = request.param('note', '')      // string with default
    */
-  param: <K extends keyof TParams | string, D = string>(
-    key: K,
-    defaultValue?: D,
-  ) => K extends keyof TParams ? TParams[K] : (string | D)
+  param: {
+    <K extends keyof TParams & string>(key: K): TParams[K]
+    <K extends keyof TParams & string, D>(key: K, defaultValue: D): Exclude<TParams[K], undefined> | D
+    (key: string): string | undefined
+    <D>(key: string, defaultValue: D): string | D
+  }
   /**
-   * Reads a route parameter. Always a string - the router does no coercion.
-   * Prefer {@link param} for `TParams`-typed lookups, and
-   * {@link getParamAsInt} (or `Number(...)`) when you want a number.
+   * Reads a route parameter. Narrows to {@link TParams}[K] for known route
+   * parameters (preserving `string | undefined` for optional `{param?}` segments),
+   * and returns `string` for dynamic keys.
    */
-  getParam: (key: (keyof TParams & string) | (string & {})) => string
+  getParam: {
+    <K extends keyof TParams & string>(key: K): TParams[K]
+    (key: string & {}): string
+  }
   route: (key: (keyof TParams & string) | (string & {})) => number | string | null
   getParams: () => TParams
   getParamAsInt: (key: (keyof TParams & string) | (string & {})) => number | null
