@@ -247,9 +247,10 @@ export class LocalStorageAdapter implements StorageAdapter {
         }
       }
     }
-    catch (error: any) {
-      // Only skip permission errors — propagate other failures
-      if (error?.code !== 'EACCES' && error?.code !== 'EPERM') {
+    catch (error) {
+      // Only skip permission errors - propagate other failures
+      const code = error instanceof Error && 'code' in error ? (error as { code?: unknown }).code : undefined
+      if (code !== 'EACCES' && code !== 'EPERM') {
         throw error
       }
     }

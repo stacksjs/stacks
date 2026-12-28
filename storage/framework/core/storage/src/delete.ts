@@ -80,8 +80,8 @@ export async function deleteEmptyFolders(dir: string): Promise<Result<string, Er
 
     return ok(`Deleted empty folders located in ${dir}`)
   }
-  catch (error: any) {
-    return err(error)
+  catch (error) {
+    return err(error instanceof Error ? error : new Error(String(error)))
   }
 }
 

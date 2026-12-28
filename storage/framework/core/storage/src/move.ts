@@ -67,7 +67,7 @@ export async function move(
 
     return ok({ message: 'File moved successfully' })
   }
-  catch (error: any) {
+  catch (error) {
     return err(handleError(error))
   }
 }
@@ -117,8 +117,9 @@ export async function rename(
 
     return ok({ message: 'File moved successfully' })
   }
-  catch (error: any) {
-    if (error?.code === 'ENOENT')
+  catch (error) {
+    const code = error instanceof Error && 'code' in error ? (error as { code?: unknown }).code : undefined
+    if (code === 'ENOENT')
       log.error('File or directory does not exist\n\n', error)
     else log.error(error)
 

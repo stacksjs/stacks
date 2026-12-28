@@ -31,7 +31,7 @@ export function createFolder(dir: string): Promise<void> {
       fs.mkdirSync(dir, { recursive: true })
       resolve()
     }
-    catch (err: any) {
+    catch (err) {
       reject(err)
     }
   })
