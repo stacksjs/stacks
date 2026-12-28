@@ -203,7 +203,7 @@ Create the first administrator of a deployed admin panel
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--email` | Grant the role to an existing account | value, required | - |
-| `--url` | Public admin panel origin (defaults to DASHBOARD_URL or the dashboard subdomain of APP_URL) | value, required | - |
+| `--url` | Public admin panel origin (defaults to DASHBOARD_URL, dashboard.deploy.domain or the dashboard subdomain of APP_URL) | value, required | - |
 
 ### `ai:access`
 
