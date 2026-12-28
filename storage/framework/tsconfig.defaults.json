@@ -95,6 +95,7 @@
       "@stacksjs/database": ["./core/database/src/index.ts"],
       "@stacksjs/database/*": ["./core/database/src/*.ts"],
       "@stacksjs/database/*.js": ["./core/database/src/*.ts"],
+      "@stacksjs/database/model-verify": ["./core/database/src/model-verify.ts"],
       "@stacksjs/database/runtime": ["./core/database/src/runtime.ts"],
       "@stacksjs/datetime": ["./core/datetime/src/index.ts"],
       "@stacksjs/datetime/*": ["./core/datetime/src/*.ts"],

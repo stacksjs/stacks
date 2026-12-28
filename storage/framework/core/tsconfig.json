@@ -83,6 +83,7 @@
       "@stacksjs/database": ["./database/src/index.ts"],
       "@stacksjs/database/*": ["./database/src/*.ts"],
       "@stacksjs/database/*.js": ["./database/src/*.ts"],
+      "@stacksjs/database/model-verify": ["./database/src/model-verify.ts"],
       "@stacksjs/database/runtime": ["./database/src/runtime.ts"],
       "@stacksjs/datetime": ["./datetime/src/index.ts"],
       "@stacksjs/datetime/*": ["./datetime/src/*.ts"],
