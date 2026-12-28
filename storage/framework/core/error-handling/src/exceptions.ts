@@ -7,7 +7,7 @@ import { redactSensitiveData } from './error-page-template'
 import { captureError } from './reporters'
 
 // eslint-disable-next-line pickier/no-unused-vars
-export type ErrorConstructor<T extends Error = Error> = abstract new (...args: any[]) => T
+export type ErrorConstructor<T extends Error = Error> = abstract new (...args: never[]) => T
 
 export interface LotteryLike {
   choose: () => unknown
@@ -99,7 +99,7 @@ const HTTP_TITLES: Record<number, string> = {
 
 interface MappedEntry {
   from: ErrorConstructor
-  mapFn: ErrorMapCallback<any>
+  mapFn: ErrorMapCallback<never>
 }
 
 function normalizeError(value: unknown): Error {
@@ -441,7 +441,7 @@ class ExceptionsConfigurator {
 
     for (const entry of this.mappings) {
       if (current instanceof entry.from) {
-        current = entry.mapFn(current)
+        current = entry.mapFn(current as never)
       }
     }
 

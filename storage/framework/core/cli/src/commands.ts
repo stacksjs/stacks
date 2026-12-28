@@ -348,7 +348,7 @@ function aliasNewCommands(
  */
 export function defineCommand(factory: CommandFactory): CommandFactory
 export function defineCommand<const TName extends string, TOptions extends CommandOptionsMap = {}>(definition: CommandDefinition<TOptions, TName>): CommandFactory
-export function defineCommand(input: CommandFactory | CommandDefinition<any, any>): CommandFactory {
+export function defineCommand<const TName extends string = string, TOptions extends CommandOptionsMap = CommandOptionsMap>(input: CommandFactory | CommandDefinition<TOptions, TName>): CommandFactory {
   if (typeof input === 'function')
     return input
 
@@ -381,7 +381,7 @@ function registerDefinition<TOptions extends CommandOptionsMap, TName extends st
   // clapp passes positional arguments first and the parsed options last. The
   // handler takes options first, because most commands have no positional
   // arguments and having to name them to reach the flags reads badly.
-  command.action((...args: any[]) => {
+  command.action((...args: unknown[]) => {
     const options = args[args.length - 1] as InferCommandOptions<TOptions>
 
     return definition.handle(options, ...args.slice(0, -1) as InferCommandArgs<TName>)

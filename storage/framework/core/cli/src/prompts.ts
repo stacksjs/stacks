@@ -1442,9 +1442,9 @@ async function pause(message = 'Press ENTER to continue...'): Promise<void> {
 
 interface InternalFormStep {
   key?: string
-  when?: (responses: Record<string, any>) => boolean | Promise<boolean>
+  when?: (responses: Record<string, unknown>) => boolean | Promise<boolean>
   ignoreWhenReverting?: boolean
-  run: (responses: Record<string, any>, control: FormStepControl) => Promise<unknown>
+  run: (responses: Record<string, unknown>, control: FormStepControl) => Promise<unknown>
 }
 
 export class FormBuilder<T extends Record<string, unknown> = Record<never, never>> {
@@ -1458,7 +1458,7 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
     return undefined
   }
 
-  private resolveOptions<Opts>(input: FormStepValue<Opts, T>, responses: Record<string, any>): Opts {
+  private resolveOptions<Opts>(input: FormStepValue<Opts, T>, responses: Record<string, unknown>): Opts {
     return typeof input === 'function' ? (input as (r: T) => Opts)(responses as T) : input
   }
 
@@ -1629,7 +1629,7 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
    * step rollback via `control.back(n)` or returning `FORM_BACK`.
    */
   async submit(): Promise<T> {
-    const responses: Record<string, any> = {}
+    const responses: Record<string, unknown> = {}
     const executedIndices: number[] = []
     let index = 0
 

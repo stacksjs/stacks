@@ -7,7 +7,7 @@ export function originRequestFunctionHash(): string | undefined {
   try {
     return hashPaths(path.cloudPath('src/edge'))
   }
-  catch (error: any) {
+  catch (error: unknown) {
     log.error('Are we in a Docker container? Failed to hash paths. Error below:')
     log.error(error)
     return undefined

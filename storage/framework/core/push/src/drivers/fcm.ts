@@ -388,7 +388,17 @@ export async function send(message: FCMMessage, credentialsOverride?: FCMConfig)
     // four-week default. iOS reads expiry only from apns-expiration, so a TTL
     // set on android alone never reached iPhones.
     const ttl = typeof message.ttl === 'number' && Number.isFinite(message.ttl) && message.ttl >= 0 ? Math.floor(message.ttl) : undefined
-    const fcmMessage: any = {
+    const fcmMessage: {
+      message: {
+        token?: string
+        topic?: string
+        condition?: string
+        notification?: Record<string, unknown>
+        data: Record<string, string> | undefined
+        android: Record<string, unknown>
+        apns: Record<string, unknown>
+      }
+    } = {
       message: {
         ...(baseNotification ? { notification: baseNotification } : {}),
         data: fcmData(message.data),

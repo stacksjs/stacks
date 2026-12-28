@@ -168,7 +168,7 @@ export function generateVapidKeys(): VapidKeys {
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: P256 })
 
   const publicRaw = publicKey.export({ type: 'spki', format: 'der' })
-  const privateJwk: any = privateKey.export({ format: 'jwk' })
+  const privateJwk = privateKey.export({ format: 'jwk' }) as { d?: string }
 
   return {
     // The last 65 bytes of the SPKI encoding are the uncompressed point, which

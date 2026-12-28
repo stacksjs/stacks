@@ -1750,20 +1750,20 @@ const defaultLoggerBridge = {
 ;(globalThis as Record<symbol, unknown>)[Symbol.for('@stacksjs/logging:implementation-loaded')] = true
 
 // Export convenience functions
-export async function dump(...args: any[]): Promise<void> {
+export async function dump(...args: unknown[]): Promise<void> {
   for (const arg of args) {
     await log.debug(arg)
   }
 }
 
-export async function dd(...args: any[]): Promise<never> {
+export async function dd(...args: unknown[]): Promise<never> {
   // Use console directly to guarantee output before exit
   const message = formatMessage(...args)
   console.log(message)
   process.exit(EXIT_CODE_FATAL_ERROR)
 }
 
-export async function echo(...args: any[]): Promise<void> {
+export async function echo(...args: unknown[]): Promise<void> {
   await log.debug(...args)
 }
 

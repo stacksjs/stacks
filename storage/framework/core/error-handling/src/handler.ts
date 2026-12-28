@@ -231,7 +231,7 @@ export function handleError(
   options?: unknown,
 ): Error {
   let errorMessage: string
-  let contextData: Record<string, any> | undefined
+  let contextData: Record<string, unknown> | undefined
   let errorOptions: LogErrorOptions | undefined
 
   // `handleError('Migration generation failed', error)` reads naturally and is
@@ -246,7 +246,7 @@ export function handleError(
   }
   else if (!cause && options !== undefined) {
     contextData = options && typeof options === 'object'
-      ? options as Record<string, any>
+      ? options as Record<string, unknown>
       : { error: options }
   }
 
@@ -270,7 +270,7 @@ export function handleError(
   // Build log message with context if available (always redacted so tokens,
   // passwords, headers, query secrets, and payment fields never hit disk logs)
   const redactedContext = contextData
-    ? redactAndSerializeContext(contextData) as Record<string, any>
+    ? redactAndSerializeContext(contextData) as Record<string, unknown>
     : undefined
   let logMessage = `ERROR: ${stripAnsi(errorMessage)}`
   if (redactedContext) {

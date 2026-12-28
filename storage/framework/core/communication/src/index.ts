@@ -33,7 +33,7 @@ export interface NotificationOptions {
   subject?: string
   channels: CommunicationChannel[]
   priority?: 'low' | 'normal' | 'high'
-  data?: Record<string, any>
+  data?: Record<string, unknown>
   /** Behavior during user quiet hours for non-high priority notifications. Default `'drop'`. */
   onQuietHours?: 'drop' | 'defer'
   /** Optional hook invoked when a notification is deferred until quiet hours end. */
@@ -64,7 +64,7 @@ export interface SmsSendOptions {
   body: string
   from?: string
   template?: string
-  templateData?: Record<string, any>
+  templateData?: Record<string, unknown>
   messageType?: 'TRANSACTIONAL' | 'PROMOTIONAL'
   bypassCompliance?: boolean
 }
@@ -242,7 +242,7 @@ export class SmsSDK {
         ...(result.error ? { error: result.error } : {}),
       }
     }
-    catch (error: any) {
+    catch (error: unknown) {
       return {
         success: false,
         error: error instanceof Error ? error.message : String(error),
@@ -256,7 +256,7 @@ export class SmsSDK {
   async sendTemplate(options: {
     to: string
     template: string
-    data: Record<string, any>
+    data: Record<string, unknown>
     messageType?: 'TRANSACTIONAL' | 'PROMOTIONAL'
     bypassCompliance?: boolean
   }): Promise<SmsSendResult> {
@@ -276,7 +276,7 @@ export class SmsSDK {
     return mapWithConcurrency(messages, concurrency, msg => this.send(msg))
   }
 
-  private renderTemplate(template: string, data: Record<string, any>): string {
+  private renderTemplate(template: string, data: Record<string, unknown>): string {
     return template.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (match, rawKey: string) => {
       if (Object.hasOwn(data, rawKey))
         return String(data[rawKey])
@@ -311,7 +311,7 @@ export class PushSDK {
         driver: options.driver ?? this.defaultDriver,
       })
     }
-    catch (error: any) {
+    catch (error: unknown) {
       return {
         success: false,
         provider: options.driver ?? this.defaultDriver ?? 'expo',
@@ -511,7 +511,7 @@ export class Communication {
           })
         }
       }
-      catch (error: any) {
+      catch (error: unknown) {
         results.push({
           channel,
           success: false,

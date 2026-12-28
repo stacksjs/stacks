@@ -127,8 +127,8 @@ export function resetWebPushConfiguration(): void {
 async function resolveWebPushConfig(override: WebPushConfig = {}): Promise<{ vapid?: VapidKeys, subject?: string, ttl?: number, urgency?: WebPushConfig['urgency'], topic?: string, timeoutMs?: number, allowUnsafeEndpoint?: boolean }> {
   let serviceWebPush: Record<string, unknown> | undefined
   try {
-    const services = await appServices() as Record<string, any>
-    serviceWebPush = services.webPush ?? services.webpush ?? services.vapid
+    const services = await appServices() as Record<string, unknown>
+    serviceWebPush = (services.webPush ?? services.webpush ?? services.vapid) as Record<string, unknown> | undefined
   }
   catch {
     // config/services unavailable in standalone script/test
@@ -197,6 +197,18 @@ function isInvalidFcmToken(text: string): boolean {
     && (/registration token is not a valid/i.test(text) || /"field"\s*:\s*"message\.token"/.test(text))
 }
 
+interface PushTokenEntryLike {
+  success?: unknown
+  status?: unknown
+  expired?: unknown
+  reason?: unknown
+  details?: { error?: unknown }
+  message?: unknown
+  error?: unknown
+  errorCode?: unknown
+  data?: { results?: unknown[], tickets?: unknown[] }
+}
+
 /**
  * Unified dead-token classifier across APNs, FCM, Expo, and Web Push.
  * Returns `true` when the provider indicates the token/subscription is permanently
@@ -206,7 +218,7 @@ export function isDeadPushToken(result: unknown): boolean {
   if (!result || typeof result !== 'object')
     return false
 
-  const r = result as Record<string, any>
+  const r = result as PushTokenEntryLike
 
   // Successful delivery is never dead
   if (r.success === true || r.status === 'ok')
@@ -253,7 +265,7 @@ export function isDeadPushToken(result: unknown): boolean {
 function extractDeadReason(entry: unknown): string | undefined {
   if (!entry || typeof entry !== 'object')
     return undefined
-  const r = entry as Record<string, any>
+  const r = entry as PushTokenEntryLike
   if (typeof r.reason === 'string' && r.reason)
     return r.reason
   if (r.details?.error)
@@ -276,7 +288,7 @@ async function notifyDeadTokens(
   if (!onDeadToken)
     return
 
-  const data = result.data as Record<string, any> | undefined
+  const data = result.data as { results?: unknown[], tickets?: unknown[] } | undefined
   const perTokenEntries: unknown[] | null = Array.isArray(data?.results)
     ? data.results
     : Array.isArray(data?.tickets)

@@ -18,7 +18,7 @@ export type ThrowableInput =
   | Error
   | string
   | (() => Error | string)
-  | (new (...args: any[]) => Error)
+  | (new (...args: never[]) => Error)
 
 function instantiateThrowable(error: ThrowableInput, args: unknown[]): Error {
   if (error instanceof Error)
@@ -96,7 +96,7 @@ export function rescue<T, F = undefined>(
 /**
  * Throw the given error if `condition` is truthy.
  */
-export function throwIf<T, C extends new (...args: any[]) => Error>(
+export function throwIf<T, C extends new (...args: never[]) => Error>(
   condition: T,
   error: C,
   ...args: ConstructorParameters<C>
@@ -125,7 +125,7 @@ export function throwIf<T>(
  * Throw the given error unless `condition` is truthy.
  * Returns the truthy `condition` value when it passes.
  */
-export function throwUnless<T, C extends new (...args: any[]) => Error>(
+export function throwUnless<T, C extends new (...args: never[]) => Error>(
   condition: T | null | undefined | false | 0 | '',
   error: C,
   ...args: ConstructorParameters<C>
