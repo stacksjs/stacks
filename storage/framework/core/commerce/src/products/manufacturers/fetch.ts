@@ -105,7 +105,7 @@ export async function fetchWithProductCount(options: FetchManufacturersOptions =
     query = query.where('m.featured', '=', options.featured)
 
   // Apply select and groupBy after where clauses
-  query = query
+  let selected = query
     .select([
       'm.id',
       'm.uuid',
@@ -121,9 +121,9 @@ export async function fetchWithProductCount(options: FetchManufacturersOptions =
     .orderBy('m.id', 'asc')
 
   if (options.limit !== undefined && options.limit > 0)
-    query = query.limit(options.limit)
+    selected = selected.limit(options.limit)
   if (options.offset !== undefined && options.offset > 0)
-    query = query.offset(options.offset)
+    selected = selected.offset(options.offset)
 
-  return query.execute() as unknown as ManufacturerJsonResponse[]
+  return selected.execute() as unknown as ManufacturerJsonResponse[]
 }

@@ -245,7 +245,7 @@ export async function fetchWaiting(): Promise<WaitlistProductJsonResponse[]> {
  * @returns The count of waitlist products with the specified status
  */
 export async function fetchCountByStatus(
-  status: string,
+  status: 'waiting' | 'purchased' | 'notified' | 'cancelled',
   startDate?: Date,
   _endDate?: Date,
 ): Promise<number> {
@@ -262,7 +262,7 @@ export async function fetchCountByStatus(
       .where('created_at', '<=', endDateStr)
   }
 
-  const result = await query.executeTakeFirst() as { count: number } | undefined
+  const result = await query.executeTakeFirst()
   return Number(result?.count ?? 0)
 }
 

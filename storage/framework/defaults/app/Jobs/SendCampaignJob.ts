@@ -32,9 +32,9 @@ import { bundleRouteUrl } from '@stacksjs/router'
  */
 
 /** Sends that went out, whatever the provider reported about them since. */
-const HANDED_OVER = ['sent', 'delivered', 'undelivered', 'bounced', 'complained']
+const HANDED_OVER = ['sent', 'delivered', 'undelivered', 'bounced', 'complained'] as const
 /** Sends a (re)run must leave alone: the above, one in flight, one refused for good. */
-const NOT_SENDABLE = [...HANDED_OVER, 'sending', 'suppressed']
+const NOT_SENDABLE: ReadonlySet<string> = new Set([...HANDED_OVER, 'sending', 'suppressed'])
 
 /** Dry runs used to record their sends as sent, under this message id. */
 const DRY_RUN_MESSAGE_ID = 'dry-run'
@@ -149,7 +149,7 @@ export default new Job({
 
         // Skip if already sent or actively in-flight for this (campaign, subscriber).
         const existing = existingBySubscriber.get(String(recipient.subscriberId))
-        if (existing && NOT_SENDABLE.includes(existing.status) && existing.provider_message_id !== DRY_RUN_MESSAGE_ID)
+        if (existing && NOT_SENDABLE.has(existing.status) && existing.provider_message_id !== DRY_RUN_MESSAGE_ID)
           continue
 
         const variant = recipient.variant
@@ -277,7 +277,7 @@ export default new Job({
         .where('campaign_id', '=', campaign.id)
         .where('status', 'in', HANDED_OVER)
         .executeTakeFirst()
-      const dbCount = Number((countRow as { total?: number | string | bigint } | undefined)?.total ?? 0)
+      const dbCount = Number(countRow?.total ?? 0)
       if (Number.isFinite(dbCount))
         totalSentCount = Math.max(sent, dbCount)
     }

@@ -1889,6 +1889,62 @@ type NarrowNotNullRow<TRow, K extends string> =
       ? { [P in keyof TRow]: P extends K ? NonNullable<TRow[P]> : TRow[P] }
       : TRow
 
+type IsLiteralString<S> = [S] extends [never]
+  ? false
+  : [S] extends [string]
+    ? ([string] extends [S] ? false : true)
+    : false
+
+type ExtractAliasFromSelect<S extends string> =
+  S extends `${string} as ${infer Alias}`
+    ? Alias
+    : S extends `${string} AS ${infer Alias}`
+      ? Alias
+      : never
+
+type ExtractSourceFromSelect<S extends string> =
+  S extends `${infer Source} as ${string}`
+    ? Source
+    : S extends `${infer Source} AS ${string}`
+      ? Source
+      : never
+
+type SelectItemRow<TRow, TItem> =
+  TItem extends import('./types').AggregateExpression<infer A extends string | undefined, infer V>
+    ? IsLiteralString<A> extends true
+      ? Record<A & string, V>
+      : Record<string, unknown>
+    : TItem extends import('./types').Sql<infer A extends string | undefined>
+      ? IsLiteralString<A> extends true
+        ? Record<A & string, unknown>
+        : Record<string, unknown>
+      : TItem extends KnownKeys<TRow> & string
+        ? IsLiteralString<TItem> extends true
+          ? Pick<TRow, TItem>
+          : Record<string, unknown>
+        : TItem extends string
+          ? IsLiteralString<ExtractAliasFromSelect<TItem>> extends true
+            ? Record<
+                ExtractAliasFromSelect<TItem>,
+                ExtractSourceFromSelect<TItem> extends KnownKeys<TRow> & string
+                  ? TRow[ExtractSourceFromSelect<TItem>]
+                  : unknown
+              >
+            : Record<string, unknown>
+          : Record<string, unknown>
+
+type UnionToIntersection<U> = (U extends unknown ? (arg: U) => void : never) extends (arg: infer I) => void ? I : never
+type PrettifyRow<T> = { [K in keyof T]: T[K] } & {}
+
+type SelectTupleRow<TRow, TItems extends readonly unknown[]> =
+  TItems extends readonly []
+    ? Record<string, unknown>
+    : number extends TItems['length']
+      ? Record<string, unknown>
+      : PrettifyRow<UnionToIntersection<SelectItemRow<TRow, TItems[number]>>>
+
+type SelectableElement = string | import('./types').AggregateExpression | import('./types').Sql
+
 export interface BaseFluentChain<
   TRow = Record<string, unknown>,
   TKind extends ChainKind = 'select',
@@ -1981,12 +2037,15 @@ export interface BaseFluentChain<
     (expression: `${string}(${string})` | QualifiedOrRawColumn<TTableRow>, op: WhereOperator, value: unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
     (expression: `${string}(${string})` | QualifiedOrRawColumn<TTableRow>, value: unknown): FluentChain<TRow, TKind, TWrite, TTableRow>
   }
-  groupBy: (...columns: Array<ChainColumn<TTableRow> | import('./types').Sql | import('./types').ColumnRef>) => FluentChain<TRow, TKind, TWrite, TTableRow>
-  orderBy: (column: ChainColumn<TTableRow> | import('./types').Sql | import('./types').ColumnRef, direction?: 'asc' | 'desc') => FluentChain<TRow, TKind, TWrite, TTableRow>
+  groupBy: (...columns: Array<ChainColumn<TTableRow> | KeysOfRow<TRow> | import('./types').Sql | import('./types').ColumnRef>) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orderBy: (column: ChainColumn<TTableRow> | KeysOfRow<TRow> | import('./types').Sql | import('./types').ColumnRef, direction?: 'asc' | 'desc') => FluentChain<TRow, TKind, TWrite, TTableRow>
   limit: (n: number) => FluentChain<TRow, TKind, TWrite, TTableRow>
   offset: (n: number) => FluentChain<TRow, TKind, TWrite, TTableRow>
   select<K extends KnownKeys<TRow> & string>(column: K): FluentChain<Pick<TRow, K>, TKind, TWrite, TTableRow>
   select<K extends KnownKeys<TRow> & string>(columns: readonly K[]): FluentChain<Pick<TRow, K>, TKind, TWrite, TTableRow>
+  select<TAlias extends string, TVal>(expr: import('./types').AggregateExpression<TAlias, TVal>): FluentChain<IsLiteralString<TAlias> extends true ? Record<TAlias, TVal> : Record<string, unknown>, TKind, TWrite, TTableRow>
+  select<TAlias extends string>(expr: import('./types').Sql<TAlias>): FluentChain<IsLiteralString<TAlias> extends true ? Record<TAlias, unknown> : Record<string, unknown>, TKind, TWrite, TTableRow>
+  select<const TItems extends readonly SelectableElement[]>(columns: TItems): FluentChain<SelectTupleRow<TRow, TItems>, TKind, TWrite, TTableRow>
   select(selection: ((eb: import('./types').StacksExpressionBuilder) => unknown) | ReadonlyArray<string | ((eb: import('./types').StacksExpressionBuilder) => unknown) | unknown>): FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
   select(...args: unknown[]): FluentChain<Record<string, unknown>, TKind, TWrite, Record<string, unknown>>
   selectAll: () => FluentChain<TTableRow, TKind, TWrite, TTableRow>
@@ -2077,10 +2136,10 @@ export interface BaseFluentChain<
   orWhereNested: (callback: (qb: FluentChain<TRow, TKind, TWrite, TTableRow>) => unknown) => FluentChain<TRow, TKind, TWrite, TTableRow>
   orWhereNotILike: (column: ChainColumn<TTableRow>, pattern: string) => FluentChain<TRow, TKind, TWrite, TTableRow>
   orWhereRaw: (sql: string | WhereRawValue, bindings?: readonly unknown[], ...rest: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
-  orderByDesc: (column: ChainColumn<TTableRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
+  orderByDesc: (column: ChainColumn<TTableRow> | KeysOfRow<TRow>) => FluentChain<TRow, TKind, TWrite, TTableRow>
   orderByRaw: (sql: string | WhereRawValue, bindings?: readonly unknown[], ...rest: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
   pipe: <R>(fn: (qb: FluentChain<TRow, TKind, TWrite, TTableRow>) => R) => R
-  reorder: (column: ChainColumn<TTableRow>, direction?: 'asc' | 'desc') => FluentChain<TRow, TKind, TWrite, TTableRow>
+  reorder: (column: ChainColumn<TTableRow> | KeysOfRow<TRow>, direction?: 'asc' | 'desc') => FluentChain<TRow, TKind, TWrite, TTableRow>
   rowNumber: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
   scope: (...args: unknown[]) => FluentChain<TRow, TKind, TWrite, TTableRow>
   sharedLock: () => FluentChain<TRow, TKind, TWrite, TTableRow>
@@ -2237,7 +2296,12 @@ export type RowOf<T extends TableName> = T extends KnownAppTable
  */
 type Shape<T> = T extends { columns: infer C } ? C : T
 
-type TxDb = Omit<Db, 'read' | 'primary' | 'connection'>
+/**
+ * Schema-typed query/transaction executor accepted by helpers that work both
+ * directly on `db` and inside `db.transaction(trx => ...)` / `transaction(trx => ...)`.
+ */
+export type DatabaseExecutor = Omit<Db, 'read' | 'primary' | 'connection'>
+type TxDb = DatabaseExecutor
 
 interface Db extends Pick<Required<RawQueryBuilder>, GenericPassthroughKeys> {
   fn: import('./types').ExpressionFunctions

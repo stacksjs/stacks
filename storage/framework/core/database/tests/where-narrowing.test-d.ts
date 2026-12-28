@@ -1,6 +1,7 @@
 // Compile-time checks for narrowed `db.selectFrom(...)` query predicates.
 
-import { db } from '@stacksjs/database'
+import type { DatabaseExecutor } from '@stacksjs/database'
+import { db, sql } from '@stacksjs/database'
 
 export function validPredicates(): void {
   db.selectFrom('pages')
@@ -42,6 +43,31 @@ export function validPredicates(): void {
   // when() narrows truthy condition values in its callback with zero annotations.
   const maybeStatus: 'draft' | 'published' | undefined = undefined
   db.selectFrom('pages').when(maybeStatus, (qb, status) => qb.where('status', '=', status))
+
+  // Aliased aggregate expressions infer exact result keys and value types with zero casts.
+  const countRow = db.selectFrom('pages').select(db.fn.count('id').as('total')).executeTakeFirst()
+  const _checkCount: Promise<{ total: number | string } | undefined> = countRow
+  void _checkCount
+
+  // Mixed column + aliased aggregate arrays preserve column types alongside aggregate aliases.
+  const grouped = db.selectFrom('pages').select(['status', db.fn.count('id').as('total'), db.fn.sum('views').as('totalViews')]).groupBy('status').execute()
+  const _checkGrouped: Promise<Array<{ status: string | null, total: number | string, totalViews: number | string | null }>> = grouped
+  void _checkGrouped
+
+  // Aliased sql fragments infer their alias key.
+  const sqlAliased = db.selectFrom('pages').select(sql`COUNT(*)`.as('n')).executeTakeFirst()
+  const _checkSqlAlias: Promise<{ n: unknown } | undefined> = sqlAliased
+  void _checkSqlAlias
+
+  // Join column aliases infer alias property names on the resulting row.
+  const joined = db.selectFrom('pages').innerJoin('users', 'users.id', 'pages.id').select(['pages.id as page_id', 'users.email as author_email']).execute()
+  const _checkJoined: Promise<Array<{ page_id: unknown, author_email: unknown }>> = joined
+  void _checkJoined
+
+  // DatabaseExecutor accepts both top-level `db` and transaction handles from `db.transaction(...)`.
+  const runOnExecutor = (exec: DatabaseExecutor) => exec.selectFrom('pages').select(['id']).executeTakeFirst()
+  void runOnExecutor(db)
+  void db.transaction(trx => runOnExecutor(trx))
 }
 
 export function invalidPredicates(): void {

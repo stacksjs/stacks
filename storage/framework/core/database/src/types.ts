@@ -55,11 +55,13 @@ export interface RawBuilder<T = unknown> {
  * SQL template tag type.
  * Used for tagged template literals that produce SQL.
  */
-export interface Sql {
+export interface Sql<TAlias extends string | undefined = string | undefined> {
   /** The SQL string */
   readonly sql: string
   /** Parameters for the SQL query */
   readonly parameters: unknown[]
+  /** Literal alias attached via `.as(...)`, when present. */
+  readonly __alias?: TAlias
   /**
    * Alias the fragment for use in a SELECT projection. Returns a new
    * fragment rendering as `<sql> AS <alias>`.
@@ -69,7 +71,7 @@ export interface Sql {
    * parameters - so it must be a plain SQL identifier. Anything else
    * throws instead of risking SQL injection.
    */
-  as: (alias: string) => Sql
+  as: <A extends string>(alias: A) => Sql<A>
   /**
    * Render the fragment as its SQL text. Lets join-based builder APIs
    * (`groupBy`, `orderBy`) consume fragments via `String(fragment)`.
@@ -93,13 +95,13 @@ function assertSqlTextIdentifier(value: string, kind: 'alias' | 'column'): void 
     throw new TypeError(`[database] refusing to interpolate unsafe ${kind} ${JSON.stringify(value)} into SQL text - expected a plain identifier (letters, digits, underscores)`)
 }
 
-function createSqlFragment(text: string, parameters: unknown[]): Sql {
+function createSqlFragment<TAlias extends string | undefined = undefined>(text: string, parameters: unknown[]): Sql<TAlias> {
   return {
     sql: text,
     parameters,
-    as(alias: string): Sql {
+    as<A extends string>(alias: A): Sql<A> {
       assertSqlTextIdentifier(alias, 'alias')
-      return createSqlFragment(`${text} AS ${alias}`, parameters)
+      return createSqlFragment<A>(`${text} AS ${alias}`, parameters)
     },
     toString(): string {
       return text
@@ -111,7 +113,7 @@ function createSqlFragment(text: string, parameters: unknown[]): Sql {
  * SQL template tag function with raw, column-reference, and literal helpers.
  */
 export interface SqlTagFunction {
-  (strings: TemplateStringsArray, ...values: unknown[]): Sql
+  (strings: TemplateStringsArray, ...values: unknown[]): Sql<undefined>
   /**
    * Creates a raw SQL expression that won't be parameterized.
    * Use with caution - only for trusted input!
@@ -180,7 +182,7 @@ export interface SqlTagFunction {
  * ```
  */
 export const sql: SqlTagFunction = Object.assign(
-  function sql(strings: TemplateStringsArray, ...values: unknown[]): Sql {
+  function sql(strings: TemplateStringsArray, ...values: unknown[]): Sql<undefined> {
     const sqlParts: string[] = []
     const parameters: unknown[] = []
 
@@ -253,11 +255,18 @@ export interface ColumnRef {
  * pipeline renders fragments from their `.sql` property, so every
  * chain step returns a fresh expression with the fully rendered text.
  */
-export interface AggregateExpression {
+export interface AggregateExpression<
+  TAlias extends string | undefined = string | undefined,
+  TValue = unknown,
+> {
   /** The rendered SQL text, e.g. `COUNT(CASE WHEN status = 1 THEN id END) AS count`. */
   readonly sql: string
-  as: (alias: string) => AggregateExpression
-  filterWhere: (column: string, op: ExpressionOperator, value: unknown) => AggregateExpression
+  /** Literal alias attached via `.as(...)`, when present. */
+  readonly __alias?: TAlias
+  /** Phantom result value type for zero-codegen `select(...)` inference. */
+  readonly __value?: TValue
+  as: <A extends string>(alias: A) => AggregateExpression<A, TValue>
+  filterWhere: (column: string, op: ExpressionOperator, value: unknown) => AggregateExpression<TAlias, TValue>
 }
 
 /**
@@ -272,12 +281,12 @@ export interface AggregateExpression {
  * genuinely needed.
  */
 export interface ExpressionFunctions {
-  countAll: () => AggregateExpression
-  count: (column: string) => AggregateExpression
-  sum: (column: string) => AggregateExpression
-  avg: (column: string) => AggregateExpression
-  min: (column: string) => AggregateExpression
-  max: (column: string) => AggregateExpression
+  countAll: () => AggregateExpression<undefined, number | string>
+  count: (column: string) => AggregateExpression<undefined, number | string>
+  sum: (column: string) => AggregateExpression<undefined, number | string | null>
+  avg: (column: string) => AggregateExpression<undefined, number | string | null>
+  min: (column: string) => AggregateExpression<undefined, unknown>
+  max: (column: string) => AggregateExpression<undefined, unknown>
 }
 
 /**
@@ -330,29 +339,32 @@ function inlineSqlLiteral(value: unknown): string {
  * aggregate skips NULL, and the CASE is NULL exactly on the rows FILTER
  * would have left out. Conditions from repeated `filterWhere` calls are ANDed.
  */
-function createAggregateExpression(name: string, column: string | undefined, conditions: readonly string[], alias?: string): AggregateExpression {
+function createAggregateExpression<
+  TAlias extends string | undefined = undefined,
+  TValue = unknown,
+>(name: string, column: string | undefined, conditions: readonly string[], alias?: TAlias): AggregateExpression<TAlias, TValue> {
   const argument = conditions.length === 0
     ? column ?? '*'
     : `CASE WHEN ${conditions.join(' AND ')} THEN ${column ?? 1} END`
   return {
     sql: `${name}(${argument})${alias === undefined ? '' : ` AS ${alias}`}`,
-    as(next: string): AggregateExpression {
+    as<A extends string>(next: A): AggregateExpression<A, TValue> {
       assertSqlTextIdentifier(next, 'alias')
-      return createAggregateExpression(name, column, conditions, next)
+      return createAggregateExpression<A, TValue>(name, column, conditions, next)
     },
-    filterWhere(filterColumn: string, op: ExpressionOperator | string, value: unknown): AggregateExpression {
+    filterWhere(filterColumn: string, op: ExpressionOperator | string, value: unknown): AggregateExpression<TAlias, TValue> {
       assertSqlTextIdentifier(filterColumn, 'column')
       if (!SAFE_FILTER_OPERATORS.has(op.toLowerCase()))
         throw new TypeError(`[database] refusing unsafe aggregate filter operator ${JSON.stringify(op)} - allowed: ${[...SAFE_FILTER_OPERATORS].join(', ')}`)
-      return createAggregateExpression(name, column, [...conditions, `${filterColumn} ${op} ${inlineSqlLiteral(value)}`], alias)
+      return createAggregateExpression<TAlias, TValue>(name, column, [...conditions, `${filterColumn} ${op} ${inlineSqlLiteral(value)}`], alias)
     },
   }
 }
 
-function aggregate(name: string, column?: string): AggregateExpression {
+function aggregate<TValue = unknown>(name: string, column?: string): AggregateExpression<undefined, TValue> {
   if (column !== undefined)
     assertSqlTextIdentifier(column, 'column')
-  return createAggregateExpression(name, column, [])
+  return createAggregateExpression<undefined, TValue>(name, column, [])
 }
 
 /**
@@ -370,12 +382,12 @@ function aggregate(name: string, column?: string): AggregateExpression {
  * ```
  */
 export const aggregateFunctions: ExpressionFunctions = {
-  countAll: () => aggregate('COUNT'),
-  count: column => aggregate('COUNT', column),
-  sum: column => aggregate('SUM', column),
-  avg: column => aggregate('AVG', column),
-  min: column => aggregate('MIN', column),
-  max: column => aggregate('MAX', column),
+  countAll: () => aggregate<number | string>('COUNT'),
+  count: column => aggregate<number | string>('COUNT', column),
+  sum: column => aggregate<number | string | null>('SUM', column),
+  avg: column => aggregate<number | string | null>('AVG', column),
+  min: column => aggregate<unknown>('MIN', column),
+  max: column => aggregate<unknown>('MAX', column),
 }
 
 /**
