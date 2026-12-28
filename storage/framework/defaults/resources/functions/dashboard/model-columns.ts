@@ -15,10 +15,10 @@ export const SENSITIVE_MODEL_COLUMNS: ReadonlySet<string> = new Set([
   'webhook_secret',
 ])
 
-export function hiddenModelColumns(Model: any): Set<string> {
+export function hiddenModelColumns(Model: { readonly attributes?: Readonly<Record<string, { readonly hidden?: boolean } | undefined>> } | null | undefined): Set<string> {
   const hidden = new Set(SENSITIVE_MODEL_COLUMNS)
   for (const [name, definition] of Object.entries(Model?.attributes ?? {})) {
-    if ((definition as { hidden?: boolean })?.hidden)
+    if (definition?.hidden)
       hidden.add(name.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase())
   }
   return hidden

@@ -61,7 +61,7 @@ route.get('/_stacks/mail/preview', async () => {
   })
 }).skipCsrf()
 
-route.get('/_stacks/mail/preview/{name}', async (req: any) => {
+route.get('/_stacks/mail/preview/{name}', async (req) => {
   if (!(await isMailPreviewAllowed())) return notFound()
   const { discoverMailables, renderMailablePreview, renderPreviewHtml } = await import('@stacksjs/email')
   const slug = String(req?.params?.name ?? '')
@@ -81,7 +81,7 @@ route.get('/_stacks/mail/preview/{name}', async (req: any) => {
 // but skips the surrounding UI chrome so the iframe renders only the
 // email body itself. Returning text/html lets the browser style it
 // natively without our outer stylesheet leaking in.
-route.get('/_stacks/mail/preview/{name}/raw', async (req: any) => {
+route.get('/_stacks/mail/preview/{name}/raw', async (req) => {
   if (!(await isMailPreviewAllowed())) return notFound()
   const { discoverMailables, renderMailablePreview } = await import('@stacksjs/email')
   const slug = String(req?.params?.name ?? '')

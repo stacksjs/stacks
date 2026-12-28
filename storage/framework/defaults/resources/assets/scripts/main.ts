@@ -117,12 +117,22 @@ function handleLicenseLogin() {
   licenseInput.value = ''
 }
 
+interface StacksDesktopWindow extends Window {
+  showLoginScreen?: typeof showLoginScreen
+  hideLoginForms?: typeof hideLoginForms
+  closeLoginScreens?: typeof closeLoginScreens
+  handleEmailLogin?: typeof handleEmailLogin
+  handleLicenseLogin?: typeof handleLicenseLogin
+  selectedPlanType?: string
+}
+
 // Make functions available globally for onclick handlers
-(window as any).showLoginScreen = showLoginScreen;
-(window as any).hideLoginForms = hideLoginForms;
-(window as any).closeLoginScreens = closeLoginScreens;
-(window as any).handleEmailLogin = handleEmailLogin;
-(window as any).handleLicenseLogin = handleLicenseLogin
+const desktopWindow = window as StacksDesktopWindow
+desktopWindow.showLoginScreen = showLoginScreen
+desktopWindow.hideLoginForms = hideLoginForms
+desktopWindow.closeLoginScreens = closeLoginScreens
+desktopWindow.handleEmailLogin = handleEmailLogin
+desktopWindow.handleLicenseLogin = handleLicenseLogin
 
 // Enter key handlers for login forms
 document.addEventListener('DOMContentLoaded', () => {
@@ -1700,7 +1710,7 @@ function purchaseLicense() {
     }
 
     // Get selected edition (hobby or professional)
-    const selectedEdition = (window as any).selectedPlanType || 'professional'
+    const selectedEdition = (window as StacksDesktopWindow).selectedPlanType || 'professional'
     const editionName = selectedEdition === 'hobby' ? 'Hobby Edition' : 'Professional Edition'
 
     // Get selected pricing plan (monthly or lifetime)
@@ -1947,7 +1957,7 @@ function selectPlan(planType: string) {
   }
 
   // Store the selected plan type
-  (window as any).selectedPlanType = planType
+  ;(window as StacksDesktopWindow).selectedPlanType = planType
 
   // Wait for Welcome window to finish minimizing, then open License from the taskbar
   setTimeout(() => {

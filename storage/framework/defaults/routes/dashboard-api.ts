@@ -16,6 +16,7 @@
  * unauthenticated.
  */
 
+import type { MiddlewareReference } from '@stacksjs/router'
 import { config, feature } from '@stacksjs/config'
 import { listModelSources } from '@stacksjs/database/model-sources'
 import { isLocalDeployment } from '@stacksjs/env'
@@ -90,7 +91,7 @@ const DELEGABLE_DASHBOARD_API_GROUPS: ReadonlyArray<readonly [string, string]> =
   ['/api/dashboard/sidebar-order', '/api/settings'],
 ]
 
-const DASHBOARD_API_RATE_LIMITS: Readonly<Record<string, readonly [number, string]>> = {
+const DASHBOARD_API_RATE_LIMITS: Readonly<Record<string, readonly [number, 'second' | 'minute' | 'hour' | 'day']>> = {
   '/api/dashboard/search': [60, 'minute'],
   '/api/dashboard/operations/scheduler/{name}/run': [10, 'minute'],
   '/api/dashboard/operations/audit/application': [30, 'minute'],
@@ -123,10 +124,15 @@ export function resolveDashboardApiAccessGroup(path: string | undefined): string
   return undefined
 }
 
+interface GuardableRoute {
+  rateLimit: (max: number, window: 'second' | 'minute' | 'hour' | 'day') => unknown
+  middleware: (name: MiddlewareReference | readonly MiddlewareReference[]) => unknown
+}
+
 // Apply auth + admin-role middleware to a sensitive route outside local envs.
 // Honours an explicit `config/dashboard.ts` `access` group rule when one is
 // passed or inferred from the route path, falling back to the unified admin role set.
-function guard(r: any, accessGroup?: string): any {
+function guard<T extends GuardableRoute>(r: T, accessGroup?: string): T {
   const registeredPath = (route as { routes?: Array<{ path?: string }> }).routes?.at(-1)?.path
   const rateLimitRule = registeredPath ? DASHBOARD_API_RATE_LIMITS[registeredPath] : undefined
   if (rateLimitRule)
@@ -138,10 +144,10 @@ function guard(r: any, accessGroup?: string): any {
     const configured = effectiveGroup ? dashboardAccess.roles.get(effectiveGroup) : undefined
     if (configured) {
       if (!configured.includes('*'))
-        r.middleware(`role:${configured.join(',')}`)
+        r.middleware(`role:${configured.join(',')}` as MiddlewareReference)
     }
     else {
-      r.middleware(DASHBOARD_ADMIN_ROLE_MIDDLEWARE)
+      r.middleware(DASHBOARD_ADMIN_ROLE_MIDDLEWARE as MiddlewareReference)
     }
   }
   return r
@@ -149,10 +155,10 @@ function guard(r: any, accessGroup?: string): any {
 
 // Billing is user-scoped even on localhost. Unlike operational dashboard
 // telemetry, payment data must never fall back to anonymous local access.
-function authenticatedGuard(r: any): any {
+function authenticatedGuard<T extends Pick<GuardableRoute, 'middleware'>>(r: T): T {
   r.middleware('auth')
   if (!IS_LOCAL_ENV)
-    r.middleware(DASHBOARD_ADMIN_ROLE_MIDDLEWARE)
+    r.middleware(DASHBOARD_ADMIN_ROLE_MIDDLEWARE as MiddlewareReference)
   return r
 }
 
