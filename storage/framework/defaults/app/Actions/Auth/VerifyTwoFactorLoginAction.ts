@@ -29,7 +29,7 @@ export default new Action({
     },
   },
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const challengeToken = request.get('challenge_token')
     const code = request.get('code')
 

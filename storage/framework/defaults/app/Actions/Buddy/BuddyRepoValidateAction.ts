@@ -10,7 +10,7 @@ export default new Action({
   description: 'Validate a repository path',
   method: 'POST',
   async handle(request: RequestInstance) {
-    const path = request.get('path')
+    const path = request.get<string>('path')
 
     if (!path) {
       return response.json({ valid: false, error: 'No path provided' })

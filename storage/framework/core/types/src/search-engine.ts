@@ -796,8 +796,8 @@ export interface SearchOptions {
    * instead of inferring field types from the first documents written.
    */
   schema?: SearchCollectionSchema
-  shape?: (model: any) => Record<string, unknown> | null | undefined | Promise<Record<string, unknown> | null | undefined>
-  shapeMany?: (models: any[]) => Record<string, unknown>[] | Promise<Record<string, unknown>[]>
+  shape?(model: Record<string, unknown>): Record<string, unknown> | null | undefined | Promise<Record<string, unknown> | null | undefined>
+  shapeMany?(models: Record<string, unknown>[]): Record<string, unknown>[] | Promise<Record<string, unknown>[]>
 }
 
 export type {

@@ -19,7 +19,7 @@ export default new Action({
     },
   },
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
     if (!user)
       return response.unauthorized('Unauthorized')

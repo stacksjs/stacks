@@ -58,7 +58,8 @@ export default new Action({
     }
     if (!team)
       return response.json({ message: 'Team not found.' }, 404)
-    if (typeof request.get('name') !== 'string' || request.get('name').trim() !== String(team.name).trim())
+    const confirmName = request.get('name')
+    if (typeof confirmName !== 'string' || confirmName.trim() !== String(team.name).trim())
       return response.json({ message: 'Type the team\'s name to confirm.', errors: { name: ['Type the team\'s name to confirm.'] } }, 422)
     if (!await confirmUserPassword(userId, request.get('password')))
       return response.json({ message: 'Confirm your password to delete this team.' }, 403)

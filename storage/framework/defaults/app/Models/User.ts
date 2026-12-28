@@ -162,7 +162,7 @@ const definition = {
     // one. That holds the thread for the length of the hash (about a quarter
     // of a second at 12 rounds). An app that would rather wait for it without
     // blocking makes this `async` with `makeHash`, and awaits its User writes.
-    password: (attributes: Attributes): string => makeHashSync(attributes.password, { algorithm: 'bcrypt' }),
+    password: (attributes: Attributes): string => makeHashSync(String(attributes.password ?? ''), { algorithm: 'bcrypt' }),
   },
   dashboard: {
     highlight: true,

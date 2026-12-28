@@ -35,7 +35,7 @@ export default new Action({
     // erased the stored value (stacksjs/stacks#3010).
     const data = {
       id,
-      ...request.only(['name', 'description']),
+      ...(request.only(['name', 'description']) as { name?: string, description?: string }),
     }
 
     const model = await tags.update(data)

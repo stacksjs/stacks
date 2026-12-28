@@ -75,7 +75,7 @@ function fieldRefusal(resolved: ResolvedModel, error: unknown, columns: string[]
  */
 export async function requirePrivilegedModelWriteAccess(
   resolved: ResolvedModel,
-  request: RequestInstance,
+  request: Pick<RequestInstance, 'user'>,
 ): Promise<Response | null> {
   if (isAccountModel(resolved.Model) || resolved.modelName === 'User' || resolved.modelName === 'TeamMember')
     return await requireDashboardAdmin(request)

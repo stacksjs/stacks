@@ -45,8 +45,9 @@ export default new Action({
       // meant `credential.response` was undefined, the read threw, the catch
       // swallowed it and every registration came back `verified: false` -
       // passkey registration could never succeed through this action.
+      const attResp = body.attResp as Parameters<typeof registrationCredentialFromJSON>[0] | undefined
       const verification = await verifyRegistrationResponse(
-        registrationCredentialFromJSON(body.attResp),
+        registrationCredentialFromJSON(attResp!),
         expectedChallenge,
         origin,
         new URL(origin).hostname,
@@ -56,7 +57,7 @@ export default new Action({
       if (!verification.verified)
         return Response.json({ error: 'Registration verification failed' }, { status: 400 })
 
-      await setCurrentRegistrationOptions({ id: Number(user.id), email: user.email }, verification, body.attResp?.response?.transports)
+      await setCurrentRegistrationOptions({ id: Number(user.id), email: user.email }, verification, attResp?.response?.transports)
 
       return { verified: true }
     }

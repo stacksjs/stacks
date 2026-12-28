@@ -93,7 +93,7 @@ export interface AuthenticatedUser {
 type UserJsonResponse = AuthenticatedUser
 
 interface RequestData {
-  [key: string]: any
+  [key: string]: unknown
 }
 
 /**
@@ -247,7 +247,7 @@ export type KnownRequestHeader =
 /**
  * Safe validated data wrapper (Laravel-style)
  */
-export interface SafeData<T extends Record<string, any> = Record<string, any>> {
+export interface SafeData<T extends object = Record<string, unknown>> {
   only<K extends keyof T>(keys: readonly K[]): Pick<T, K>
   except<K extends keyof T>(keys: readonly K[]): Omit<T, K>
   merge<U extends Record<string, unknown>>(data: U): T & U
@@ -304,7 +304,7 @@ export interface SafeData<T extends Record<string, any> = Record<string, any>> {
  * ```
  */
 export type ActionRequest<
-  TFields extends Record<string, any> = Record<string, any>,
+  TFields extends object = Record<string, unknown>,
   TParams extends Record<string, string | undefined> = Record<string, string>,
 > = RequestInstance<TFields, TParams>
 
@@ -356,7 +356,7 @@ export type Resolved<T> = T extends infer U ? { [K in keyof U]: U[K] } : never
  * Written as two mapped types rather than one with an optional modifier,
  * because `?` cannot be applied conditionally per key.
  */
-export type InferValidations<V extends Record<string, any>> = Resolved<
+export type InferValidations<V extends object> = Resolved<
   & { [K in keyof V as IsValidationEntryRequired<V[K]> extends true ? K : never]: InferValidationEntryValue<V[K]> }
   & { [K in keyof V as IsValidationEntryRequired<V[K]> extends true ? never : K]?: InferValidationEntryValue<V[K]> }
 >
@@ -375,7 +375,7 @@ export type InferValidations<V extends Record<string, any>> = Resolved<
  * runtime merges in.
  */
 export type TInput<
-  TFields extends Record<string, any>,
+  TFields extends object,
   TParams extends Record<string, string | undefined>,
 > = string extends keyof TParams
   /*
@@ -387,6 +387,13 @@ export type TInput<
    */
   ? TFields
   : Omit<TFields, keyof TParams> & TParams
+
+type KnownInputKeys<
+  TFields extends object,
+  TParams extends Record<string, string | undefined>,
+> = string extends keyof TInput<TFields, TParams>
+  ? never
+  : keyof TInput<TFields, TParams> & string
 
 export type RequestValidationRules = Record<string, ActionValidationField>
 
@@ -404,7 +411,7 @@ type InferInlineValidationRules<TRules extends Record<string, { rule: { validate
 }
 
 export interface RequestInstance<
-  TFields extends Record<string, any> = Record<string, any>,
+  TFields extends object = Record<string, unknown>,
   TParams extends Record<string, string | undefined> = Record<string, string>,
 > {
   // ==========================================================================
@@ -473,18 +480,18 @@ export interface RequestInstance<
    * @example request.get('views', 0)        // returns number with default
    * @example request.get('id')              // path params count too
    */
-  get<K extends keyof TInput<TFields, TParams> & string>(key: K): TInput<TFields, TParams>[K]
-  get<K extends keyof TInput<TFields, TParams> & string>(key: K, defaultValue: NonNullable<TInput<TFields, TParams>[K]>): NonNullable<TInput<TFields, TParams>[K]>
-  get<K extends keyof TInput<TFields, TParams> & string, D>(key: K, defaultValue: D): Exclude<TInput<TFields, TParams>[K], undefined> | D
-  get<T = any>(key: string, defaultValue?: T): T
+  get<K extends KnownInputKeys<TFields, TParams>>(key: K): TInput<TFields, TParams>[K]
+  get<K extends KnownInputKeys<TFields, TParams>>(key: K, defaultValue: NonNullable<TInput<TFields, TParams>[K]>): NonNullable<TInput<TFields, TParams>[K]>
+  get<K extends KnownInputKeys<TFields, TParams>, D>(key: K, defaultValue: D): Exclude<TInput<TFields, TParams>[K], undefined> | D
+  get<T = unknown>(key: string, defaultValue?: T): T
 
   /**
    * Alias for get() - Laravel compatibility
    */
-  input<K extends keyof TInput<TFields, TParams> & string>(key: K): TInput<TFields, TParams>[K]
-  input<K extends keyof TInput<TFields, TParams> & string>(key: K, defaultValue: NonNullable<TInput<TFields, TParams>[K]>): NonNullable<TInput<TFields, TParams>[K]>
-  input<K extends keyof TInput<TFields, TParams> & string, D>(key: K, defaultValue: D): Exclude<TInput<TFields, TParams>[K], undefined> | D
-  input<T = any>(key: string, defaultValue?: T): T
+  input<K extends KnownInputKeys<TFields, TParams>>(key: K): TInput<TFields, TParams>[K]
+  input<K extends KnownInputKeys<TFields, TParams>>(key: K, defaultValue: NonNullable<TInput<TFields, TParams>[K]>): NonNullable<TInput<TFields, TParams>[K]>
+  input<K extends KnownInputKeys<TFields, TParams>, D>(key: K, defaultValue: D): Exclude<TInput<TFields, TParams>[K], undefined> | D
+  input<T = unknown>(key: string, defaultValue?: T): T
 
   /**
    * Get all input data (typed to model fields when model-aware)
@@ -615,7 +622,7 @@ export interface RequestInstance<
   /**
    * Get all input keys — returns model field names when model-aware
    */
-  keys: () => (keyof TFields & string)[]
+  keys: () => [keyof TFields & string] extends [never] ? string[] : (keyof TFields & string)[]
 
   // ==========================================================================
   // Type-casting Methods — keys narrowed to model fields
@@ -830,7 +837,7 @@ export interface RequestInstance<
   // Utility Methods
   // ==========================================================================
 
-  json: <T = any>() => Promise<T>
+  json: <T = unknown>() => Promise<T>
   text?: () => Promise<string>
   blob?: () => Promise<Blob>
   formData?: () => Promise<FormData>

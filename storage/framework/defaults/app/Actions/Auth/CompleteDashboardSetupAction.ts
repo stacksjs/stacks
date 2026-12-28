@@ -19,14 +19,14 @@ export default new Action({
     },
   },
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const password = request.get('password')
     if (password !== request.get('password_confirmation'))
       return response.json({ message: 'The two passwords must match.' }, { status: 422 })
 
     const policy = resolveBrowserSessionPolicy(false)
     const session = await registerDashboardAdministrator(
-      request.get('token'),
+      request.get<string>('token'),
       { email: request.get('email'), name: request.get('name'), password },
       { expiresInMinutes: policy.expiresInMinutes, withRefreshToken: policy.withRefreshToken },
     )

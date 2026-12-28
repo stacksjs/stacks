@@ -16,7 +16,7 @@ export const DASHBOARD_ADMIN_ROLE_MIDDLEWARE = `role:${DASHBOARD_ADMIN_ROLES.joi
  * Outside local deployments, any signed-in non-admin user is refused with 403
  * even if the app did not add a custom `dashboard.access` override.
  */
-export async function requireDashboardAdmin(request: RequestInstance): Promise<Response | null> {
+export async function requireDashboardAdmin(request: Pick<RequestInstance, 'user'>): Promise<Response | null> {
   if (isLocalDeployment())
     return null
 

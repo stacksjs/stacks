@@ -429,15 +429,15 @@ export interface ModelOptions extends Base {
   morphedByMany?: MorphedByMany<ModelNames> | ModelNames[]
 
   scopes?: {
-    [key: string]: (value: any) => any
+    [key: string]: { bivarianceHack(value: unknown, ...args: never[]): unknown }['bivarianceHack']
   }
 
   get?: {
-    [key: string]: (value: any) => any
+    [key: string]: { bivarianceHack(value: Record<string, unknown>): unknown }['bivarianceHack']
   }
 
   set?: {
-    [key: string]: (value: any) => any
+    [key: string]: { bivarianceHack(value: Record<string, unknown>): unknown }['bivarianceHack']
   }
 }
 
@@ -563,7 +563,7 @@ export interface Attribute {
    * decides: `async (faker, { subjectType }, { pick }) => pick(subjectType)`.
    * The factory may return a promise.
    */
-  factory?: (faker: Faker, attributes: Readonly<Record<string, unknown>>, context: { pick: (model: string, column?: string) => Promise<unknown> }) => any
+  factory?: (faker: Faker, attributes: Readonly<Record<string, unknown>>, context: { pick: (model: string, column?: string) => Promise<unknown> }) => unknown
   validation: {
     rule: ValidationType
     message?: ValidatorMessage
@@ -605,7 +605,7 @@ export interface AttributesElements {
  * were written; it was simply never exported, so every one of them was a
  * TS2724 the moment @stacksjs/types started shipping declarations.
  */
-export type Attributes = Record<string, any>
+export type Attributes = Record<string, unknown>
 
 export interface RelationConfig {
   relationship: string

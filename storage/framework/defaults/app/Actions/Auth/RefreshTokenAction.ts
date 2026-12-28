@@ -8,9 +8,7 @@ export default new Action({
   description: 'Exchange a refresh token for a new access token',
   method: 'POST',
   async handle(request: RequestInstance) {
-    const refreshTokenValue = request.get('refresh_token')
-
-    await request.validate({
+    const { refresh_token: refreshTokenValue } = await request.validate({
       refresh_token: {
         rule: schema.string().min(1).required(),
         message: {
@@ -41,13 +39,13 @@ export default new Action({
         },
       })
     }
-    catch (error: any) {
+    catch (error) {
       // A session automatic logoff ended goes out as the 401 it is, with
       // `details.sessionEnded` saying why, which the browser client reads to
       // tell the person (stacksjs/stacks#3602).
       if (error instanceof SessionEndedError)
         throw error
-      return response.unauthorized(error.message || 'Invalid or expired refresh token')
+      return response.unauthorized((error instanceof Error ? error.message : '') || 'Invalid or expired refresh token')
     }
   },
 })

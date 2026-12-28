@@ -8,7 +8,7 @@ export default new Action({
   description: 'Tag Store ORM Action',
   method: 'POST',
   async handle(request: RequestInstance) {
-    await request.validate({
+    const validated = await request.validate({
       name: {
         rule: schema.string().required(),
         message: {
@@ -24,9 +24,9 @@ export default new Action({
     })
 
     const data = {
-      name: request.get('name'),
-      description: request.get('description'),
-      taggable_type: request.get('taggable_type'),
+      name: validated.name,
+      description: validated.description,
+      taggable_type: request.get<string>('taggable_type'),
     }
 
     const model = await tags.store(data)

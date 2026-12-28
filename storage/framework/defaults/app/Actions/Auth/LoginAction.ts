@@ -35,7 +35,7 @@ export default new Action({
     },
   },
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const email = request.get('email')
     const password = request.get('password')
     const remember = request.get('remember')
