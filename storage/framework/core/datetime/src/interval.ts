@@ -18,7 +18,46 @@ export interface IntervalHumanOptions {
   parts?: number
 }
 
-const UNIT_ALIASES = {
+export type DurationUnit =
+  | 'y'
+  | 'yr'
+  | 'yrs'
+  | 'year'
+  | 'years'
+  | 'mo'
+  | 'mos'
+  | 'month'
+  | 'months'
+  | 'w'
+  | 'wk'
+  | 'wks'
+  | 'week'
+  | 'weeks'
+  | 'd'
+  | 'day'
+  | 'days'
+  | 'h'
+  | 'hr'
+  | 'hrs'
+  | 'hour'
+  | 'hours'
+  | 'm'
+  | 'min'
+  | 'mins'
+  | 'minute'
+  | 'minutes'
+  | 's'
+  | 'sec'
+  | 'secs'
+  | 'second'
+  | 'seconds'
+  | 'ms'
+  | 'msec'
+  | 'msecs'
+  | 'millisecond'
+  | 'milliseconds'
+
+const UNIT_ALIASES: Record<DurationUnit, keyof Omit<IntervalParts, 'inverted'>> = {
   y: 'years',
   yr: 'years',
   yrs: 'years',
@@ -56,9 +95,7 @@ const UNIT_ALIASES = {
   msecs: 'milliseconds',
   millisecond: 'milliseconds',
   milliseconds: 'milliseconds',
-} as const satisfies Record<string, keyof Omit<IntervalParts, 'inverted'>>
-
-export type DurationUnit = keyof typeof UNIT_ALIASES
+}
 
 /**
  * Duration spec accepted by `CarbonInterval.fromString()` / `CarbonPeriod`:

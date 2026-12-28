@@ -1,4 +1,4 @@
-import type { SocketHandler } from 'bun'
+import type { Server, SocketHandler } from 'bun'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { emit } from './emit'
@@ -1152,7 +1152,7 @@ export interface TerminalWsServerOptions {
   tls?: { cert: string, key: string }
 }
 
-interface WsClientData {
+export interface WsClientData {
   sessionId: string
   format: TerminalSnapshotFormat
   unwrap: boolean
@@ -1167,7 +1167,7 @@ interface WsClientData {
  *
  * Connect to: `ws[s]://<host>:<port>/ws/terminal/<sessionId>?format=html&diff=1&token=<token>`
  */
-export function createTerminalWebSocketServer(options: TerminalWsServerOptions = {}) {
+export function createTerminalWebSocketServer(options: TerminalWsServerOptions = {}): Server<WsClientData> {
   const bridge = options.bridge ?? createDenTerminalBridge()
   const hostname = options.hostname ?? '127.0.0.1'
   const port = options.port ?? Number(process.env.DEN_WS_PORT || 6002)

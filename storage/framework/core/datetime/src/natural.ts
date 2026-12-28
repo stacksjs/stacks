@@ -119,7 +119,7 @@ export interface NaturalDateOptions {
  * returned as written. `null` when the text is not understood, or when it
  * names a time today that has already gone by ("today 3pm" in the evening).
  */
-export function parseNaturalDate(input: string, now = new Date(), options: NaturalDateOptions = {}): Date | null {
+export function parseNaturalDate(input: string, now: Date = new Date(), options: NaturalDateOptions = {}): Date | null {
   const raw = String(input || '').trim().toLowerCase().replace(/\s+/g, ' ')
   if (!raw)
     return null
