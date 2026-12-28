@@ -23,17 +23,31 @@
  */
 
 import type { FileInfo, KnownRouteName } from '@stacksjs/bun-router'
-import type { AccessToken, Collection } from '@stacksjs/types'
+import type { AccessToken, AuthenticatedUser as StacksAuthenticatedUser, BoundModelRegistry, Collection, RequestGateRegistry, RequestValidationRules } from '@stacksjs/types'
 import type { RequestTypeRegistry } from './index'
+
+type InferInlineRuleValue<R> =
+  R extends { test: (value: infer T) => boolean } ? T
+    : R extends { validate: (value: infer T) => unknown } ? T
+      : unknown
+
+type IsInlineRuleRequired<R> = R extends { readonly __isRequired: true } ? true : false
+
+type InferInlineValidationRules<TRules extends Record<string, { rule: { validate: (value: never) => unknown } }>> = {
+  -readonly [K in keyof TRules as IsInlineRuleRequired<TRules[K]['rule']> extends true ? K : never]: InferInlineRuleValue<TRules[K]['rule']>
+} & {
+  -readonly [K in keyof TRules as IsInlineRuleRequired<TRules[K]['rule']> extends true ? never : K]?: InferInlineRuleValue<TRules[K]['rule']>
+}
 
 /**
  * The signed-in user on a request: the type registered as
- * `RequestTypeRegistry['user']` (see `./index`), or anything with an `id`
- * when nothing is.
+ * `RequestTypeRegistry['user']` (see `./index`), or `@stacksjs/types`'s
+ * `AuthenticatedUser` (which `authenticated-user.d.ts` augments with the
+ * application's own `User` model columns and traits).
  */
 export type AuthenticatedUser = RequestTypeRegistry extends { user: infer TUser extends { readonly id: number | string } }
   ? TUser
-  : { readonly id: number | string }
+  : StacksAuthenticatedUser
 
 /**
  * Stacks-specific marker fields attached to the request by the
@@ -208,7 +222,7 @@ export interface StacksRequestMarkers {
    * Models resolved by Route Model Binding for the current route's parameters
    * (e.g. `{ post: PostModel }` for `/posts/{post:slug}`).
    */
-  boundModels?: Record<string, unknown>
+  boundModels?: Partial<BoundModelRegistry> & Record<string, unknown>
 
   /** Matched route name stamped at dispatch time for `request.routeIs(...)`. */
   _routeName?: string
@@ -288,9 +302,12 @@ export interface StacksRequestMacros {
   /** Read parsed JSON body fields only (never merged with route path params or query strings). */
   getJsonBody?: <T = Record<string, unknown>>() => T
   /** Read only the listed keys. */
-  only?: <T extends Record<string, unknown>>(keys: string[]) => T
+  only?: {
+    <const K extends string>(keys: readonly K[]): Partial<Record<K, unknown>>
+    <T extends Record<string, unknown>>(keys: readonly string[]): T
+  }
   /** Read everything except the listed keys. */
-  except?: <T extends Record<string, unknown>>(keys: string[]) => T
+  except?: <T extends Record<string, unknown> = Record<string, unknown>>(keys: readonly string[]) => T
   /** Whether all of the given key(s) are present. */
   has?: (key: string | string[]) => boolean
   /** Whether any of the given keys are present. */
@@ -362,7 +379,13 @@ export interface StacksRequestMacros {
    * came to call it with the wrong arity and a local `type Request = any`
    * standing in for the request.
    */
-  validate?: (_rules?: Record<string, unknown>, _messages?: Record<string, string>) => Promise<unknown>
+  validate?: {
+    <const TRules extends Record<string, { rule: { validate: (value: never) => unknown } }>>(
+      _rules: TRules,
+      _messages?: Record<string, string>,
+    ): Promise<InferInlineValidationRules<TRules>>
+    (_rules?: RequestValidationRules | Record<string, unknown>, _messages?: Record<string, string>): Promise<unknown>
+  }
 
   /** Get a single uploaded file by field name. */
   file?: (key: string) => FileInfo | null
@@ -404,19 +427,37 @@ export interface StacksRequestMacros {
    * post.title = body.title
    * ```
    */
-  can?: (ability: string, ...args: unknown[]) => Promise<boolean>
+  can?: {
+    <K extends keyof RequestGateRegistry & string>(ability: K, ...args: RequestGateRegistry[K]): Promise<boolean>
+    // eslint-disable-next-line ts/ban-types -- policy abilities remain open while declared gates are checked strictly
+    (ability: string & {}, ...args: unknown[]): Promise<boolean>
+  }
   /** Inverse of `can`. */
-  cannot?: (ability: string, ...args: unknown[]) => Promise<boolean>
+  cannot?: {
+    <K extends keyof RequestGateRegistry & string>(ability: K, ...args: RequestGateRegistry[K]): Promise<boolean>
+    // eslint-disable-next-line ts/ban-types -- policy abilities remain open while declared gates are checked strictly
+    (ability: string & {}, ...args: unknown[]): Promise<boolean>
+  }
   /**
    * Throws `AuthorizationException` (status 403) if the user cannot
    * perform the ability. Equivalent to Laravel's `$this->authorize(...)`.
    */
-  authorize?: (ability: string, ...args: unknown[]) => Promise<void>
+  authorize?: {
+    <K extends keyof RequestGateRegistry & string>(ability: K, ...args: RequestGateRegistry[K]): Promise<void>
+    // eslint-disable-next-line ts/ban-types -- policy abilities remain open while declared gates are checked strictly
+    (ability: string & {}, ...args: unknown[]): Promise<void>
+  }
 
   /**
-   * Retrieve a route-model-bound instance by parameter name (e.g. `req.getModel<Post>('post')`).
+   * Retrieve a route-model-bound instance by parameter name. Automatically
+   * resolves registered model names from `BoundModelRegistry` (e.g.
+   * `req.getModel('post')` -> `PostRecord | undefined`) while still allowing
+   * an explicit type override (`req.getModel<CustomPost>('post')`).
    */
-  getModel?: <T = unknown>(name: string) => T | undefined
+  getModel?: {
+    <K extends keyof BoundModelRegistry & string>(name: K): BoundModelRegistry[K] | undefined
+    <T = unknown>(name: string): T | undefined
+  }
 }
 
 /**

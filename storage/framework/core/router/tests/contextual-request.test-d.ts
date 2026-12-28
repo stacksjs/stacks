@@ -209,3 +209,50 @@ export function requestInstanceParamChecks(
   const _dynamicIsOptional: Expect<Equal<typeof dynamicParam, string | undefined>> = true
   void [id, _slugIsOptional, _slugParamOptional, _slugDefaultIsString, _dynamicIsOptional]
 }
+
+// ── Inline route handlers narrow get/input, getModel, boundModels, user(), validate(), and only() ──
+
+route.post('/ctx/users/{user}/posts/{post:slug}/{tab?}', async (request) => {
+  // get()/input() narrow declared path parameters without annotations
+  const userId: string = request.get('user')
+  const postSlug: string = request.input('post')
+  const tab: string | undefined = request.get('tab')
+  const tabWithDefault: string = request.get('tab', 'overview')
+
+  // getModel() and boundModels resolve hydrated model records directly from app/Models
+  const boundUser = request.getModel('user')
+  const boundUserEmail: string | undefined = boundUser?.email
+  const boundPost = request.getModel('post')
+  const boundPostTitle: string | undefined = boundPost?.title
+  const directBoundEmail: string | undefined = request.boundModels?.user?.email
+
+  // user() carries the app's User model columns even without importing @stacksjs/auth
+  const authUser = await request.user()
+  const authEmail: string | undefined = authUser?.email
+
+  // validate() infers inline rules directly on inline route handlers
+  const validated = await request.validate({
+    title: { rule: { __isRequired: true as const, validate: (v: string) => v.length > 0 } },
+    views: { rule: { validate: (v: number) => v >= 0 } },
+  })
+  const validatedTitle: string = validated.title
+  const validatedViews: number | undefined = validated.views
+
+  // only() infers requested literal keys without an explicit type argument
+  const subset = request.only(['title', 'views'])
+  const _subsetCheck: Expect<Equal<typeof subset, Partial<Record<'title' | 'views', unknown>>>> = true
+
+  return {
+    userId,
+    postSlug,
+    tab,
+    tabWithDefault,
+    boundUserEmail,
+    boundPostTitle,
+    directBoundEmail,
+    authEmail,
+    validatedTitle,
+    validatedViews,
+    _subsetCheck,
+  }
+})

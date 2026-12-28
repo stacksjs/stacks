@@ -7,6 +7,7 @@
 
 import type { Server } from 'bun'
 import type { ActionResult, ActionValidations, ValidationResult } from '@stacksjs/actions'
+import type { BoundModelRegistry } from '@stacksjs/types'
 import type { ActionHandler, ActionPath, EnhancedRequest, ExtractRouteParams, KnownRouteName, MiddlewareHandler as BunMiddlewareHandler, MiddlewareReference, PathForRouteName, RequestFor, Route, ServerOptions } from '@stacksjs/bun-router/runtime'
 import { applyRequestEnhancements, applyResponseCompression, ENRICHED_NOT_FOUND_RESPONSE, response, Router, runWithRequest as runWithBunRouterRequest } from '@stacksjs/bun-router/runtime'
 // Type-only: the sole value use was an `instanceof` check in
@@ -705,12 +706,17 @@ function invokeInlineHandler(
  * `route.get('/users/{id}', req => req.params.slugTypo)` compiled and returned
  * `undefined`, which is the failure a typed router exists to prevent.
  */
-type StripParamColumns<TPath extends string>
-  = TPath extends `${infer Before}{${infer Param}:${infer Col}?}${infer After}`
-    ? Col extends string ? `${Before}{${Param}?}${StripParamColumns<After>}` : TPath
-    : TPath extends `${infer Before}{${infer Param}:${infer Col}}${infer After}`
-      ? Col extends string ? `${Before}{${Param}}${StripParamColumns<After>}` : TPath
-      : TPath
+type StripSingleBraceColumn<TInside extends string> =
+  TInside extends `${infer Param}:${string}?`
+    ? `${Param}?`
+    : TInside extends `${infer Param}:${string}`
+      ? Param
+      : TInside
+
+type StripParamColumns<TPath extends string> =
+  TPath extends `${infer Before}{${infer Inside}}${infer After}`
+    ? `${Before}{${StripSingleBraceColumn<Inside>}}${StripParamColumns<After>}`
+    : TPath
 
 type SimplifyObject<T> = { [K in keyof T]: T[K] }
 type PathParamsOf<TPath extends string> = SimplifyObject<RequestFor<StripParamColumns<TPath>>['params']>
@@ -732,14 +738,35 @@ type JoinRoutePath<TPrefix extends string, TPath extends string> =
  * `route`, `getParamAsInt`) to the route's own path parameters so route
  * callbacks never need `(request: Request)` annotations.
  */
+type KnownPathParamKeys<TPath extends string> =
+  string extends PathParamKey<TPath> ? never : PathParamKey<TPath>
+
+type BoundModelFor<TName extends string> =
+  TName extends keyof BoundModelRegistry
+    ? BoundModelRegistry[TName]
+    : unknown
+
 export type StacksInlineRequest<TPath extends string = string>
   = Omit<
     RequestFor<StripParamColumns<TPath>>,
-    'param' | 'getParam' | 'getParams' | 'getParamAsInt' | 'route' | keyof RequiredStacksRequestMacros
+    'param' | 'getParam' | 'getParams' | 'getParamAsInt' | 'route' | 'boundModels' | keyof RequiredStacksRequestMacros
   >
-  & RequiredStacksRequestMacros
+  & Omit<RequiredStacksRequestMacros, 'get' | 'input' | 'getModel'>
   & {
     params: PathParamsOf<TPath>
+    boundModels?: { [K in KnownPathParamKeys<TPath>]?: BoundModelFor<K> } & Partial<BoundModelRegistry> & Record<string, unknown>
+    get: {
+      <K extends KnownPathParamKeys<TPath>>(key: K): PathParamsOf<TPath>[K]
+      <K extends KnownPathParamKeys<TPath>>(key: K, defaultValue: NonNullable<PathParamsOf<TPath>[K]>): NonNullable<PathParamsOf<TPath>[K]>
+      <K extends KnownPathParamKeys<TPath>, D>(key: K, defaultValue: D): Exclude<PathParamsOf<TPath>[K], undefined> | D
+      <T = unknown>(key: string, defaultValue?: T): T
+    }
+    input: {
+      <K extends KnownPathParamKeys<TPath>>(key: K): PathParamsOf<TPath>[K]
+      <K extends KnownPathParamKeys<TPath>>(key: K, defaultValue: NonNullable<PathParamsOf<TPath>[K]>): NonNullable<PathParamsOf<TPath>[K]>
+      <K extends KnownPathParamKeys<TPath>, D>(key: K, defaultValue: D): Exclude<PathParamsOf<TPath>[K], undefined> | D
+      <T = unknown>(key: string, defaultValue?: T): T
+    }
     getParams: () => PathParamsOf<TPath>
     getParam: <K extends PathParamKey<TPath>>(key: K) => PathParamsOf<TPath>[K]
     param: {
@@ -748,7 +775,11 @@ export type StacksInlineRequest<TPath extends string = string>
     }
     route: <K extends PathParamKey<TPath>>(key: K) => number | string | null
     getParamAsInt: (key: PathParamKey<TPath>) => number | null
-    getModel: <T = unknown>(name: PathParamKey<TPath> | (string & {})) => T | undefined
+    getModel: {
+      <K extends KnownPathParamKeys<TPath>>(name: K): BoundModelFor<K> | undefined
+      <K extends keyof BoundModelRegistry & string>(name: K): BoundModelRegistry[K] | undefined
+      <T = unknown>(name: string): T | undefined
+    }
   }
 
 export type TypedInlineRouteHandler<TPath extends string>
