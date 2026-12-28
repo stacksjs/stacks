@@ -131,10 +131,16 @@ export async function validateRuntimeExports(dir: string): Promise<void> {
   }
 }
 
+export interface BuildResultLike {
+  errors?: unknown[]
+  success?: boolean
+  logs?: unknown[]
+}
+
 export async function outro(options: {
   dir: string
   startTime: number
-  result: any
+  result: BuildResultLike
   pkgName?: string
 }): Promise<void> {
   const endTime = Date.now()

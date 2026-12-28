@@ -193,11 +193,39 @@ export interface DatabaseFeatureFlagDriverOptions {
   dialect?: 'sqlite' | 'mysql' | 'postgres'
 }
 
+export interface FeatureSelectQuery {
+  where(column: string, op: string, value: unknown): FeatureSelectQuery
+  whereIn?(column: string, values: readonly unknown[]): FeatureSelectQuery
+  select(columns: readonly string[]): FeatureSelectQuery
+  execute(): Promise<unknown[]>
+  executeTakeFirst(): Promise<unknown>
+}
+
+export interface FeatureInsertQuery {
+  values(row: Record<string, unknown>): FeatureInsertQuery
+  execute(): Promise<unknown>
+}
+
+export interface FeatureUpdateQuery {
+  set(values: Record<string, unknown>): FeatureUpdateQuery
+  where(column: string, op: string, value: unknown): FeatureUpdateQuery
+  execute(): Promise<unknown>
+  executeTakeFirst?(): Promise<unknown>
+}
+
+export interface FeatureDeleteQuery {
+  where(column: string, op: string, value: unknown): FeatureDeleteQuery
+  execute(): Promise<unknown>
+  executeTakeFirst?(): Promise<unknown>
+}
+
+export type FeatureUnsafeStatement = Promise<unknown> | { execute(): Promise<unknown> }
+
 export interface FeatureDatabaseClient {
-  selectFrom: (table: string) => any
-  insertInto: (table: string) => any
+  selectFrom(table: string): FeatureSelectQuery
+  insertInto(table: string): FeatureInsertQuery
   upsert?: (table: string, rows: Record<string, string>[], conflictColumns: string[], mergeColumns: string[]) => unknown
-  updateTable: (table: string) => any
-  deleteFrom: (table: string) => any
-  unsafe?: (sql: string) => any
+  updateTable(table: string): FeatureUpdateQuery
+  deleteFrom(table: string): FeatureDeleteQuery
+  unsafe?(sql: string): FeatureUnsafeStatement
 }

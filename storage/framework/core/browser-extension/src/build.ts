@@ -134,7 +134,7 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
         outdir,
         minify,
         naming: { entry: `${name}.html` },
-        plugins: [(stxPlugin as unknown as (options: { partialsDir: string }) => any)({ partialsDir })],
+        plugins: [(stxPlugin as unknown as (options: { partialsDir: string }) => import('bun').BunPlugin)({ partialsDir })],
       })
       if (!result.success)
         throw new Error(`[browser-extension] failed to build page "${name}": ${result.logs.join('\n')}`)

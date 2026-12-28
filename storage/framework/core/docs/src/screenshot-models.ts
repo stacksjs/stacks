@@ -30,18 +30,41 @@ export interface ScreenshotModelPlan {
 export interface ScreenshotModelOptions { directory?: string, includeDefaults?: boolean }
 export type ScreenshotFixtures = Record<string, Record<string, string | number>>
 
-type Definition = Record<string, any>
+interface AttributeDefinition {
+  hidden?: unknown
+  encrypted?: unknown
+  personal?: unknown
+  required?: unknown
+  nullable?: unknown
+  factory?: unknown
+  default?: unknown
+}
+
+interface ModelDefinition {
+  name?: unknown
+  table?: string
+  primaryKey?: unknown
+  attributes?: Record<string, AttributeDefinition>
+  belongsTo?: unknown[] | Record<string, unknown>
+  traits?: {
+    useApi?: { uri?: unknown, routes?: string[], middleware?: unknown[] }
+    useSeeder?: { after?: unknown[], count?: unknown }
+    seedable?: { after?: unknown[], count?: unknown }
+    useSoftDeletes?: unknown
+    softDeletable?: unknown
+  }
+}
 
 /** Metadata only: factories are detected, never executed by the planner. */
-export function planScreenshotModels(definitions: Record<string, Definition>): ScreenshotModelPlan {
+export function planScreenshotModels(definitions: Record<string, ModelDefinition>): ScreenshotModelPlan {
   const models: ScreenshotModel[] = Object.entries(definitions).map(([key, model]) => {
-    const attributes = Object.entries(model.attributes ?? {}) as Array<[string, Definition]>
+    const attributes = Object.entries(model.attributes ?? {})
     const belongsTo = model.belongsTo ?? []
     const relationships: unknown[] = Array.isArray(belongsTo) ? belongsTo : Object.values(belongsTo)
-    const parents = relationships.map(relation => typeof relation === 'string' ? relation : relation && typeof relation === 'object' ? String((relation as Definition).model ?? (relation as Definition).name ?? '') : '').filter(Boolean)
+    const parents = relationships.map(relation => typeof relation === 'string' ? relation : relation && typeof relation === 'object' ? String((relation as { model?: unknown, name?: unknown }).model ?? (relation as { model?: unknown, name?: unknown }).name ?? '') : '').filter(Boolean)
     const api = model.traits?.useApi
     const seeder = model.traits?.useSeeder ?? model.traits?.seedable
-    const sensitive = (name: string, attribute: Definition): boolean => Boolean(attribute.hidden || attribute.encrypted || attribute.personal || /password|token|secret|api.?key|email|phone|address/i.test(name))
+    const sensitive = (name: string, attribute: AttributeDefinition): boolean => Boolean(attribute.hidden || attribute.encrypted || attribute.personal || /password|token|secret|api.?key|email|phone|address/i.test(name))
     const requiredWithoutFactory = attributes.filter(([, attribute]) => attribute.required && !attribute.nullable && typeof attribute.factory !== 'function' && !Object.hasOwn(attribute, 'default')).map(([name]) => name)
     return {
       name: String(model.name ?? key), table: model.table, primaryKey: String(model.primaryKey ?? 'id'),

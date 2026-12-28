@@ -12,7 +12,15 @@ import { paletteColor, withAlpha } from './colors'
 import { formatTick, niceTicks } from './ticks'
 import { resolveCanvasCssSize } from './sizing'
 
-const createBandScale = scaleBand as unknown as (...args: unknown[]) => any
+interface BandScale {
+  (value: number): number
+  domain: (d: number[]) => BandScale
+  range: (r: [number, number]) => BandScale
+  paddingInner: (p: number) => BandScale
+  bandwidth: () => number
+}
+
+const createBandScale = scaleBand as unknown as () => BandScale
 
 interface Box {
   x: number

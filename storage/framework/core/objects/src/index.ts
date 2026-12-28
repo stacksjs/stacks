@@ -50,7 +50,7 @@ export function objectMap<O extends object, NK extends PropertyKey = Extract<key
  * @param obj object to query for key `k`
  * @param k key to check existence in `obj`
  */
-export function isKeyOf<T extends object>(obj: T, k: keyof any): k is keyof T {
+export function isKeyOf<T extends object>(obj: T, k: PropertyKey): k is keyof T {
   return k in obj
 }
 
@@ -166,7 +166,7 @@ function mergeGraph(
   }
 }
 
-function isMergeableObject(item: any): item is object {
+function isMergeableObject(item: unknown): item is object {
   return isObject(item) && !Array.isArray(item)
 }
 

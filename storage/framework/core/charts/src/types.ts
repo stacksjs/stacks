@@ -42,7 +42,7 @@ export interface ScaleConfig {
   ticks?: {
     color?: string
     font?: { size?: number, family?: string }
-    callback?: (value: number, index: number, ticks: any[]) => string
+    callback?: (value: number, index: number, ticks: number[]) => string
     stepSize?: number
     maxTicksLimit?: number
     /** Decimal places on a numeric tick. */

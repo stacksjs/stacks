@@ -25,7 +25,7 @@ import type { ActionOptions } from '@stacksjs/types'
  * `DeployOptions` and friends are interfaces, so a structural stand-in like
  * `Record<string, unknown>` would not accept them.
  */
-export type ActionRunner = (action: Action | string, options?: ActionOptions) => Promise<any>
+export type ActionRunner = (action: Action | string, options?: ActionOptions) => Promise<unknown>
 
 let registered: ActionRunner | null = null
 let registrationVersion = 0
@@ -76,7 +76,7 @@ function isModuleNotFoundError(error: unknown, specifier: string): boolean {
  * job marked complete, or a scheduled task reported as run, with its work
  * undone - the one outcome these callers must never produce.
  */
-export async function runNamedAction(action: Action | string, options?: ActionOptions): Promise<any> {
+export async function runNamedAction(action: Action | string, options?: ActionOptions): Promise<unknown> {
   if (registered)
     return await registered(action, options)
 

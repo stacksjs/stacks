@@ -11,8 +11,7 @@ import { SiteNotResolvedError } from './context'
  * workers, cron and the CLI - exactly where a missing scope becomes a
  * cross-tenant leak. A visible `forSite(...)` is grep-able and auditable.
  */
-// eslint-disable-next-line pickier/no-unused-vars -- `args` names the variadic in the structural type only
-export function forSite<QB extends { where: (...args: any[]) => QB }>(
+export function forSite<QB extends { where(_column: string, _operator: string, _value: unknown): QB }>(
   qb: QB,
   column = 'site_id',
   siteId: number | undefined = currentSiteId(),

@@ -385,8 +385,8 @@ export async function loadEnvFiles(
         allParsed[key] = value
       }
     }
-    catch (error: any) {
-      if (error?.code === 'ENOENT') {
+    catch (error: unknown) {
+      if ((error as { code?: unknown })?.code === 'ENOENT') {
         continue
       }
       allErrors.push(`Failed to read ${file}: ${error instanceof Error ? error.message : String(error)}`)

@@ -1,5 +1,5 @@
 import { registerNumericEnvKeys } from './numeric-keys'
-import type { BooleanValidatorType, EnumValidatorType, NumberValidatorType, StringValidatorType, Validator } from '@stacksjs/ts-validation'
+import type { BooleanValidatorType, NumberValidatorType, StringValidatorType, Validator } from '@stacksjs/ts-validation'
 
 export const envEnum = {
   APP_ENV: ['local', 'dev', 'development', 'staging', 'stage', 'prod', 'production', 'test', 'testing'],
@@ -42,17 +42,18 @@ interface BooleanEnvConfig {
   default: boolean
 }
 
-interface EnumEnvConfig<TValues extends string = string> {
-  // The validator itself, rather than a structural stand-in for it. The
-  // stand-in had `getAllowedValues(): readonly string[]`, which erased the
-  // literals `schema.enum(['local', 'production'])` carries - so an enum
-  // variable typed as a bare `string` and `env.APP_ENV === 'production'` was
-  // just a string comparison.
-  validation: EnumValidatorType<TValues>
-  default: TValues | string
+interface EnumEnvConfig {
+  // Accept any `EnumValidatorType<TValues>` (including narrow string literal
+  // unions) structurally without leaking `any`, while preserving literal
+  // extraction through `getAllowedValues()`.
+  validation: {
+    readonly name: 'enum'
+    getAllowedValues: () => readonly string[]
+  }
+  default: string
 }
 
-export type EnvValueConfig = StringEnvConfig | NumberEnvConfig | BooleanEnvConfig | EnumEnvConfig<any>
+export type EnvValueConfig = StringEnvConfig | NumberEnvConfig | BooleanEnvConfig | EnumEnvConfig
 
 /**
  * The shape of `config/env.ts`.

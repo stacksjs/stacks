@@ -80,7 +80,7 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
     const rows = (typeof query.whereIn === 'function'
       ? await query
           .whereIn('name', uniqueNames)
-          .whereIn('scope', uniqueScopes)
+          .whereIn!('scope', uniqueScopes)
           .select(['name', 'scope', 'value'])
           .execute()
       : await query

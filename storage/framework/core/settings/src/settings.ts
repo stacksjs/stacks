@@ -228,7 +228,7 @@ async function emitDefaultStacksEvent(eventName: 'settings.updated', payload: Se
 }
 
 export class SettingsManager {
-  private readonly definitions: Map<string, SettingsDefinition<any, any>> = new Map()
+  private readonly definitions: Map<string, SettingsDefinition<string, Record<string, unknown>>> = new Map()
   private store: SettingsStore
   private cache: SettingsCache
   private cacheRevision = 0
@@ -353,7 +353,7 @@ export class SettingsManager {
     return found as SettingsDefinition<string, T>
   }
 
-  private resolveTenantId(def: SettingsDefinition<any, any>, tenantId?: string): string {
+  private resolveTenantId(def: SettingsDefinition<string, Record<string, unknown>>, tenantId?: string): string {
     if (def.tenantScoped) {
       if (!tenantId || !tenantId.trim()) {
         throw new SettingsError(`Settings group "${def.group}" is tenant-scoped and requires a non-empty tenantId.`)
@@ -610,7 +610,7 @@ export class SettingsManager {
     options?: SettingsWriteOptions,
   ): Promise<void>
   async forget(
-    groupOrDef: string | SettingsDefinition<string, any>,
+    groupOrDef: string | SettingsDefinition<string, Record<string, unknown>>,
     key?: string,
     options: SettingsWriteOptions = {},
   ): Promise<void> {
@@ -655,7 +655,7 @@ export class SettingsManager {
   }
 
   private redactValues(
-    def: SettingsDefinition<any, any>,
+    def: SettingsDefinition<string, Record<string, unknown>>,
     values: Record<string, unknown>,
     keys: string[],
   ): Record<string, unknown> {

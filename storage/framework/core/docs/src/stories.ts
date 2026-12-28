@@ -26,11 +26,11 @@ export interface StoryScene<Context = unknown> {
   title: string
   description?: string
   /** Existing E2E actions and assertions belong here. Throwing fails the scene. */
-  run: (context: Context, signal: AbortSignal) => Promise<void> | void
+  run(context: Context, signal: AbortSignal): Promise<void> | void
   holdMs?: number
   timeoutMs?: number
 }
-export interface Story<Context = any> {
+export interface Story<Context = unknown> {
   id: string
   title: string
   description?: string
@@ -100,7 +100,7 @@ export function describeStoryFailure(error: unknown): string {
   return `the scene threw ${kind}; its message is kept out of reports because it can carry typed values (recordStories({ onError }) receives it)`
 }
 function text(value: string): string { return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/[\r\n]/g, ' ').replace(/([\\`*_[\]#|])/g, '\\$1') }
-async function exists(path: string) { try { await lstat(path); return true } catch (error: any) { if (error.code === 'ENOENT') return false; throw error } }
+async function exists(path: string) { try { await lstat(path); return true } catch (error: unknown) { if ((error as { code?: unknown })?.code === 'ENOENT') return false; throw error } }
 async function plainPath(path: string, boundary = path) {
   let current = resolve(path)
   while (true) {

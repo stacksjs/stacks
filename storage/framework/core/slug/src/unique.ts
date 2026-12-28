@@ -3,6 +3,20 @@ import { randomInt } from 'node:crypto'
 import { db } from '@stacksjs/database/runtime'
 import { slugify } from 'ts-slug'
 
+interface SlugQuery {
+  select: (columns: string[]) => SlugQuery
+  where: (column: string, op: string, value: unknown) => SlugQuery
+  limit?: (n: number) => SlugQuery
+  execute?: () => Promise<unknown>
+  get?: () => Promise<unknown>
+  executeTakeFirst?: () => Promise<unknown>
+  first?: () => Promise<unknown>
+}
+
+export interface SlugConnection {
+  selectFrom(table: string): unknown
+}
+
 export interface SlugifyOptions {
   table: TableNames
   column: string
@@ -20,7 +34,7 @@ export interface SlugifyOptions {
    * What to check against. Defaults to the shared connection; pass an open
    * transaction so its own uncommitted rows count as taken.
    */
-  connection?: { selectFrom: (table: any) => any }
+  connection?: SlugConnection
   /**
    * Slugs already handed out in this batch but not yet written. They count as
    * taken, and the slug returned is added, so a bulk insert or an import never
@@ -97,7 +111,7 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
   // Batched path: when the connection's query builder supports multi-row
   // `.execute()` / `.get()`, fetch all existing candidates matching `baseSlug%`
   // in a single query instead of issuing up to 1,000 sequential SELECTs.
-  const rootQuery = connection.selectFrom(options.table)
+  const rootQuery = connection.selectFrom(options.table) as SlugQuery | undefined
   const canBatch = typeof rootQuery?.execute === 'function' || typeof rootQuery?.get === 'function'
   if (canBatch) {
     let batchQuery = rootQuery
@@ -109,7 +123,7 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
 
     const rawRows: unknown = typeof batchQuery.execute === 'function'
       ? await batchQuery.execute()
-      : await batchQuery.get()
+      : await batchQuery.get?.()
     const rows = Array.isArray(rawRows) ? rawRows : []
     const existingSlugs = new Set<string>()
     for (const row of rows) {
@@ -139,15 +153,14 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
     let exists: unknown = options.claimed?.has(slug)
 
     if (!exists) {
-      let query = connection
-        .selectFrom(options.table)
+      let query = (connection.selectFrom(options.table) as SlugQuery)
         .select([idColumn])
         .where(options.column, '=', slug)
 
       if (hasExcludeId)
         query = query.where(idColumn, '!=', options.excludeId)
 
-      exists = await query.executeTakeFirst()
+      exists = await query.executeTakeFirst?.()
     }
 
     // Another caller may have claimed this slug while the lookup was pending.

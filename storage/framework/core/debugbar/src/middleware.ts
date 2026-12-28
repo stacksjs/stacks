@@ -105,7 +105,7 @@ export function createApiDebugbarMiddleware(runtime: DebugbarRuntime): DebugbarM
  * installApiDebugbar(route)
  * ```
  */
-export function installApiDebugbar(router: { use: (handler: any) => unknown }, options: BootOptions = {}): boolean {
+export function installApiDebugbar(router: { use(handler: ReturnType<typeof createApiDebugbarMiddleware>): unknown }, options: BootOptions = {}): boolean {
   const runtime = bootDebugbar('api', options)
   if (!runtime)
     return false

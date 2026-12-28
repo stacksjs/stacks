@@ -54,7 +54,7 @@ async function executeUnsafe(database: FeatureDatabaseClient, sql: string): Prom
   if (!database.unsafe)
     throw new FeatureFlagStoreError('The database client does not support schema provisioning via unsafe SQL.')
   const statement = database.unsafe(sql)
-  if (statement && typeof statement.execute === 'function') await statement.execute()
+  if (statement && typeof statement === 'object' && 'execute' in statement && typeof statement.execute === 'function') await statement.execute()
   else await statement
 }
 

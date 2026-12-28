@@ -1,7 +1,13 @@
 import { format } from '@ts-charts/format'
 import { scaleLinear } from '@ts-charts/scale'
 
-const createLinearScale = scaleLinear as unknown as (...args: unknown[]) => any
+interface LinearScale {
+  domain: (d: [number, number]) => LinearScale
+  nice: (count?: number) => LinearScale
+  ticks: (count?: number) => number[]
+}
+
+const createLinearScale = scaleLinear as unknown as () => LinearScale
 
 /**
  * Compute "nice" tick values for a numeric range.

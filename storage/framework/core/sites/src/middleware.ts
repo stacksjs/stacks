@@ -11,11 +11,20 @@ import { isPlatformHost, requestHost, resolveSiteByHost, sitesOptions } from './
  * route groups that serve tenant traffic. With `config.sites.strict`, an
  * unknown host 404s here; platform hosts always pass with a null site.
  */
+interface SiteResolverRequest {
+  headers?: Headers | HeadersInit
+  remoteAddress?: unknown
+  ip?: unknown
+  socket?: { remoteAddress?: unknown }
+  site?: unknown
+}
+
 const siteResolverMiddleware: Middleware = new Middleware({
   name: 'SiteResolver',
   priority: 1,
 
-  async handle(request: any) {
+  async handle(rawRequest: unknown) {
+    const request = rawRequest as SiteResolverRequest
     const options = sitesOptions()
     if (!options.enabled) {
       setCurrentSite(null)

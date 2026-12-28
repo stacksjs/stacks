@@ -120,7 +120,7 @@ export class SingleStoreCacheStore extends EventEmitter {
         + ` )`,
       ).then(async () => {
         this.longKeys = await ensureLongKeyColumn({
-          run: (sql, params) => this.sql.unsafe(sql, params as any[]),
+          run: (sql, params) => this.sql.unsafe(sql, params as unknown[]),
           rows: result => Array.isArray(result) ? result : [],
           dialect: 'mysql',
           table: this.table,

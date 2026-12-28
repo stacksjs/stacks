@@ -4,7 +4,7 @@ import { config, readOverrideForWrite } from './runtime'
 type PrevDepth = [never, 0, 1, 2, 3, 4]
 
 type IsConfigLeaf<T> =
-  NonNullable<T> extends string | number | boolean | bigint | symbol | Date | RegExp | ((...args: any[]) => any) | readonly unknown[] | Map<any, any> | Set<any>
+  NonNullable<T> extends string | number | boolean | bigint | symbol | Date | RegExp | ((...args: never[]) => unknown) | readonly unknown[] | Map<unknown, unknown> | Set<unknown>
     ? true
     : NonNullable<T> extends object
       ? (string extends keyof NonNullable<T> ? true : false)
