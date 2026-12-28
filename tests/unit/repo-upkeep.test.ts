@@ -40,3 +40,59 @@ test('a push runs the lockfile and generated-docs checks, and only scripts that 
   for (const [, path] of scripts['check:push'].matchAll(/bun (\.\S+)/g))
     expect(existsSync(join(root, path))).toBe(true)
 })
+
+// Known upstream package still awaiting npm Trusted Publisher update for
+// stacksjs/ts-dns so @stacksjs/dnsx@0.2.7+ can publish (stacksjs/stacks#3383).
+// Drop this entry once @stacksjs/dnsx is bumped past 0.2.3.
+const ALLOWED_GIT_HOOKS_POSTINSTALL = new Set(['@stacksjs/dnsx@0.2.3'])
+
+test('no installed dependency runs git-hooks in an install lifecycle script (stacksjs/stacks#3383)', () => {
+  const nodeModules = join(root, 'node_modules')
+  if (!existsSync(nodeModules))
+    return
+
+  const offenders: string[] = []
+  const scan = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.'))
+        continue
+
+      const full = join(dir, entry.name)
+      if (entry.name.startsWith('@') && entry.isDirectory()) {
+        scan(full)
+        continue
+      }
+
+      if (entry.isSymbolicLink())
+        continue
+
+      const manifestPath = join(full, 'package.json')
+      if (existsSync(manifestPath)) {
+        try {
+          const pkg = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+            name?: string
+            version?: string
+            scripts?: Record<string, unknown>
+          }
+          const id = `${pkg.name ?? entry.name}@${pkg.version ?? 'unknown'}`
+          const scripts = pkg.scripts ?? {}
+          for (const hook of ['preinstall', 'install', 'postinstall'] as const) {
+            const cmd = scripts[hook]
+            if (typeof cmd === 'string' && /\b(?:bun-)?git-hooks\b/i.test(cmd) && !ALLOWED_GIT_HOOKS_POSTINSTALL.has(id))
+              offenders.push(`${id} (${hook}: ${cmd})`)
+          }
+        }
+        catch {
+          // Ignore unreadable third-party manifests.
+        }
+      }
+
+      const nested = join(full, 'node_modules')
+      if (existsSync(nested))
+        scan(nested)
+    }
+  }
+
+  scan(nodeModules)
+  expect(offenders.sort()).toEqual([])
+})
