@@ -34,9 +34,45 @@ export const GDPR_AUDIT_TABLE = 'gdpr_requests'
 const CHUNK = 500
 
 type Row = Record<string, unknown>
+interface GdprSelectBuilder {
+  selectAll: () => GdprSelectBuilder
+  where: (column: string, op: string, value: unknown) => GdprSelectBuilder
+  orderBy: (column: string, direction?: 'asc' | 'desc') => GdprSelectBuilder
+  limit: (count: number) => GdprSelectBuilder
+  execute: () => Promise<Row[]>
+}
+
+interface GdprUpdateBuilder {
+  set: (values: Record<string, unknown>) => GdprUpdateBuilder
+  where: (column: string, op: string, value: unknown) => GdprUpdateBuilder
+  execute: () => Promise<unknown>
+}
+
+interface GdprDeleteBuilder {
+  where: (column: string, op: string, value: unknown) => GdprDeleteBuilder
+  execute: () => Promise<unknown>
+}
+
+interface GdprInsertBuilder {
+  values: (values: Record<string, unknown>) => GdprInsertBuilder
+  execute: () => Promise<unknown>
+}
+
+interface GdprUnsafeBuilder {
+  execute: () => Promise<unknown>
+}
+
 // The tables here are named by model declarations at runtime, so the typed
-// schema cannot describe them. One alias rather than a cast at every call.
-type Handle = any
+// schema cannot describe them. One structural handle rather than casts everywhere.
+interface Handle {
+  unsafe: (sql: string) => GdprUnsafeBuilder
+  selectFrom: (table: string) => GdprSelectBuilder
+  updateTable: (table: string) => GdprUpdateBuilder
+  deleteFrom: (table: string) => GdprDeleteBuilder
+  insertInto: (table: string) => GdprInsertBuilder
+}
+
+const defaultHandle = (): Handle => db as unknown as Handle
 
 export interface GdprRunOptions {
   /** Model definitions to read. Defaults to the app's models over the framework defaults. */
@@ -115,7 +151,7 @@ export async function gdprRetentionDefaults(): Promise<Record<string, number>> {
  * catalog would otherwise make every table look absent, and an erasure would
  * report success having skipped all of them.
  */
-async function liveTables(handle: Handle = db): Promise<Set<string> | null> {
+async function liveTables(handle: Handle = defaultHandle()): Promise<Set<string> | null> {
   // The query-builder dialect: every MySQL- or Postgres-wire engine collapses to one of these.
   const dialect = String(getDatabaseDialect())
   const query = dialect === 'sqlite'
@@ -134,7 +170,7 @@ async function liveTables(handle: Handle = db): Promise<Set<string> | null> {
 const MISSING_TABLE = /no such table|does not exist|doesn't exist|unknown table|undefined table|ER_NO_SUCH_TABLE/i
 
 /** Whether a table exists. Only a missing-table answer is "no"; anything else propagates. */
-export async function gdprTableExists(table: string, handle: Handle = db): Promise<boolean> {
+export async function gdprTableExists(table: string, handle: Handle = defaultHandle()): Promise<boolean> {
   const tables = await liveTables(handle)
   if (tables)
     return tables.has(table.toLowerCase())
@@ -167,7 +203,7 @@ function normalizeReference(reference: number | string): { kind: 'id', value: nu
 }
 
 /** Find the user a request is about, by id, email or uuid. */
-export async function resolveGdprSubject(reference: number | string, options: GdprRunOptions = {}, handle: Handle = db): Promise<GdprSubjectIdentity | null> {
+export async function resolveGdprSubject(reference: number | string, options: GdprRunOptions = {}, handle: Handle = defaultHandle()): Promise<GdprSubjectIdentity | null> {
   const plan = await loadPlan(options.models)
   return findSubject(plan, reference, handle)
 }
@@ -660,7 +696,7 @@ export async function pruneRetainedData(options: GdprPruneOptions = {}): Promise
       const size = options.batchSize ?? CHUNK
       let last: unknown = options.after?.[model.model]
       for (;;) {
-        const handle: Handle = db
+        const handle: Handle = defaultHandle()
         let query = handle.selectFrom(model.table).selectAll().where(retention.column, '<', bound)
         if (last !== undefined)
           query = query.where(model.primaryKey, '>', last)
@@ -683,12 +719,13 @@ export async function pruneRetainedData(options: GdprPruneOptions = {}): Promise
         // memory or in one long transaction. A bounded call records its page
         // in the same transaction.
         if (!dryRun && pending.length) {
-          await transaction(async (tx: Handle) => {
+          await transaction(async (tx) => {
+            const txHandle = tx as unknown as Handle
             if (retention.action === 'delete')
-              await deleteRows(tx, model, pending)
+              await deleteRows(txHandle, model, pending)
             else
-              await anonymizeRows(tx, model, pending)
-            if (options.batchSize !== undefined) await recordAudit(tx, 'retention', null, actor, {
+              await anonymizeRows(txHandle, model, pending)
+            if (options.batchSize !== undefined) await recordAudit(txHandle, 'retention', null, actor, {
               changes: [{ model: model.model, action: retention.action, matched: expired.length, changed: pending.length }],
               cutoffs: { [model.model]: cutoff.toISOString() },
             })
@@ -705,14 +742,14 @@ export async function pruneRetainedData(options: GdprPruneOptions = {}): Promise
   catch (error) {
     // The pages before the failure stay written, so the ledger says so.
     if (!dryRun && options.batchSize === undefined && changes.some(change => change.changed > 0)) {
-      await recordAudit(db, 'retention', null, actor, { changes: summarize(), cutoffs, error: error instanceof Error ? error.message : String(error) }, 'failed')
+      await recordAudit(defaultHandle(), 'retention', null, actor, { changes: summarize(), cutoffs, error: error instanceof Error ? error.message : String(error) }, 'failed')
         .catch(() => {})
     }
     throw error
   }
 
   if (!dryRun && options.batchSize === undefined && changes.some(change => change.changed > 0))
-    await recordAudit(db, 'retention', null, actor, { changes: summarize(), cutoffs })
+    await recordAudit(defaultHandle(), 'retention', null, actor, { changes: summarize(), cutoffs })
 
   return { dryRun, cutoffs, changes: changes.sort((a, b) => a.model.localeCompare(b.model)), skipped, ...(options.batchSize === undefined ? {} : { next }) }
 }

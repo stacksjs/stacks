@@ -162,7 +162,7 @@ export function createNativeModelApi(options: {
         catch { return json({ error: 'Invalid JSON' }, 400) }
         if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'Expected an object' }, 422)
         const hiddenFields = Object.entries(definition.attributes ?? {})
-          .filter(([, attr]: [string, any]) => attr?.hidden === true)
+          .filter(([, attr]) => (attr as { hidden?: unknown } | undefined)?.hidden === true)
           .map(([attrName]) => attrName)
         const safeBody = dropHiddenInputs(body as Record<string, unknown>, hiddenFields)
         const fields = getWritableFields({ attributes: definition.attributes, belongsTo: Object.values(definition.belongsTo ?? {}) })

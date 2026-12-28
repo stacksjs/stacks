@@ -1,3 +1,4 @@
+import type { SQLQueryBindings } from 'bun:sqlite'
 import {
   db,
   getDatabaseDialect,
@@ -24,8 +25,140 @@ import {
 import { snakeCase } from '@stacksjs/strings'
 import { resolveTenancyConfig, Tenancy } from './tenancy'
 
-function resolveRegisteredModelByTable(tableName: string): Record<string, any> | undefined {
-  const registry = getModelRegistry() as Map<string, any> | Record<string, any> | undefined
+export interface OrmRelationEntryConfig {
+  model?: string
+  name?: string
+  relationName?: string
+  foreignKey?: string
+  localKey?: string
+  ownerKey?: string
+  firstKey?: string
+  secondKey?: string
+  secondLocalKey?: string
+  through?: string
+  table?: string
+  pivotTable?: string
+  firstForeignKey?: string
+  secondForeignKey?: string
+  relatedKey?: string
+  pivot?: {
+    columns?: Record<string, unknown>
+    timestamps?: boolean
+  }
+  morphName?: string
+  morphType?: string
+  morphValue?: string
+  morphMap?: Record<string, string>
+  typeColumn?: string
+  idColumn?: string
+  foreignPivotKey?: string
+  relatedPivotKey?: string
+  aggregate?: 'max' | 'min'
+  column?: string
+  where?: WithConstraint
+  withDefault?: boolean | Record<string, unknown> | ((related: OrmInstanceLike, parent: OrmInstanceLike) => unknown)
+}
+
+export interface OrmRelationModelDef {
+  readonly name?: string
+  readonly table?: string
+  readonly primaryKey?: string
+  readonly traits?: {
+    readonly useSoftDeletes?: unknown
+    readonly softDeletable?: unknown
+    readonly useTimestamps?: unknown
+    readonly timestampable?: unknown
+  }
+  readonly attributes?: Record<string, unknown>
+  readonly touches?: readonly string[]
+  readonly belongsTo?: unknown
+  readonly hasMany?: unknown
+  readonly hasOne?: unknown
+  readonly belongsToMany?: unknown
+  readonly hasManyThrough?: unknown
+  readonly hasOneThrough?: unknown
+  readonly morphMany?: unknown
+  readonly morphOne?: unknown
+  readonly morphTo?: unknown
+  readonly morphToMany?: unknown
+  readonly morphedByMany?: unknown
+  readonly hasOneOfMany?: unknown
+  readonly latestOfMany?: unknown
+  readonly oldestOfMany?: unknown
+}
+
+export interface OrmInstanceLike {
+  _attributes?: Record<string, unknown>
+  _original?: Record<string, unknown> | null
+  _relations?: Record<string, unknown>
+  _definition?: OrmRelationModelDef
+  _exists?: boolean
+  setRelation?: (name: string, value: unknown) => void
+  [key: string]: unknown
+}
+
+export interface OrmRelationQueryBuilder {
+  where: (...args: unknown[]) => OrmRelationQueryBuilder
+  orWhere: (...args: unknown[]) => OrmRelationQueryBuilder
+  whereIn: (column: string, values: readonly unknown[]) => OrmRelationQueryBuilder
+  whereNotIn: (column: string, values: readonly unknown[]) => OrmRelationQueryBuilder
+  whereNull: (column: string) => OrmRelationQueryBuilder
+  whereNotNull: (column: string) => OrmRelationQueryBuilder
+  whereBetween: (column: string, range: readonly [unknown, unknown]) => OrmRelationQueryBuilder
+  whereNotBetween: (column: string, range: readonly [unknown, unknown]) => OrmRelationQueryBuilder
+  whereLike: (column: string, pattern: string) => OrmRelationQueryBuilder
+  whereRaw: (sql: string, params?: unknown[]) => OrmRelationQueryBuilder
+  whereColumn: (first: string, operator: string, second?: string) => OrmRelationQueryBuilder
+  whereHas: (relation: string, callback?: WithConstraint | string | number, operator?: string | number, count?: number) => OrmRelationQueryBuilder
+  whereDoesntHave: (relation: string, callback?: WithConstraint) => OrmRelationQueryBuilder
+  orWhereHas: (relation: string, callback?: WithConstraint | string | number, operator?: string | number, count?: number) => OrmRelationQueryBuilder
+  orWhereDoesntHave: (relation: string, callback?: WithConstraint) => OrmRelationQueryBuilder
+  has: (relation: string, operator?: string | number, count?: number) => OrmRelationQueryBuilder
+  doesntHave: (relation: string) => OrmRelationQueryBuilder
+  when: (condition: unknown, callback: (query: OrmRelationQueryBuilder) => OrmRelationQueryBuilder | void) => OrmRelationQueryBuilder
+  orderBy: (column: string, direction?: 'asc' | 'desc') => OrmRelationQueryBuilder
+  orderByAsc: (column: string) => OrmRelationQueryBuilder
+  orderByDesc: (column: string) => OrmRelationQueryBuilder
+  latest: (column?: string) => OrmRelationQueryBuilder
+  oldest: (column?: string) => OrmRelationQueryBuilder
+  inRandomOrder: () => OrmRelationQueryBuilder
+  groupBy: (...columns: string[]) => OrmRelationQueryBuilder
+  having: (...args: unknown[]) => OrmRelationQueryBuilder
+  select: (...columns: unknown[]) => OrmRelationQueryBuilder
+  distinct: (...columns: string[]) => OrmRelationQueryBuilder
+  limit: (count: number) => OrmRelationQueryBuilder
+  take: (count: number) => OrmRelationQueryBuilder
+  offset: (count: number) => OrmRelationQueryBuilder
+  skip: (count: number) => OrmRelationQueryBuilder
+  with: (...relations: WithInput[]) => OrmRelationQueryBuilder
+  withCount: (...relations: unknown[]) => OrmRelationQueryBuilder
+  withSum: (relation: string | Record<string, WithConstraint | undefined>, column: string) => OrmRelationQueryBuilder
+  withAvg: (relation: string | Record<string, WithConstraint | undefined>, column: string) => OrmRelationQueryBuilder
+  withMin: (relation: string | Record<string, WithConstraint | undefined>, column: string) => OrmRelationQueryBuilder
+  withMax: (relation: string | Record<string, WithConstraint | undefined>, column: string) => OrmRelationQueryBuilder
+  withExists: (...relations: unknown[]) => OrmRelationQueryBuilder
+  withTrashed: () => OrmRelationQueryBuilder
+  onlyTrashed: () => OrmRelationQueryBuilder
+  withoutGlobalScope: (name: string) => OrmRelationQueryBuilder
+  withoutGlobalScopes: (names?: readonly string[]) => OrmRelationQueryBuilder
+  get: () => Promise<OrmInstanceLike[]> | OrmInstanceLike[]
+  first: () => Promise<OrmInstanceLike | undefined> | OrmInstanceLike | undefined
+  count: () => Promise<number> | number
+  toSql?: () => { sql: string, params: unknown[] }
+  [key: string]: unknown
+}
+
+export interface OrmRegisteredModel {
+  getDefinition?: () => OrmRelationModelDef
+  definition?: OrmRelationModelDef
+  _definition?: OrmRelationModelDef
+  query: () => OrmRelationQueryBuilder
+  make?: (attrs: Record<string, unknown>) => OrmInstanceLike
+  find?: (id: unknown) => Promise<OrmInstanceLike | null | undefined>
+}
+
+function resolveRegisteredModelByTable(tableName: string): OrmRelationModelDef | undefined {
+  const registry = getModelRegistry() as unknown as Map<string, OrmRegisteredModel> | Record<string, OrmRegisteredModel> | undefined
   if (!registry) return undefined
   const entries = registry instanceof Map ? registry.values() : Object.values(registry)
   for (const model of entries) {
@@ -215,7 +348,7 @@ function resolveMorphTargetModel(
   typeVal: string,
   localMorphMap?: Record<string, string>,
   operation: 'read' | 'write' = 'read',
-): any | undefined {
+): OrmRegisteredModel | undefined {
   if (!typeVal) return undefined
   const localMapped = localMorphMap && Object.hasOwn(localMorphMap, typeVal) ? localMorphMap[typeVal] : undefined
   const globalMapped = morphMapStore().get(typeVal)
@@ -381,24 +514,24 @@ function chunkIds<T>(items: T[], size = MAX_IN_CHUNK_SIZE): T[][] {
 }
 
 async function runChunkedWhereInQuery(
-  model: any,
+  model: OrmRegisteredModel,
   column: string,
   ids: unknown[],
-  applyExtra?: (qb: any) => any,
-): Promise<any[]> {
+  applyExtra?: WithConstraint,
+): Promise<OrmInstanceLike[]> {
   const chunks = chunkIds(ids)
   if (chunks.length === 0) return []
   if (chunks.length === 1) {
     return await runModelQuery(model, (q) => {
       const qb = q.whereIn(column, chunks[0]!)
-      return applyExtra ? (applyExtra(qb) ?? qb) : qb
+      return applyExtra ? ((applyExtra(qb) as OrmRelationQueryBuilder | undefined) ?? qb) : qb
     })
   }
-  const allRows: any[] = []
+  const allRows: OrmInstanceLike[] = []
   for (const chunk of chunks) {
     const rows = await runModelQuery(model, (q) => {
       const qb = q.whereIn(column, chunk)
-      return applyExtra ? (applyExtra(qb) ?? qb) : qb
+      return applyExtra ? ((applyExtra(qb) as OrmRelationQueryBuilder | undefined) ?? qb) : qb
     })
     allRows.push(...rows)
   }
@@ -424,21 +557,21 @@ interface LinkTable {
  * More ids than fit in an `IN` list are matched by a subquery on the table.
  */
 async function loadThroughLinks(
-  targetModel: any,
+  targetModel: OrmRegisteredModel,
   targetPk: string,
   matchColumn: string,
   link: LinkTable,
   parentIds: unknown[],
   constraint?: WithConstraint,
-): Promise<{ byParent: Map<string, any[]>, rows: any[] }> {
+): Promise<{ byParent: Map<string, OrmInstanceLike[]>, rows: OrmInstanceLike[] }> {
   const dialect = getDatabaseDialect()
   const q = (ident: string) => quoteSqlIdent(ident, dialect)
   const parentColumn = q(link.parentColumn)
   const relatedColumn = q(link.relatedColumn)
   const from = `FROM ${q(link.table)} WHERE ${parentColumn} IN`
-  const byParent = new Map<string, any[]>()
+  const byParent = new Map<string, OrmInstanceLike[]>()
   // A row related to parents in two chunks is one instance, not two.
-  const loaded = new Map<string, any>()
+  const loaded = new Map<string, OrmInstanceLike>()
 
   for (const idChunk of chunkIds(parentIds)) {
     const condition = `(${idChunk.map(() => '?').join(', ')})${link.where ?? ''}`
@@ -452,10 +585,10 @@ async function loadThroughLinks(
       const matched = relatedIds.length <= MAX_IN_CHUNK_SIZE
         ? query.whereIn(matchColumn, relatedIds)
         : query.whereRaw(`${q(matchColumn)} IN (SELECT ${relatedColumn} ${from} ${condition})`, params)
-      return constraint ? (constraint(matched) ?? matched) : matched
+      return constraint ? ((constraint(matched) as OrmRelationQueryBuilder | undefined) ?? matched) : matched
     })
-    const rowsByKey = new Map<string, any[]>()
-    const position = new Map<any, number>()
+    const rowsByKey = new Map<string, OrmInstanceLike[]>()
+    const position = new Map<OrmInstanceLike, number>()
     for (const row of found) {
       const pk = String(getRawAttr(row, targetPk))
       const shared = loaded.get(pk) ?? row
@@ -467,7 +600,7 @@ async function loadThroughLinks(
       else rowsByKey.set(key, [shared])
     }
 
-    const chunkByParent = new Map<string, any[]>()
+    const chunkByParent = new Map<string, OrmInstanceLike[]>()
     for (const row of links) {
       const related = rowsByKey.get(String(row[link.relatedColumn]))
       if (!related) continue
@@ -531,7 +664,7 @@ export async function executeOrmSql(
       // Direct sqlite handle unavailable — fall through to db.unsafe
     }
     if (sqliteDb && typeof sqliteDb.query === 'function')
-      return sqliteDb.query(sql).all(...(params as any[])) as Record<string, unknown>[]
+      return sqliteDb.query(sql).all(...(params as SQLQueryBindings[])) as Record<string, unknown>[]
   }
 
   const adapted = toDialectPlaceholders(sql, dialect)
@@ -567,7 +700,7 @@ export async function executeBulkStatements(statements: BulkStatement[]): Promis
         return sqlite.transaction(() => {
           let count = 0
           for (const { sql, params } of statements)
-            count += mutationCount(sqlite.run(sql, ...(params as any[])))
+            count += mutationCount((sqlite.run as (query: string, ...args: SQLQueryBindings[]) => unknown)(sql, ...(params as SQLQueryBindings[])))
           return count
         })()
       }
@@ -604,7 +737,7 @@ export async function executeOrmWrite(sql: string, params: unknown[] = []): Prom
         // Direct sqlite handle unavailable - fall through to db.unsafe
       }
       if (sqliteDb && typeof sqliteDb.run === 'function') {
-        const res = sqliteDb.run(sql, ...(params as any[]))
+        const res = (sqliteDb.run as (query: string, ...args: SQLQueryBindings[]) => unknown)(sql, ...(params as SQLQueryBindings[]))
         return mutationCount(res)
       }
       const adapted = toDialectPlaceholders(sql, dialect)
@@ -638,14 +771,14 @@ function pluralizeSimple(name: string): string {
   return `${name}s`
 }
 
-export function resolveRegisteredModel(nameOrAlias: string, localMorphMap?: Record<string, string>): any | undefined {
+export function resolveRegisteredModel(nameOrAlias: string, localMorphMap?: Record<string, string>): OrmRegisteredModel | undefined {
   if (!nameOrAlias) return undefined
 
   const mapped = localMorphMap?.[nameOrAlias] ?? morphMapStore().get(nameOrAlias)
   const lookup = mapped ?? nameOrAlias
 
   const direct = getModel(lookup)
-  if (direct) return direct
+  if (direct) return direct as unknown as OrmRegisteredModel
 
   const registry = getModelRegistry()
   const lower = lookup.toLowerCase()
@@ -653,7 +786,8 @@ export function resolveRegisteredModel(nameOrAlias: string, localMorphMap?: Reco
   const singular = singularizeSimple(snake)
 
   for (const [key, model] of Object.entries(registry)) {
-    const def = (model as any)?.getDefinition?.() ?? (model as any)?.definition ?? model
+    const candidate = model as unknown as OrmRegisteredModel
+    const def = candidate?.getDefinition?.() ?? candidate?.definition ?? (candidate as unknown as OrmRelationModelDef)
     const modelName = String(def?.name ?? key)
     const table = String(def?.table ?? '')
     if (
@@ -665,19 +799,20 @@ export function resolveRegisteredModel(nameOrAlias: string, localMorphMap?: Reco
       || table === snake
       || singularizeSimple(table) === singular
     ) {
-      return model
+      return candidate
     }
   }
 
   return undefined
 }
 
-function getDefinitionOf(model: any): Record<string, any> | undefined {
+function getDefinitionOf(model: OrmRegisteredModel | OrmRelationModelDef | undefined): OrmRelationModelDef | undefined {
   if (!model) return undefined
-  return model.getDefinition?.() ?? model.definition ?? model
+  const m = model as OrmRegisteredModel
+  return m.getDefinition?.() ?? m.definition ?? (model as OrmRelationModelDef)
 }
 
-function modelHasSoftDeletes(def: Record<string, any> | undefined): boolean {
+function modelHasSoftDeletes(def: OrmRelationModelDef | undefined): boolean {
   const traits = def?.traits
   return Boolean(traits?.useSoftDeletes || traits?.softDeletable)
 }
@@ -728,9 +863,9 @@ export interface ResolvedOrmRelation {
   // hasOneOfMany / latestOfMany / oldestOfMany
   ofManyAggregate?: 'max' | 'min'
   ofManyColumn?: string
-  ofManyWhere?: (q: any) => any
+  ofManyWhere?: WithConstraint
   // withDefault option on belongsTo / hasOne
-  withDefault?: boolean | Record<string, unknown> | ((related: any, parent: any) => any)
+  withDefault?: boolean | Record<string, unknown> | ((related: OrmInstanceLike, parent: OrmInstanceLike) => unknown)
 }
 
 function relationNameMatches(declaredKey: string, modelName: string | undefined, requested: string): boolean {
@@ -746,7 +881,13 @@ function relationNameMatches(declaredKey: string, modelName: string | undefined,
   return false
 }
 
-export function resolveOrmRelation(definition: Record<string, any>, relationName: string): ResolvedOrmRelation | null {
+type RawRelationEntry = string | OrmRelationEntryConfig
+
+function asRelationEntryConfig(entry: RawRelationEntry): OrmRelationEntryConfig | undefined {
+  return typeof entry === 'object' && entry !== null ? entry : undefined
+}
+
+export function resolveOrmRelation(definition: OrmRelationModelDef, relationName: string): ResolvedOrmRelation | null {
   const pk = definition.primaryKey || 'id'
   const parentSnake = snakeCase(definition.name || singularizeSimple(definition.table || 'model'))
 
@@ -758,18 +899,19 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
   ] as const) {
     const bag = definition[kind]
     if (!bag || typeof bag !== 'object') continue
-    for (const [key, entry] of Object.entries(bag as Record<string, any>)) {
-      const modelName = typeof entry === 'string' ? entry : entry?.model
+    for (const [key, entry] of Object.entries(bag as Record<string, RawRelationEntry>)) {
+      const cfg = asRelationEntryConfig(entry)
+      const modelName = typeof entry === 'string' ? entry : cfg?.model
       if (!relationNameMatches(key, undefined, relationName)) continue
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
       const relatedPk = relDef?.primaryKey ?? 'id'
-      const fk = (typeof entry === 'object' && entry?.foreignKey) || `${parentSnake}_id`
-      const localKey = (typeof entry === 'object' && entry?.localKey) || pk
-      const aggregate: 'max' | 'min' = (typeof entry === 'object' && entry?.aggregate) || defaultAgg
-      const column: string = (typeof entry === 'object' && entry?.column) || relatedPk
-      const whereFn = typeof entry === 'object' && typeof entry?.where === 'function' ? entry.where : undefined
+      const fk = cfg?.foreignKey || `${parentSnake}_id`
+      const localKey = cfg?.localKey || pk
+      const aggregate: 'max' | 'min' = cfg?.aggregate || defaultAgg
+      const column: string = cfg?.column || relatedPk
+      const whereFn = typeof cfg?.where === 'function' ? cfg.where : undefined
       return {
         name: key,
         type: 'hasOneOfMany',
@@ -788,17 +930,18 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
   // 2. morphTo
   const morphTo = definition.morphTo
   if (morphTo) {
-    const entries: Array<[string, any]> = Array.isArray(morphTo)
-      ? morphTo.map((item) => typeof item === 'string' ? [item, {}] : [item.name ?? 'morphable', item])
+    const entries: Array<[string, RawRelationEntry]> = Array.isArray(morphTo)
+      ? (morphTo as RawRelationEntry[]).map(item => typeof item === 'string' ? [item, {}] : [item.name ?? 'morphable', item])
       : typeof morphTo === 'object'
-        ? Object.entries(morphTo as Record<string, any>)
+        ? Object.entries(morphTo as Record<string, RawRelationEntry>)
         : []
     for (const [key, entry] of entries) {
       if (!relationNameMatches(key, undefined, relationName)) continue
+      const cfg = !Array.isArray(entry) ? asRelationEntryConfig(entry) : undefined
       const base = snakeCase(key)
-      const typeCol = (typeof entry === 'object' && !Array.isArray(entry) && entry?.typeColumn) || `${base}_type`
-      const idCol = (typeof entry === 'object' && !Array.isArray(entry) && entry?.idColumn) || `${base}_id`
-      const morphMap = typeof entry === 'object' && !Array.isArray(entry) ? entry?.morphMap : undefined
+      const typeCol = cfg?.typeColumn || `${base}_type`
+      const idCol = cfg?.idColumn || `${base}_id`
+      const morphMap = cfg?.morphMap
       return {
         name: key,
         type: 'morphTo',
@@ -814,30 +957,32 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
   // 3. morphToMany
   const morphToMany = definition.morphToMany
   if (morphToMany) {
-    const entries: Array<[string, any]> = Array.isArray(morphToMany)
-      ? morphToMany.map((item) => {
-          const modelName = typeof item === 'string' ? item : item?.model
-          const relName = (typeof item === 'object' && item?.relationName) || pluralizeSimple(snakeCase(modelName))
+    const entries: Array<[string, RawRelationEntry]> = Array.isArray(morphToMany)
+      ? (morphToMany as RawRelationEntry[]).map((item) => {
+          const cfg = asRelationEntryConfig(item)
+          const modelName = typeof item === 'string' ? item : cfg?.model
+          const relName = cfg?.relationName || pluralizeSimple(snakeCase(modelName || ''))
           return [relName, item]
         })
       : typeof morphToMany === 'object'
-        ? Object.entries(morphToMany as Record<string, any>)
+        ? Object.entries(morphToMany as Record<string, RawRelationEntry>)
         : []
     for (const [key, entry] of entries) {
-      const modelName = typeof entry === 'string' ? entry : entry?.model
+      const cfg = asRelationEntryConfig(entry)
+      const modelName = typeof entry === 'string' ? entry : cfg?.model
       if (!relationNameMatches(key, modelName, relationName)) continue
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
       const relatedPk = relDef?.primaryKey ?? 'id'
       const relatedSnake = snakeCase(modelName || singularizeSimple(relatedTable))
-      const morphName = (typeof entry === 'object' && entry?.name) || `${relatedSnake}able`
-      const pivotTable = (typeof entry === 'object' && entry?.table) || pluralizeSimple(morphName)
-      const morphTypeColumn = (typeof entry === 'object' && entry?.morphType) || `${morphName}_type`
-      const pivotFkParent = (typeof entry === 'object' && entry?.foreignPivotKey) || `${morphName}_id`
-      const pivotFkRelated = (typeof entry === 'object' && entry?.relatedPivotKey) || `${relatedSnake}_id`
-      const explicitType = typeof entry === 'object' ? entry?.morphValue : undefined
-      const morphTypeValues = resolveMorphTypeValues(definition.name, definition.table, parentSnake, explicitType)
+      const morphName = cfg?.name || `${relatedSnake}able`
+      const pivotTable = cfg?.table || pluralizeSimple(morphName)
+      const morphTypeColumn = cfg?.morphType || `${morphName}_type`
+      const pivotFkParent = cfg?.foreignPivotKey || `${morphName}_id`
+      const pivotFkRelated = cfg?.relatedPivotKey || `${relatedSnake}_id`
+      const explicitType = cfg?.morphValue
+      const morphTypeValues = resolveMorphTypeValues(definition.name ?? '', definition.table, parentSnake, explicitType)
       return {
         name: key,
         type: 'morphToMany',
@@ -858,30 +1003,32 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
   // 4. morphedByMany
   const morphedByMany = definition.morphedByMany
   if (morphedByMany) {
-    const entries: Array<[string, any]> = Array.isArray(morphedByMany)
-      ? morphedByMany.map((item) => {
-          const modelName = typeof item === 'string' ? item : item?.model
-          const relName = (typeof item === 'object' && item?.relationName) || pluralizeSimple(snakeCase(modelName))
+    const entries: Array<[string, RawRelationEntry]> = Array.isArray(morphedByMany)
+      ? (morphedByMany as RawRelationEntry[]).map((item) => {
+          const cfg = asRelationEntryConfig(item)
+          const modelName = typeof item === 'string' ? item : cfg?.model
+          const relName = cfg?.relationName || pluralizeSimple(snakeCase(modelName || ''))
           return [relName, item]
         })
       : typeof morphedByMany === 'object'
-        ? Object.entries(morphedByMany as Record<string, any>)
+        ? Object.entries(morphedByMany as Record<string, RawRelationEntry>)
         : []
     for (const [key, entry] of entries) {
-      const modelName = typeof entry === 'string' ? entry : entry?.model
+      const cfg = asRelationEntryConfig(entry)
+      const modelName = typeof entry === 'string' ? entry : cfg?.model
       if (!relationNameMatches(key, modelName, relationName)) continue
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
       const relatedPk = relDef?.primaryKey ?? 'id'
       const relatedSnake = snakeCase(modelName || singularizeSimple(relatedTable))
-      const morphName = (typeof entry === 'object' && entry?.name) || `${parentSnake}able`
-      const pivotTable = (typeof entry === 'object' && entry?.table) || pluralizeSimple(morphName)
-      const morphTypeColumn = (typeof entry === 'object' && entry?.morphType) || `${morphName}_type`
-      const pivotFkParent = (typeof entry === 'object' && entry?.foreignPivotKey) || `${parentSnake}_id`
-      const pivotFkRelated = (typeof entry === 'object' && entry?.relatedPivotKey) || `${morphName}_id`
-      const explicitType = typeof entry === 'object' ? entry?.morphValue : undefined
-      const morphTypeValues = resolveMorphTypeValues(relDef?.name ?? modelName, relatedTable, relatedSnake, explicitType)
+      const morphName = cfg?.name || `${parentSnake}able`
+      const pivotTable = cfg?.table || pluralizeSimple(morphName)
+      const morphTypeColumn = cfg?.morphType || `${morphName}_type`
+      const pivotFkParent = cfg?.foreignPivotKey || `${parentSnake}_id`
+      const pivotFkRelated = cfg?.relatedPivotKey || `${morphName}_id`
+      const explicitType = cfg?.morphValue
+      const morphTypeValues = resolveMorphTypeValues(relDef?.name ?? modelName ?? '', relatedTable, relatedSnake, explicitType)
       return {
         name: key,
         type: 'morphedByMany',
@@ -903,27 +1050,29 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
   for (const kind of ['morphMany', 'morphOne'] as const) {
     const bag = definition[kind]
     if (!bag) continue
-    const entries: Array<[string, any]> = Array.isArray(bag)
-      ? bag.map((item) => {
-          const modelName = typeof item === 'string' ? item : item?.model
-          const relName = (typeof item === 'object' && item?.relationName) || (kind === 'morphMany' ? pluralizeSimple(snakeCase(modelName)) : snakeCase(modelName))
+    const entries: Array<[string, RawRelationEntry]> = Array.isArray(bag)
+      ? (bag as RawRelationEntry[]).map((item) => {
+          const cfg = asRelationEntryConfig(item)
+          const modelName = typeof item === 'string' ? item : cfg?.model
+          const relName = cfg?.relationName || (kind === 'morphMany' ? pluralizeSimple(snakeCase(modelName || '')) : snakeCase(modelName || ''))
           return [relName, item]
         })
       : typeof bag === 'object'
-        ? Object.entries(bag as Record<string, any>)
+        ? Object.entries(bag as Record<string, RawRelationEntry>)
         : []
     for (const [key, entry] of entries) {
-      const modelName = typeof entry === 'string' ? entry : entry?.model
+      const cfg = asRelationEntryConfig(entry)
+      const modelName = typeof entry === 'string' ? entry : cfg?.model
       if (!relationNameMatches(key, modelName, relationName)) continue
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
       const relatedPk = relDef?.primaryKey ?? 'id'
-      const morphName = (typeof entry === 'object' && entry?.morphName) || snakeCase(key)
-      const morphTypeColumn = (typeof entry === 'object' && entry?.morphType) || `${morphName}_type`
-      const foreignKey = (typeof entry === 'object' && entry?.foreignKey) || `${morphName}_id`
-      const explicitType = typeof entry === 'object' ? entry?.morphValue : undefined
-      const morphTypeValues = resolveMorphTypeValues(definition.name, definition.table, parentSnake, explicitType)
+      const morphName = cfg?.morphName || snakeCase(key)
+      const morphTypeColumn = cfg?.morphType || `${morphName}_type`
+      const foreignKey = cfg?.foreignKey || `${morphName}_id`
+      const explicitType = cfg?.morphValue
+      const morphTypeValues = resolveMorphTypeValues(definition.name ?? '', definition.table, parentSnake, explicitType)
       return {
         name: key,
         type: kind,
@@ -942,32 +1091,34 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
   for (const kind of ['hasMany', 'hasOne'] as const) {
     const bag = definition[kind]
     if (!bag) continue
-    const entries: Array<[string, any]> = Array.isArray(bag)
-      ? bag.map((item) => {
-          const modelName = typeof item === 'string' ? item : item?.model
-          const relName = (typeof item === 'object' && item?.relationName) || (kind === 'hasMany' ? pluralizeSimple(snakeCase(modelName)) : snakeCase(modelName))
+    const entries: Array<[string, RawRelationEntry]> = Array.isArray(bag)
+      ? (bag as RawRelationEntry[]).map((item) => {
+          const cfg = asRelationEntryConfig(item)
+          const modelName = typeof item === 'string' ? item : cfg?.model
+          const relName = cfg?.relationName || (kind === 'hasMany' ? pluralizeSimple(snakeCase(modelName || '')) : snakeCase(modelName || ''))
           return [relName, item]
         })
       : typeof bag === 'object'
-        ? Object.entries(bag as Record<string, any>)
+        ? Object.entries(bag as Record<string, RawRelationEntry>)
         : []
     for (const [key, entry] of entries) {
-      const modelName = typeof entry === 'string' ? entry : entry?.model
+      const cfg = asRelationEntryConfig(entry)
+      const modelName = typeof entry === 'string' ? entry : cfg?.model
       if (!relationNameMatches(key, modelName, relationName)) continue
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
       const relatedPk = relDef?.primaryKey ?? 'id'
       let inferredFk: string | undefined
-      if (!(typeof entry === 'object' && entry?.foreignKey) && relDef?.belongsTo) {
+      if (!cfg?.foreignKey && relDef?.belongsTo) {
         const bt = relDef.belongsTo
-        const btEntries: any[] = Array.isArray(bt) ? bt : Object.values(bt as Record<string, any>)
-        const inverse = btEntries.find(e => (typeof e === 'object' && e?.model === definition.name && typeof e?.foreignKey === 'string'))
+        const btEntries: RawRelationEntry[] = Array.isArray(bt) ? bt as RawRelationEntry[] : Object.values(bt as Record<string, RawRelationEntry>)
+        const inverse = btEntries.find((e): e is OrmRelationEntryConfig => typeof e === 'object' && e !== null && e.model === definition.name && typeof e.foreignKey === 'string')
         if (inverse) inferredFk = inverse.foreignKey
       }
-      const foreignKey = (typeof entry === 'object' && entry?.foreignKey) || inferredFk || `${parentSnake}_id`
-      const localKey = (typeof entry === 'object' && entry?.localKey) || pk
-      const withDefault = kind === 'hasOne' && typeof entry === 'object' ? entry?.withDefault : undefined
+      const foreignKey = cfg?.foreignKey || inferredFk || `${parentSnake}_id`
+      const localKey = cfg?.localKey || pk
+      const withDefault = kind === 'hasOne' ? cfg?.withDefault : undefined
       return {
         name: key,
         type: kind,
@@ -984,25 +1135,27 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
   // 7. belongsTo
   const belongsTo = definition.belongsTo
   if (belongsTo) {
-    const entries: Array<[string, any]> = Array.isArray(belongsTo)
-      ? belongsTo.map((item) => {
-          const modelName = typeof item === 'string' ? item : item?.model
-          const relName = (typeof item === 'object' && item?.relationName) || snakeCase(modelName)
+    const entries: Array<[string, RawRelationEntry]> = Array.isArray(belongsTo)
+      ? (belongsTo as RawRelationEntry[]).map((item) => {
+          const cfg = asRelationEntryConfig(item)
+          const modelName = typeof item === 'string' ? item : cfg?.model
+          const relName = cfg?.relationName || snakeCase(modelName || '')
           return [relName, item]
         })
       : typeof belongsTo === 'object'
-        ? Object.entries(belongsTo as Record<string, any>)
+        ? Object.entries(belongsTo as Record<string, RawRelationEntry>)
         : []
     for (const [key, entry] of entries) {
-      const modelName = typeof entry === 'string' ? entry : entry?.model
+      const cfg = asRelationEntryConfig(entry)
+      const modelName = typeof entry === 'string' ? entry : cfg?.model
       if (!relationNameMatches(key, modelName, relationName)) continue
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
       const relatedPk = relDef?.primaryKey ?? 'id'
-      const foreignKey = (typeof entry === 'object' && entry?.foreignKey) || `${snakeCase(modelName || key)}_id`
-      const ownerKey = (typeof entry === 'object' && entry?.ownerKey) || relatedPk
-      const withDefault = typeof entry === 'object' ? entry?.withDefault : undefined
+      const foreignKey = cfg?.foreignKey || `${snakeCase(modelName || key)}_id`
+      const ownerKey = cfg?.ownerKey || relatedPk
+      const withDefault = cfg?.withDefault
       return {
         name: key,
         type: 'belongsTo',
@@ -1019,28 +1172,29 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
   // 8. belongsToMany
   const belongsToMany = definition.belongsToMany
   if (belongsToMany) {
-    const entries: Array<[string, any]> = Array.isArray(belongsToMany)
-      ? belongsToMany.map((item) => {
-          const modelName = typeof item === 'string' ? item : item?.model
-          const relName = (typeof item === 'object' && item?.relationName) || pluralizeSimple(snakeCase(modelName))
+    const entries: Array<[string, RawRelationEntry]> = Array.isArray(belongsToMany)
+      ? (belongsToMany as RawRelationEntry[]).map((item) => {
+          const cfg = asRelationEntryConfig(item)
+          const modelName = typeof item === 'string' ? item : cfg?.model
+          const relName = cfg?.relationName || pluralizeSimple(snakeCase(modelName || ''))
           return [relName, item]
         })
       : typeof belongsToMany === 'object'
-        ? Object.entries(belongsToMany as Record<string, any>)
+        ? Object.entries(belongsToMany as Record<string, RawRelationEntry>)
         : []
     for (const [key, entry] of entries) {
-      const modelName = typeof entry === 'string' ? entry : entry?.model
+      const options = asRelationEntryConfig(entry)
+      const modelName = typeof entry === 'string' ? entry : options?.model
       if (!relationNameMatches(key, modelName, relationName)) continue
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
       const relatedPk = relDef?.primaryKey ?? 'id'
       const relatedSnake = snakeCase(modelName || singularizeSimple(relatedTable))
-      const options = typeof entry === 'object' ? entry : undefined
       const throughDef = options?.through ? getDefinitionOf(resolveRegisteredModel(options.through)) : undefined
       let pivotTable: string
       if (options?.table || options?.pivotTable) {
-        pivotTable = options.table ?? options.pivotTable
+        pivotTable = (options.table ?? options.pivotTable)!
       }
       else if (options?.through) {
         pivotTable = throughDef?.table ?? pluralizeSimple(snakeCase(options.through))
@@ -1072,21 +1226,23 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
   for (const kind of ['hasManyThrough', 'hasOneThrough'] as const) {
     const bag = definition[kind]
     if (!bag) continue
-    const entries: Array<[string, any]> = Array.isArray(bag)
-      ? bag.map((item) => {
-          const modelName = typeof item === 'string' ? item : item?.model
-          const relName = (typeof item === 'object' && item?.relationName) || (kind === 'hasManyThrough' ? pluralizeSimple(snakeCase(modelName)) : snakeCase(modelName))
+    const entries: Array<[string, RawRelationEntry]> = Array.isArray(bag)
+      ? (bag as RawRelationEntry[]).map((item) => {
+          const cfg = asRelationEntryConfig(item)
+          const modelName = typeof item === 'string' ? item : cfg?.model
+          const relName = cfg?.relationName || (kind === 'hasManyThrough' ? pluralizeSimple(snakeCase(modelName || '')) : snakeCase(modelName || ''))
           return [relName, item]
         })
       : typeof bag === 'object'
-        ? Object.entries(bag as Record<string, any>)
+        ? Object.entries(bag as Record<string, RawRelationEntry>)
         : []
     for (const [key, entry] of entries) {
-      const modelName = typeof entry === 'string' ? entry : entry?.model
+      const cfg = asRelationEntryConfig(entry)
+      const modelName = typeof entry === 'string' ? entry : cfg?.model
       if (!relationNameMatches(key, modelName, relationName)) continue
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
-      const throughModelName = typeof entry === 'object' ? entry?.through : undefined
+      const throughModelName = cfg?.through
       const throughModel = throughModelName ? resolveRegisteredModel(throughModelName) : undefined
       const throughDef = getDefinitionOf(throughModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
@@ -1098,13 +1254,13 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
         relatedModelName: modelName,
         relatedTable,
         relatedPrimaryKey: relDef?.primaryKey ?? 'id',
-        foreignKey: (typeof entry === 'object' && entry?.firstKey) || `${parentSnake}_id`,
-        localKey: (typeof entry === 'object' && entry?.localKey) || pk,
+        foreignKey: cfg?.firstKey || `${parentSnake}_id`,
+        localKey: cfg?.localKey || pk,
         throughModelName,
         throughTable,
-        throughForeignKey: (typeof entry === 'object' && entry?.firstKey) || `${parentSnake}_id`,
-        throughLocalKey: (typeof entry === 'object' && entry?.secondLocalKey) || throughDef?.primaryKey || 'id',
-        targetForeignKey: (typeof entry === 'object' && entry?.secondKey) || `${throughSnake}_id`,
+        throughForeignKey: cfg?.firstKey || `${parentSnake}_id`,
+        throughLocalKey: cfg?.secondLocalKey || throughDef?.primaryKey || 'id',
+        targetForeignKey: cfg?.secondKey || `${throughSnake}_id`,
       }
     }
   }
@@ -1116,7 +1272,7 @@ const declaredRelationNamesCache = new WeakMap<object, Set<string>>()
 const EMPTY_DECLARED_RELATION_NAMES = new Set<string>()
 
 /** Collect all declared relation names on a model definition (for strict lazy-loading checks). */
-export function getDeclaredRelationNames(definition: Record<string, any> | undefined): Set<string> {
+export function getDeclaredRelationNames(definition: OrmRelationModelDef | undefined): Set<string> {
   if (!definition || typeof definition !== 'object') return EMPTY_DECLARED_RELATION_NAMES
   const cached = declaredRelationNamesCache.get(definition)
   if (cached) return cached
@@ -1137,13 +1293,13 @@ export function getDeclaredRelationNames(definition: Record<string, any> | undef
   const scan = (bag: unknown, plural: boolean) => {
     if (!bag) return
     if (Array.isArray(bag)) {
-      for (const item of bag) {
+      for (const item of bag as RawRelationEntry[]) {
         if (typeof item === 'string') addEntry(undefined, item, plural)
-        else if (item && typeof item === 'object') addEntry((item as any).relationName, (item as any).model, plural)
+        else if (item && typeof item === 'object') addEntry(item.relationName, item.model, plural)
       }
     }
     else if (typeof bag === 'object') {
-      for (const [k, v] of Object.entries(bag as Record<string, any>)) {
+      for (const [k, v] of Object.entries(bag as Record<string, RawRelationEntry>)) {
         const modelName = typeof v === 'string' ? v : v?.model
         addEntry(k, modelName, plural)
       }
@@ -1188,7 +1344,7 @@ export function getDeclaredRelationNames(definition: Record<string, any> | undef
 // Constrained & Nested Dot-Path `with()` Parsing and Batch Eager Loading
 // =============================================================================
 
-export type WithConstraint = (query: any) => any
+export type WithConstraint = (query: OrmRelationQueryBuilder) => unknown
 export type WithInput = string | readonly string[] | Record<string, WithConstraint | undefined>
 
 export interface WithTreeNode {
@@ -1212,9 +1368,9 @@ export function mergeWithArgs(target: Map<string, WithTreeNode>, args: unknown[]
       if (i === segments.length - 1 && constraint) {
         const prev = node.constraint
         node.constraint = prev
-          ? (q: any) => {
-              const r1 = prev(q) ?? q
-              return constraint(r1) ?? r1
+          ? (q: OrmRelationQueryBuilder) => {
+              const r1 = (prev(q) as OrmRelationQueryBuilder | undefined) ?? q
+              return (constraint(r1) as OrmRelationQueryBuilder | undefined) ?? r1
             }
           : constraint
       }
@@ -1240,13 +1396,13 @@ export function mergeWithArgs(target: Map<string, WithTreeNode>, args: unknown[]
   }
 }
 
-function getRawAttr(instance: any, col: string): unknown {
+function getRawAttr(instance: OrmInstanceLike | null | undefined, col: string): unknown {
   if (!instance) return undefined
   if (instance._attributes && col in instance._attributes) return instance._attributes[col]
   return instance[col]
 }
 
-function setInstanceRelation(instance: any, name: string, value: any): void {
+function setInstanceRelation(instance: OrmInstanceLike, name: string, value: unknown): void {
   if (typeof instance.setRelation === 'function') {
     instance.setRelation(name, value)
     return
@@ -1255,29 +1411,29 @@ function setInstanceRelation(instance: any, name: string, value: any): void {
   instance._relations[name] = value
 }
 
-function hasLoadedRelation(instance: any, name: string): boolean {
+function hasLoadedRelation(instance: OrmInstanceLike | null | undefined, name: string): boolean {
   const rels = instance?._relations
   return Boolean(rels && Object.hasOwn(rels, name))
 }
 
-function getLoadedRelation(instance: any, name: string): any {
+function getLoadedRelation(instance: OrmInstanceLike | null | undefined, name: string): unknown {
   const rels = instance?._relations
   return rels ? rels[name] : undefined
 }
 
 function buildDefaultRelation(
   rel: ResolvedOrmRelation,
-  targetModel: any,
-  parent: any,
-): any {
+  targetModel: OrmRegisteredModel | undefined,
+  parent: OrmInstanceLike,
+): unknown {
   const spec = rel.withDefault
   if (!spec) return null
 
-  const makeInstance = (attrs: Record<string, unknown> = {}) => {
+  const makeInstance = (attrs: Record<string, unknown> = {}): OrmInstanceLike => {
     if (targetModel && typeof targetModel.make === 'function') {
       const inst = targetModel.make(attrs)
       if (inst && typeof inst === 'object') {
-        ;(inst as any)._exists = false
+        inst._exists = false
       }
       return inst
     }
@@ -1303,19 +1459,19 @@ function buildDefaultRelation(
   return makeInstance({})
 }
 
-function hydrateWithModel(relatedModel: any, rows: Record<string, unknown>[]): any[] {
+function hydrateWithModel(relatedModel: OrmRegisteredModel | undefined, rows: Record<string, unknown>[]): OrmInstanceLike[] {
   if (!relatedModel || typeof relatedModel.make !== 'function') return rows
   return rows.map((row) => {
-    const inst = relatedModel.make(row)
+    const inst = relatedModel.make!(row)
     // Mark as existing DB record with clean original snapshot without overwriting casted values
     if (inst && typeof inst === 'object') {
-      ;(inst as any)._exists = true
-      if ((inst as any)._attributes) {
+      inst._exists = true
+      if (inst._attributes) {
         for (const [k, v] of Object.entries(row)) {
-          if (!(k in (inst as any)._attributes))
-            (inst as any)._attributes[k] = v
+          if (!(k in inst._attributes))
+            inst._attributes[k] = v
         }
-        ;(inst as any)._original = { ...(inst as any)._attributes }
+        inst._original = { ...inst._attributes }
       }
     }
     return inst
@@ -1425,12 +1581,12 @@ function extractTopLevelWhere(sql: string): { beforeWhere: string, whereSql: str
  * Extract the top-level WHERE clause and its exact slice of bound params
  * produced by running a constraint callback against a model's query builder.
  */
-function extractConstraintWhere(relatedModel: any, constraint?: WithConstraint): { whereSql: string, params: unknown[] } {
+function extractConstraintWhere(relatedModel: OrmRegisteredModel | undefined, constraint?: WithConstraint): { whereSql: string, params: unknown[] } {
   const baseQb = typeof relatedModel?.query === 'function' ? relatedModel.query() : null
   if (!baseQb) return { whereSql: '', params: [] }
-  const constrained = constraint ? (constraint(baseQb) ?? baseQb) : baseQb
+  const constrained = constraint ? ((constraint(baseQb) as OrmRelationQueryBuilder | undefined) ?? baseQb) : baseQb
   if (typeof constrained.toSql !== 'function') return { whereSql: '', params: [] }
-  const built = constrained.toSql() as { sql: string, params: unknown[] }
+  const built = constrained.toSql()
   const { beforeWhere, whereSql } = extractTopLevelWhere(built.sql)
   if (!whereSql) return { whereSql: '', params: [] }
   const allParams = built.params ?? []
@@ -1442,7 +1598,7 @@ function extractConstraintWhere(relatedModel: any, constraint?: WithConstraint):
   }
 }
 
-async function runModelQuery(relatedModel: any, build: (qb: any) => any): Promise<any[]> {
+async function runModelQuery(relatedModel: OrmRegisteredModel, build: (qb: OrmRelationQueryBuilder) => OrmRelationQueryBuilder | void): Promise<OrmInstanceLike[]> {
   let qb = relatedModel.query()
   qb = build(qb) ?? qb
   const res = await qb.get()
@@ -1450,8 +1606,8 @@ async function runModelQuery(relatedModel: any, build: (qb: any) => any): Promis
 }
 
 async function loadSingleNode(
-  instances: any[],
-  definition: Record<string, any>,
+  instances: OrmInstanceLike[],
+  definition: OrmRelationModelDef,
   node: WithTreeNode,
   missingOnly: boolean,
 ): Promise<void> {
@@ -1462,9 +1618,9 @@ async function loadSingleNode(
     throw new Error(`[ORM] Unknown relation '${node.name}' on model '${definition.name}'`)
 
   const toLoad = missingOnly ? instances.filter(inst => !hasLoadedRelation(inst, node.name)) : instances
-  const loadedChildrenByModel = new Map<Record<string, any>, any[]>()
+  const loadedChildrenByModel = new Map<OrmRelationModelDef, OrmInstanceLike[]>()
 
-  const collectForRecursion = (relDef: Record<string, any> | undefined, items: any[]) => {
+  const collectForRecursion = (relDef: OrmRelationModelDef | undefined, items: OrmInstanceLike[]) => {
     if (!relDef || items.length === 0) return
     let bucket = loadedChildrenByModel.get(relDef)
     if (!bucket) {
@@ -1480,7 +1636,7 @@ async function loadSingleNode(
     for (const inst of instances) {
       if (!hasLoadedRelation(inst, node.name)) continue
       const existing = getLoadedRelation(inst, node.name)
-      const list = Array.isArray(existing) ? existing : (existing ? [existing] : [])
+      const list = Array.isArray(existing) ? existing as OrmInstanceLike[] : (existing ? [existing as OrmInstanceLike] : [])
       for (const child of list) {
         const childDef = child?._definition
         if (childDef) collectForRecursion(childDef, [child])
@@ -1493,7 +1649,7 @@ async function loadSingleNode(
       const typeCol = rel.morphTypeColumn!
       const idCol = rel.morphIdColumn!
       // Group parent instances by target morph type
-      const byType = new Map<string, { instances: any[], ids: Set<unknown> }>()
+      const byType = new Map<string, { instances: OrmInstanceLike[], ids: Set<unknown> }>()
       for (const inst of toLoad) {
         const typeVal = getRawAttr(inst, typeCol)
         const idVal = getRawAttr(inst, idCol)
@@ -1521,7 +1677,7 @@ async function loadSingleNode(
         const targetPk = targetDef.primaryKey || 'id'
         const ids = [...group.ids]
         const rows = await runChunkedWhereInQuery(targetModel, targetPk, ids, node.constraint)
-        const byId = new Map<string, any>()
+        const byId = new Map<string, OrmInstanceLike>()
         for (const r of rows) byId.set(String(getRawAttr(r, targetPk)), r)
         for (const inst of group.instances) {
           const target = byId.get(String(getRawAttr(inst, idCol))) ?? null
@@ -1548,10 +1704,10 @@ async function loadSingleNode(
 
         const dialect = getDatabaseDialect()
         const q = (ident: string) => quoteSqlIdent(ident, dialect)
-        const combinedConstraint = (qBuilder: any) => {
+        const combinedConstraint = (qBuilder: OrmRelationQueryBuilder) => {
           let cur = qBuilder
-          if (rel.ofManyWhere) cur = rel.ofManyWhere(cur) ?? cur
-          if (node.constraint) cur = node.constraint(cur) ?? cur
+          if (rel.ofManyWhere) cur = (rel.ofManyWhere(cur) as OrmRelationQueryBuilder | undefined) ?? cur
+          if (node.constraint) cur = (node.constraint(cur) as OrmRelationQueryBuilder | undefined) ?? cur
           return cur
         }
         const { whereSql, params: whereParams } = extractConstraintWhere(targetModel, combinedConstraint)
@@ -1572,7 +1728,7 @@ async function loadSingleNode(
         const hydrated = hydrateWithModel(targetModel, rawRows)
 
         // Deterministic tie-breaking by primary key (numeric or string/UUID) if multiple rows share the same agg column value
-        const winners = new Map<string, any>()
+        const winners = new Map<string, OrmInstanceLike>()
         for (const row of hydrated) {
           const fkVal = String(getRawAttr(row, rel.foreignKey))
           const prev = winners.get(fkVal)
@@ -1693,7 +1849,7 @@ async function loadSingleNode(
       }
       else {
         const relatedRows = await runChunkedWhereInQuery(targetModel, rel.localKey, fkIds, node.constraint)
-        const byId = new Map<string, any>()
+        const byId = new Map<string, OrmInstanceLike>()
         for (const r of relatedRows) byId.set(String(getRawAttr(r, rel.localKey)), r)
         for (const inst of toLoad) {
           const fk = getRawAttr(inst, rel.foreignKey)
@@ -1724,10 +1880,10 @@ async function loadSingleNode(
               ? cur.where(rel.morphTypeColumn, rel.morphTypeValues[0])
               : cur.whereIn(rel.morphTypeColumn, rel.morphTypeValues)
           }
-          if (node.constraint) cur = node.constraint(cur) ?? cur
+          if (node.constraint) cur = (node.constraint(cur) as OrmRelationQueryBuilder | undefined) ?? cur
           return cur
         })
-        const byParent = new Map<string, any[]>()
+        const byParent = new Map<string, OrmInstanceLike[]>()
         for (const r of relatedRows) {
           const fkVal = String(getRawAttr(r, rel.foreignKey))
           let arr = byParent.get(fkVal)
@@ -1760,8 +1916,8 @@ async function loadSingleNode(
 }
 
 export async function loadRelationTree(
-  instances: any[],
-  definition: Record<string, any>,
+  instances: OrmInstanceLike[],
+  definition: OrmRelationModelDef,
   tree: Map<string, WithTreeNode>,
   options: { missingOnly?: boolean } = {},
 ): Promise<void> {
@@ -1779,9 +1935,9 @@ export async function loadRelations<T extends object>(instances: T[], ...relatio
   if (!Array.isArray(instances) || instances.length === 0 || relations.length === 0) return instances
   const tree = new Map<string, WithTreeNode>()
   mergeWithArgs(tree, relations)
-  const firstDef = (instances[0] as any)?._definition
+  const firstDef = (instances[0] as OrmInstanceLike | undefined)?._definition
   if (!firstDef) return instances
-  await loadRelationTree(instances, firstDef, tree, { missingOnly: false })
+  await loadRelationTree(instances as unknown as OrmInstanceLike[], firstDef, tree, { missingOnly: false })
   return instances
 }
 
@@ -1790,9 +1946,9 @@ export async function loadMissingRelations<T extends object>(instances: T[], ...
   if (!Array.isArray(instances) || instances.length === 0 || relations.length === 0) return instances
   const tree = new Map<string, WithTreeNode>()
   mergeWithArgs(tree, relations)
-  const firstDef = (instances[0] as any)?._definition
+  const firstDef = (instances[0] as OrmInstanceLike | undefined)?._definition
   if (!firstDef) return instances
-  await loadRelationTree(instances, firstDef, tree, { missingOnly: true })
+  await loadRelationTree(instances as unknown as OrmInstanceLike[], firstDef, tree, { missingOnly: true })
   return instances
 }
 
@@ -1879,13 +2035,13 @@ export function parseAggregateSpecs(kind: AggregateKind, args: unknown[]): Relat
 }
 
 export async function attachRelationAggregates(
-  instances: any[],
-  definition: Record<string, any>,
+  instances: OrmInstanceLike[],
+  definition: OrmRelationModelDef,
   specs: RelationAggregateSpec[],
 ): Promise<void> {
   if (instances.length === 0 || specs.length === 0) return
 
-  const setAggAttr = (inst: any, alias: string, value: unknown) => {
+  const setAggAttr = (inst: OrmInstanceLike, alias: string, value: unknown) => {
     if (inst?._attributes && typeof inst._attributes === 'object') {
       inst._attributes[alias] = value
     }
@@ -2037,7 +2193,7 @@ export interface ExistsClauseResult {
  * Supports nested dot-paths (e.g. `posts.comments`).
  */
 export function buildRelationExistsClause(
-  parentDefinition: Record<string, any>,
+  parentDefinition: OrmRelationModelDef,
   relationPath: string,
   options: {
     callback?: WithConstraint
@@ -2058,7 +2214,7 @@ export function buildRelationExistsClause(
   if (!rel)
     throw new Error(`[ORM] Unknown relation '${head}' on model '${parentDefinition.name}'`)
 
-  const outerTable = options.outerTableAlias ?? parentDefinition.table
+  const outerTable = options.outerTableAlias ?? parentDefinition.table ?? ''
   assertSafeIdentifier(outerTable, { context: 'whereHas outer table' })
 
   const relatedModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
@@ -2181,8 +2337,8 @@ export function buildRelationExistsClause(
 // =============================================================================
 
 export async function touchInstance(
-  instance: any,
-  definition: Record<string, any>,
+  instance: OrmInstanceLike,
+  definition: OrmRelationModelDef,
   attribute: string = 'updated_at',
 ): Promise<boolean> {
   const pk = definition.primaryKey || 'id'
@@ -2190,14 +2346,15 @@ export async function touchInstance(
   if (id == null) return false
 
   const col = snakeCase(attribute)
-  assertSafeIdentifier(definition.table, { context: 'touch table' })
+  const table = definition.table ?? ''
+  assertSafeIdentifier(table, { context: 'touch table' })
   assertSafeIdentifier(col, { context: 'touch column' })
   assertSafeIdentifier(pk, { context: 'touch primaryKey' })
 
   const dialect = getDatabaseDialect()
   const q = (ident: string) => quoteSqlIdent(ident, dialect)
   const now = sqlDateTime()
-  await executeOrmWrite(`UPDATE ${q(definition.table)} SET ${q(col)} = ? WHERE ${q(pk)} = ?`, [now, id])
+  await executeOrmWrite(`UPDATE ${q(table)} SET ${q(col)} = ? WHERE ${q(pk)} = ?`, [now, id])
 
   if (instance?._attributes && typeof instance._attributes === 'object') {
     instance._attributes[col] = now
@@ -2208,8 +2365,8 @@ export async function touchInstance(
 }
 
 export async function touchParents(
-  definition: Record<string, any>,
-  rowOrInstance: any,
+  definition: OrmRelationModelDef,
+  rowOrInstance: OrmInstanceLike | null | undefined,
   visited: Set<string> = new Set(),
 ): Promise<void> {
   const touches = definition?.touches as readonly string[] | undefined

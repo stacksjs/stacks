@@ -19,10 +19,9 @@ export type StateGuardResult =
   | string
   | { allowed: boolean, reason?: string }
 
-export type StateGuardFn<TModel = Record<string, unknown>, TContext = StateTransitionContext> = (
-  model: TModel,
-  context?: TContext,
-) => StateGuardResult | Promise<StateGuardResult>
+export type StateGuardFn<TModel = Record<string, unknown>, TContext = StateTransitionContext> = {
+  bivarianceHack(model: TModel, context?: TContext): StateGuardResult | Promise<StateGuardResult>
+}['bivarianceHack']
 
 export interface StateTransitionHookPayload<
   TModel = Record<string, unknown>,
@@ -37,7 +36,9 @@ export interface StateTransitionHookPayload<
 }
 
 // eslint-disable-next-line pickier/no-unused-vars
-export type StateTransitionHookFn<TModel = Record<string, unknown>, TState extends string = string, TContext = StateTransitionContext> = (payload: StateTransitionHookPayload<TModel, TState, TContext>) => void | Promise<void>
+export type StateTransitionHookFn<TModel = Record<string, unknown>, TState extends string = string, TContext = StateTransitionContext> = {
+  bivarianceHack(payload: StateTransitionHookPayload<TModel, TState, TContext>): void | Promise<void>
+}['bivarianceHack']
 
 export type StateTransitionHooks<
   TModel = Record<string, unknown>,
@@ -75,7 +76,7 @@ export interface StateMachineConfig<
   readonly trackHistory?: boolean
 }
 
-export type ModelStatesConfig = Readonly<Record<string, StateMachineConfig<any, any, any> | StateMachine<any, any, any>>>
+export type ModelStatesConfig = Readonly<Record<string, StateMachineConfig<string, Record<string, unknown>, StateTransitionContext> | StateMachine<string, Record<string, unknown>, StateTransitionContext>>>
 
 export interface StateTransitionHistoryEntry<TState extends string = string> {
   from: TState
@@ -118,12 +119,12 @@ export interface StateMachine<
   readonly _isStateMachine: true
   readonly field: string
   readonly states: ReadonlySet<TState>
-  isValidState: (state: string) => state is TState
-  availableTransitions: (from: TState) => TState[]
-  checkTransition: (from: TState, to: TState, model?: TModel, context?: TContext) => Promise<StateTransitionCheckResult>
-  canTransition: (from: TState, to: TState, model?: TModel, context?: TContext) => Promise<boolean>
-  transition: (model: TModel, to: TState, context?: TContext) => Promise<TModel>
-  history: (model: TModel) => StateTransitionHistoryEntry<TState>[]
+  isValidState(state: string): state is TState
+  availableTransitions(from: TState): TState[]
+  checkTransition(from: TState, to: TState, model?: TModel, context?: TContext): Promise<StateTransitionCheckResult>
+  canTransition(from: TState, to: TState, model?: TModel, context?: TContext): Promise<boolean>
+  transition(model: TModel, to: TState, context?: TContext): Promise<TModel>
+  history(model: TModel): StateTransitionHistoryEntry<TState>[]
 }
 
 export interface ModelStateMachineMethods<TModel = Record<string, unknown>> {
@@ -223,7 +224,7 @@ export function getRecordedStateHistory<TState extends string = string>(
   return []
 }
 
-function collectKnownStates<TState extends string>(config: StateMachineConfig<TState, any, any>): Set<TState> {
+function collectKnownStates<TState extends string>(config: Pick<StateMachineConfig<TState, never, never>, 'initial' | 'transitions'>): Set<TState> {
   const known = new Set<TState>()
   if (config.initial !== undefined) known.add(config.initial)
   for (const [from, targets] of Object.entries(config.transitions ?? {})) {
@@ -236,7 +237,7 @@ function collectKnownStates<TState extends string>(config: StateMachineConfig<TS
 }
 
 function allowedTargetsFor<TState extends string>(
-  config: StateMachineConfig<TState, any, any>,
+  config: Pick<StateMachineConfig<TState, never, never>, 'transitions'>,
   from: string,
 ): TState[] {
   const transitions = config.transitions ?? {}

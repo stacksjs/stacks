@@ -4,6 +4,6 @@
  * package (Stripe, AWS, Search, Realtime, Queue, Auth) into every compiled
  * application that merely imports `@stacksjs/orm`.
  */
-export function loadOptionalPackage<T = any>(specifier: string): Promise<T> {
+export function loadOptionalPackage<T = Record<string, unknown>>(specifier: string): Promise<T> {
   return import(specifier) as Promise<T>
 }

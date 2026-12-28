@@ -101,7 +101,10 @@ import {
   touchInstance,
   touchParents,
   type AggregateKind,
+  type OrmInstanceLike,
   type OrmReadMode,
+  type OrmRelationModelDef,
+  type OrmRelationQueryBuilder,
   type RelationAggregateSpec,
   type WithConstraint,
   type WithInput,
@@ -324,7 +327,62 @@ export function withoutSyncingToSearch<T>(fn: () => T | Promise<T>): Promise<T> 
   }
 }
 
-export type GlobalScopeFn<TQuery = any> = (query: TQuery) => unknown
+export type GlobalScopeFn<TQuery = OrmRelationQueryBuilder> = {
+  bivarianceHack(query: TQuery): unknown
+}['bivarianceHack']
+
+export type OrmScopeCallback = {
+  bivarianceHack(query: OrmRelationQueryBuilder, ...args: never[]): unknown
+}['bivarianceHack']
+
+interface DynamicQueryBuilder extends OrmRelationQueryBuilder {
+  toSql?: () => { sql: string, params: unknown[] }
+  orWhereRaw: (sql: string, params?: unknown[]) => OrmRelationQueryBuilder
+  chunkById: (size: number, callback: (items: OrmInstanceLike[]) => void | boolean | Promise<void | boolean>, column?: string) => Promise<boolean>
+  lazy: (chunkSize?: number) => AsyncIterable<OrmInstanceLike>
+  withoutTenancy: () => DynamicQueryBuilder
+  scope: (name: string, ...args: unknown[]) => DynamicQueryBuilder
+  onWriteConnection?: () => DynamicQueryBuilder
+  useReadReplica?: () => DynamicQueryBuilder
+  [STACKS_QB_PROXY_TAG]?: boolean
+}
+
+interface SearchEngineOptionalModule {
+  useSearchEngine: () => SearchEngineDriver
+  searchEngineReady: () => Promise<SearchEngineDriver>
+}
+
+interface QueueOptionalModule {
+  Jobs: {
+    dispatch: (name: string, payload: Record<string, unknown>) => Promise<unknown>
+  }
+}
+
+type LooseModelDef = OrmRelationModelDef & {
+  hooks?: Record<string, (...args: unknown[]) => unknown>
+  scopes?: Record<string, (query: OrmRelationQueryBuilder, ...args: unknown[]) => unknown>
+  states?: ModelStatesConfig
+  casts?: Record<string, CastDefinition>
+  appends?: readonly string[]
+  get?: Record<string, (model: WrappedModelInstance) => unknown>
+  set?: Record<string, (attrs: Record<string, unknown>) => unknown>
+  __traitMethods?: TraitMethods
+  __writesWait?: boolean | (() => boolean)
+  __lifecycle?: ModelLifecycle
+  [key: string]: unknown
+}
+
+type StaticModelTarget = Record<string, unknown> & {
+  query?: () => DynamicQueryBuilder
+  make?: (data?: Record<string, unknown>) => OrmInstanceLike
+  find?: (id: unknown) => unknown
+  all?: () => unknown
+  get?: () => unknown
+  where?: (...args: unknown[]) => DynamicQueryBuilder
+  count?: () => unknown
+  update?: (id: unknown, data: Record<string, unknown>) => unknown
+  name?: string
+}
 
 /** Per-model global scopes keyed by model definition object. */
 const modelGlobalScopes = new WeakMap<object, Map<string, GlobalScopeFn>>()
@@ -408,8 +466,8 @@ function isModelInstanceInternalKey(key: string): boolean {
 const STACKS_PROXY_TAG = Symbol.for('stacks.modelInstanceProxy')
 // Proxy traps receive all per-row state through their target. Only casts are
 // closure state, so one handler can serve every instance of the same model.
-let defaultModelInstanceProxyHandler: ProxyHandler<any> | undefined
-const castModelInstanceProxyHandlers = new WeakMap<object, ProxyHandler<any>>()
+let defaultModelInstanceProxyHandler: ProxyHandler<WrappedModelInstance> | undefined
+const castModelInstanceProxyHandlers = new WeakMap<object, ProxyHandler<WrappedModelInstance>>()
 
 /**
  * Maps each trait-bag method name to how it must be invoked when called on
@@ -565,7 +623,7 @@ type MutableModelDefinition = Omit<ModelDefinition, 'set' | 'traits'> & {
 interface WrappedModelInstance {
   /** Guaranteed: `wrapModelInstance` returns early when it is absent. */
   _attributes: Record<string, unknown>
-  _original?: Record<string, unknown>
+  _original?: Record<string, unknown> | null
   _definition: MutableModelDefinition
   _relations?: Record<string, unknown>
   id?: unknown
@@ -575,10 +633,16 @@ interface WrappedModelInstance {
   toJSON?: () => Record<string, unknown>
   fresh?: () => unknown
   _exists?: boolean
+  _hasSaved?: boolean
   save: () => unknown
+  saveAsync: () => unknown
   update: (_data: Record<string, unknown>) => unknown
+  updateAsync: (_data: Record<string, unknown>) => unknown
   delete: () => unknown
+  restore?: (..._args: unknown[]) => unknown
+  replicate?: () => WrappedModelInstance
   set?: (_key: string, _value: unknown) => unknown
+  [key: string]: unknown
 }
 
 /** The traits whose work a write has to wait for: the soft-delete transaction, the audit row, the activity row. */
@@ -813,7 +877,7 @@ function matchesAttrSet(set: Set<string>, key: string): boolean {
 function serializeModelInstance(
   rawTarget: object,
   target: WrappedModelInstance,
-  recv: any,
+  recv: WrappedModelInstance,
 ): Record<string, unknown> {
   const state = serializationStateByTarget.get(rawTarget)
   const defAppends = Array.isArray(target._definition?.appends)
@@ -870,11 +934,11 @@ function serializeModelInstance(
   return out
 }
 
-function notifyRetrievedInstance(instance: any): void {
+function notifyRetrievedInstance(instance: unknown): void {
   if (retrievedObserverSuppression.getStore()?.suppressed === true) return
   if (!instance || typeof instance !== 'object') return
 
-  const raw = (instance as { _attributes?: Record<string, unknown>, _definition?: Record<string, any>, _exists?: boolean })
+  const raw = (instance as { _attributes?: Record<string, unknown>, _definition?: LooseModelDef, _exists?: boolean })
   if (!raw._attributes || !raw._definition || raw._exists === false) return
   if (retrievedObserverFired.has(raw._attributes)) return
   if (getObservers(raw._definition).length === 0) return
@@ -1085,10 +1149,10 @@ async function executeInstanceIncrement(
 async function executeOptimisticInstanceUpdate(
   rawTarget: object,
   target: WrappedModelInstance,
-  recv: any,
+  recv: WrappedModelInstance,
   versionCol: string,
 ): Promise<unknown> {
-  const def = target._definition as (BQBModelDefinition & { hooks?: Record<string, (...a: any[]) => any>, touches?: readonly string[] }) | undefined
+  const def = target._definition as (Omit<BQBModelDefinition, 'hooks'> & { hooks?: Record<string, (...a: unknown[]) => unknown>, touches?: readonly string[] }) | undefined
   if (!def?.table)
     throw new Error('[ORM] Optimistic locking requires a table definition')
 
@@ -1194,7 +1258,7 @@ async function executeOptimisticInstanceUpdate(
   if (typeof def.hooks?.afterUpdate === 'function')
     await def.hooks.afterUpdate(recv)
   if (def.touches?.length)
-    await touchParents(def as Record<string, any>, recv)
+    await touchParents(def as OrmRelationModelDef, recv as OrmInstanceLike)
   const searchCfg = resolveSearchConfig(def.traits?.useSearch, def as BQBModelDefinition)
 
   if (searchCfg && !eventsAreSuppressed() && !searchSyncIsSuppressed()) {
@@ -1220,7 +1284,7 @@ async function executeOptimisticInstanceUpdate(
 }
 
 function applyTenancyDefaultsToPayload(
-  definition: Record<string, any>,
+  definition: OrmRelationModelDef,
   payload: Record<string, unknown>,
 ): Record<string, unknown> {
   const tenancyCfg = resolveTenancyConfig(definition.traits as Record<string, unknown> | undefined)
@@ -1256,7 +1320,7 @@ function applyTenancyDefaultsToPayload(
 interface ProxyMethodContext {
   rawTarget: object
   target: WrappedModelInstance
-  recv: any
+  recv: WrappedModelInstance
   casts?: Record<string, CastDefinition>
 }
 
@@ -1298,7 +1362,7 @@ function getOrCreateMethodCache(rawTarget: object): Map<string | symbol, unknown
  *
  * A value that is ciphertext already is left as it is.
  */
-function encryptWritePayload<Row extends Record<string, unknown>>(definition: { attributes?: Record<string, any> } | undefined, row: Row): Row {
+function encryptWritePayload<Row extends Record<string, unknown>>(definition: { attributes?: Record<string, unknown> } | undefined, row: Row): Row {
   const fields = definition ? collectEncryptedAttributes(definition) : []
   if (!fields.length)
     return row
@@ -1325,7 +1389,7 @@ function encryptWritePayload<Row extends Record<string, unknown>>(definition: { 
  * attribute, which stays ciphertext there.
  */
 function encryptionHooks(
-  definition: { name: string, table?: string, attributes?: Record<string, any> },
+  definition: { name: string, table?: string, attributes?: Record<string, unknown> },
 ): { first?: BQBModelDefinition['hooks'], last?: BQBModelDefinition['hooks'] } {
   const fields = collectEncryptedAttributes(definition)
   if (!fields.length)
@@ -1382,7 +1446,7 @@ function saveInPlainText(target: WrappedModelInstance): unknown {
 function createSaveMethod(
   rawTarget: object,
   target: WrappedModelInstance,
-  recv: any,
+  recv: WrappedModelInstance,
   asAsync: boolean,
 ): () => unknown {
   const executeSave = (): unknown => settle(function* (): Generator<unknown, unknown, unknown> {
@@ -1503,7 +1567,7 @@ const PROXY_METHOD_DISPATCH: Record<string, ProxyMethodFactory> = {
     return selfId === otherId
   },
   isNot: ({ recv }) => function (other: unknown): boolean {
-    return !(recv as { is: (o: unknown) => boolean }).is(other)
+    return !(recv as unknown as { is: (o: unknown) => boolean }).is(other)
   },
   makeVisible: ({ rawTarget, target, recv }) => function (attrs: string | readonly string[]) {
     const st = getOrCreateSerializationState(rawTarget)
@@ -1619,11 +1683,11 @@ const PROXY_METHOD_DISPATCH: Record<string, ProxyMethodFactory> = {
     return touchInstance(recv, target._definition, attribute)
   },
   restore: ({ rawTarget, target, recv }) => {
-    if (typeof (target as any).restore !== 'function') return undefined
+    if (typeof target.restore !== 'function') return undefined
 
     return function (...args: unknown[]) {
       const lifecycle = (target._definition as MutableModelDefinition | undefined)?.__lifecycle
-      const write = () => serializeSqliteWrite(() => (target as any).restore(...args))
+      const write = () => serializeSqliteWrite(() => target.restore!(...args))
       if (!lifecycle) return keepWrapped(write(), rawTarget, recv)
       return lifecycle.restore(recv, write).then(out => keepWrapped(out, rawTarget, recv))
     }
@@ -1743,14 +1807,14 @@ const PROXY_METHOD_DISPATCH: Record<string, ProxyMethodFactory> = {
       }
     }
 
-    let cloned: any
-    if (typeof (target as any).replicate === 'function') {
-      cloned = (target as any).replicate()
+    let cloned: WrappedModelInstance
+    if (typeof target.replicate === 'function') {
+      cloned = target.replicate()
     }
     else {
       cloned = Object.assign(Object.create(Object.getPrototypeOf(target)), target, {
         _attributes: { ...(target._attributes ?? {}) },
-      })
+      }) as WrappedModelInstance
     }
 
     if (cloned && typeof cloned === 'object') {
@@ -1891,7 +1955,7 @@ function castHooks(definition: BQBModelDefinition): BQBModelDefinition['hooks'] 
   const casts = castsOf(definition)
   if (!casts || Object.keys(casts).length === 0) return undefined
 
-  return { beforeUpdate: (model: any) => { castForStorage(model, casts) } }
+  return { beforeUpdate: (model: unknown) => { castForStorage(model as WrappedModelInstance, casts) } }
 }
 
 /** Run a save that stores cast attributes, and leave the row as a read gives it. */
@@ -1977,7 +2041,7 @@ function wrapModelInstance<T extends object>(
         // Fast path: plain data attributes bypass all method dispatch, reflection,
         // and wrapper allocations when there is no custom getter or multi-attr cast.
         if (!isReserved && !isInternal && a && Object.hasOwn(a, prop)) {
-          const getters = target._definition?.get as Record<string, (model: any) => unknown> | undefined
+          const getters = target._definition?.get as Record<string, (model: WrappedModelInstance) => unknown> | undefined
           const hasGetter = getters !== undefined && typeof getters[prop] === 'function'
           const castEntry = castByAttr?.get(prop)
           if (!hasGetter && !(castEntry && castEntry.kind === 'multi'))
@@ -2019,7 +2083,7 @@ function wrapModelInstance<T extends object>(
           // 1) User-defined `get:` accessors on direct property access (e.g. `instance.fullName`).
           //    Guarded against re-entrancy so `get: { name: m => String(m.name).toUpperCase() }`
           //    reads the raw column inside the accessor without recursing infinitely.
-          const getters = target._definition?.get as Record<string, (model: any) => unknown> | undefined
+          const getters = target._definition?.get as Record<string, (model: WrappedModelInstance) => unknown> | undefined
 
           if (getters) {
             const getterFn = typeof getters[prop] === 'function' ? getters[prop] : undefined
@@ -2112,13 +2176,13 @@ function wrapModelInstance<T extends object>(
               return methodCache.get(prop)
 
             const traitBags = target._definition?.__traitMethods as TraitMethods | undefined
-            const bag = traitBags?.[binding.bag] as Record<string, (...args: any[]) => any> | undefined
+            const bag = traitBags?.[binding.bag] as Record<string, (...args: unknown[]) => unknown> | undefined
             const fn = bag?.[prop]
 
             if (typeof fn === 'function') {
               const boundTrait = binding.mode === 'model'
-                ? (...args: any[]) => fn(recv, ...args)
-                : (...args: any[]) => fn(target.id, ...args)
+                ? (...args: unknown[]) => fn(recv, ...args)
+                : (...args: unknown[]) => fn(target.id, ...args)
               methodCache.set(prop, boundTrait)
               return boundTrait
             }
@@ -2331,7 +2395,7 @@ function wrapModelInstance<T extends object>(
     else defaultModelInstanceProxyHandler = handler
   }
 
-  return new Proxy(instance, handler) as T
+  return new Proxy(instance, handler as ProxyHandler<T>) as T
 }
 
 /**
@@ -2339,8 +2403,8 @@ function wrapModelInstance<T extends object>(
  * relation aggregates, global scope exclusions, read-replica routing).
  */
 interface ExtendedQbState {
-  definition?: Record<string, any>
-  model?: Record<string, any>
+  definition?: LooseModelDef
+  model?: StaticModelTarget
   withTree: Map<string, WithTreeNode>
   aggregates: RelationAggregateSpec[]
   excludedGlobalScopes: Set<string> | 'all'
@@ -2353,8 +2417,8 @@ const qbExtendedStates = new WeakMap<object, ExtendedQbState>()
 
 function getOrCreateQbState(
   rawQb: object,
-  definition?: Record<string, any>,
-  model?: Record<string, any>,
+  definition?: LooseModelDef,
+  model?: StaticModelTarget,
 ): ExtendedQbState {
   let state = qbExtendedStates.get(rawQb)
 
@@ -2379,7 +2443,7 @@ function getOrCreateQbState(
   return state
 }
 
-function applyActiveGlobalScopes(state: ExtendedQbState, wrappedQb: any): void {
+function applyActiveGlobalScopes(state: ExtendedQbState, wrappedQb: DynamicQueryBuilder): void {
   if (state.globalScopesApplied || !state.definition) return
 
   state.globalScopesApplied = true
@@ -2412,44 +2476,45 @@ const QB_SCOPE_APPLY_METHODS = new Set([
   'count', 'exists', 'doesntExist', 'sum', 'avg', 'min', 'max', 'pluck',
   'sole', 'chunk', 'toSql', 'update', 'delete', 'forceDelete', 'increment', 'decrement',
 ])
-const PAGINATE_ADAPTERS: Record<string, (r: any) => any> = {
-  paginate: toPaginator,
-  simplePaginate: toSimplePaginator,
-  cursorPaginate: toCursorPaginator,
+const PAGINATE_ADAPTERS: Record<string, (r: Record<string, unknown>) => unknown> = {
+  paginate: r => toPaginator(r as Parameters<typeof toPaginator>[0]),
+  simplePaginate: r => toSimplePaginator(r as Parameters<typeof toSimplePaginator>[0]),
+  cursorPaginate: r => toCursorPaginator(r as Parameters<typeof toCursorPaginator>[0]),
 }
 const STACKS_QB_PROXY_TAG = Symbol.for('stacks.queryBuilderProxy')
 
-function extractInstancesFromResult(result: any): any[] {
+function extractInstancesFromResult(result: unknown): OrmInstanceLike[] {
   if (!result) return []
-  if (Array.isArray(result)) return result.filter(Boolean)
-  if (Array.isArray(result.data)) return result.data.filter(Boolean)
-  if (typeof result === 'object') return [result]
+  if (Array.isArray(result)) return result.filter(Boolean) as OrmInstanceLike[]
+  if (typeof result === 'object' && Array.isArray((result as { data?: unknown }).data))
+    return ((result as { data: unknown[] }).data).filter(Boolean) as OrmInstanceLike[]
+  if (typeof result === 'object') return [result as OrmInstanceLike]
 
   return []
 }
 
 function hydrateRowsForModel(
   rawRows: Record<string, unknown>[],
-  model: Record<string, any> | undefined,
+  model: StaticModelTarget | undefined,
   casts?: Record<string, CastDefinition>,
-): any[] {
+): OrmInstanceLike[] {
   if (!model || typeof model.make !== 'function')
     return rawRows
 
   return rawRows.map((row) => {
     const castedRow = casts && Object.keys(casts).length > 0 ? castAttributes(row, casts, 'get') : row
-    const inst = (model.make as (d?: Record<string, unknown>) => any)(castedRow)
+    const inst = model.make!(castedRow)
 
     if (inst && typeof inst === 'object') {
-      ;(inst as any)._exists = true
+      inst._exists = true
 
-      if ((inst as any)._attributes) {
+      if (inst._attributes) {
         for (const [k, v] of Object.entries(castedRow)) {
-          if (!(k in (inst as any)._attributes))
-            (inst as any)._attributes[k] = v
+          if (!(k in inst._attributes))
+            inst._attributes[k] = v
         }
 
-        ;(inst as any)._original = { ...(inst as any)._attributes }
+        inst._original = { ...inst._attributes }
       }
     }
 
@@ -2458,31 +2523,32 @@ function hydrateRowsForModel(
 }
 
 function finalizeQueryResult(
-  result: any,
+  result: unknown,
   propName: string,
   casts?: Record<string, CastDefinition>,
   waits = false,
   state?: ExtendedQbState,
-): any {
+): unknown {
   if (QB_TERMINATORS[propName]) {
-    let wrapped: any
+    let wrapped: unknown
 
     if (Array.isArray(result)) {
-      wrapped = result.map(item => wrapModelInstance(item, casts))
+      wrapped = result.map(item => wrapModelInstance(item as object, casts))
     }
     else {
       const adapter = PAGINATE_ADAPTERS[propName]
+      const paginated = result && typeof result === 'object' ? result as { data?: unknown[] } : null
 
-      if (adapter && result && Array.isArray(result.data)) {
-        const wrappedData = result.data.map((item: any) => wrapModelInstance(item, casts))
-        const canonical = adapter({ ...result, data: wrappedData })
-        wrapped = enrichPaginatorUrls(canonical)
+      if (adapter && paginated && Array.isArray(paginated.data)) {
+        const wrappedData = paginated.data.map(item => wrapModelInstance(item as object, casts))
+        const canonical = adapter({ ...paginated, data: wrappedData })
+        wrapped = enrichPaginatorUrls(canonical as Parameters<typeof enrichPaginatorUrls>[0])
       }
-      else if (result && Array.isArray(result.data)) {
-        wrapped = { ...result, data: result.data.map((item: any) => wrapModelInstance(item, casts)) }
+      else if (paginated && Array.isArray(paginated.data)) {
+        wrapped = { ...paginated, data: paginated.data.map(item => wrapModelInstance(item as object, casts)) }
       }
       else {
-        wrapped = wrapModelInstance(result, casts)
+        wrapped = result && typeof result === 'object' ? wrapModelInstance(result, casts) : result
       }
     }
 
@@ -2508,8 +2574,8 @@ function finalizeQueryResult(
     return wrapped
   }
 
-  if (result && typeof result === 'object' && typeof result.get === 'function')
-    return wrapQueryBuilder(result, casts, waits, state?.definition, state?.model)
+  if (result && typeof result === 'object' && typeof (result as { get?: unknown }).get === 'function')
+    return wrapQueryBuilder(result as DynamicQueryBuilder, casts, waits, state?.definition, state?.model)
 
   return result
 }
@@ -2642,12 +2708,12 @@ function stripTopLevelOrderLimitOffset(sql: string): string {
 }
 
 function wrapQueryBuilder(
-  qb: any,
+  qb: DynamicQueryBuilder,
   casts?: Record<string, CastDefinition>,
   waits = false,
-  definition?: Record<string, any>,
-  model?: Record<string, any>,
-): any {
+  definition?: LooseModelDef,
+  model?: StaticModelTarget,
+): DynamicQueryBuilder {
   if (!qb || typeof qb !== 'object') return qb
   if (qb[STACKS_QB_PROXY_TAG]) return qb
 
@@ -2692,7 +2758,7 @@ function wrapQueryBuilder(
         || propName === 'orWhereHas'
         || propName === 'orWhereDoesntHave'
       ) {
-        return function (...args: any[]) {
+        return function (...args: unknown[]) {
           if (!state.definition)
             throw new Error(`[ORM] ${propName}() requires a model definition`)
           const relation = String(args[0] ?? '')
@@ -2714,7 +2780,7 @@ function wrapQueryBuilder(
           else if (!negate) {
             // whereHas(rel, cb?, op?, count?) / orWhereHas(rel, cb?, op?, count?)
             if (typeof args[1] === 'function') {
-              callback = args[1]
+              callback = args[1] as WithConstraint
 
               if (typeof args[2] === 'string') {
                 operator = args[2]
@@ -2735,7 +2801,7 @@ function wrapQueryBuilder(
           else {
             // doesntHave(rel) / whereDoesntHave(rel, cb?) / orWhereDoesntHave(rel, cb?)
             if (typeof args[1] === 'function')
-              callback = args[1]
+              callback = args[1] as WithConstraint
           }
 
           const clause = buildRelationExistsClause(state.definition, relation, {
@@ -2806,19 +2872,19 @@ function wrapQueryBuilder(
       if (propName === 'when') {
         return function (
           condition: unknown,
-          callback: (query: any, value: any) => any,
-          defaultCallback?: (query: any, value: any) => any,
+          callback: (query: DynamicQueryBuilder, value: unknown) => unknown,
+          defaultCallback?: (query: DynamicQueryBuilder, value: unknown) => unknown,
         ) {
-          const resolved = typeof condition === 'function' ? (condition as (q: any) => unknown)(recv) : condition
+          const resolved = typeof condition === 'function' ? (condition as (q: DynamicQueryBuilder) => unknown)(recv as DynamicQueryBuilder) : condition
 
           if (resolved) {
-            const out = callback(recv, resolved)
-            return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+            const out = callback(recv as DynamicQueryBuilder, resolved)
+            return out && typeof out === 'object' ? wrapQueryBuilder(out as DynamicQueryBuilder, casts, waits, state.definition, state.model) : recv
           }
 
           if (typeof defaultCallback === 'function') {
-            const out = defaultCallback(recv, resolved)
-            return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+            const out = defaultCallback(recv as DynamicQueryBuilder, resolved)
+            return out && typeof out === 'object' ? wrapQueryBuilder(out as DynamicQueryBuilder, casts, waits, state.definition, state.model) : recv
           }
 
           return recv
@@ -2828,19 +2894,19 @@ function wrapQueryBuilder(
       if (propName === 'unless') {
         return function (
           condition: unknown,
-          callback: (query: any, value: any) => any,
-          defaultCallback?: (query: any, value: any) => any,
+          callback: (query: DynamicQueryBuilder, value: unknown) => unknown,
+          defaultCallback?: (query: DynamicQueryBuilder, value: unknown) => unknown,
         ) {
-          const resolved = typeof condition === 'function' ? (condition as (q: any) => unknown)(recv) : condition
+          const resolved = typeof condition === 'function' ? (condition as (q: DynamicQueryBuilder) => unknown)(recv as DynamicQueryBuilder) : condition
 
           if (!resolved) {
-            const out = callback(recv, resolved)
-            return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+            const out = callback(recv as DynamicQueryBuilder, resolved)
+            return out && typeof out === 'object' ? wrapQueryBuilder(out as DynamicQueryBuilder, casts, waits, state.definition, state.model) : recv
           }
 
           if (typeof defaultCallback === 'function') {
-            const out = defaultCallback(recv, resolved)
-            return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+            const out = defaultCallback(recv as DynamicQueryBuilder, resolved)
+            return out && typeof out === 'object' ? wrapQueryBuilder(out as DynamicQueryBuilder, casts, waits, state.definition, state.model) : recv
           }
 
           return recv
@@ -2848,8 +2914,8 @@ function wrapQueryBuilder(
       }
 
       if (propName === 'tap') {
-        return function (callback: (query: any) => unknown) {
-          callback(recv)
+        return function (callback: (query: DynamicQueryBuilder) => unknown) {
+          callback(recv as DynamicQueryBuilder)
           return recv
         }
       }
@@ -2949,7 +3015,7 @@ function wrapQueryBuilder(
       if (propName === 'toSql') {
         return function (options?: { dialect?: string }) {
           applyActiveGlobalScopes(state, recv)
-          const built = target.toSql() as { sql: string, params: unknown[] }
+          const built = target.toSql!()
           const dialect = options?.dialect ?? getDatabaseDialect()
           let sql = built.sql
           if (state.lockMode && dialect !== 'sqlite') {
@@ -2983,7 +3049,7 @@ function wrapQueryBuilder(
           if (typeof scopeFn !== 'function')
             throw new Error(`[ORM] Unknown scope '${name}' on model '${state.definition?.name ?? 'Model'}'`)
           const out = scopeFn(recv, ...scopeArgs)
-          return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+          return out && typeof out === 'object' ? wrapQueryBuilder(out as DynamicQueryBuilder, casts, waits, state.definition, state.model) : recv
         }
       }
 
@@ -3069,7 +3135,7 @@ function wrapQueryBuilder(
       if (propName === 'chunkById') {
         return async function (
           size: number,
-          callback: (items: any[]) => void | boolean | Promise<void | boolean>,
+          callback: (items: OrmInstanceLike[]) => void | boolean | Promise<void | boolean>,
           column?: string,
         ): Promise<boolean> {
           if (!Number.isSafeInteger(size) || size < 1)
@@ -3077,10 +3143,10 @@ function wrapQueryBuilder(
           if (!state.model || !state.definition)
             throw new Error('[ORM] chunkById() requires a model context')
 
-          applyActiveGlobalScopes(state, recv)
+          applyActiveGlobalScopes(state, recv as DynamicQueryBuilder)
           const pk = column ?? state.definition.primaryKey ?? 'id'
           assertSafeIdentifier(pk, { context: 'chunkById column' })
-          const built = target.toSql() as { sql: string, params: unknown[] }
+          const built = target.toSql!()
           const existingWhere = extractGroupedWhereClause(built.sql)
           const existingParams = built.params ?? []
           const complex = hasComplexQueryClauses(built.sql)
@@ -3089,7 +3155,7 @@ function wrapQueryBuilder(
           let lastId: unknown
 
           for (;;) {
-            let rows: any[]
+            let rows: OrmInstanceLike[]
 
             if (complex) {
               const pageSql = `${lastId !== undefined ? appendKeysetConditionToSql(baseSql, pk, dialect) : baseSql} ORDER BY ${quoteSqlIdent(pk, dialect)} ASC LIMIT ?`
@@ -3098,14 +3164,14 @@ function wrapQueryBuilder(
               rows = hydrateRowsForModel(rawRows, state.model, casts)
             }
             else {
-              let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
+              let pageQb = state.model.query!().withoutGlobalScopes() as DynamicQueryBuilder
               if (state.readMode === 'primary' && typeof pageQb.onWriteConnection === 'function')
                 pageQb = pageQb.onWriteConnection()
               else if (state.readMode === 'replica' && typeof pageQb.useReadReplica === 'function')
                 pageQb = pageQb.useReadReplica()
-              if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams)
-              if (lastId !== undefined) pageQb = pageQb.where(pk, '>', lastId)
-              pageQb = pageQb.orderBy(pk, 'asc').limit(size)
+              if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams) as DynamicQueryBuilder
+              if (lastId !== undefined) pageQb = pageQb.where(pk, '>', lastId) as DynamicQueryBuilder
+              pageQb = pageQb.orderBy(pk, 'asc').limit(size) as DynamicQueryBuilder
               rows = (await pageQb.get()) ?? []
             }
 
@@ -3134,14 +3200,14 @@ function wrapQueryBuilder(
       if (propName === 'eachById') {
         return async function (
           count: number,
-          callback: (item: any, index: number) => void | boolean | Promise<void | boolean>,
+          callback: (item: OrmInstanceLike, index: number) => void | boolean | Promise<void | boolean>,
           column?: string,
         ): Promise<boolean> {
           if (!Number.isSafeInteger(count) || count < 1)
             throw new RangeError('[ORM] eachById() count must be a positive integer')
 
           let index = 0
-          return await recv.chunkById(count, async (items: any[]) => {
+          return await (recv as DynamicQueryBuilder).chunkById(count, async (items: OrmInstanceLike[]) => {
             for (const item of items) {
               const keepGoing = await callback(item, index++)
               if (keepGoing === false) return false
@@ -3154,9 +3220,9 @@ function wrapQueryBuilder(
 
       // Chunked mapping (`chunkMap`)
       if (propName === 'chunkMap') {
-        return async function <TResult = any>(
+        return async function <TResult = unknown>(
           count: number,
-          callback: (item: any, index: number) => TResult | Promise<TResult>,
+          callback: (item: OrmInstanceLike, index: number) => TResult | Promise<TResult>,
           column?: string,
         ): Promise<TResult[]> {
           if (!Number.isSafeInteger(count) || count < 1)
@@ -3164,18 +3230,18 @@ function wrapQueryBuilder(
 
           const results: TResult[] = []
           let index = 0
-          const built = typeof target.toSql === 'function' ? target.toSql() as { sql: string } : { sql: '' }
+          const built = typeof target.toSql === 'function' ? target.toSql() : { sql: '' }
           const hasExplicitOrder = !column && extractSqlOrderClause(built.sql).length > 0
 
           if (hasExplicitOrder) {
-            for await (const item of recv.lazy(count)) {
+            for await (const item of (recv as DynamicQueryBuilder).lazy(count)) {
               results.push(await callback(item, index++))
             }
 
             return results
           }
 
-          await recv.chunkById(count, async (items: any[]) => {
+          await (recv as DynamicQueryBuilder).chunkById(count, async (items: OrmInstanceLike[]) => {
             for (const item of items) {
               results.push(await callback(item, index++))
             }
@@ -3187,14 +3253,14 @@ function wrapQueryBuilder(
 
       // Lazy AsyncIterable (offset-chunked, preserves any explicit orderBy)
       if (propName === 'lazy') {
-        return function (chunkSize: number = 1000): AsyncIterable<any> {
+        return function (chunkSize: number = 1000): AsyncIterable<OrmInstanceLike> {
           if (!Number.isSafeInteger(chunkSize) || chunkSize < 1)
             throw new RangeError('[ORM] lazy() chunkSize must be a positive integer')
           return {
             async *[Symbol.asyncIterator]() {
               if (!state.model || !state.definition) return
-              applyActiveGlobalScopes(state, recv)
-              const built = target.toSql() as { sql: string, params: unknown[] }
+              applyActiveGlobalScopes(state, recv as DynamicQueryBuilder)
+              const built = target.toSql!()
               const existingWhere = extractGroupedWhereClause(built.sql)
               const existingParams = built.params ?? []
               const existingOrders = extractSqlOrderClause(built.sql)
@@ -3205,7 +3271,7 @@ function wrapQueryBuilder(
               let offset = 0
 
               for (;;) {
-                let rows: any[]
+                let rows: OrmInstanceLike[]
 
                 if (complex) {
                   const orderSql = existingOrders.length > 0
@@ -3216,21 +3282,21 @@ function wrapQueryBuilder(
                   rows = hydrateRowsForModel(rawRows, state.model, casts)
                 }
                 else {
-                  let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
+                  let pageQb = state.model.query!().withoutGlobalScopes() as DynamicQueryBuilder
                   if (state.readMode === 'primary' && typeof pageQb.onWriteConnection === 'function')
                     pageQb = pageQb.onWriteConnection()
                   else if (state.readMode === 'replica' && typeof pageQb.useReadReplica === 'function')
                     pageQb = pageQb.useReadReplica()
-                  if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams)
+                  if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams) as DynamicQueryBuilder
 
                   if (existingOrders.length > 0) {
-                    for (const ord of existingOrders) pageQb = pageQb.orderBy(ord.col, ord.dir)
+                    for (const ord of existingOrders) pageQb = pageQb.orderBy(ord.col, ord.dir) as DynamicQueryBuilder
                   }
                   else {
-                    pageQb = pageQb.orderBy(pk, 'asc')
+                    pageQb = pageQb.orderBy(pk, 'asc') as DynamicQueryBuilder
                   }
 
-                  pageQb = pageQb.limit(chunkSize).offset(offset)
+                  pageQb = pageQb.limit(chunkSize).offset(offset) as DynamicQueryBuilder
                   rows = (await pageQb.get()) ?? []
                 }
 
@@ -3253,16 +3319,16 @@ function wrapQueryBuilder(
 
       // LazyById AsyncIterable (keyset-chunked, constant cost at any depth)
       if (propName === 'lazyById') {
-        return function (chunkSize: number = 1000, column?: string): AsyncIterable<any> {
+        return function (chunkSize: number = 1000, column?: string): AsyncIterable<OrmInstanceLike> {
           if (!Number.isSafeInteger(chunkSize) || chunkSize < 1)
             throw new RangeError('[ORM] lazyById() chunkSize must be a positive integer')
           return {
             async *[Symbol.asyncIterator]() {
               if (!state.model || !state.definition) return
-              applyActiveGlobalScopes(state, recv)
+              applyActiveGlobalScopes(state, recv as DynamicQueryBuilder)
               const pk = column ?? state.definition.primaryKey ?? 'id'
               assertSafeIdentifier(pk, { context: 'lazyById column' })
-              const built = target.toSql() as { sql: string, params: unknown[] }
+              const built = target.toSql!()
               const existingWhere = extractGroupedWhereClause(built.sql)
               const existingParams = built.params ?? []
               const complex = hasComplexQueryClauses(built.sql)
@@ -3271,7 +3337,7 @@ function wrapQueryBuilder(
               let lastId: unknown
 
               for (;;) {
-                let rows: any[]
+                let rows: OrmInstanceLike[]
 
                 if (complex) {
                   const pageSql = `${lastId !== undefined ? appendKeysetConditionToSql(baseSql, pk, dialect) : baseSql} ORDER BY ${quoteSqlIdent(pk, dialect)} ASC LIMIT ?`
@@ -3280,14 +3346,14 @@ function wrapQueryBuilder(
                   rows = hydrateRowsForModel(rawRows, state.model, casts)
                 }
                 else {
-                  let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
+                  let pageQb = state.model.query!().withoutGlobalScopes() as DynamicQueryBuilder
                   if (state.readMode === 'primary' && typeof pageQb.onWriteConnection === 'function')
                     pageQb = pageQb.onWriteConnection()
                   else if (state.readMode === 'replica' && typeof pageQb.useReadReplica === 'function')
                     pageQb = pageQb.useReadReplica()
-                  if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams)
-                  if (lastId !== undefined) pageQb = pageQb.where(pk, '>', lastId)
-                  pageQb = pageQb.orderBy(pk, 'asc').limit(chunkSize)
+                  if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams) as DynamicQueryBuilder
+                  if (lastId !== undefined) pageQb = pageQb.where(pk, '>', lastId) as DynamicQueryBuilder
+                  pageQb = pageQb.orderBy(pk, 'asc').limit(chunkSize) as DynamicQueryBuilder
                   rows = (await pageQb.get()) ?? []
                 }
 
@@ -3316,17 +3382,17 @@ function wrapQueryBuilder(
       // Dynamic named local scopes on builder: e.g. `Post.where(...).published()`
       if (v === undefined && propName && state.definition?.scopes && typeof state.definition.scopes[propName] === 'function') {
         return function (...scopeArgs: unknown[]) {
-          const out = state.definition!.scopes[propName](recv, ...scopeArgs)
-          return out && typeof out === 'object' ? wrapQueryBuilder(out, casts, waits, state.definition, state.model) : recv
+          const out = state.definition!.scopes![propName]!(recv as DynamicQueryBuilder, ...scopeArgs)
+          return out && typeof out === 'object' ? wrapQueryBuilder(out as DynamicQueryBuilder, casts, waits, state.definition, state.model) : recv
         }
       }
 
       if (typeof v !== 'function') return v
 
       // eslint-disable-next-line pickier/no-unused-vars
-      return function (this: any, ...args: any[]) {
+      return function (this: unknown, ...args: unknown[]) {
         if (QB_SCOPE_APPLY_METHODS.has(propName)) {
-          applyActiveGlobalScopes(state, recv)
+          applyActiveGlobalScopes(state, recv as DynamicQueryBuilder)
         }
 
         // Dry-run capture when inside `DB.pretend(...)`
@@ -3393,15 +3459,15 @@ function wrapQueryBuilder(
 
         let callArgs = args
         if (propName === 'paginate') {
-          const { perPage, page } = resolvePageArgs(args[0], args[1])
+          const { perPage, page } = resolvePageArgs(args[0] as number | undefined, args[1] as number | undefined)
           callArgs = [{ perPage, page }]
         }
         else if (propName === 'simplePaginate') {
-          const { perPage, page } = resolvePageArgs(args[0], args[1])
+          const { perPage, page } = resolvePageArgs(args[0] as number | undefined, args[1] as number | undefined)
           callArgs = [perPage, page]
         }
         else if (propName === 'cursorPaginate') {
-          const { perPage, cursor } = resolveCursorArgs(args[0], args[1])
+          const { perPage, cursor } = resolveCursorArgs(args[0] as number | undefined, args[1] as string | number | unknown[] | null | undefined)
           callArgs = [perPage, cursor, args[2], args[3]]
         }
 
@@ -3417,7 +3483,7 @@ function wrapQueryBuilder(
 
           if (propName === 'update' && callArgs[0] && typeof callArgs[0] === 'object') {
             return settle(function* () {
-              const values = yield* wait(encryptWritePayload(state.definition, callArgs[0]))
+              const values = yield* wait(encryptWritePayload(state.definition, callArgs[0] as Record<string, unknown>))
               return (yield* wait(serializeSqliteWrite(() => v.call(target, values, ...callArgs.slice(1)))))
             })
           }
@@ -3428,8 +3494,8 @@ function wrapQueryBuilder(
           if (!QB_TERMINATORS[propName] && result === target)
             return recv
 
-          if (result && typeof (result).then === 'function') {
-            return (result as Promise<any>).then(resolved => finalizeQueryResult(resolved, propName, casts, waits, state))
+          if (result && typeof (result as { then?: unknown }).then === 'function') {
+            return (result as Promise<unknown>).then(resolved => finalizeQueryResult(resolved, propName, casts, waits, state))
           }
 
           return finalizeQueryResult(result, propName, casts, waits, state)
@@ -3447,11 +3513,11 @@ function wrapReadsWithProxy(
   baseModel: Record<string, unknown>,
   casts?: Record<string, CastDefinition>,
   waits: boolean | (() => boolean) = false,
-  definition?: Record<string, any>,
+  definition?: LooseModelDef,
 ) {
-  const applyReadResult = (result: any) => Array.isArray(result)
-    ? result.map(item => wrapModelInstance(item, casts))
-    : wrapModelInstance(result, casts)
+  const applyReadResult = (result: unknown) => Array.isArray(result)
+    ? result.map(item => wrapModelInstance(item as object, casts))
+    : (result && typeof result === 'object' ? wrapModelInstance(result, casts) : result)
 
   const hasActiveGlobalScopes = (): boolean => {
     if (!definition) return false
@@ -3466,11 +3532,11 @@ function wrapReadsWithProxy(
     const original = baseModel[method]
     if (typeof original !== 'function') continue
 
-    baseModel[method] = function (...args: any[]) {
+    baseModel[method] = function (...args: unknown[]) {
       // When global scopes are registered on this model, route direct static
       // reads through `query()` so global scopes apply consistently everywhere.
       if (hasActiveGlobalScopes() && typeof baseModel.query === 'function') {
-        const qb = (baseModel.query as () => any)()
+        const qb = (baseModel.query as () => DynamicQueryBuilder)()
         const pk = definition?.primaryKey || 'id'
 
         if (method === 'findMany') {
@@ -3481,10 +3547,10 @@ function wrapReadsWithProxy(
         }
 
         if (method === 'all') return qb.get()
-        if (typeof qb[method] === 'function') return qb[method](...args)
+        if (typeof qb[method] === 'function') return (qb[method] as (...inner: unknown[]) => unknown)(...args)
       }
       const result = (original as Function).apply(this, args)
-      const finalizeDirect = (res: any) => {
+      const finalizeDirect = (res: unknown) => {
         const wrapped = applyReadResult(res)
 
         for (const item of extractInstancesFromResult(wrapped)) {
@@ -3493,7 +3559,7 @@ function wrapReadsWithProxy(
 
         return wrapped
       }
-      if (result && typeof (result).then === 'function') return (result as Promise<any>).then(finalizeDirect)
+      if (result && typeof (result as { then?: unknown }).then === 'function') return (result as Promise<unknown>).then(finalizeDirect)
       return finalizeDirect(result)
     }
   }
@@ -3505,11 +3571,11 @@ function wrapReadsWithProxy(
     if (typeof original !== 'function') continue
 
     const firesRetrieved = method === 'firstOrCreate' || method === 'updateOrCreate'
-    baseModel[method] = function (...args: any[]) {
+    baseModel[method] = function (...args: unknown[]) {
       markContextWrote()
       const self = this
       const result = serializeSqliteWrite(() => (original as Function).apply(self, args))
-      const finalizeDirect = (res: any) => {
+      const finalizeDirect = (res: unknown) => {
         const wrapped = applyReadResult(res)
 
         if (firesRetrieved) {
@@ -3520,7 +3586,7 @@ function wrapReadsWithProxy(
 
         return wrapped
       }
-      if (result && typeof (result).then === 'function') return (result as Promise<any>).then(finalizeDirect)
+      if (result && typeof (result as { then?: unknown }).then === 'function') return (result as Promise<unknown>).then(finalizeDirect)
       return finalizeDirect(result)
     }
   }
@@ -3528,7 +3594,7 @@ function wrapReadsWithProxy(
   const make = baseModel.make
 
   if (typeof make === 'function') {
-    baseModel.make = function (...args: any[]) {
+    baseModel.make = function (...args: unknown[]) {
       return applyReadResult((make as Function).apply(this, args))
     }
   }
@@ -3543,17 +3609,17 @@ function wrapReadsWithProxy(
     const original = baseModel[method]
     if (typeof original !== 'function') continue
 
-    baseModel[method] = function (...args: any[]) {
-      const qb = (original as Function).apply(this, args)
-      return wrapQueryBuilder(qb, casts, waitsForWrite(waits), definition, baseModel)
+    baseModel[method] = function (...args: unknown[]) {
+      const qb = (original as Function).apply(this, args) as DynamicQueryBuilder
+      return wrapQueryBuilder(qb, casts, waitsForWrite(waits), definition, baseModel as StaticModelTarget)
     }
   }
 
   // `Model.with(...)` routes through `Model.query().with(...)` so nested dot
   // paths, constrained eager loading, polymorphic relations, and hasOneOfMany all work.
   baseModel.with = function (...args: unknown[]) {
-    const qb = (baseModel.query as () => any)()
-    return qb.with(...args)
+    const qb = (baseModel.query as () => DynamicQueryBuilder)()
+    return qb.with(...(args as WithInput[]))
   }
 
   // Static pagination enters the same wrapper as chained model reads.
@@ -3573,8 +3639,8 @@ function wrapReadsWithProxy(
 
     baseModel[agg] = function (...args: unknown[]) {
       if (hasActiveGlobalScopes() && typeof baseModel.query === 'function') {
-        const qb = (baseModel.query as () => any)()
-        if (typeof qb[agg] === 'function') return qb[agg](...args)
+        const qb = (baseModel.query as () => DynamicQueryBuilder)()
+        if (typeof qb[agg] === 'function') return (qb[agg] as (...inner: unknown[]) => unknown)(...args)
       }
       return (orig as Function).apply(this, args)
     }
@@ -3976,7 +4042,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         const optLockCfg = resolveOptimisticLockingConfig(definition.traits as Record<string, unknown> | undefined)
         const findFn = baseModel.find as Function | undefined
 
-        let existingForHooks: any
+        let existingForHooks: unknown
         if (hasObservers && typeof findFn === 'function') {
           existingForHooks = yield* wait(withoutRetrievedObserver(() => findFn.call(baseModel, id)))
 
@@ -4065,7 +4131,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           yield* wait(runObserverHook(definition, 'saved', updated, eventsAreSuppressed))
         }
         if (updated && (definition as { touches?: readonly string[] }).touches?.length) {
-          yield* wait(touchParents(definition as Record<string, any>, updated))
+          yield* wait(touchParents(definition as unknown as OrmRelationModelDef, updated as OrmInstanceLike))
         }
         const updateSearchCfg = resolveSearchConfig(definition.traits?.useSearch, definition)
         if (updated && updateSearchCfg && !eventsAreSuppressed() && !searchSyncIsSuppressed()) {
@@ -4245,7 +4311,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           }
         }
 
-        const withTenant = applyTenancyDefaultsToPayload(definition as Record<string, any>, snakeRow)
+        const withTenant = applyTenancyDefaultsToPayload(definition as unknown as OrmRelationModelDef, snakeRow)
 
         if (withTenant !== snakeRow) {
           for (const [tk, tv] of Object.entries(withTenant)) {
@@ -4361,7 +4427,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         if (casts && Object.keys(casts).length > 0)
           processed = castAttributes(processed, casts, 'set')
         processed = withDeclaredDefaults(definition, processed)
-        processed = applyTenancyDefaultsToPayload(definition as Record<string, any>, processed)
+        processed = applyTenancyDefaultsToPayload(definition as unknown as OrmRelationModelDef, processed)
         processed = await encryptWritePayload(definition, processed)
         const snakeRow: Record<string, unknown> = {}
 
@@ -4439,21 +4505,21 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
       return settle(function* () {
         if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs))
           throw new Error(`[ORM] ${definition.name}.firstOrNew requires a where-attrs object`)
-        let q: any = typeof baseModel.query === 'function' ? (baseModel.query as () => any)() : baseModel
+        let q: DynamicQueryBuilder = (typeof baseModel.query === 'function' ? (baseModel.query as () => DynamicQueryBuilder)() : baseModel) as DynamicQueryBuilder
         for (const [k, v] of Object.entries(attrs)) {
-          q = q.where(k, v)
+          q = q.where(k, v) as DynamicQueryBuilder
         }
         const existing = typeof q.first === 'function' ? (yield* wait(q.first())) : (yield* wait(q))
         if (existing) return existing
 
-        const merged = applyTenancyDefaultsToPayload(definition as Record<string, any>, withDeclaredDefaults(definition, { ...attrs, ...defaults }))
+        const merged = applyTenancyDefaultsToPayload(definition as unknown as OrmRelationModelDef, withDeclaredDefaults(definition, { ...attrs, ...defaults }))
         // eslint-disable-next-line pickier/no-unused-vars
-        const make = baseModel.make as ((data?: Record<string, unknown>) => any) | undefined
+        const make = baseModel.make as ((data?: Record<string, unknown>) => OrmInstanceLike) | undefined
         if (typeof make === 'function') {
           const instance = make.call(baseModel, merged)
 
           if (instance && typeof instance === 'object') {
-            ;(instance as any)._exists = false
+            instance._exists = false
           }
 
           return instance
@@ -4481,10 +4547,10 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
       catch (err) {
         if (!isUniqueViolation(err)) throw err
 
-        let q: any = typeof baseModel.query === 'function' ? (baseModel.query as () => any)() : baseModel
+        let q: DynamicQueryBuilder = (typeof baseModel.query === 'function' ? (baseModel.query as () => DynamicQueryBuilder)() : baseModel) as DynamicQueryBuilder
 
         for (const [k, v] of Object.entries(attrs)) {
-          q = q.where(k, v)
+          q = q.where(k, v) as DynamicQueryBuilder
         }
 
         const existing = typeof q.first === 'function' ? await q.first() : await q
@@ -4511,7 +4577,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
     baseModel.exists = function (id: number | string): boolean {
       return settle(function* (): Generator<unknown, boolean, unknown> {
         if (id == null) return false
-        const q: any = getWhere('exists').call(baseModel, pk, id)
+        const q = getWhere('exists').call(baseModel, pk, id) as { count?: () => unknown }
         if (typeof q.count === 'function') {
           const n = (yield* wait(q.count()))
           return Number(n) > 0
@@ -4535,7 +4601,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs))
           throw new Error(`[ORM] ${definition.name}.firstOrCreate requires a where-attrs object`)
 
-        const q: any = getWhere('firstOrCreate').call(baseModel, attrs)
+        const q = getWhere('firstOrCreate').call(baseModel, attrs) as { first?: () => unknown }
         const existing = typeof q.first === 'function' ? (yield* wait(q.first())) : (yield* wait(q))
         if (existing) return existing
 
@@ -4558,7 +4624,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         if (!values || typeof values !== 'object' || Array.isArray(values))
           throw new Error(`[ORM] ${definition.name}.updateOrCreate requires a values object`)
 
-        const q: any = getWhere('updateOrCreate').call(baseModel, attrs)
+        const q = getWhere('updateOrCreate').call(baseModel, attrs) as { first?: () => unknown }
         const existing = typeof q.first === 'function' ? (yield* wait(q.first())) : (yield* wait(q))
         if (existing) {
           applyMassAssignmentRules(definition, values)
@@ -4585,7 +4651,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
   if (typeof baseModel.count !== 'function') {
     baseModel.count = function (): number {
       return settle(function* (): Generator<unknown, number, unknown> {
-        const q: any = baseModel
+        const q = baseModel as StaticModelTarget
         if (typeof q.query === 'function') {
           const builder = q.query()
 
@@ -4596,8 +4662,8 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         }
         const all = baseModel.all as Function | undefined
         const get = baseModel.get as Function | undefined
-        if (typeof all === 'function') return (((yield* wait(all.call(baseModel)))) || []).length
-        if (typeof get === 'function') return (((yield* wait(get.call(baseModel)))) || []).length
+        if (typeof all === 'function') return ((yield* wait(all.call(baseModel))) as unknown[] | null | undefined || []).length
+        if (typeof get === 'function') return ((yield* wait(get.call(baseModel))) as unknown[] | null | undefined || []).length
         return 0
       })
     }
@@ -4610,8 +4676,8 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         if (!column || typeof column !== 'string')
           throw new Error(`[ORM] ${definition.name}.pluck requires a column name`)
         const all = baseModel.all as Function | undefined
-        const rows = typeof all === 'function' ? (yield* wait(all.call(baseModel))) : []
-        return (rows || []).map((r: any) => r?.[column])
+        const rows = (typeof all === 'function' ? (yield* wait(all.call(baseModel))) : []) as Record<string, unknown>[] | null | undefined
+        return (rows || []).map(r => r?.[column] as T)
       })
     }
   }
@@ -4628,7 +4694,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
 
         const w = baseModel.where as Function | undefined
         if (typeof w !== 'function') return []
-        const q: any = w.call(baseModel, column, 'in', values)
+        const q = w.call(baseModel, column, 'in', values) as { get?: () => unknown } | null
         if (q && typeof q.get === 'function') return (yield* wait(q.get()))
         return (yield* wait(q))
       })
@@ -4645,25 +4711,25 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
     if (typeof baseModel[name] !== 'function') {
       baseModel[name] = function (column: string = 'created_at') {
         return settle(function* () {
-          const q: any = baseModel
-          const builder = typeof q.query === 'function' ? q.query() : q
+          const q = baseModel as StaticModelTarget
+          const builder = (typeof q.query === 'function' ? q.query() : q) as Partial<DynamicQueryBuilder>
           if (typeof builder?.orderBy === 'function') {
             const ordered = builder.orderBy(column, dir)
             if (typeof ordered.first === 'function') return (yield* wait(ordered.first()))
 
             if (typeof ordered.get === 'function') {
-              const rows = (yield* wait(ordered.get()))
+              const rows = (yield* wait(ordered.get())) as unknown[] | null | undefined
               return rows?.[0] ?? null
             }
           }
           const all = baseModel.all as Function | undefined
           if (typeof all !== 'function') return null
-          const rows = ((yield* wait(all.call(baseModel)))) || []
-          const sorted = [...rows].sort((a: any, b: any) => {
+          const rows = ((yield* wait(all.call(baseModel))) as Record<string, unknown>[] | null | undefined) || []
+          const sorted = [...rows].sort((a, b) => {
             const av = a?.[column], bv = b?.[column]
             if (av === bv) return 0
 
-            return (av > bv ? 1 : -1) * (dir === 'desc' ? -1 : 1)
+            return ((av as string | number) > (bv as string | number) ? 1 : -1) * (dir === 'desc' ? -1 : 1)
           })
           return sorted[0] ?? null
         })
@@ -4701,15 +4767,15 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         if (!Number.isSafeInteger(chunkSize) || chunkSize < 1)
           throw new RangeError('[ORM] Search indexing chunk size must be a positive integer')
 
-        const { useSearchEngine } = await loadOptionalPackage('@stacksjs/search-engine')
+        const { useSearchEngine } = await loadOptionalPackage<SearchEngineOptionalModule>('@stacksjs/search-engine')
         const engine = useSearchEngine()
         await ensureSearchIndex(engine, target, searchConfig)
         let total = 0
-        const write = async (rows: any[]) => {
+        const write = async (rows: OrmInstanceLike[]) => {
           let eligible = rows
 
           if (typeof searchConfig.shouldBeSearchable === 'function') {
-            const kept: any[] = []
+            const kept: OrmInstanceLike[] = []
 
             for (const row of rows) {
               if (await searchConfig.shouldBeSearchable(wrapModelInstance(row)))
@@ -4729,12 +4795,12 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           orderBy: (column: string, direction: 'asc') => KeysetQuery
           limit: (count: number) => KeysetQuery
           withTrashed?: () => KeysetQuery
-          get: () => Promise<any[]>
+          get: () => Promise<OrmInstanceLike[]>
         }
         const query = baseModel.query as (() => Partial<KeysetQuery>) | undefined
         const probe = typeof query === 'function' ? query.call(baseModel) : undefined
         if (probe && typeof probe.where === 'function' && typeof probe.orderBy === 'function' && typeof probe.limit === 'function' && typeof probe.get === 'function') {
-          const keyOf = (row: any) => row?.[pk] ?? row?._attributes?.[pk] ?? row?.get?.(pk)
+          const keyOf = (row: OrmInstanceLike | undefined) => row?.[pk] ?? row?._attributes?.[pk] ?? (typeof row?.get === 'function' ? (row.get as (col: string) => unknown)(pk) : undefined)
           let last: unknown
 
           for (;;) {
@@ -4764,7 +4830,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
          * holds every row in memory at once.
          */
         const count = baseModel.count as (() => Promise<number>) | undefined
-        const all = baseModel.all as (() => Promise<any[]>) | undefined
+        const all = baseModel.all as (() => Promise<OrmInstanceLike[]>) | undefined
         if (typeof all !== 'function' || typeof count !== 'function')
           throw new Error(`[ORM] ${definition.name}.makeAllSearchable cannot run: the model exposes no query builder to page through`)
         const rowCount = Number(await count.call(baseModel))
@@ -4793,7 +4859,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
 
         const { parentKey, ...rest } = options ?? ({} as typeof options)
         const filter = Object.fromEntries(Object.entries(scope).map(([key, value]) => [snakeCase(key), value]))
-        const { searchEngineReady } = await loadOptionalPackage('@stacksjs/search-engine')
+        const { searchEngineReady } = await loadOptionalPackage<SearchEngineOptionalModule>('@stacksjs/search-engine')
         const engine = await searchEngineReady()
         return await engine.createScopedSearchKey(parentKey, { indexes: [indexName], ...rest, filter })
       }
@@ -4811,7 +4877,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
     // contract requires it, so there is nothing to guess.
     if (typeof baseModel.removeAllFromSearch !== 'function') {
       baseModel.removeAllFromSearch = async function (): Promise<void> {
-        const { searchEngineReady } = await loadOptionalPackage('@stacksjs/search-engine')
+        const { searchEngineReady } = await loadOptionalPackage<SearchEngineOptionalModule>('@stacksjs/search-engine')
         const engine = await searchEngineReady()
         await engine.deleteAllDocuments(indexName)
       }
@@ -5063,10 +5129,11 @@ function omitSensitiveSearchFields(document: Record<string, unknown>, fields?: R
 }
 
 async function projectDocumentFromTrait(
-  model: any,
+  model: unknown,
   config: SearchableTraitConfig,
 ): Promise<Record<string, unknown> | null | undefined> {
-  const attrs = model?._attributes ?? (typeof model?.toJSON === 'function' ? model.toJSON() : model)
+  const rec = (model && typeof model === 'object' ? model : null) as OrmInstanceLike & { toJSON?: () => Record<string, unknown> } | null
+  const attrs = rec?._attributes ?? (typeof rec?.toJSON === 'function' ? rec.toJSON() : rec)
   const attachSoftDelete = (doc: Record<string, unknown> | null | undefined) => {
     if (doc && config.softDelete && !('__soft_deleted' in doc))
       doc.__soft_deleted = Boolean(attrs?.deleted_at)
@@ -5074,17 +5141,17 @@ async function projectDocumentFromTrait(
   }
 
   if (typeof config.shape === 'function') {
-    const document = await config.shape(model)
+    const document = await config.shape(rec ?? {})
     return document == null ? document : attachSoftDelete(omitSensitiveSearchFields(searchProjectionRecord(document), config.sensitive))
   }
 
-  const fromHook = (model as { toSearchableObject?: () => Record<string, unknown> | null })?.toSearchableObject?.()
+  const fromHook = (model as { toSearchableObject?: () => Record<string, unknown> | null } | null | undefined)?.toSearchableObject?.()
   if (fromHook !== undefined) return attachSoftDelete(fromHook && omitSensitiveSearchFields(fromHook, config.sensitive))
 
   if (!attrs || typeof attrs !== 'object')
     return null
 
-  return attachSoftDelete(searchDocumentFromRow(attrs, config, config.hidden ?? new Set<string>(), model?._relations))
+  return attachSoftDelete(searchDocumentFromRow(attrs, config, config.hidden ?? new Set<string>(), rec?._relations))
 }
 
 function mergeSoftDeleteFilter(
@@ -5166,7 +5233,7 @@ function createSearchQueryBuilder(
       return builder
     },
     async get(): Promise<unknown[]> {
-      const { useSearchEngine } = await loadOptionalPackage('@stacksjs/search-engine')
+      const { useSearchEngine } = await loadOptionalPackage<SearchEngineOptionalModule>('@stacksjs/search-engine')
       const engine = useSearchEngine()
       const result = await engine.search(indexName, effectiveParams())
       return (result as { hits?: unknown[] })?.hits ?? []
@@ -5177,7 +5244,7 @@ function createSearchQueryBuilder(
       if (!Number.isInteger(page) || page < 1)
         throw new TypeError(`[orm/search] paginate() pages are 1-based, got ${page}`)
 
-      const { useSearchEngine } = await loadOptionalPackage('@stacksjs/search-engine')
+      const { useSearchEngine } = await loadOptionalPackage<SearchEngineOptionalModule>('@stacksjs/search-engine')
       const engine = useSearchEngine()
       const result = await engine.search(indexName, effectiveParams({
         limit: perPage,
@@ -5191,7 +5258,7 @@ function createSearchQueryBuilder(
       }
     },
     async raw(): Promise<unknown> {
-      const { useSearchEngine } = await loadOptionalPackage('@stacksjs/search-engine')
+      const { useSearchEngine } = await loadOptionalPackage<SearchEngineOptionalModule>('@stacksjs/search-engine')
       return await useSearchEngine().search(indexName, effectiveParams())
     },
   }
@@ -5230,7 +5297,7 @@ function encryptionSource(definition: { name: string, table?: string }): { model
  * key was at hand, which it is in a running app, and a promise only when it
  * had to be looked up (see `decryptValueInPlace`).
  */
-function decryptAttrsInPlace(row: any, encryptedKeys: ReadonlyArray<string>, source: { model: string, table: string }): void | Promise<void> {
+function decryptAttrsInPlace(row: unknown, encryptedKeys: ReadonlyArray<string>, source: { model: string, table: string }): void | Promise<void> {
   if (!row || typeof row !== 'object') return
 
   return settle(function* () {
@@ -5287,7 +5354,7 @@ function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKe
     const original = baseModel[method]
     if (typeof original !== 'function') continue
 
-    baseModel[method] = function (...args: any[]) {
+    baseModel[method] = function (...args: unknown[]) {
       return decryptResult((original as Function).apply(this, args))
     }
   }
@@ -5301,7 +5368,7 @@ function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKe
     const original = baseModel[method]
     if (typeof original !== 'function') continue
 
-    baseModel[method] = function (...args: any[]) {
+    baseModel[method] = function (...args: unknown[]) {
       const self = this
       return settle(function* () {
         const result = (yield* wait((original as Function).apply(self, args)))
@@ -5345,7 +5412,7 @@ function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKe
       const original = target[method]
       if (typeof original !== 'function') continue
 
-      target[method] = function (...args: any[]) {
+      target[method] = function (...args: unknown[]) {
         return decryptResult((original as Function).apply(this, args))
       }
     }
@@ -5356,7 +5423,7 @@ function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKe
       const original = target[method]
       if (typeof original !== 'function') continue
 
-      target[method] = function (...args: any[]) {
+      target[method] = function (...args: unknown[]) {
         return decorateBuilder((original as Function).apply(this, args))
       }
     }
@@ -5369,7 +5436,7 @@ function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKe
     const original = baseModel[entry]
     if (typeof original !== 'function') continue
 
-    baseModel[entry] = function (...args: any[]) {
+    baseModel[entry] = function (...args: unknown[]) {
       return decorateBuilder((original as Function).apply(this, args))
     }
   }
@@ -5403,8 +5470,8 @@ function wrapWritesWithMassAssignment(baseModel: Record<string, unknown>, defini
     applyMassAssignmentRules(definition, data)
     let prepared: Record<string, unknown> = yield* wait(applyDefinedSetters(definition, data))
     prepared = withDeclaredDefaults(definition, prepared)
-    prepared = applyStateDefaultsToPayload((definition as Record<string, any>).states, prepared)
-    prepared = applyTenancyDefaultsToPayload(definition as Record<string, any>, prepared)
+    prepared = applyStateDefaultsToPayload((definition as LooseModelDef).states, prepared)
+    prepared = applyTenancyDefaultsToPayload(definition as unknown as OrmRelationModelDef, prepared)
     if (optLockCfg && (prepared[optLockCfg.column] === undefined || prepared[optLockCfg.column] === null)) {
       prepared = { ...prepared, [optLockCfg.column]: 1 }
     }
@@ -5501,10 +5568,10 @@ function wrapWritesWithValidation(baseModel: Record<string, unknown>, definition
     if (!validates || validationIsSuppressed()) return
     if (!data || typeof data !== 'object' || Array.isArray(data)) return
 
-    const toCheck = hook === 'creating' && (definition as Record<string, any>).states
-      ? applyStateDefaultsToPayload((definition as Record<string, any>).states, data as Record<string, unknown>)
-      : data as Record<string, any>
-    const result = validateWriteBody(toCheck as Record<string, any>, definition, hook)
+    const toCheck = hook === 'creating' && (definition as LooseModelDef).states
+      ? applyStateDefaultsToPayload((definition as LooseModelDef).states, data as Record<string, unknown>)
+      : data as Record<string, unknown>
+    const result = validateWriteBody(toCheck, definition, hook)
     if (!result.valid)
       throw new ModelValidationError(modelName, result.errors)
   }
@@ -5578,16 +5645,16 @@ function wrapQueryMethodsWithCasts(baseModel: Record<string, unknown>, casts: Re
     const original = baseModel[method]
 
     if (typeof original === 'function') {
-      baseModel[method] = function (...args: any[]) {
+      baseModel[method] = function (...args: unknown[]) {
         const self = this
         return settle(function* () {
           log.debug(`[orm] ${method.charAt(0).toUpperCase() + method.slice(1)} ${String(baseModel.name || 'unknown')}`, args[0])
           // Cast the input data before writing (booleans → 0/1, dates → ISO, …)
           if (args[0] && typeof args[0] === 'object' && !Array.isArray(args[0])) {
-            args[0] = castAttributes(args[0], casts, 'set')
+            args[0] = castAttributes(args[0] as Record<string, unknown>, casts, 'set')
           }
           if ((method === 'updateOrCreate' || method === 'firstOrCreate') && args[1] && typeof args[1] === 'object' && !Array.isArray(args[1])) {
-            args[1] = castAttributes(args[1], casts, 'set')
+            args[1] = castAttributes(args[1] as Record<string, unknown>, casts, 'set')
           }
           return (yield* wait((original as Function).apply(self, args)))
         })
@@ -5689,9 +5756,9 @@ export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attribu
     readonly where?: WithConstraint
   }>>
   /** Local query scopes (callable via `Model.scope('name', ...args)` or `Model.name(...args)`). */
-  scopes?: Readonly<Record<string, (query: any, ...args: any[]) => any>>
+  scopes?: Readonly<Record<string, OrmScopeCallback>>
   /** Callback invoked for each record before deletion during `prunable()`. */
-  pruning?: (model: any) => void | Promise<void>
+  pruning?(model: OrmInstanceLike): void | Promise<void>
   /**
    * Generic dashboard exposure and sidebar presentation for this model.
    *
@@ -5770,8 +5837,8 @@ export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attribu
      * `eraseSubject`, `pruneRetainedData` and `buddy gdpr:register`.
      */
     gdpr?: GdprTraitOptions
-    broadcastOn?: (model: any) => string | string[]
-    broadcastWith?: (model: any) => Record<string, unknown>
+    broadcastOn?(model: OrmInstanceLike): string | string[]
+    broadcastWith?(model: OrmInstanceLike): Record<string, unknown>
     /** Optimistic concurrency locking (`traits: { optimisticLocking: true | { column?: 'version' } }`). */
     optimisticLocking?: boolean | OptimisticLockingOptions
     /** Automatic multi-tenancy scoping & auto-fill (`traits: { belongsToTenant: true | { column?: 'tenant_id', required?: boolean } }`). */
@@ -5870,7 +5937,7 @@ type NormalizeMorphMany<T> = [T] extends [readonly string[]]
       : readonly string[] | undefined
 type QueryMorphMany<TDef extends ModelDefinition> = (TDef extends { morphToMany: infer M } ? { morphToMany: NormalizeMorphMany<M> } : { morphToMany?: undefined })
   & (TDef extends { morphedByMany: infer M } ? { morphedByMany: NormalizeMorphMany<M> } : { morphedByMany?: undefined })
-type QueryDefinition<TDef extends ModelDefinition> = Omit<TDef, 'morphToMany' | 'morphedByMany'>
+type QueryDefinition<TDef extends ModelDefinition> = Omit<TDef, 'morphToMany' | 'morphedByMany' | 'scopes'>
   & QueryMorphMany<TDef>
   & {
     attributes: { [TKey in keyof TDef['attributes']]: QueryAttribute<TDef['attributes'][TKey]> }
@@ -6283,15 +6350,15 @@ type ModelScopeName<TDef extends ModelDefinition> =
     : string
 
 type ScopeArgs<TDef extends ModelDefinition, K extends string> =
-  TDef extends { scopes: Readonly<Record<K, (query: any, ...args: infer TArgs) => unknown>> }
+  TDef extends { scopes: Readonly<Record<K, (query: never, ...args: infer TArgs) => unknown>> }
     ? TArgs
     : unknown[]
 
 type DirectScopeMethods<TDef extends ModelDefinition, TBuilder = StacksQueryBuilderFor<TDef>> =
-  TDef extends { scopes: infer S extends Readonly<Record<string, (query: any, ...args: any[]) => unknown>> }
+  TDef extends { scopes: infer S extends Readonly<Record<string, (...args: never[]) => unknown>> }
     ? {
         // eslint-disable-next-line pickier/no-unused-vars
-        [K in Extract<keyof S, string>]: S[K] extends (query: any, ...args: infer TArgs) => unknown
+        [K in Extract<keyof S, string>]: S[K] extends (query: never, ...args: infer TArgs) => unknown
           // eslint-disable-next-line pickier/no-unused-vars
           ? (...args: TArgs) => TBuilder
           : never
@@ -6536,7 +6603,7 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
   const observeHooks = buildEventHooks(definition as unknown as BQBModelDefinition)
   const classObserverHooks = buildClassObserverHooks(definition as unknown as BQBModelDefinition)
   const searchHooks = buildSearchHooks(definition as unknown as BQBModelDefinition)
-  const touchesHooks = buildTouchesHooks(definition as unknown as Record<string, any>)
+  const touchesHooks = buildTouchesHooks(definition as unknown as OrmRelationModelDef)
 
   // The audit and activity trails. The static writes are wrapped further down
   // (applyAudit / applyActivityLog); instance writes fire only the lifecycle
@@ -6578,7 +6645,7 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
   ;(definition as unknown as Record<string, unknown>).__lifecycle = createModelLifecycle(
     definition as unknown as BQBModelDefinition,
     lifecycleHooks,
-    () => baseModel as Record<string, any>,
+    () => baseModel as unknown as StaticModelTarget,
     () => buildInstance(),
   )
 
@@ -6642,7 +6709,7 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
   // returning undefined / leaking private fields. Casts (when declared)
   // are applied at the same boundary so `chargesEnabled === true` instead
   // of `"0" === truthy`.
-  wrapReadsWithProxy(baseModel, definition.casts, writesWait, definition as unknown as Record<string, any>)
+  wrapReadsWithProxy(baseModel, definition.casts, writesWait, definition as unknown as LooseModelDef)
 
   // Provide Laravel-style static CRUD sugar (update, delete, findOrFail,
   // exists, firstOrCreate, updateOrCreate). Must run before the cast
@@ -6783,9 +6850,11 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
     return withoutSyncingToSearch(fn)
   }
 
+  const asDynamicQuery = () => (baseModel.query as unknown as () => DynamicQueryBuilder)()
+
   // Local scopes: `Model.scope('published', ...args)` + dynamic `Model.published(...args)`
   ;(baseModel as Record<string, unknown>).scope = function (name: string, ...args: unknown[]) {
-    return (baseModel.query as () => any)().scope(name, ...args)
+    return asDynamicQuery().scope(name, ...args)
   }
 
   if (definition.scopes && typeof definition.scopes === 'object') {
@@ -6794,7 +6863,7 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
       if (scopeName in baseModel) continue
 
       ;(baseModel as Record<string, unknown>)[scopeName] = function (...args: unknown[]) {
-        return (baseModel.query as () => any)().scope(scopeName, ...args)
+        return asDynamicQuery().scope(scopeName, ...args)
       }
     }
   }
@@ -6811,10 +6880,10 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
     return scopes ? Object.fromEntries(scopes.entries()) : {}
   }
   ;(baseModel as Record<string, unknown>).withoutGlobalScope = function (name: string) {
-    return (baseModel.query as () => any)().withoutGlobalScope(name)
+    return asDynamicQuery().withoutGlobalScope(name)
   }
   ;(baseModel as Record<string, unknown>).withoutGlobalScopes = function (names?: string[]) {
-    return (baseModel.query as () => any)().withoutGlobalScopes(names)
+    return asDynamicQuery().withoutGlobalScopes(names)
   }
 
   // Class/object model observer registration: `Model.observe(observerOrClass)`
@@ -6826,7 +6895,7 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
   const tenancyConfig = resolveTenancyConfig((definition as { traits?: Record<string, unknown> }).traits)
 
   if (tenancyConfig) {
-    getOrCreateGlobalScopes(definition).set('tenant', (qb: any) => {
+    getOrCreateGlobalScopes(definition).set('tenant', (qb) => {
       if (Tenancy.isSuspended()) return
 
       const tenantId = Tenancy.current()
@@ -6842,7 +6911,7 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
 
   ;(baseModel as Record<string, unknown>).withoutTenancy = function <T>(fn?: () => T) {
     if (typeof fn === 'function') return Tenancy.withoutTenancy(fn)
-    return (baseModel.query as () => any)().withoutTenancy()
+    return asDynamicQuery().withoutTenancy()
   }
 
   // Relation aggregates, existence queries, chunking/lazy iteration, locking, conditional, and value statics
@@ -6860,7 +6929,8 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
     if (typeof (baseModel as Record<string, unknown>)[queryDelegate] === 'function') continue
 
     ;(baseModel as Record<string, unknown>)[queryDelegate] = function (...args: unknown[]) {
-      return (baseModel.query as () => any)()[queryDelegate](...args)
+      const qb = asDynamicQuery()
+      return (qb[queryDelegate] as (...inner: unknown[]) => unknown)(...args)
     }
   }
 
@@ -6940,10 +7010,10 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
 function buildClassObserverHooks(definition: BQBModelDefinition): BQBModelDefinition['hooks'] {
   const optLockEnabled = resolveOptimisticLockingConfig(definition.traits as Record<string, unknown> | undefined) !== null
   const casts = (definition as { casts?: Record<string, CastDefinition> }).casts
-  const wrapForObserver = (model: any) => (model && typeof model === 'object' ? wrapModelInstance(model, casts) : model)
+  const wrapForObserver = (model: unknown) => (model && typeof model === 'object' ? wrapModelInstance(model, casts) : model)
 
   return {
-    beforeCreate: (model: any) => settle(function* () {
+    beforeCreate: (model: unknown) => settle(function* () {
       if (getObservers(definition).length === 0) return
       const wrapped = wrapForObserver(model)
       const savingOk = yield* wait(runObserverHook(definition, 'saving', wrapped, eventsAreSuppressed))
@@ -6951,13 +7021,13 @@ function buildClassObserverHooks(definition: BQBModelDefinition): BQBModelDefini
       const creatingOk = yield* wait(runObserverHook(definition, 'creating', wrapped, eventsAreSuppressed))
       if (!creatingOk) throw new ObserverCancelledError(definition.name, 'creating')
     }),
-    afterCreate: (model: any) => settle(function* () {
+    afterCreate: (model: unknown) => settle(function* () {
       if (getObservers(definition).length === 0) return
       const wrapped = wrapForObserver(model)
       yield* wait(runObserverHook(definition, 'created', wrapped, eventsAreSuppressed))
       yield* wait(runObserverHook(definition, 'saved', wrapped, eventsAreSuppressed))
     }),
-    beforeUpdate: (model: any) => settle(function* () {
+    beforeUpdate: (model: unknown) => settle(function* () {
       // Optimistic-lock updates run observer hooks directly in executeOptimisticInstanceUpdate.
       if (optLockEnabled || getObservers(definition).length === 0) return
       const wrapped = wrapForObserver(model)
@@ -6966,19 +7036,19 @@ function buildClassObserverHooks(definition: BQBModelDefinition): BQBModelDefini
       const updatingOk = yield* wait(runObserverHook(definition, 'updating', wrapped, eventsAreSuppressed))
       if (!updatingOk) throw new ObserverCancelledError(definition.name, 'updating')
     }),
-    afterUpdate: (model: any) => settle(function* () {
+    afterUpdate: (model: unknown) => settle(function* () {
       if (optLockEnabled || getObservers(definition).length === 0) return
       const wrapped = wrapForObserver(model)
       yield* wait(runObserverHook(definition, 'updated', wrapped, eventsAreSuppressed))
       yield* wait(runObserverHook(definition, 'saved', wrapped, eventsAreSuppressed))
     }),
-    beforeDelete: (model: any) => settle(function* () {
+    beforeDelete: (model: unknown) => settle(function* () {
       if (getObservers(definition).length === 0) return
       const wrapped = wrapForObserver(model)
       const deletingOk = yield* wait(runObserverHook(definition, 'deleting', wrapped, eventsAreSuppressed))
       if (!deletingOk) throw new ObserverCancelledError(definition.name, 'deleting')
     }),
-    afterDelete: (model: any) => settle(function* () {
+    afterDelete: (model: unknown) => settle(function* () {
       if (getObservers(definition).length === 0) return
       const wrapped = wrapForObserver(model)
       yield* wait(runObserverHook(definition, 'deleted', wrapped, eventsAreSuppressed))
@@ -7005,13 +7075,14 @@ function createModelEventDispatcher(definition: BQBModelDefinition) {
   // listeners expect. Broadcast callbacks (broadcastOn/broadcastWith)
   // keep receiving the instance — they are user-supplied functions with
   // their own contract, not property-reading listeners.
-  const toEventPayload = (model: any): any => {
-    const attributes = model?.attributes
+  const toEventPayload = (model: unknown): unknown => {
+    const rec = model && typeof model === 'object' ? model as Record<string, unknown> : null
+    const attributes = rec?.attributes
     if (!attributes || typeof attributes !== 'object') return model
 
     const pk = definition.primaryKey || 'id'
-    const payload: Record<string, unknown> = { ...attributes }
-    if (payload[pk] === undefined && model[pk] !== undefined) payload[pk] = model[pk]
+    const payload: Record<string, unknown> = { ...(attributes as Record<string, unknown>) }
+    if (payload[pk] === undefined && rec![pk] !== undefined) payload[pk] = rec![pk]
     return payload
   }
 
@@ -7030,7 +7101,7 @@ function createModelEventDispatcher(definition: BQBModelDefinition) {
   // catch their own errors. Opt out globally via
   // `STACKS_ORM_EVENT_ERRORS=swallow` for legacy code that hasn't
   // audited its listeners yet.
-  const dispatchEvent = (event: string, data: any): void | Promise<void> => settle(function* () {
+  const dispatchEvent = (event: string, data: unknown): void | Promise<void> => settle(function* () {
     if (eventsAreSuppressed()) return
     try {
       /*
@@ -7044,7 +7115,7 @@ function createModelEventDispatcher(definition: BQBModelDefinition) {
        * has. `wait` is for a dispatcher that does return a promise, which a
        * test double may.
        */
-      yield* wait(modelEvents.dispatch(event as Parameters<typeof modelEvents.dispatch>[0], data) as unknown)
+      yield* wait(modelEvents.dispatch(event as Parameters<typeof modelEvents.dispatch>[0], data as never) as unknown)
     }
     catch (err) {
       console.error(`[ORM] Event '${event}' handler error:`, err)
@@ -7059,13 +7130,13 @@ function createModelEventDispatcher(definition: BQBModelDefinition) {
   // fails on listener error unless STACKS_ORM_EVENT_ERRORS=swallow.
   /** Said once per event: an asynchronous before-listener turns that model's writes into promises. */
   const warnedAsyncBefore = new Set<string>()
-  const dispatchBeforeEvent = (event: string, data: any): boolean | Promise<boolean> => settle(function* () {
+  const dispatchBeforeEvent = (event: string, data: unknown): boolean | Promise<boolean> => settle(function* () {
     if (eventsAreSuppressed()) return true
     try {
       // Collect outcomes because dispatch logs and swallows failures. Explicit
       // cancellation still wins when the swallow opt-out is enabled. The event
       // name is composed from the model at runtime.
-      const answer = modelEvents.dispatchAndCollectInPlace(event as Parameters<typeof modelEvents.dispatchAndCollectInPlace>[0], data)
+      const answer = modelEvents.dispatchAndCollectInPlace(event as Parameters<typeof modelEvents.dispatchAndCollectInPlace>[0], data as never)
 
       if (answer && typeof (answer as { then?: unknown }).then === 'function' && !warnedAsyncBefore.has(event)) {
         // A listener that can cancel the write has to be heard before the
@@ -7110,18 +7181,19 @@ function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['ho
   // websocket layer must not break model saves. Opt in to throw via
   // `STACKS_ORM_BROADCAST_ERRORS=throw` for tests that want to
   // surface mis-wired broadcasts loudly.
-  const broadcastOnFn = (definition as { traits?: { broadcastOn?: (model: any) => string | string[] } }).traits?.broadcastOn
-  const broadcastWithFn = (definition as { traits?: { broadcastWith?: (model: any) => Record<string, unknown> } }).traits?.broadcastWith
+  const broadcastOnFn = (definition as { traits?: { broadcastOn?: (model: OrmInstanceLike) => string | string[] } }).traits?.broadcastOn
+  const broadcastWithFn = (definition as { traits?: { broadcastWith?: (model: OrmInstanceLike) => Record<string, unknown> } }).traits?.broadcastWith
   const broadcastingEnabled = typeof broadcastOnFn === 'function' && typeof broadcastWithFn === 'function'
 
-  const dispatchBroadcast = async (event: string, model: any): Promise<void> => {
+  const dispatchBroadcast = async (event: string, model: unknown): Promise<void> => {
     if (!broadcastingEnabled) return
     if (eventsAreSuppressed()) return
 
     try {
-      const channelsRaw = broadcastOnFn!(model)
+      const instance = (model && typeof model === 'object' ? model : {}) as OrmInstanceLike
+      const channelsRaw = broadcastOnFn!(instance)
       const channels = Array.isArray(channelsRaw) ? channelsRaw : [channelsRaw]
-      const payload = broadcastWithFn!(model)
+      const payload = broadcastWithFn!(instance)
       const realtime = await loadOptionalPackage('@stacksjs/realtime').catch(() => null) as { broadcast?: (channel: string, event: string, data: unknown) => Promise<void> | void } | null
       const broadcast = realtime?.broadcast
       if (typeof broadcast !== 'function') return
@@ -7151,7 +7223,7 @@ function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['ho
   // listeners did, and the write it belongs to stays in place with it. The
   // broadcast is not part of the write: it runs after (see runAfterWrite).
   if (events.includes('create')) {
-    hooks.beforeCreate = (model: any) => settle(function* () {
+    hooks.beforeCreate = (model: unknown) => settle(function* () {
       log.debug(`[orm] Create ${modelName}`, model)
       // `saving` fires for every persist (insert OR update), `creating`
       // for inserts only — Eloquent semantics. Either listener can
@@ -7161,7 +7233,7 @@ function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['ho
       const creatingOk = yield* wait(dispatchBeforeEvent(`${modelName}:creating`, model))
       if (!creatingOk) throw new ModelEventCancelledError(modelName, 'creating')
     })
-    hooks.afterCreate = (model: any) => settle(function* () {
+    hooks.afterCreate = (model: unknown) => settle(function* () {
       // Order: `created` first (specific), then `saved` (general) — same
       // as Eloquent so a `saved` listener can rely on `created` having
       // already fired for the insert path.
@@ -7175,14 +7247,14 @@ function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['ho
   }
 
   if (events.includes('update')) {
-    hooks.beforeUpdate = (model: any) => settle(function* () {
-      log.debug(`[orm] Update ${modelName}#${model?.id ?? 'unknown'}`, model)
+    hooks.beforeUpdate = (model: unknown) => settle(function* () {
+      log.debug(`[orm] Update ${modelName}#${(model as { id?: unknown } | null | undefined)?.id ?? 'unknown'}`, model)
       const savingOk = yield* wait(dispatchBeforeEvent(`${modelName}:saving`, model))
       if (!savingOk) throw new ModelEventCancelledError(modelName, 'saving')
       const updatingOk = yield* wait(dispatchBeforeEvent(`${modelName}:updating`, model))
       if (!updatingOk) throw new ModelEventCancelledError(modelName, 'updating')
     })
-    hooks.afterUpdate = (model: any) => settle(function* () {
+    hooks.afterUpdate = (model: unknown) => settle(function* () {
       const payload = toEventPayload(model)
       yield* wait(dispatchEvent(`${modelName}:updated`, payload))
       yield* wait(dispatchEvent(`${modelName}:saved`, payload))
@@ -7191,12 +7263,12 @@ function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['ho
   }
 
   if (events.includes('delete')) {
-    hooks.beforeDelete = (model: any) => settle(function* () {
-      log.debug(`[orm] Delete ${modelName}#${model?.id ?? 'unknown'}`)
+    hooks.beforeDelete = (model: unknown) => settle(function* () {
+      log.debug(`[orm] Delete ${modelName}#${(model as { id?: unknown } | null | undefined)?.id ?? 'unknown'}`)
       const shouldProceed = yield* wait(dispatchBeforeEvent(`${modelName}:deleting`, model))
       if (!shouldProceed) throw new ModelEventCancelledError(modelName, 'deleting')
     })
-    hooks.afterDelete = (model: any) => settle(function* () {
+    hooks.afterDelete = (model: unknown) => settle(function* () {
       yield* wait(dispatchEvent(`${modelName}:deleted`, toEventPayload(model)))
       if (broadcastingEnabled) runAfterWrite(`Broadcast '${modelName}:deleted'`, () => dispatchBroadcast(`${modelName}:deleted`, model))
     })
@@ -7218,11 +7290,13 @@ function mergeModelHooks(
   }
 
   for (const name of names) {
-    const fns = sets.map(s => s?.[name as keyof NonNullable<BQBModelDefinition['hooks']>]).filter((fn): fn is (...args: any[]) => any => typeof fn === 'function')
+    const fns = sets
+      .map(s => (s as Record<string, unknown> | undefined)?.[name])
+      .filter((fn): fn is (...args: unknown[]) => unknown => typeof fn === 'function')
     if (!fns.length) continue
 
     // One after the other, in place while each answers in place.
-    ;(merged as Record<string, (...args: any[]) => any>)[name] = (...args: any[]) => settle(function* () {
+    ;(merged as Record<string, (...args: unknown[]) => unknown>)[name] = (...args: unknown[]) => settle(function* () {
       for (const fn of fns) yield* wait(fn(...args))
     })
   }
@@ -7283,7 +7357,7 @@ interface SearchableTraitConfig {
    * if both are absent; if neither exists, the declared fields are
    * indexed, or the row minus `hidden` attributes when none are declared.
    */
-  shape?: (model: any) => object | null | undefined | Promise<object | null | undefined>
+  shape?(model: OrmInstanceLike): object | null | undefined | Promise<object | null | undefined>
   /**
    * Batch projection, for a document that needs the database.
    *
@@ -7302,7 +7376,7 @@ interface SearchableTraitConfig {
    * refused loudly rather than silently indexing the wrong document under the
    * wrong id.
    */
-  shapeMany?: (models: any[]) => object[] | Promise<object[]>
+  shapeMany?(models: OrmInstanceLike[]): object[] | Promise<object[]>
   /**
    * Attribute names the model declared `hidden`, resolved by the trait.
    *
@@ -7327,7 +7401,7 @@ interface SearchableTraitConfig {
    * When this returns `false` on save/update, the model is removed from the
    * search index instead of indexed.
    */
-  shouldBeSearchable?: (model: any) => boolean | Promise<boolean>
+  shouldBeSearchable?(model: OrmInstanceLike): boolean | Promise<boolean>
   /**
    * Keep soft-deleted models in the search index with `__soft_deleted: true`
    * instead of removing them, enabling `.withTrashed()` / `.onlyTrashed()`
@@ -7336,14 +7410,14 @@ interface SearchableTraitConfig {
   softDelete?: boolean
 }
 
-function buildTouchesHooks(definition: Record<string, any>): BQBModelDefinition['hooks'] | undefined {
+function buildTouchesHooks(definition: OrmRelationModelDef): BQBModelDefinition['hooks'] | undefined {
   const touches = definition?.touches
   if (!Array.isArray(touches) || touches.length === 0) return undefined
 
   return {
-    afterCreate: (model: any) => touchParents(definition, model),
-    afterUpdate: (model: any) => touchParents(definition, model),
-    afterDelete: (model: any) => touchParents(definition, model),
+    afterCreate: (model: unknown) => touchParents(definition, model as OrmInstanceLike),
+    afterUpdate: (model: unknown) => touchParents(definition, model as OrmInstanceLike),
+    afterDelete: (model: unknown) => touchParents(definition, model as OrmInstanceLike),
   }
 }
 
@@ -7386,14 +7460,14 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
    *      supported for back-compat
    *   3. the declared fields (`searchDocumentFromRow`), never the raw row
    */
-  async function projectDocument(model: any): Promise<Record<string, unknown> | null | undefined> {
+  async function projectDocument(model: unknown): Promise<Record<string, unknown> | null | undefined> {
     // A single save goes through the batch projector too, as a batch of one, so
     // a model that defines `shapeMany` indexes the same document on save as it
     // does on a rebuild. Two projections for one model is how the index quietly
     // disagrees with itself depending on which path last wrote a row.
     if (typeof searchConfig.shapeMany === 'function') {
       try {
-        const [doc] = await projectDocumentsFromTrait([model], searchConfig)
+        const [doc] = await projectDocumentsFromTrait([model as OrmInstanceLike], searchConfig)
         return doc
       }
       catch (err) {
@@ -7412,7 +7486,7 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
 
     // The instance hook, or the shared default projection. Never the raw row:
     // that is how hidden columns reached the index (stacksjs/stacks#2955).
-    return projectDocumentFromTrait(wrapModelInstance(model), searchConfig)
+    return projectDocumentFromTrait(model && typeof model === 'object' ? wrapModelInstance(model) : model, searchConfig)
   }
 
   /**
@@ -7422,10 +7496,10 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
    * roll the user write back). When inline runs throw, log a warn
    * for diagnostic visibility.
    */
-  const syncDocument = async (model: any) => {
+  const syncDocument = async (model: unknown) => {
     if (eventsAreSuppressed() || searchSyncIsSuppressed()) return
 
-    const wrapped = wrapModelInstance(model)
+    const wrapped = (model && typeof model === 'object' ? wrapModelInstance(model) : {}) as OrmInstanceLike
 
     if (typeof searchConfig.shouldBeSearchable === 'function') {
       const searchable = await searchConfig.shouldBeSearchable(wrapped)
@@ -7445,7 +7519,7 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
 
     if (config.queueable) {
       try {
-        const { Jobs } = await loadOptionalPackage('@stacksjs/queue')
+        const { Jobs } = await loadOptionalPackage<QueueOptionalModule>('@stacksjs/queue')
         await Jobs.dispatch('SyncSearchIndexJob', { index: indexName, op: 'upsert', doc, ...(config.schema ? { schema: config.schema } : {}) })
       }
       catch (err) {
@@ -7459,18 +7533,19 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
     await indexInline(indexName, doc, definition.name, config)
   }
 
-  const removeDocument = async (model: any) => {
+  const removeDocument = async (model: unknown) => {
     if (eventsAreSuppressed() || searchSyncIsSuppressed()) return
 
     const pk = definition.primaryKey || 'id'
-    const rawId = model?.[pk] ?? model?._attributes?.[pk] ?? model?.id ?? model?._attributes?.id
+    const rec = model && typeof model === 'object' ? model as OrmInstanceLike : null
+    const rawId = rec?.[pk] ?? rec?._attributes?.[pk] ?? rec?.id ?? rec?._attributes?.id
     if (rawId == null) return
 
     const docId = normalizeSearchDocumentId(rawId)
 
     if (config.queueable) {
       try {
-        const { Jobs } = await loadOptionalPackage('@stacksjs/queue')
+        const { Jobs } = await loadOptionalPackage<QueueOptionalModule>('@stacksjs/queue')
         await Jobs.dispatch('SyncSearchIndexJob', { index: indexName, op: 'delete', id: docId })
       }
       catch (err) {
@@ -7484,7 +7559,7 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
     await removeInline(indexName, docId, definition.name)
   }
 
-  const handleDelete = async (model: any) => {
+  const handleDelete = async (model: unknown) => {
     if (searchConfig.softDelete && wasMarkedDeleted(model)) {
       await syncDocument(model)
       return
@@ -7498,9 +7573,9 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
   // has its row without waiting for a network call. `modelWorkSettled()`
   // waits for it where the result matters.
   return {
-    afterCreate: (model: any) => runAfterWrite(`Search index update for ${definition.name}`, () => syncDocument(model)),
-    afterUpdate: (model: any) => runAfterWrite(`Search index update for ${definition.name}`, () => syncDocument(model)),
-    afterDelete: (model: any) => runAfterWrite(`Search index removal for ${definition.name}`, () => handleDelete(model)),
+    afterCreate: (model: unknown) => runAfterWrite(`Search index update for ${definition.name}`, () => syncDocument(model)),
+    afterUpdate: (model: unknown) => runAfterWrite(`Search index update for ${definition.name}`, () => syncDocument(model)),
+    afterDelete: (model: unknown) => runAfterWrite(`Search index removal for ${definition.name}`, () => handleDelete(model)),
   }
 }
 
@@ -7566,7 +7641,7 @@ export function resetDeclaredSearchIndexes(): void {
 
 async function indexInline(indexName: string, doc: Record<string, unknown>, modelName: string, config?: SearchableTraitConfig): Promise<void> {
   try {
-    const { useSearchEngine } = await loadOptionalPackage('@stacksjs/search-engine')
+    const { useSearchEngine } = await loadOptionalPackage<SearchEngineOptionalModule>('@stacksjs/search-engine')
     const engine = useSearchEngine()
     if (config) await ensureSearchIndex(engine, indexName, config)
     await engine.addDocument(indexName, doc)
@@ -7597,7 +7672,7 @@ export function normalizeSearchDocumentId(id: unknown): string | number {
 
 async function removeInline(indexName: string, id: string | number, modelName: string): Promise<void> {
   try {
-    const { useSearchEngine } = await loadOptionalPackage('@stacksjs/search-engine')
+    const { useSearchEngine } = await loadOptionalPackage<SearchEngineOptionalModule>('@stacksjs/search-engine')
     await useSearchEngine().deleteDocument(indexName, id as number)
   }
   catch (err) {
@@ -7666,8 +7741,9 @@ function softDeleteOptionsOf(definition: BQBModelDefinition): ReturnType<typeof 
 /** What `deleted_at` held when a delete of the instance began. */
 const deletedAtBefore = new WeakMap<object, unknown>()
 
-function deletedAtOf(model: any): unknown {
-  return (model?._attributes ?? model)?.deleted_at ?? null
+function deletedAtOf(model: unknown): unknown {
+  const rec = model && typeof model === 'object' ? model as OrmInstanceLike : null
+  return (rec?._attributes ?? rec)?.deleted_at ?? null
 }
 
 /**
@@ -7675,9 +7751,10 @@ function deletedAtOf(model: any): unknown {
  * `deleted_at` alone cannot say: purging a row that was already in the trash
  * leaves the column set on the instance as well.
  */
-function wasMarkedDeleted(model: any): boolean {
+function wasMarkedDeleted(model: unknown): boolean {
   const now = deletedAtOf(model)
-  return now != null && model?._exists !== false && now !== deletedAtBefore.get(model)
+  const rec = model && typeof model === 'object' ? model as OrmInstanceLike : null
+  return now != null && rec != null && rec._exists !== false && now !== deletedAtBefore.get(rec)
 }
 
 /**
@@ -7691,16 +7768,18 @@ function buildSoftDeleteHooks(definition: BQBModelDefinition): BQBModelDefinitio
 
   const pk = definition.primaryKey || 'id'
   return {
-    beforeDelete: (model: any) => {
-      deletedAtBefore.set(model, deletedAtOf(model))
+    beforeDelete: (model: unknown) => {
+      if (model && typeof model === 'object')
+        deletedAtBefore.set(model, deletedAtOf(model))
     },
     ...(options.cascade?.length
       ? {
-          afterDelete: (model: any) => {
-            const id = model?._attributes?.[pk] ?? model?.[pk]
+          afterDelete: (model: unknown) => {
+            const rec = model && typeof model === 'object' ? model as OrmInstanceLike : null
+            const id = rec?._attributes?.[pk] ?? rec?.[pk]
             if (id == null || !wasMarkedDeleted(model)) return
 
-            return cascadeSoftDelete(definition as unknown as Parameters<typeof cascadeSoftDelete>[0], options, id, 'softDelete')
+            return cascadeSoftDelete(definition as unknown as Parameters<typeof cascadeSoftDelete>[0], options, id as number | string, 'softDelete')
           },
         }
       : {}),
@@ -7747,14 +7826,14 @@ export interface ModelLifecycle {
     write: (columns: Record<string, unknown>) => Promise<Record<string, unknown> | null>,
   ) => Promise<boolean>
   /** Rows read outside the model, as instances its hooks can take. */
-  hydrate: (rows: readonly Record<string, unknown>[]) => any[]
+  hydrate: (rows: readonly Record<string, unknown>[]) => OrmInstanceLike[]
   /**
    * Run `write` between the delete hooks of `rows`, and answer with how many
    * rows it changed. `write` is given the `deleted_at` to store when marking.
    */
-  remove: (rows: readonly any[], options: { mark: boolean, at?: string }, write: (at: string) => unknown) => Promise<number>
+  remove: (rows: readonly OrmInstanceLike[], options: { mark: boolean, at?: string }, write: (at: string) => unknown) => Promise<number>
   /** Run `write` between the restore hooks of `row`. `false` when a listener cancelled it. */
-  restore: <T>(row: any, write: () => T) => Promise<Awaited<T> | false>
+  restore: <T>(row: OrmInstanceLike, write: () => T) => Promise<Awaited<T> | false>
 }
 
 function lifecycleOf(definition: unknown): ModelLifecycle {
@@ -7767,17 +7846,17 @@ function lifecycleOf(definition: unknown): ModelLifecycle {
  * `Model.make(row)` is for a record that is not stored yet, whose `save()`
  * validates every field and inserts it.
  */
-export function hydrateRow<TModel extends { find: (..._args: any[]) => unknown, getDefinition: () => unknown }>(
+export function hydrateRow<TModel extends { find: (..._args: never[]) => unknown, getDefinition: () => unknown }>(
   model: TModel,
   row: Record<string, unknown>,
 ): NonNullable<Awaited<ReturnType<TModel['find']>>> {
-  return lifecycleOf(model.getDefinition()).hydrate([row])[0]
+  return lifecycleOf(model.getDefinition()).hydrate([row])[0] as NonNullable<Awaited<ReturnType<TModel['find']>>>
 }
 
 function createModelLifecycle(
   definition: BQBModelDefinition,
   hooks: BQBModelDefinition['hooks'] | undefined,
-  model: () => Record<string, any>,
+  model: () => StaticModelTarget,
   buildInstance: () => WrappedModelInstance,
 ): ModelLifecycle {
   const pk = definition.primaryKey || 'id'
@@ -7792,7 +7871,7 @@ function createModelLifecycle(
 
     const indexName = searchConfig.index ?? definition.table ?? snakeCase(`${definition.name}s`)
     runAfterWrite(`Search index restore for ${definition.name}#${id}`, async () => {
-      const row = await model().query().withTrashed().where(pk, id).first()
+      const row = await model().query!().withTrashed().where(pk, id).first()
       if (!row) return
 
       const wanted = typeof searchConfig.shouldBeSearchable !== 'function' || await searchConfig.shouldBeSearchable(row)
@@ -7806,7 +7885,7 @@ function createModelLifecycle(
   const cast = (row: Record<string, unknown>, direction: 'get' | 'set'): Record<string, unknown> =>
     casts ? castAttributes(row, casts, direction) : row
   const versionColumn = resolveOptimisticLockingConfig(definition.traits as Record<string, unknown> | undefined)?.column
-  const encryptedAttributes = collectEncryptedAttributes(definition as { attributes?: Record<string, any> })
+  const encryptedAttributes = collectEncryptedAttributes(definition as { attributes?: Record<string, unknown> })
   const sensitive = new Set(sensitiveAttributes(definition).map(toColumnName))
   const audited = (): boolean => waitsForTransactionalAudit(definition as unknown as MutableModelDefinition)
 
@@ -7854,7 +7933,7 @@ function createModelLifecycle(
       row._attributes = { ...stored, ...safe }
       row._exists = true
       const before = { ...row._attributes }
-      await hooks?.afterCreate?.(row as any)
+      await hooks?.afterCreate?.(row as never)
       const touched = Object.entries(row._attributes).some(([column, value]) => value !== before[column])
       row._original = { ...row._attributes }
       return { stored, touched }
@@ -7867,7 +7946,7 @@ function createModelLifecycle(
       await decryptAttrsInPlace(target, encryptedAttributes, encryptionSource(definition))
       // Wrapped here, so it is cast once: the observers would wrap a bare
       // instance again and cast values that were cast already.
-      const row = wrapModelInstance(target as WrappedModelInstance & object, casts) as any
+      const row = wrapModelInstance(target as WrappedModelInstance & object, casts)
       target._original = { ...target._attributes }
       // Only what differs, so an equal object or date does not count as changed.
       const assign = (values: Record<string, unknown>): string[] => Object.keys(values).filter((column) => {
@@ -7890,7 +7969,7 @@ function createModelLifecycle(
       }
 
       await observed('saving', 'updating')
-      await hooks?.beforeUpdate?.(row, data)
+      await hooks?.beforeUpdate?.(row as never, data)
       const columns = columnsAfterHooks(target, changes, data)
       const written = await write(await encryptWritePayload(definition, columns))
       if (!written) return false
@@ -7901,7 +7980,7 @@ function createModelLifecycle(
       assign({ ...cast({ ...written, ...columns }, 'get'), ...unreadable })
       persistedChangesByTarget.set(target, computeDirtyAttributes(target))
       await observed('updated', 'saved')
-      await hooks?.afterUpdate?.(row)
+      await hooks?.afterUpdate?.(row as never)
       target._original = { ...target._attributes }
       return true
     }),
@@ -7912,30 +7991,30 @@ function createModelLifecycle(
       inTransaction((mark && cascadesInTransaction(definition)) || audited(), async () => {
         // Every beforeDelete runs before anything is written, so one that
         // cancels stops the whole delete, as the builder's own does.
-        for (const row of rows) await hooks?.beforeDelete?.(row)
+        for (const row of rows) await hooks?.beforeDelete?.(row as never)
         const written = await write(at)
         const changed = typeof written === 'boolean' ? Number(written) : mutationCount(written)
         if (changed === 0) return 0
 
         for (const row of rows) {
-          if (mark) row._attributes.deleted_at = at
+          if (mark && row._attributes) row._attributes.deleted_at = at
           else row._exists = false
-          await hooks?.afterDelete?.(row)
+          await hooks?.afterDelete?.(row as never)
         }
 
         return changed
       }),
 
-    restore: async <T>(row: any, write: () => T): Promise<Awaited<T> | false> => {
-      const id = row?._attributes?.[pk] ?? row?.[pk]
+    restore: async <T>(row: OrmInstanceLike, write: () => T): Promise<Awaited<T> | false> => {
+      const id = (row?._attributes?.[pk] ?? row?.[pk]) as number | string
       if (!await runObserverHook(definition, 'restoring', row, eventsAreSuppressed)) return false
       if (events && !await events.dispatchBeforeEvent(`${events.modelName}:restoring`, events.toEventPayload(row))) return false
 
-      const out: Awaited<T> = await inTransaction(cascadesInTransaction(definition), async (): Promise<any> => {
+      const out: Awaited<T> = await inTransaction(cascadesInTransaction(definition), async (): Promise<Awaited<T>> => {
         const written = await write()
         if (softDeletes?.cascade?.length && written !== false)
           await cascadeSoftDelete(definition as unknown as Parameters<typeof cascadeSoftDelete>[0], softDeletes, id, 'restore')
-        return written
+        return written as Awaited<T>
       })
       if (out === false) return false
 
@@ -7977,7 +8056,7 @@ function applySoftDeletes(
   // listener on `user:deleted` heard nothing from `User.delete(id)`, and both
   // answered `true` for an id that matched no row.
   const softDeleteFn = async (id: number | string): Promise<boolean> => {
-    const row = await withoutRetrievedObserver(() => (baseModel.query as () => any)().where(pk, id).first())
+    const row = await withoutRetrievedObserver(() => (baseModel.query as () => DynamicQueryBuilder)().where(pk, id).first())
     if (!row) return false
 
     try {
@@ -7994,7 +8073,7 @@ function applySoftDeletes(
     const row = await trashedRow(id)
     if (!row) return false
 
-    return await lifecycle.restore(row, () => helpers.restore(id)) !== false
+    return await lifecycle.restore(row as OrmInstanceLike, () => helpers.restore(id)) !== false
   }
 
   const forceDeleteFn = async (id: number | string): Promise<boolean> => {

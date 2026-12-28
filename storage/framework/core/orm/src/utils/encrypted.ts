@@ -447,13 +447,13 @@ export async function decryptRowForRead(
  * ```
  */
 export function collectEncryptedAttributes(
-  definition: { attributes?: Record<string, { encrypted?: boolean } & Record<string, unknown>> },
+  definition: { attributes?: Readonly<Record<string, unknown>> },
 ): string[] {
   const attrs = definition.attributes
   if (!attrs || typeof attrs !== 'object') return []
   const out: string[] = []
   for (const [name, def] of Object.entries(attrs)) {
-    if (def && typeof def === 'object' && (def.encrypted === true || def.sensitive === true)) out.push(name)
+    if (def && typeof def === 'object' && ((def as { encrypted?: unknown }).encrypted === true || (def as { sensitive?: unknown }).sensitive === true)) out.push(name)
   }
   return out
 }
