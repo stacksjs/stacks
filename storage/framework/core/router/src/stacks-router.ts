@@ -3832,6 +3832,18 @@ export function provideActions(loaders: Record<string, () => Promise<{ default?:
   loadActionRuntimeModule().provideActions(loaders)
 }
 
+export async function provideValidators(loaders: Record<string, () => Promise<{ default?: unknown }>>): Promise<void> {
+  const { resolver } = await (await import('./custom-validator-loader')).loadCustomValidatorModules()
+  resolver.provideValidators(loaders)
+}
+
+export async function provideValidatorAliases(
+  sources: ReadonlyArray<Record<string, string> | (() => Promise<{ default?: Record<string, unknown> } | Record<string, unknown>>)>,
+): Promise<void> {
+  const { resolver } = await (await import('./custom-validator-loader')).loadCustomValidatorModules()
+  resolver.provideValidatorAliases(sources)
+}
+
 export function resolveActionHandler(handlerPath: string): Promise<(request: RequestInstance) => Response | Promise<Response>> {
   return loadActionRuntimeModule().resolveActionHandler(handlerPath)
 }

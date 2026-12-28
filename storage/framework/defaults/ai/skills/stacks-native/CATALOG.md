@@ -780,18 +780,19 @@ router exports: isUnmatchedRouteResponse, listNamedRoutes, listRedirectRoutes, l
 router exports: loadMiddlewareHandlers, loadRoutes, localePrefixFromRequest, localizedLocation, matchesAccessPath, mountedDefaultRouteBundles
 router exports: normalizeCacheQuery, normalizeDeprecation, normalizeRequestPath, normalizeVersionPrefix, normalizedAppUrl, objectStorageHealthProbe
 router exports: onRouteMatched, parseBoundedJson, parseJsonText, parseRouteParamBindings, parseStrictIntegerParam, parseStrictQuery, passwordProtection
-router exports: peerSocket, provideActions, provideMiddleware, queueHealthComponent, queueHealthProbe, quotedJsonStringBytes, rateLimit, rateLimitScale
-router exports: rateLimitStatus, readJsonBody, readRouteCache, readTextBody, redirect, refuse, registerHealthProbe, registerPeerSource, registerRouteModelColumn
-router exports: registeredHealthProbes, renderRouterRefusalResponse, request, requiresPasswordProtection, resetBootHooks, resetHealthProbes
-router exports: resetN1DetectionConfig, resetPasswordProtection, resetRateLimiters, resetRouterIdempotencyStore, resetSharedRateLimitStorage, resetShutdownHooks
-router exports: resolveActionHandler, resolveActionValidations, resolveDashboardAccess, resolveRouteModel, resolveSafeRequestId, response, route
-router exports: routeModelBindings, routeParams, runBootHooks, runDeferredCallbacks, runHealthProbes, runShutdownHooks, runWithCspNonce, runWithDeferredScope
-router exports: runWithQueryTracking, runWithRequest, safePathParam, sanitizePathParam, scaledLimit, seeOther, serializeRouteManifest, serve, serverResponse
-router exports: setCurrentRequest, setRouteModelFallback, setUrlDefaults, setValidationResponse, sharedRateLimitStorage, signUrl, signedUrl, sse
-router exports: stampHtmlCspNonces, stream, streamDownload, streamJson, streamResponse, temporarySignedRoute, trackDeferredPromise, trackQuery, trustedProxies
-router exports: unregisterHealthProbe, url, useRateLimitStorage, validateActionPayload, validateCachePolicy, verifyScopedBinding, verifySignedUrl
-router exports: verifySignedUrlMiddleware, wantsHtml, warnOnMultipleRouterInstances, withCachePolicy, withDeprecationHeaders, withPasswordProtection
-router exports: withPreloadHints, withRouteAdmission, withTraceId, withoutDefer, wrapAction, writeRouteCache
+router exports: peerSocket, provideActions, provideMiddleware, provideValidatorAliases, provideValidators, queueHealthComponent, queueHealthProbe
+router exports: quotedJsonStringBytes, rateLimit, rateLimitScale, rateLimitStatus, readJsonBody, readRouteCache, readTextBody, redirect, refuse
+router exports: registerHealthProbe, registerPeerSource, registerRouteModelColumn, registeredHealthProbes, renderRouterRefusalResponse, request
+router exports: requiresPasswordProtection, resetBootHooks, resetHealthProbes, resetN1DetectionConfig, resetPasswordProtection, resetRateLimiters
+router exports: resetRouterIdempotencyStore, resetSharedRateLimitStorage, resetShutdownHooks, resolveActionHandler, resolveActionValidations
+router exports: resolveDashboardAccess, resolveRouteModel, resolveSafeRequestId, response, route, routeModelBindings, routeParams, runBootHooks
+router exports: runDeferredCallbacks, runHealthProbes, runShutdownHooks, runWithCspNonce, runWithDeferredScope, runWithQueryTracking, runWithRequest
+router exports: safePathParam, sanitizePathParam, scaledLimit, seeOther, serializeRouteManifest, serve, serverResponse, setCurrentRequest, setRouteModelFallback
+router exports: setUrlDefaults, setValidationResponse, sharedRateLimitStorage, signUrl, signedUrl, sse, stampHtmlCspNonces, stream, streamDownload, streamJson
+router exports: streamResponse, temporarySignedRoute, trackDeferredPromise, trackQuery, trustedProxies, unregisterHealthProbe, url, useRateLimitStorage
+router exports: validateActionPayload, validateCachePolicy, verifyScopedBinding, verifySignedUrl, verifySignedUrlMiddleware, wantsHtml
+router exports: warnOnMultipleRouterInstances, withCachePolicy, withDeprecationHeaders, withPasswordProtection, withPreloadHints, withRouteAdmission
+router exports: withTraceId, withoutDefer, wrapAction, writeRouteCache
 router modules: api-shape, body, cache-control, csp, csrf, dashboard-access, defer, early-hints, encrypted-session-store, error-handler, form-response, health
 router modules: http-middleware, idempotency-claim, json, middleware, password-protection, path-sanitize, peer-socket, query, rate-limit, refuse
 router modules: request-augmentation, request-context, response-helpers, route-cache, route-loader, route-model-binding, route-observer, security-headers

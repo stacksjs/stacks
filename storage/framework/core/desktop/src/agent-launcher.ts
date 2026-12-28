@@ -279,16 +279,13 @@ export async function stacksAgentHandler(options: StacksAgentHandlerOptions): Pr
     }
   }
 
-  const { provideActions, provideMiddleware, route, serverResponse } = await import('@stacksjs/router')
+  const { provideActions, provideMiddleware, provideValidatorAliases, provideValidators, route, serverResponse } = await import('@stacksjs/router')
   if (options.actions) provideActions(options.actions)
   if (options.middleware) provideMiddleware(options.middleware)
-  const hasValidators = Boolean(options.validators && Object.keys(options.validators).length)
-  const hasValidatorAliases = Boolean(options.validatorAliases?.length)
-  if (hasValidators || hasValidatorAliases) {
-    const { provideValidatorAliases, provideValidators } = await import('@stacksjs/validation/validator-resolver')
-    if (hasValidators) provideValidators(options.validators!)
-    if (hasValidatorAliases) provideValidatorAliases(options.validatorAliases!)
-  }
+  if (options.validators && Object.keys(options.validators).length)
+    await provideValidators(options.validators)
+  if (options.validatorAliases?.length)
+    await provideValidatorAliases(options.validatorAliases)
 
   const module = options.entry ? await options.entry() as { default?: unknown } : undefined
   if (typeof module?.default === 'function') return module.default as AgentHandler
