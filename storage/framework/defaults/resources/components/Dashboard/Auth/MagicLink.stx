@@ -7,6 +7,7 @@ const authI18n = await resolveAuthI18n($props.locale)
 export const ssrLocale = authI18n.locale
 export const ssrAuth = authI18n.messages
 export const ssrLoginHref = localizeAuthHref('/login', authI18n.localePrefix)
+defineClientPayload({ ssrAuth, ssrLoginHref })
 </script>
 <script client>
 import type { AuthMessageKey } from '../../../../functions/auth-i18n'
