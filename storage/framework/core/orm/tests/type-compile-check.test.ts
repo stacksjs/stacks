@@ -451,12 +451,12 @@ describe('RequestInstance<TFields> is generic with model-aware narrowing', () =>
     // The interface header is now wrapped across multiple lines and
     // takes a second TParams generic for typed path params; match
     // the structure tolerantly.
-    expect(content).toMatch(/interface RequestInstance<\s*TFields extends Record<string, any>/)
+    expect(content).toMatch(/interface RequestInstance<\s*TFields extends object/)
   })
 
-  test('TFields defaults to Record<string, any> for backward compatibility', () => {
+  test('TFields defaults to Record<string, unknown> for backward compatibility', () => {
     const content = readFileSync(requestFile, 'utf-8')
-    expect(content).toContain('= Record<string, any>>')
+    expect(content).toContain('= Record<string, unknown>')
   })
 
   /*
@@ -471,12 +471,12 @@ describe('RequestInstance<TFields> is generic with model-aware narrowing', () =>
    */
   test('get() narrows the key across fields AND path params', () => {
     const content = readFileSync(requestFile, 'utf-8')
-    expect(content).toContain('get<K extends keyof TInput<TFields, TParams> & string>(key: K')
+    expect(content).toContain('get<K extends KnownInputKeys<TFields, TParams>>(key: K')
   })
 
   test('input() narrows the key across fields AND path params', () => {
     const content = readFileSync(requestFile, 'utf-8')
-    expect(content).toContain('input<K extends keyof TInput<TFields, TParams> & string>(key: K')
+    expect(content).toContain('input<K extends KnownInputKeys<TFields, TParams>>(key: K')
   })
 
   test('validate() returns Promise<TFields>', () => {
@@ -496,7 +496,7 @@ describe('RequestInstance<TFields> is generic with model-aware narrowing', () =>
 
   test('keys() returns model field names', () => {
     const content = readFileSync(requestFile, 'utf-8')
-    expect(content).toContain('keys: () => (keyof TFields & string)[]')
+    expect(content).toContain('keys: () => [keyof TFields & string] extends [never] ? string[] : (keyof TFields & string)[]')
   })
 
   test('file methods are NOT narrowed (independent of model)', () => {

@@ -114,7 +114,7 @@ function registrationRequest(email: string, remember?: unknown): any {
 function refreshRequest(refreshToken: string): any {
   return {
     get: (key: string) => key === 'refresh_token' ? refreshToken : undefined,
-    validate: async () => {},
+    validate: async () => ({ refresh_token: refreshToken }),
   }
 }
 

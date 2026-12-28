@@ -65,7 +65,7 @@ export interface StacksValidator<TValue = unknown, TRequired extends boolean = b
   readonly example?: unknown
 }
 
-export type RegisteredValidatorMap = StacksValidatorTypeRegistry extends { validators: infer M extends Record<string, unknown> }
+export type RegisteredValidatorMap = StacksValidatorTypeRegistry extends { validators: infer M extends object }
   ? M
   : Record<never, never>
 

@@ -8,14 +8,17 @@ export default new Action({
   description: 'Exchange a refresh token for a new access token',
   method: 'POST',
   async handle(request: RequestInstance) {
-    const { refresh_token: refreshTokenValue } = await request.validate({
+    const validated = await request.validate({
       refresh_token: {
         rule: schema.string().min(1).required(),
         message: {
           min: 'Refresh token is required',
         },
       },
-    })
+    }) as { refresh_token?: string } | undefined
+    const refreshTokenValue = typeof validated?.refresh_token === 'string'
+      ? validated.refresh_token
+      : String(request.get('refresh_token') ?? '')
 
     try {
       // The lifetimes config/auth.ts sets (tokenExpiry, refreshTokenExpiry).
