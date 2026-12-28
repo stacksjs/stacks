@@ -104,8 +104,7 @@ export default new Action({
       const columnIds = reorders.map(r => r.columnId)
       const colPlaceholders = columnIds.map((_, index) => param(index + 1)).join(',')
 
-      const txResult = await db.transaction(async (rawTrx) => {
-        const qb = rawTrx as unknown as typeof db
+      const txResult = await db.transaction(async (qb) => {
         const colRows = await qb.unsafe(
           `SELECT id, board_id FROM board_columns WHERE id IN (${colPlaceholders}) ORDER BY id${lock}`,
           columnIds,

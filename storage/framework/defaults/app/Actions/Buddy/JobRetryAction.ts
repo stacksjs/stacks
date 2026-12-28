@@ -20,8 +20,7 @@ export default new Action({
       const { db } = await import('@stacksjs/database/runtime')
       const now = Math.floor(Date.now() / 1000)
 
-      const retried = await db.transaction(async (rawTrx) => {
-        const trx = rawTrx as unknown as typeof db
+      const retried = await db.transaction(async (trx) => {
         const failed = await trx.selectFrom('failed_jobs').selectAll().where('id', '=', Number(rawId)).executeTakeFirst()
         if (!failed)
           return false

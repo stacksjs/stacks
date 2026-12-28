@@ -132,12 +132,7 @@ export async function register(
   // read back inside the trx rather than via insertGetId/RETURNING:
   // insertGetId escapes the transaction's connection, and MySQL has
   // no INSERT...RETURNING.
-  const userId = await db.transaction(async (rawTrx) => {
-    // The transaction callback receives bun-query-builder's raw `QueryBuilder<DB>`,
-    // which marks chained fluent methods like `selectAll` as optional. We mirror
-    // the typing of the top-level `db` proxy so chained calls type-check the same way.
-    const trx = rawTrx as unknown as typeof db
-
+  const userId = await db.transaction(async (trx) => {
     const sql = sqlHelpers(getDatabaseDialect())
     const existing = await trx.unsafe(
       `SELECT id FROM users WHERE LOWER(email) = ${sql.param(1)} LIMIT 1`,

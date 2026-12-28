@@ -1,6 +1,5 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database/runtime'
 import { isUniqueViolation, transaction } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError } from '../dashboard-response'
@@ -23,8 +22,7 @@ export default new Action({
       return response.json({ message: input.message }, 422)
 
     try {
-      const result = await transaction(async (rawTrx) => {
-        const trx = rawTrx as unknown as typeof db
+      const result = await transaction(async (trx) => {
         if (!await rowExists('authors', id, trx))
           return { kind: 'not-found' } as const
 

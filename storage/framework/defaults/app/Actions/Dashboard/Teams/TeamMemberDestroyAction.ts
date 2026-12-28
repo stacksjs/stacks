@@ -24,8 +24,7 @@ export default new Action({
     let result: Response | null
     let removed: { userId: number, role: string } | null = null
     try {
-      result = await db.transaction(async (rawTrx) => {
-        const trx = rawTrx as unknown as typeof db
+      result = await db.transaction(async (trx) => {
         const member = await trx
           .selectFrom('team_members')
           .where('id', '=', memberId)

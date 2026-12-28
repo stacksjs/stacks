@@ -58,8 +58,7 @@ export default new Action({
       const dialect = getDatabaseDialect()
       const { param } = sqlHelpers(dialect)
       const lock = dialect === 'sqlite' ? '' : ' FOR UPDATE'
-      return await db.transaction(async (rawTrx) => {
-        const qb = rawTrx as unknown as typeof db
+      return await db.transaction(async (qb) => {
         const cards = await qb.unsafe(`SELECT id FROM cards WHERE id = ${param(1)}${lock}`, [cardId]).execute() as Array<{ id: number }>
         if (!cards.length)
           return kanbanError('Card not found.', 404)

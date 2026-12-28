@@ -130,13 +130,10 @@ export const localLogsProvider: DashboardLogsProvider = {
     }
 
     const [countRow, typeRows, sourceRows, projectRows] = await Promise.all([
-      filteredLogs().select(db.fn.count('id').as('count'))
-        .executeTakeFirst() as unknown as { count: number | string } | undefined,
-      filteredLogs().select(['type', db.fn.count('id').as('count')])
-        .groupBy('type')
-        .execute() as unknown as Array<{ type: string, count: number | string }>,
-      db.selectFrom('logs').select('source').distinct().orderBy('source', 'asc').limit(100).execute() as unknown as Array<{ source: string }>,
-      db.selectFrom('logs').select('project').distinct().orderBy('project', 'asc').limit(500).execute() as unknown as Array<{ project: string }>,
+      filteredLogs().select(db.fn.count('id').as('count')).executeTakeFirst(),
+      filteredLogs().select(['type', db.fn.count('id').as('count')]).groupBy('type').execute(),
+      db.selectFrom('logs').select('source').distinct().orderBy('source', 'asc').limit(100).execute(),
+      db.selectFrom('logs').select('project').distinct().orderBy('project', 'asc').limit(500).execute(),
     ])
 
     const total = Number(countRow?.count || 0)

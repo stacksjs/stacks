@@ -77,8 +77,7 @@ export default new Action({
       // Sync: drop all current pivot rows for this card, insert the
       // new set. Cheaper than diffing for the typical "user picked a
       // few labels" use case (single-digit label counts per card).
-      await db.transaction(async (rawTrx) => {
-        const qb = rawTrx as unknown as typeof db
+      await db.transaction(async (qb) => {
         await qb.deleteFrom('card_labels').where('card_id', '=', cardId).execute()
         if (uniqueLabelIds.length > 0) {
           const rows = uniqueLabelIds.map(labelId => ({ card_id: cardId, label_id: labelId }))

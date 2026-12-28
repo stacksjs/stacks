@@ -128,8 +128,7 @@ export default new Action({
       return line.unitPrice === Number(original.unit_price) ? [] : [{ line, original }]
     })
     if (changed.length) {
-      await db.transaction(async (rawTx) => {
-        const tx = rawTx as unknown as typeof db
+      await db.transaction(async (tx) => {
         // Match cart edits' lock order and leave converted carts untouched.
         const current = await lockRow(tx, 'carts', { id: cart.id, session_token: token, status: 'active' })
         if (!current)

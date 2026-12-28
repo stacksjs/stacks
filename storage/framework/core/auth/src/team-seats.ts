@@ -1,3 +1,4 @@
+import type { DatabaseExecutor } from '@stacksjs/database/runtime'
 import { db, parseSqlDateTime } from '@stacksjs/database/runtime'
 import { verifyHash } from '@stacksjs/security'
 import { teamsConfig } from './team-roles'
@@ -32,33 +33,21 @@ function timestampMs(value: unknown): number {
   return parseSqlDateTime(value)?.getTime() ?? Number.NaN
 }
 
-interface TeamSeatSelectBuilder {
-  where: (column: string, op: string, value: unknown) => TeamSeatSelectBuilder
-  select: (columns: string[]) => TeamSeatSelectBuilder
-  execute: () => Promise<Array<Record<string, unknown>>>
-  executeTakeFirst: () => Promise<Record<string, unknown> | undefined>
-}
-
-interface TeamSeatQueryConnection {
-  selectFrom: (table: string) => TeamSeatSelectBuilder
-}
-
 /**
  * How many of a team's seats are taken, and its limit.
  *
  * `excludeInvitationId` leaves one pending invitation out of the count: the one
  * being accepted, whose seat becomes the new member's.
  */
-export async function teamSeatUsage(teamId: number, connection: typeof db = db, options: { excludeInvitationId?: number } = {}): Promise<TeamSeatUsage> {
-  const conn = connection as unknown as TeamSeatQueryConnection
+export async function teamSeatUsage(teamId: number, connection: DatabaseExecutor = db, options: { excludeInvitationId?: number } = {}): Promise<TeamSeatUsage> {
   const [members, invitations] = await Promise.all([
-    conn
+    connection
       .selectFrom('team_members')
       .where('team_id', '=', teamId)
       .where('status', '=', 'active')
       .select(['id'])
       .execute(),
-    conn
+    connection
       .selectFrom('team_invitations')
       .where('team_id', '=', teamId)
       .where('status', '=', 'pending')
@@ -84,7 +73,7 @@ export async function teamSeatUsage(teamId: number, connection: typeof db = db, 
  * would take the team past `config.auth.teams.seatLimit`. Called by the
  * invite and accept actions inside their transactions.
  */
-export async function assertTeamSeatAvailable(teamId: number, connection: typeof db = db, options: { excludeInvitationId?: number } = {}): Promise<TeamSeatUsage> {
+export async function assertTeamSeatAvailable(teamId: number, connection: DatabaseExecutor = db, options: { excludeInvitationId?: number } = {}): Promise<TeamSeatUsage> {
   const usage = await teamSeatUsage(teamId, connection, options)
   if (usage.limit !== null && usage.used + 1 > usage.limit)
     throw new TeamSeatLimitError(usage)
@@ -104,9 +93,9 @@ export async function confirmUserPassword(userId: number | string, password: unk
   if (await RateLimiter.isRateLimited(rlKey))
     return false
 
-  const row = await (db.primary as unknown as TeamSeatQueryConnection)
+  const row = await db.primary
     .selectFrom('users')
-    .where('id', '=', userId)
+    .where('id', '=', Number(userId))
     .select(['password'])
     .executeTakeFirst()
   const hash = typeof row?.password === 'string' ? row.password : ''

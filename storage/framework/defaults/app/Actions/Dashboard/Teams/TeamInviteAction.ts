@@ -56,8 +56,7 @@ export default new Action({
         ? requesterId
         : null
 
-      created = await db.transaction(async (rawTrx) => {
-        const trx = rawTrx as unknown as typeof db
+      created = await db.transaction(async (trx) => {
         const team = await trx
           .selectFrom('teams')
           .where('id', '=', teamId)
@@ -66,28 +65,13 @@ export default new Action({
         if (!team)
           return response.json({ message: 'Team not found.' }, 404)
 
-        const usersQuery = trx.selectFrom('users') as unknown as {
-          whereRaw: (expr: ReturnType<typeof raw>) => {
-            select: (cols: readonly ['id']) => {
-              executeTakeFirst: () => Promise<{ id: unknown } | undefined>
-            }
-          }
-        }
-        const invitationsQuery = trx.selectFrom('team_invitations').where('team_id', '=', teamId) as unknown as {
-          whereRaw: (expr: ReturnType<typeof raw>) => {
-            where: (col: 'status', op: '=', val: 'pending') => {
-              select: (cols: readonly ['id', 'expires_at', 'token_hash']) => {
-                executeTakeFirst: () => Promise<{ id: unknown, expires_at: unknown, token_hash: unknown } | undefined>
-              }
-            }
-          }
-        }
         const [existingUser, pending] = await Promise.all([
-          usersQuery
+          trx.selectFrom('users')
             .whereRaw(raw`LOWER(email) = ${email}`)
             .select(['id'])
             .executeTakeFirst(),
-          invitationsQuery
+          trx.selectFrom('team_invitations')
+            .where('team_id', '=', teamId)
             .whereRaw(raw`LOWER(email) = ${email}`)
             .where('status', '=', 'pending')
             .select(['id', 'expires_at', 'token_hash'])

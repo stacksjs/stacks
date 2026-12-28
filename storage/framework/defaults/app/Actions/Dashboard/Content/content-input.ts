@@ -1,3 +1,4 @@
+import type { DatabaseExecutor } from '@stacksjs/database/runtime'
 import type { RequestInstance } from '@stacksjs/types'
 import { positiveIdOrNull } from '@stacksjs/validation/input'
 import { db } from '@stacksjs/database/runtime'
@@ -57,12 +58,12 @@ export function slugify(value: string): string {
  * `table` is a literal at every call site; the cast is only here because the
  * query builder's types want a table union rather than a `string`.
  */
-export async function findRow(table: string, id: number, database: typeof db = db): Promise<unknown> {
+export async function findRow(table: string, id: number, database: DatabaseExecutor = db): Promise<unknown> {
   return await database.selectFrom(table).selectAll().where('id', '=', id).executeTakeFirst()
 }
 
 /** Whether a row with this id exists — the 404 check every write shares. */
-export async function rowExists(table: string, id: number, database: typeof db = db): Promise<boolean> {
+export async function rowExists(table: string, id: number, database: DatabaseExecutor = db): Promise<boolean> {
   const row = await database.selectFrom(table).select(['id']).where('id', '=', id).executeTakeFirst()
 
   return Boolean(row)

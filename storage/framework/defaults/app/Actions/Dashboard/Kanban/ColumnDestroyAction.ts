@@ -31,8 +31,7 @@ export default new Action({
 
     try {
       const openDisk = await storageDisks()
-      await db.transaction(async (rawTrx) => {
-        const qb = rawTrx as unknown as typeof db
+      await db.transaction(async (qb) => {
         // Postgres numbers its parameters, so the `?` these carried bound
         // nothing there (stacksjs/stacks#2846).
         const { param } = sqlHelpers(getDatabaseDialect())

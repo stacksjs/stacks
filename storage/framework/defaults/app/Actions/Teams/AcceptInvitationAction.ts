@@ -79,8 +79,7 @@ export default new Action({
 
     let accepted
     try {
-      accepted = await db.transaction(async (rawTrx) => {
-        const trx = rawTrx as unknown as typeof db
+      accepted = await db.transaction(async (trx) => {
         if (!await lockRow(trx, 'teams', { id: teamId }))
           return null
 

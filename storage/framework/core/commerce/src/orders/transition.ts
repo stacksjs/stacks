@@ -104,7 +104,7 @@ export async function transitionStatus(
     if (!updated)
       return false
 
-    const order = await (trx as unknown as typeof db)
+    const order = await trx
       .selectFrom('orders')
       .selectAll()
       .where('id', '=', id)

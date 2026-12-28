@@ -36,8 +36,7 @@ export default new Action({
 
     let result: Response | null
     try {
-      result = await db.transaction(async (rawTrx) => {
-        const trx = rawTrx as unknown as typeof db
+      result = await db.transaction(async (trx) => {
         if (!await lockRow(trx, 'teams', { id: teamId }))
           return response.json({ message: 'Team not found.' }, 404)
         const member = await trx

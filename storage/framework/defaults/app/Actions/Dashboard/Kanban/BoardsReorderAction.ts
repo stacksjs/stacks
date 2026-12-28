@@ -61,8 +61,7 @@ export default new Action({
     try {
       const { param } = sqlHelpers(getDatabaseDialect())
       const lock = getDatabaseDialect() === 'sqlite' ? '' : ' FOR UPDATE'
-      const reordered = await db.transaction(async (rawTrx) => {
-        const qb = rawTrx as unknown as typeof db
+      const reordered = await db.transaction(async (qb) => {
         const placeholders = ids.map((_, index) => param(index + 1)).join(',')
         const rows = await qb.unsafe(
           `SELECT id FROM boards WHERE id IN (${placeholders}) AND archived = false ORDER BY id${lock}`,

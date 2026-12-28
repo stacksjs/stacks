@@ -1,5 +1,6 @@
+import type { DatabaseExecutor } from '@stacksjs/database/runtime'
 import { randomUUID } from 'node:crypto'
-import { db, getDatabaseDialect, sqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
+import { getDatabaseDialect, sqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
 
 /** The name a personal team is given: the user's name, else their address's local part. */
 export function personalTeamName(name: string | null | undefined, email: string): string {
@@ -17,11 +18,11 @@ export function personalTeamName(name: string | null | undefined, email: string)
  * refuses them with a 403 until somebody adds them to one
  * (stacksjs/stacks#3589).
  */
-export async function createPersonalTeam(trx: typeof db, userId: number, name: string | null | undefined, email: string): Promise<void> {
+export async function createPersonalTeam(trx: DatabaseExecutor, userId: number, name: string | null | undefined, email: string): Promise<void> {
   const now = sqlDateTime()
   const teamUuid = randomUUID()
   await trx.insertInto('teams')
-    .values({ uuid: teamUuid, name: personalTeamName(name, email), member_count: 1, status: 'active', created_at: now, updated_at: now } as Record<string, unknown>)
+    .values({ uuid: teamUuid, name: personalTeamName(name, email), member_count: 1, status: 'active', created_at: now, updated_at: now })
     .execute()
   const sql = sqlHelpers(getDatabaseDialect())
   const rows = await trx.unsafe(`SELECT id FROM teams WHERE uuid = ${sql.param(1)} LIMIT 1`, [teamUuid]) as unknown as Array<{ id: unknown }>
@@ -30,7 +31,7 @@ export async function createPersonalTeam(trx: typeof db, userId: number, name: s
     throw new Error('Failed to retrieve the created personal team')
   const membershipUuid = randomUUID()
   await trx.insertInto('team_members')
-    .values({ uuid: membershipUuid, team_id: Number(teamId), user_id: userId, role: 'owner', status: 'active', created_at: now, updated_at: now } as Record<string, unknown>)
+    .values({ uuid: membershipUuid, team_id: Number(teamId), user_id: userId, role: 'owner', status: 'active', created_at: now, updated_at: now })
     .execute()
   // A trigger can skip an insert without raising a database error. Do not
   // commit the new user and team unless their active owner row exists.

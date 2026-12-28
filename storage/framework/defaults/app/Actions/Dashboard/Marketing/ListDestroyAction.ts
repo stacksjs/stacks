@@ -1,6 +1,5 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database/runtime'
 import { transaction } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { marketingModelError, marketingRecordId } from './marketing-response'
@@ -16,8 +15,7 @@ export default new Action({
       return response.json({ message: 'A valid email list id is required.' }, 400)
 
     try {
-      const outcome = await transaction(async (rawTrx) => {
-        const trx = rawTrx as unknown as typeof db
+      const outcome = await transaction(async (trx) => {
         const list = await trx
           .selectFrom('email_lists')
           .select(['id'])

@@ -31,8 +31,7 @@ export default new Action({
     let before: { userId: number, role: string, status: string } | null = null
 
     try {
-      const outcome = await db.transaction(async (rawTrx) => {
-        const trx = rawTrx as unknown as typeof db
+      const outcome = await db.transaction(async (trx) => {
         /*
          * Lock the member for the rest of this transaction, then decide.
          *

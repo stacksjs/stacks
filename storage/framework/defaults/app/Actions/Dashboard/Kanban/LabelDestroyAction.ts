@@ -23,8 +23,7 @@ export default new Action({
       return kanbanError('Invalid label id', 400)
 
     try {
-      await db.transaction(async (rawTrx) => {
-        const qb = rawTrx as unknown as typeof db
+      await db.transaction(async (qb) => {
         await qb.deleteFrom('card_labels').where('label_id', '=', id).execute()
         await qb.deleteFrom('labels').where('id', '=', id).execute()
       })

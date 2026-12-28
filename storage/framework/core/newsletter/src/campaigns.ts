@@ -1,3 +1,4 @@
+import type { DatabaseExecutor } from '@stacksjs/database/runtime'
 import type { DeliveryVariant } from './delivery'
 import type { ResolveCampaignRecipientsOptions } from './segments'
 import type {
@@ -221,7 +222,7 @@ async function transitionCampaignDelivery(
       expected.updatedAt,
     )
   }
-  const write = (connection: typeof db): CampaignUpdateExecutionQuery => matchingSnapshot(
+  const write = (connection: DatabaseExecutor): CampaignUpdateExecutionQuery => matchingSnapshot(
     connection
       .updateTable('campaigns')
       .set({
@@ -237,8 +238,7 @@ async function transitionCampaignDelivery(
     return
   }
 
-  await db.transaction(async (rawTrx) => {
-    const trx = rawTrx as unknown as typeof db
+  await db.transaction(async (trx) => {
     const current = await matchingSnapshot(trx.selectFrom('campaigns') as unknown as CampaignSelectExecutionQuery).select(['id']).lockForUpdate().executeTakeFirst()
     if (!current)
       throw new CampaignStateConflictError(id)

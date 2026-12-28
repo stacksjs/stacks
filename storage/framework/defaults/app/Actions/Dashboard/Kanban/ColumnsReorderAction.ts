@@ -59,8 +59,7 @@ export default new Action({
       // atomically inside a single transaction (eliminating TOCTOU and N+1).
       const { param } = sqlHelpers(getDatabaseDialect())
       const lock = getDatabaseDialect() === 'sqlite' ? '' : ' FOR UPDATE'
-      const result = await db.transaction(async (rawTrx) => {
-        const qb = rawTrx as unknown as typeof db
+      const result = await db.transaction(async (qb) => {
         const rows = await qb.unsafe(
           `SELECT id FROM board_columns WHERE board_id = ${param(1)} ORDER BY id LIMIT 201${lock}`,
           [boardId],

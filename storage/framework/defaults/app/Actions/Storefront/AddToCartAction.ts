@@ -59,8 +59,7 @@ export default new Action({
       return refuse('That product is no longer available.', { status: 404 })
 
     const token = readCartCookie(request, CART_COOKIE)
-    const result = await db.transaction(async (rawTx) => {
-      const tx = rawTx as unknown as typeof db
+    const result = await db.transaction(async (tx) => {
       // Lock the cart before reading its lines, including when the product has no line yet.
       const existingCart = token
         ? await lockRow(tx, 'carts', { session_token: token, status: 'active' })

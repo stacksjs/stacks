@@ -196,12 +196,8 @@ async function pivotSync(
   // the composite PK on the second row in a multi-row INSERT.
   const unique = Array.from(new Set(targetIds))
 
-  await db.transaction(async (rawTrx) => {
-    // bun-query-builder's transaction callback yields a `QueryBuilder<DB>`
-    // whose chained methods are typed optional. Mirror the shape of the
-    // top-level `db` proxy so the chains type-check identically.
-    const trx = rawTrx as unknown as typeof db
-    await (trx.deleteFrom(table)).where(ownerColumn, '=', ownerId).execute()
+  await db.transaction(async (trx) => {
+    await trx.deleteFrom(table).where(ownerColumn, '=', ownerId).execute()
     if (unique.length === 0) return
 
     const rows = unique.map(id => ({ [ownerColumn]: ownerId, [targetColumn]: id }))
@@ -532,8 +528,7 @@ export function createBqbRbacStore(): RbacStore {
         return pivotSync('user_roles', 'user_id', userId, 'role_id', roleIds)
 
       const unique = Array.from(new Set(roleIds))
-      await db.transaction(async (rawTrx) => {
-        const trx = rawTrx as unknown as typeof db
+      await db.transaction(async (trx) => {
         await trx.deleteFrom('user_roles').where('user_id', '=', userId).where('scope_key' as never, '=', '').execute()
         await trx.deleteFrom('user_roles').where('user_id', '=', userId).where('scope_key' as never, 'is', null).execute()
         if (unique.length === 0) return

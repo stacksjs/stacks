@@ -1,6 +1,5 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database/runtime'
 import { isUniqueViolation, transaction } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { randomUUIDv7 } from 'bun'
@@ -28,8 +27,7 @@ export default new Action({
       return response.json({ message: input.message }, 422)
 
     try {
-      const author = await transaction(async (rawTrx) => {
-        const trx = rawTrx as unknown as typeof db
+      const author = await transaction(async (trx) => {
         const duplicate = await trx
           .selectFrom('authors')
           .select(['id'])

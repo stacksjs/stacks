@@ -1,6 +1,5 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database/runtime'
 import { transaction } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { randomUUIDv7 } from 'bun'
@@ -28,8 +27,7 @@ export default new Action({
       return response.json({ message: invalidContent }, 422)
 
     try {
-      const result = await transaction(async (rawTrx) => {
-        const trx = rawTrx as unknown as typeof db
+      const result = await transaction(async (trx) => {
         const invalidReference = await invalidPostReference(payload, trx)
         if (invalidReference)
           return { kind: 'invalid', message: invalidReference } as const

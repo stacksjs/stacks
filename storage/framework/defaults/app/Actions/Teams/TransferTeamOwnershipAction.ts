@@ -58,8 +58,7 @@ export default new Action({
 
     let result: Response | string
     try {
-      result = await db.transaction(async (rawTrx) => {
-        const trx = rawTrx as unknown as typeof db
+      result = await db.transaction(async (trx) => {
         const [requester, target] = await Promise.all([
           trx.selectFrom('team_members').where('team_id', '=', teamId).where('user_id', '=', requesterId).where('status', '=', 'active').select(['id', 'role']).executeTakeFirst(),
           trx.selectFrom('team_members').where('team_id', '=', teamId).where('user_id', '=', targetUserId).where('status', '=', 'active').select(['id', 'role']).executeTakeFirst(),

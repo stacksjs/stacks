@@ -30,8 +30,7 @@ export default new Action({
 
     try {
       const openDisk = await storageDisks()
-      await db.transaction(async (rawTrx) => {
-        const qb = rawTrx as unknown as typeof db
+      await db.transaction(async (qb) => {
         const { param } = sqlHelpers(getDatabaseDialect())
         // First, so a disk that refuses leaves the card whole.
         await removeCardAttachments(qb, { sql: `card_id = ${param(1)}`, params: [id] }, openDisk)

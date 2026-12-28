@@ -37,8 +37,7 @@ export default new Action({
     if (!token)
       return refuse('Your cart is empty.', { status: 400 })
 
-    return db.transaction(async (rawTx) => {
-      const tx = rawTx as unknown as typeof db
+    return db.transaction(async (tx) => {
       // Take the same lock as AddToCartAction through the totals update.
       const cart = await lockRow(tx, 'carts', { session_token: token, status: 'active' })
 

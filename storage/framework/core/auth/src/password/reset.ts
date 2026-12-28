@@ -375,11 +375,7 @@ const DUMMY_RESET_HASH = DUMMY_BCRYPT_HASH
       return { success: false, message: 'Invalid or expired reset token' }
     }
 
-    const result = await db.transaction(async (rawTrx) => {
-      // The transaction callback receives bun-query-builder's raw `QueryBuilder<DB>`,
-      // which marks chained fluent methods like `selectAll` as optional. We mirror
-      // the typing of the top-level `db` proxy so chained calls type-check the same way.
-      const trx = rawTrx as unknown as typeof db
+    const result = await db.transaction(async (trx) => {
       // Match issuance's owner-then-token order. Reversing it can deadlock a
       // redemption against a concurrent reset request for the same account.
       let userQuery = trx.selectFrom('users').where('id', '=', ownerId).selectAll()

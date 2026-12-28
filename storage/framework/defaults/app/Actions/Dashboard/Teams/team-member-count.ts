@@ -1,7 +1,8 @@
+import type { DatabaseExecutor } from '@stacksjs/database/runtime'
 import { db, sql } from '@stacksjs/database/runtime'
 import { sqlTimestamp } from './team-records'
 
-export async function syncTeamMemberCount(teamId: number, connection: typeof db = db): Promise<number> {
+export async function syncTeamMemberCount(teamId: number, connection: DatabaseExecutor = db): Promise<number> {
   const row = await connection
     .selectFrom('team_members')
     .where('team_id', '=', teamId)

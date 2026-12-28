@@ -1,6 +1,5 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database/runtime'
 import { transaction } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError } from '../dashboard-response'
@@ -45,8 +44,7 @@ export default new Action({
 
     if (source === 'commentables') {
       try {
-        const comment = await transaction(async (rawTrx) => {
-          const trx = rawTrx as unknown as typeof db
+        const comment = await transaction(async (trx) => {
           if (!await rowExists('commentables', id, trx))
             return null
 
@@ -80,8 +78,7 @@ export default new Action({
     }
 
     try {
-      const comment = await transaction(async (rawTrx) => {
-        const trx = rawTrx as unknown as typeof db
+      const comment = await transaction(async (trx) => {
         if (!await rowExists('comments', id, trx))
           return null
 
