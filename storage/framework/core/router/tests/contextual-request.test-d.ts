@@ -158,7 +158,8 @@ route.controller(OrderController, (ctrl) => {
 route.bind('order', async (value, ctx) => {
   const user = await ctx.request?.user()
   const wantsJson: boolean | undefined = ctx.request?.expectsJson()
-  return { value, user, wantsJson }
+  const parentUserEmail: string | undefined = ctx.parentModels?.user?.email
+  return { value, user, wantsJson, parentUserEmail }
 })
 
 route.get('/ctx/health-check', () => ({ ok: true })).monitor({ expect: [200, '2xx'] })

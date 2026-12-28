@@ -30,7 +30,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { log, report } from '@stacksjs/logging/runtime'
 import type { ResolvedRouteDeprecation, RouteDeprecationOptions } from './versioning'
-import type { BindableModelLike, ParsedRouteParamBindings, RouteModelResolver } from './route-model-binding'
+import type { BindableModelLike, ParsedRouteParamBindings, RouteModelParamName, RouteModelResolver } from './route-model-binding'
 import {
   recordLoadedRouterInstance,
   registerBootHook,
@@ -6604,12 +6604,12 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     },
 
     // Explicit route model binding (Laravel's Route::model / Route::bind)
-    model(param: string, resolver: RouteModelResolver | BindableModelLike) {
+    model(param: RouteModelParamName, resolver: RouteModelResolver | BindableModelLike) {
       loadRouteModelBindingModule().defineRouteModelBinding(param, resolver)
       return stacksRouter
     },
 
-    bind(param: string, resolver: RouteModelResolver | BindableModelLike) {
+    bind(param: RouteModelParamName, resolver: RouteModelResolver | BindableModelLike) {
       loadRouteModelBindingModule().defineRouteModelBinding(param, resolver)
       return stacksRouter
     },
@@ -7310,11 +7310,11 @@ export interface StacksRouterInstance {
    * Register an explicit route model binding for `param` (accepts either a
    * resolver function or a bindable ORM model class/object).
    */
-  model: (param: string, resolver: RouteModelResolver | BindableModelLike) => StacksRouterInstance
+  model: (param: RouteModelParamName, resolver: RouteModelResolver | BindableModelLike) => StacksRouterInstance
   /**
    * Register an explicit custom route parameter binder (alias of `model`).
    */
-  bind: (param: string, resolver: RouteModelResolver | BindableModelLike) => StacksRouterInstance
+  bind: (param: RouteModelParamName, resolver: RouteModelResolver | BindableModelLike) => StacksRouterInstance
   health: (options?: HealthRouteOptions) => StacksRouterInstance
   /** Lazily mount signed on-the-fly image transforms (`@stacksjs/image`) under `prefix` (default `'/_img'`). */
   imageTransform: (prefix?: string, options?: ImageTransformRouteOptions) => StacksRouterInstance

@@ -875,7 +875,7 @@ export interface RequestInstance<
   // Utility Methods
   // ==========================================================================
 
-  json: <T = unknown>() => Promise<T>
+  json: <T = string extends keyof ResolveRequestFields<TFields> ? unknown : ResolveRequestFields<TFields>>() => Promise<T>
   text?: () => Promise<string>
   blob?: () => Promise<Blob>
   formData?: () => Promise<FormData>
@@ -903,6 +903,7 @@ export interface RequestInstance<
     // eslint-disable-next-line ts/ban-types -- policy abilities remain open while declared gates are checked strictly
     (ability: string & {}, ...args: unknown[]): Promise<void>
   }
+  boundModels?: Partial<BoundModelRegistry> & Record<string, unknown>
   getModel?: {
     <K extends keyof BoundModelRegistry & string>(name: K): BoundModelRegistry[K] | undefined
     <T = unknown>(name: string): T | undefined

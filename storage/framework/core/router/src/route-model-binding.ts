@@ -7,7 +7,11 @@
  * for a parameter no one has bound.
  */
 
+import type { BoundModelRegistry } from '@stacksjs/types'
 import type { StacksRequest } from './middleware'
+
+// eslint-disable-next-line ts/no-empty-object-type -- `(string & {})` preserves autocomplete for registered model param names
+export type RouteModelParamName = (keyof BoundModelRegistry & string) | (string & {})
 
 export interface RouteModelContext {
   /** The route parameter's name, e.g. `site` in `/sites/:site` or `post` in `/posts/{post:slug}`. */
@@ -19,13 +23,13 @@ export interface RouteModelContext {
   /** Whether `.withTrashed()` was declared on the matched route. */
   withTrashed?: boolean
   /** Previously resolved parent models for earlier parameters in the same route path. */
-  parentModels?: Record<string, unknown>
+  parentModels?: Partial<BoundModelRegistry> & Record<string, unknown>
 }
 
 export interface ResolveRouteModelOptions {
   column?: string
   withTrashed?: boolean
-  parentModels?: Record<string, unknown>
+  parentModels?: Partial<BoundModelRegistry> & Record<string, unknown>
 }
 
 /**
@@ -129,14 +133,14 @@ export function parseRouteParamBindings(path: string): ParsedRouteParamBindings 
 /**
  * Register a default lookup column for a route parameter (e.g. from `{post:slug}`).
  */
-export function registerRouteModelColumn(param: string, column: string): void {
+export function registerRouteModelColumn(param: RouteModelParamName, column: string): void {
   const state = getBindingState()
   const registry = state.paramColumns ??= new Map()
   registry.set(param, column)
 }
 
 /** Look up any registered default column for `param`. */
-export function getRouteModelColumn(param: string): string | undefined {
+export function getRouteModelColumn(param: RouteModelParamName): string | undefined {
   return getBindingState().paramColumns?.get(param)
 }
 
@@ -193,7 +197,7 @@ export function createModelClassResolver(model: BindableModelLike): RouteModelRe
  * binding without having to unregister one.
  */
 export function defineRouteModelBinding(
-  param: string,
+  param: RouteModelParamName,
   resolver: RouteModelResolver | BindableModelLike,
 ): void {
   const state = getBindingState()
@@ -228,7 +232,7 @@ export function hasRouteModelBindings(): boolean {
 }
 
 /** Check whether an explicit binding has been registered for `param`. */
-export function hasExplicitRouteModelBinding(param: string): boolean {
+export function hasExplicitRouteModelBinding(param: RouteModelParamName): boolean {
   return getBindingState().bindings?.has(param) === true
 }
 

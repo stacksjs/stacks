@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'bun:test'
 import type { EnhancedRequest } from '@stacksjs/bun-router'
+import { Action } from '@stacksjs/actions'
 import { HttpError } from '@stacksjs/error-handling'
 import { schema } from '@stacksjs/validation/runtime'
-import { enhanceRequest } from '../src/stacks-router'
+import { createStacksRouter, enhanceRequest } from '../src/stacks-router'
 
 function requestWith(body: Record<string, unknown>): EnhancedRequest {
   const request = new Request('http://localhost/profile', {
@@ -93,5 +94,50 @@ describe('request validation helpers', () => {
 
     expect(rules.name).toBe(definition)
     expect('message' in definition).toBe(false)
+  })
+
+  it('resolves model validation rules from globalThis when an action declares model as a string name', async () => {
+    const globalKey = '__StacksTestStringModelValidation'
+    const g = globalThis as Record<string, unknown>
+    g[globalKey] = {
+      name: globalKey,
+      attributes: {
+        title: {
+          validation: {
+            rule: schema.string().min(3).required(),
+          },
+        },
+      },
+    }
+
+    try {
+      const router = createStacksRouter({ autoDiscoverRoutes: false, csrf: false })
+      router.post('/string-model-test', new Action({
+        name: 'StringModelTestAction',
+        model: globalKey,
+        async handle(req) {
+          const validated = await req.validate()
+          return Response.json(validated)
+        },
+      }))
+
+      const okRes = await router.handleRequest(new Request('http://localhost/string-model-test', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'accept': 'application/json' },
+        body: JSON.stringify({ title: 'Hello' }),
+      }))
+      expect(okRes.status).toBe(200)
+      expect(await okRes.json()).toEqual({ title: 'Hello' })
+
+      const badRes = await router.handleRequest(new Request('http://localhost/string-model-test', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'accept': 'application/json' },
+        body: JSON.stringify({ title: 'a' }),
+      }))
+      expect(badRes.status).toBe(422)
+    }
+    finally {
+      delete g[globalKey]
+    }
   })
 })

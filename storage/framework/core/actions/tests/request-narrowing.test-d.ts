@@ -140,17 +140,27 @@ void new Action({
   async handle(req) {
     const email: string = req.get('email')
     const jsonEmail: string = req.getJsonBody().email
+    const parsedJson = await req.json()
+    const parsedEmail: string = parsedJson.email
     const picked = req.only(['email', 'name'])
     const pickedEmail: string = picked.email
     const boundUser = req.getModel('user')
     const boundEmail: string | undefined = boundUser?.email
+    const directBoundEmail: string | undefined = req.boundModels?.user?.email
     // @ts-expect-error `User` has no `nonexistent` attribute
     req.only(['nonexistent'])
     // @ts-expect-error `email` is a string on User
     const wrongEmail: number = req.get('email')
-    return { email, jsonEmail, pickedEmail, boundEmail, wrongEmail }
+    return { email, jsonEmail, parsedEmail, pickedEmail, boundEmail, directBoundEmail, wrongEmail }
   },
 })
+
+// Bare RequestInstance keeps `await request.json()` as `unknown` so non-object JSON stays valid.
+export async function bareJsonStaysUnknown(req: RequestInstance): Promise<void> {
+  const payload = await req.json()
+  const _isUnknown: Expect<Equal<typeof payload, unknown>> = true
+  void _isUnknown
+}
 
 // RequestInstance<typeof Model> and RequestInstance<'ModelName'> narrow automatically.
 export function modelParameterizedRequests(

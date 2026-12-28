@@ -655,8 +655,21 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
   const validationMod = (action.validations || action.modelDefinition || action.model)
     ? loadActionValidationModule()
     : undefined
-  const requestValidationRules = action.validations
-    ?? validationMod?.modelValidationRules((action.modelDefinition ?? action.model) as Parameters<typeof validationMod.modelValidationRules>[0])
+  const resolveModelValidationRules = (): ActionValidations | undefined => {
+    if (action.validations)
+      return action.validations
+
+    const rawTarget = action.modelDefinition ?? action.model
+    const modelDef = typeof rawTarget === 'string'
+      ? (globalThis as Record<string, unknown>)[rawTarget]
+      : rawTarget
+    if (!modelDef || typeof modelDef !== 'object')
+      return undefined
+
+    return validationMod?.modelValidationRules(modelDef as Parameters<typeof validationMod.modelValidationRules>[0])
+  }
+  let requestValidationRules = resolveModelValidationRules()
+  const needsLazyModelValidation = !requestValidationRules && !action.validations && !action.modelDefinition && typeof action.model === 'string'
   const actionValidationEntries: CompiledActionValidationEntries | undefined = action.validations
     ? validationMod!.compileActionValidationEntries(action.validations)
     : undefined
@@ -785,6 +798,8 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
         req._skipCsrf = true
       if (actionForcesJson)
         req._forceJson = true
+      if (needsLazyModelValidation && !requestValidationRules)
+        requestValidationRules = resolveModelValidationRules()
       req._requestValidationRules = requestValidationRules
 
       const earlyResponse = prepareRequest(req)
@@ -807,6 +822,8 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
       req._forceJson = true
     }
 
+    if (needsLazyModelValidation && !requestValidationRules)
+      requestValidationRules = resolveModelValidationRules()
     req._requestValidationRules = requestValidationRules
     const earlyResponse = prepareRequest(req)
     if (earlyResponse instanceof Response)
