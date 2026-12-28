@@ -24,6 +24,7 @@ const { hashInvitationToken } = await import('../Dashboard/Teams/team-records')
 const { default: LeaveTeamAction } = await import('./LeaveTeamAction')
 const { default: SwitchTeamAction } = await import('./SwitchTeamAction')
 const { default: ListTeamsAction } = await import('./ListTeamsAction')
+const { default: CreateTeamAction, teamDescription } = await import('./CreateTeamAction')
 const { default: UpdateTeamAction, teamName } = await import('./UpdateTeamAction')
 const { default: DeleteTeamAction } = await import('./DeleteTeamAction')
 
@@ -82,7 +83,7 @@ beforeAll(async () => {
   const migrated = await migrateAuthTables()
   if (!migrated.success)
     throw new Error(`auth tables failed to migrate: ${migrated.error}`)
-  await db.unsafe('CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT, member_count INTEGER, updated_at TEXT)').execute()
+  await db.unsafe('CREATE TABLE teams (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, name TEXT, description TEXT, member_count INTEGER, status TEXT, created_at TEXT, updated_at TEXT)').execute()
   await db.unsafe('CREATE TABLE team_members (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, user_id INTEGER, role TEXT, status TEXT, created_at TEXT, updated_at TEXT)').execute()
   await db.unsafe('CREATE TABLE team_invitations (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, email TEXT, role TEXT, token_hash TEXT, pending_key TEXT, invited_by_user_id INTEGER, status TEXT, delivery_status TEXT, accepted_by_user_id INTEGER, accepted_at TEXT, expires_at TEXT, created_at TEXT, updated_at TEXT)').execute()
   await db.unsafe('CREATE TABLE activities (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, description TEXT, subject_type TEXT, subject_id INTEGER, properties TEXT, causer TEXT, user_id INTEGER, ip_address TEXT, team_id INTEGER, request_id TEXT, changes TEXT, created_at TEXT, updated_at TEXT)').execute()
@@ -147,6 +148,90 @@ describe('the team list', () => {
     const switched = await run(ListTeamsAction, request(VIEWER, 0, {}, 1))
     expect(switched.body.current).toBe(1)
     expect((await run(ListTeamsAction, request(undefined, 0))).status).toBe(401)
+  })
+})
+
+describe('creating a team', () => {
+  test('creates the team and active owner membership atomically, pins active_team, logs activity, and dispatches team:created', async () => {
+    const { listen, off } = await import('@stacksjs/events')
+    const heard: unknown[] = []
+    const hear = (event: unknown): void => { heard.push(event) }
+    listen('team:created', hear as never)
+
+    let res: Response
+    try {
+      res = await CreateTeamAction.handle(request(ADMIN, 0, { name: '  Projects   HQ ', description: 'Shared workspace' })) as Response
+    }
+    finally {
+      off('team:created', hear as never)
+    }
+
+    expect(res.status).toBe(201)
+    const body = await res.json() as { id: number, uuid: string, name: string, description: string, role: string, current: boolean }
+    expect(body.id).toBeGreaterThan(2)
+    expect(body.uuid).toMatch(/^[0-9a-f-]{36}$/i)
+    expect(body.name).toBe('Projects HQ')
+    expect(body.description).toBe('Shared workspace')
+    expect(body.role).toBe('owner')
+    expect(body.current).toBe(true)
+    expect(res.headers.get('set-cookie')).toContain(`active_team=${body.id}`)
+
+    const teamRows = await db.unsafe(`SELECT name, description, member_count, status FROM teams WHERE id = ${body.id}`).execute() as unknown as Array<{ name: string, description: string, member_count: number, status: string }>
+    expect(teamRows).toEqual([{ name: 'Projects HQ', description: 'Shared workspace', member_count: 1, status: 'active' }])
+
+    const memberRows = await db.unsafe(`SELECT user_id, role, status FROM team_members WHERE team_id = ${body.id}`).execute() as unknown as Array<{ user_id: number, role: string, status: string }>
+    expect(memberRows).toEqual([{ user_id: ADMIN, role: 'owner', status: 'active' }])
+
+    const feed = await db.unsafe(`SELECT type, properties FROM activities WHERE team_id = ${body.id}`).execute() as unknown as Array<{ type: string, properties: string }>
+    expect(feed.map(row => row.type)).toEqual(['team.created'])
+    expect(JSON.parse(feed[0]!.properties)).toEqual({ name: 'Projects HQ' })
+    expect(heard).toEqual([expect.objectContaining({ id: body.id, name: 'Projects HQ' })])
+  })
+
+  test('omits the active_team cookie when switch is false', async () => {
+    const res = await CreateTeamAction.handle(request(OWNER, 0, { name: 'Background Team', switch: false })) as Response
+    expect(res.status).toBe(201)
+    expect(res.headers.get('set-cookie')).toBeNull()
+    const body = await res.json() as { name: string, role: string, current: boolean }
+    expect(body).toMatchObject({ name: 'Background Team', role: 'owner', current: false })
+  })
+
+  test('refuses unauthenticated callers and invalid names or descriptions', async () => {
+    expect((await run(CreateTeamAction, request(undefined, 0, { name: 'Acme' }))).status).toBe(401)
+    expect((await run(CreateTeamAction, request(OWNER, 0, { name: '' }))).status).toBe(422)
+    expect((await run(CreateTeamAction, request(OWNER, 0, { name: '<script>' }))).status).toBe(422)
+    expect((await run(CreateTeamAction, request(OWNER, 0, { name: 'x'.repeat(101) }))).status).toBe(422)
+    expect((await run(CreateTeamAction, request(OWNER, 0, { name: 'Acme', description: 'x'.repeat(501) }))).status).toBe(422)
+    expect((await run(CreateTeamAction, request(OWNER, 0, { name: 'Acme', description: '<b>bad</b>' }))).status).toBe(422)
+    expect(teamDescription(42)).toBeNull()
+    expect(await count('SELECT COUNT(*) AS n FROM teams')).toBe(2)
+  })
+
+  test('rolls back the created team if the owner membership insert is skipped', async () => {
+    await db.unsafe('CREATE TRIGGER skip_create_owner BEFORE INSERT ON team_members BEGIN SELECT RAISE(IGNORE); END').execute()
+    try {
+      const result = await run(CreateTeamAction, request(OWNER, 0, { name: 'Orphan Team' }))
+      expect(result.status).toBe(409)
+      expect(await count("SELECT COUNT(*) AS n FROM teams WHERE name = 'Orphan Team'")).toBe(0)
+      expect(await count('SELECT COUNT(*) AS n FROM activities')).toBe(0)
+    }
+    finally {
+      await db.unsafe('DROP TRIGGER skip_create_owner').execute()
+    }
+  })
+
+  test('reports a conflict without writing activity if the teams insert is skipped', async () => {
+    await db.unsafe('CREATE TRIGGER skip_create_team BEFORE INSERT ON teams BEGIN SELECT RAISE(IGNORE); END').execute()
+    try {
+      const result = await run(CreateTeamAction, request(OWNER, 0, { name: 'Ghost Team' }))
+      expect(result.status).toBe(409)
+      expect(await count('SELECT COUNT(*) AS n FROM teams')).toBe(2)
+      expect(await count('SELECT COUNT(*) AS n FROM team_members')).toBe(4)
+      expect(await count('SELECT COUNT(*) AS n FROM activities')).toBe(0)
+    }
+    finally {
+      await db.unsafe('DROP TRIGGER skip_create_team').execute()
+    }
   })
 })
 

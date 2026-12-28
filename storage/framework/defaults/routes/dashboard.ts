@@ -88,10 +88,12 @@ route.post('/api/contact', 'Actions/ContactAction').name('contact.send').skipCsr
 route.get('/api/team-invitation-links/{token}', 'Actions/Teams/ShowInvitationAction').rateLimit(30, 'minute')
 route.post('/api/team-invitations/{token}/accept', 'Actions/Teams/AcceptInvitationAction').middleware('auth').rateLimit(10, 'minute')
 
-// A team's name (its managers), and deleting a team (its owner, who confirms
-// their password and types the name; `auth.teams.beforeDelete` runs first).
-// The Team model API keeps GET /api/teams and /api/teams/{id}, read-only; the
-// switcher's list, with roles and the current team, is GET /api/me/teams.
+// Creating a team (assigning the caller as active owner), renaming it (its
+// managers), and deleting a team (its owner, who confirms their password and
+// types the name; `auth.teams.beforeDelete` runs first). The Team model API
+// keeps GET /api/teams and /api/teams/{id} read-only; the switcher's list,
+// with roles and the current team, is GET /api/me/teams.
+route.post('/api/teams', 'Actions/Teams/CreateTeamAction').middleware('auth').rateLimit(10, 'minute')
 route.patch('/api/teams/{id}', 'Actions/Teams/UpdateTeamAction').middleware('auth').rateLimit(20, 'minute')
 route.delete('/api/teams/{id}', 'Actions/Teams/DeleteTeamAction').middleware('auth').rateLimit(5, 'minute')
 

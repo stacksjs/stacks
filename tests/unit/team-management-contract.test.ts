@@ -69,6 +69,7 @@ describe('team management contract', () => {
 
     expect(appRoutes).toContain("route.get('/api/team-invitation-links/{token}', 'Actions/Teams/ShowInvitationAction')")
     expect(appRoutes).toContain("route.post('/api/team-invitations/{token}/accept', 'Actions/Teams/AcceptInvitationAction').middleware('auth')")
+    expect(appRoutes).toContain("route.post('/api/teams', 'Actions/Teams/CreateTeamAction').middleware('auth')")
     expect(acceptance).toContain('db.transaction')
     expect(acceptance).toContain("where('status', '=', 'pending')")
     expect(acceptance).toContain('token_hash: hashInvitationToken(generateInvitationToken())')
