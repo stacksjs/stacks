@@ -37,14 +37,18 @@ export const DEFAULT_FIELDS: RegisterFields = { id: 'id', price: 'price', invent
 /** Field names for a catalog stored with `price_cents` and `inventory_quantity`. */
 export const CENTS_FIELDS: RegisterFields = { id: 'id', price: 'price_cents', inventory: 'inventory_quantity', lowStock: 'low_stock_threshold', taxable: 'taxable' }
 
-type Product = Record<string, any>
+type Product = object
+
+function fieldOf(product: Product, key: string): unknown {
+  return (product as Record<string, unknown>)[key]
+}
 
 function idOf(product: Product, fields: RegisterFields): number {
-  return Number(product[fields.id])
+  return Number(fieldOf(product, fields.id))
 }
 
 function stockOf(product: Product, fields: RegisterFields): number | null {
-  const value = product[fields.inventory]
+  const value = fieldOf(product, fields.inventory)
   return value === null || value === undefined || value === '' ? null : Number(value)
 }
 
@@ -107,7 +111,7 @@ export function basketLines<T extends Product>(basket: BasketLine[], products: T
 
 /** The basket's total, in minor units. */
 export function basketTotal(basket: BasketLine[], products: Product[], fields: RegisterFields = DEFAULT_FIELDS): number {
-  return basketLines(basket, products, fields).reduce((sum, line) => sum + Number(line.product[fields.price] || 0) * line.quantity, 0)
+  return basketLines(basket, products, fields).reduce((sum, line) => sum + Number(fieldOf(line.product, fields.price) || 0) * line.quantity, 0)
 }
 
 /**
@@ -117,8 +121,8 @@ export function basketTotal(basket: BasketLine[], products: Product[], fields: R
  */
 export function basketTaxable(basket: BasketLine[], products: Product[], fields: RegisterFields = DEFAULT_FIELDS): number {
   return basketLines(basket, products, fields)
-    .filter(line => line.product[fields.taxable] !== false)
-    .reduce((sum, line) => sum + Number(line.product[fields.price] || 0) * line.quantity, 0)
+    .filter(line => fieldOf(line.product, fields.taxable) !== false)
+    .reduce((sum, line) => sum + Number(fieldOf(line.product, fields.price) || 0) * line.quantity, 0)
 }
 
 /** How many units are in the basket. */
@@ -137,7 +141,8 @@ export function stockLabel(product: Product, basket: BasketLine[] = [], fields: 
   const left = shelfLeft(product, basket, fields)
   if (left === null) return null
   if (left === 0) return { text: 'Sold out', tone: 'out' }
-  const threshold = product[fields.lowStock] === null || product[fields.lowStock] === undefined ? defaultLow : Number(product[fields.lowStock])
+  const rawThreshold = fieldOf(product, fields.lowStock)
+  const threshold = rawThreshold === null || rawThreshold === undefined ? defaultLow : Number(rawThreshold)
   return { text: `${left} left`, tone: left <= threshold ? 'low' : 'ok' }
 }
 

@@ -140,7 +140,13 @@ export interface FiskalySignDe {
   retrieveTransaction: (tssId: string, txId: string) => Promise<FiskalyTransaction>
 }
 
-interface SendResult { status: number, json: any }
+interface SendResult { status: number, json: unknown }
+
+function asJsonRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null
+}
 
 /** A fiskaly SIGN DE client for one API key. Tokens are cached and refreshed. */
 export function fiskalySignDe(options: FiskalyOptions): FiskalySignDe {
@@ -167,22 +173,24 @@ export function fiskalySignDe(options: FiskalyOptions): FiskalySignDe {
       throw new FiskalyError(`Could not reach fiskaly: ${error instanceof Error ? error.message : String(error)}`, 'unreachable', 0)
     }
     const text = await res.text()
-    let json: any = null
+    let json: unknown = null
     try { json = text ? JSON.parse(text) : null }
     catch { json = null }
     if (!res.ok) {
-      const message = typeof json?.message === 'string' && json.message ? json.message : `fiskaly answered ${res.status}`
-      throw new FiskalyError(message, failureFor(res.status), res.status, typeof json?.code === 'string' ? json.code : null)
+      const payload = asJsonRecord(json)
+      const message = typeof payload?.message === 'string' && payload.message ? payload.message : `fiskaly answered ${res.status}`
+      throw new FiskalyError(message, failureFor(res.status), res.status, typeof payload?.code === 'string' ? payload.code : null)
     }
     return { status: res.status, json }
   }
 
-  function keep(json: any): Token {
-    const expiresIn = Number(json?.access_token_expires_in)
-    const expiresAt = Number(json?.access_token_expires_at)
+  function keep(json: unknown): Token {
+    const payload = asJsonRecord(json)
+    const expiresIn = Number(payload?.access_token_expires_in)
+    const expiresAt = Number(payload?.access_token_expires_at)
     token = {
-      accessToken: String(json?.access_token || ''),
-      refreshToken: typeof json?.refresh_token === 'string' ? json.refresh_token : null,
+      accessToken: typeof payload?.access_token === 'string' ? payload.access_token : '',
+      refreshToken: typeof payload?.refresh_token === 'string' ? payload.refresh_token : null,
       expiresAt: Number.isFinite(expiresAt) && expiresAt > 0 ? expiresAt * 1000 : Date.now() + (Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : 300) * 1000,
     }
     if (!token.accessToken) throw new FiskalyError('fiskaly answered no access token', 'failed', 200)
@@ -203,7 +211,7 @@ export function fiskalySignDe(options: FiskalyOptions): FiskalySignDe {
     return keep((await send('POST', '/auth', { api_key: options.apiKey, api_secret: options.apiSecret }, null)).json).accessToken
   }
 
-  async function call<T = any>(method: 'GET' | 'PUT' | 'PATCH' | 'POST', path: string, body?: unknown, timeout?: number): Promise<T> {
+  async function call<T = unknown>(method: 'GET' | 'PUT' | 'PATCH' | 'POST', path: string, body?: unknown, timeout?: number): Promise<T> {
     try {
       return (await send(method, path, body, await bearer(), timeout)).json as T
     }
@@ -225,7 +233,7 @@ export function fiskalySignDe(options: FiskalyOptions): FiskalySignDe {
       token = null
       const json = (await send('POST', '/auth', { api_key: options.apiKey, api_secret: options.apiSecret }, null)).json
       keep(json)
-      const claims = json?.access_token_claims ?? {}
+      const claims = asJsonRecord(asJsonRecord(json)?.access_token_claims) ?? {}
       return { organizationId: typeof claims.organization_id === 'string' ? claims.organization_id : null, environment: typeof claims.env === 'string' ? claims.env : null }
     },
     createTss: (tssId: string, metadata?: Record<string, string>) => call<FiskalyTss>('PUT', `/tss/${id(tssId)}`, metadata ? { metadata } : {}),

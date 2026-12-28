@@ -318,11 +318,11 @@ export async function calculateOrderMetrics(_daysRange: number = 30): Promise<{
       total_orders: currentTotalOrders,
       total_revenue: currentTotalRevenue,
       average_order_value: currentAverageOrderValue,
-      orders_by_status: ordersByStatus.map((item: any) => ({
+      orders_by_status: ordersByStatus.map(item => ({
         status: item.status,
         count: Number(item.count),
       })),
-      orders_by_type: ordersByType.map((item: any) => ({
+      orders_by_type: ordersByType.map(item => ({
         order_type: item.order_type,
         count: Number(item.count),
       })),

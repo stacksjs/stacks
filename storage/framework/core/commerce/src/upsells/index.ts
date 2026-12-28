@@ -41,6 +41,7 @@
  */
 
 import type { PaymentDriver, Payer } from '@stacksjs/payments'
+import type { CommerceDb } from '../utils/db'
 import { randomUUIDv7 } from 'bun'
 import { db, lockRow, mutationCount, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
@@ -222,7 +223,9 @@ export type AcceptOfferResult =
   | { ok: false, reason: 'payment-failed', response: ResponseRow, message: string }
   | { ok: false, reason: IneligibleReason | 'invalid-product' | 'invalid-variant' | 'invalid-quantity' | 'already-responded' | 'out-of-stock', message: string }
 
-const q = (): any => db as any
+function stringOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null
+}
 
 /** The offers an order qualifies for right now, highest priority first. */
 export async function eligibleOffers(orderId: number, options: { now?: Date } = {}): Promise<OfferRow[]> {
@@ -231,7 +234,7 @@ export async function eligibleOffers(orderId: number, options: { now?: Date } = 
   if (!order || isOrderClosed(order))
     return []
   const items = await loadOrderProductIds(orderId)
-  const offers = await q().selectFrom('post_purchase_offers').selectAll().execute() as OfferRow[]
+  const offers = await db.selectFrom('post_purchase_offers').selectAll().execute() as unknown as OfferRow[]
   const responses = await loadResponses(orderId)
 
   return offers
@@ -262,20 +265,20 @@ export async function presentOffers(orderId: number, options: { now?: Date, limi
 
   const allProductIds = [...new Set(offers.flatMap(offer => parseIds(offer.product_ids)))]
   const productRows = allProductIds.length > 0
-    ? await q().selectFrom('products').where('id', 'in', allProductIds).selectAll().execute() as Array<Record<string, any>>
+    ? await db.selectFrom('products').where('id', 'in', allProductIds).selectAll().execute() as Array<Record<string, unknown>>
     : []
-  const productsById = new Map<number, Record<string, any>>(productRows.map(p => [Number(p.id), p]))
+  const productsById = new Map<number, Record<string, unknown>>(productRows.map(p => [Number(p.id), p]))
 
-  let allVariants: Array<Record<string, any>> = []
+  let allVariants: Array<Record<string, unknown>> = []
   if (allProductIds.length > 0) {
     try {
-      allVariants = await q().selectFrom('product_variants').where('product_id', 'in', allProductIds).selectAll().execute() as Array<Record<string, any>>
+      allVariants = await db.selectFrom('product_variants').where('product_id', 'in', allProductIds).selectAll().execute() as Array<Record<string, unknown>>
     }
     catch {
       allVariants = []
     }
   }
-  const variantsByProductId = new Map<number, Array<Record<string, any>>>()
+  const variantsByProductId = new Map<number, Array<Record<string, unknown>>>()
   for (const v of allVariants) {
     if (v.is_active === 0 || v.is_active === false) continue
     const pid = Number(v.product_id)
@@ -300,7 +303,7 @@ export async function presentOffers(orderId: number, options: { now?: Date, limi
         return {
           id: Number(v.id),
           name: String(v.variant ?? ''),
-          type: v.type ?? null,
+          type: stringOrNull(v.type),
           options: parseObject(v.options),
           unitPrice: regular - percentOf(regular, percent),
           regularPrice: regular,
@@ -314,9 +317,9 @@ export async function presentOffers(orderId: number, options: { now?: Date, limi
       products.push({
         productId,
         name: String(product.name ?? ''),
-        slug: product.slug ?? null,
-        imageUrl: product.image_url ?? null,
-        description: product.description ?? null,
+        slug: stringOrNull(product.slug),
+        imageUrl: stringOrNull(product.image_url),
+        description: stringOrNull(product.description),
         unitPrice: lead ? lead.unitPrice : base - percentOf(base, percent),
         regularPrice: lead ? lead.regularPrice : base,
         percentOff: percent,
@@ -358,7 +361,7 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
   const order = await loadOrder(input.orderId)
   if (!order)
     return { ok: false, reason: 'order-not-found', message: 'That order does not exist.' }
-  const offer = await q().selectFrom('post_purchase_offers').where('id', '=', input.offerId).selectAll().executeTakeFirst() as OfferRow | undefined
+  const offer = await db.selectFrom('post_purchase_offers').where('id', '=', input.offerId).selectAll().executeTakeFirst() as OfferRow | undefined
   if (!offer)
     return { ok: false, reason: 'offer-not-found', message: 'That offer does not exist.' }
 
@@ -379,12 +382,12 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
     }
   }
 
-  const product = await q().selectFrom('products').where('id', '=', input.productId).selectAll().executeTakeFirst()
+  const product = await db.selectFrom('products').where('id', '=', input.productId).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
   if (!product || product.is_available === 0 || product.is_available === false)
     return { ok: false, reason: 'invalid-product', message: 'That product is no longer available.' }
 
   const variants = await loadVariants(input.productId)
-  let variant: Record<string, any> | undefined
+  let variant: Record<string, unknown> | undefined
   if (variants.length > 0) {
     variant = variants.find(v => Number(v.id) === Number(input.variantId))
     if (!variant)
@@ -409,7 +412,7 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
   // 1. Claim the offer and reserve the stock, together.
   let response: ResponseRow
   try {
-    response = await db.transaction(async (trx: any) => {
+    response = await db.transaction(async (trx) => {
       const stamp = formatDate(now)
       const snapshot = {
         status: 'pending' as const,
@@ -433,13 +436,14 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
       if (!reserved)
         throw Object.assign(new Error('out of stock'), { __upsell: 'out-of-stock' })
 
-      return await trx.selectFrom('post_purchase_offer_responses').where('id', '=', claimed).selectAll().executeTakeFirst() as ResponseRow
+      return await trx.selectFrom('post_purchase_offer_responses').where('id', '=', claimed).selectAll().executeTakeFirst() as unknown as ResponseRow
     })
   }
-  catch (err: any) {
-    if (err?.__upsell === 'already-responded')
+  catch (err: unknown) {
+    const upsellReason = (err as { __upsell?: string } | null)?.__upsell
+    if (upsellReason === 'already-responded')
       return { ok: false, reason: 'already-responded', message: 'This offer has already been used on this order.' }
-    if (err?.__upsell === 'out-of-stock')
+    if (upsellReason === 'out-of-stock')
       return { ok: false, reason: 'out-of-stock', message: 'Sorry, there is not enough of that left.' }
     throw err
   }
@@ -502,7 +506,7 @@ function claimReference(response: ResponseRow): string {
  * failed, or claimed again by a later attempt.
  */
 async function acceptanceOf(reference: string, merchantReference: string | null | undefined): Promise<{ response: ResponseRow, current: boolean } | undefined> {
-  const byPayment = await q()
+  const byPayment = await db
     .selectFrom('post_purchase_offer_responses')
     .where('payment_reference', '=', reference)
     .selectAll()
@@ -513,7 +517,7 @@ async function acceptanceOf(reference: string, merchantReference: string | null 
   const id = /^upsell-(\d+)-\d+$/.exec(merchantReference ?? '')?.[1]
   if (!id)
     return undefined
-  const response = await q().selectFrom('post_purchase_offer_responses').where('id', '=', Number(id)).selectAll().executeTakeFirst() as ResponseRow | undefined
+  const response = await db.selectFrom('post_purchase_offer_responses').where('id', '=', Number(id)).selectAll().executeTakeFirst() as ResponseRow | undefined
   if (!response)
     return undefined
   return { response, current: response.status === 'pending' && !response.payment_reference && claimReference(response) === merchantReference }
@@ -555,7 +559,7 @@ export async function completeUpsellPayment(reference: string, outcome: { succee
 async function recordUnwantedPayment(response: ResponseRow, payment: { reference: string, provider?: string | null, amount?: number | null }, why: string): Promise<boolean> {
   const now = formatDate(new Date())
   const order = await loadOrder(response.order_id)
-  if (!order || await q().selectFrom('payments').where('transaction_id', '=', payment.reference).select(['id']).executeTakeFirst())
+  if (!order || await db.selectFrom('payments').where('transaction_id', '=', payment.reference).select(['id']).executeTakeFirst())
     return false
   try {
     await insertUpsellPayment(db, order, response, { ...payment, amount: payment.amount ?? Number(response.amount ?? 0) }, now)
@@ -570,13 +574,13 @@ async function recordUnwantedPayment(response: ResponseRow, payment: { reference
   return true
 }
 
-async function insertUpsellPayment(trx: any, order: Record<string, any>, response: ResponseRow, payment: { reference: string, provider?: string | null, amount: number }, now: string): Promise<void> {
+async function insertUpsellPayment(trx: CommerceDb, order: Record<string, unknown>, response: ResponseRow, payment: { reference: string, provider?: string | null, amount: number }, now: string): Promise<void> {
   await trx.insertInto('payments').values({
     uuid: randomUUIDv7(),
     order_id: response.order_id,
-    customer_id: order.customer_id ?? null,
+    customer_id: order.customer_id != null ? Number(order.customer_id) : null,
     amount: payment.amount,
-    currency: response.currency ?? order.currency ?? 'USD',
+    currency: response.currency ?? stringOrNull(order.currency) ?? 'USD',
     method: 'creditCard',
     status: 'succeeded',
     transaction_id: payment.reference,
@@ -584,7 +588,7 @@ async function insertUpsellPayment(trx: any, order: Record<string, any>, respons
     reference_number: `upsell-${response.id}`,
     created_at: now,
     updated_at: now,
-  }).execute()
+  } as never).execute()
 }
 
 /**
@@ -597,7 +601,7 @@ async function insertUpsellPayment(trx: any, order: Record<string, any>, respons
 export async function releaseStalePending(options: { olderThanMinutes?: number, now?: Date } = {}): Promise<number> {
   const now = options.now ?? new Date()
   const cutoff = formatDate(new Date(now.getTime() - (options.olderThanMinutes ?? 60) * 60_000))
-  const stale = await q()
+  const stale = await db
     .selectFrom('post_purchase_offer_responses')
     .where('status', '=', 'pending')
     .where('updated_at', '<', cutoff)
@@ -618,7 +622,7 @@ export async function releaseStalePending(options: { olderThanMinutes?: number, 
  */
 export async function declineOffer(orderId: number, offerId: number, options: { now?: Date } = {}): Promise<number> {
   const stamp = formatDate(options.now ?? new Date())
-  const result = await q()
+  const result = await db
     .updateTable('post_purchase_offer_responses')
     .set({ status: 'declined', responded_at: stamp, updated_at: stamp })
     .where('order_id', '=', orderId)
@@ -646,7 +650,7 @@ export interface OfferStats {
 /** How an offer is doing, or every offer together without an id. */
 export async function offerStats(offerId?: number): Promise<OfferStats> {
   // Aggregate in SQL with GROUP BY status instead of pulling every response row into RAM.
-  let query = q()
+  let query = db
     .selectFrom('post_purchase_offer_responses')
     .select([
       'status',
@@ -743,7 +747,7 @@ const INELIGIBLE_MESSAGES: Record<IneligibleReason, string> = {
 }
 
 /** Null when the order qualifies for the offer now, otherwise why not. */
-function checkEligibility(offer: OfferRow, order: Record<string, any>, orderProductIds: readonly number[], now: Date): IneligibleReason | null {
+function checkEligibility(offer: OfferRow, order: Record<string, unknown>, orderProductIds: readonly number[], now: Date): IneligibleReason | null {
   if (offer.is_active === 0 || offer.is_active === false)
     return 'offer-inactive'
   const starts = toTime(offer.starts_at)
@@ -765,12 +769,12 @@ function checkEligibility(offer: OfferRow, order: Record<string, any>, orderProd
 }
 
 /** When the offer closes for an order: placed at plus the offer's window. */
-function offerClosesAt(offer: OfferRow, order: Record<string, any>): number {
+function offerClosesAt(offer: OfferRow, order: Record<string, unknown>): number {
   const placed = toTime(order.created_at) ?? Date.now()
   return placed + Number(offer.window_minutes ?? 30) * 60_000
 }
 
-function isOrderClosed(order: Record<string, any>): boolean {
+function isOrderClosed(order: Record<string, unknown>): boolean {
   return CLOSED_ORDER_STATUSES.has(String(order.status ?? '').toUpperCase())
 }
 
@@ -780,13 +784,17 @@ function isOrderClosed(order: Record<string, any>): boolean {
  * conditional UPDATE, so of two racing requests exactly one wins. Answers the
  * row id, or null when the claim is already taken or settled.
  */
-async function claimResponse(trx: any, offerId: number, orderId: number, productId: number, snapshot: Record<string, unknown>, stamp: string): Promise<number | null> {
-  const where = (query: any) => query
-    .where('order_id', '=', orderId)
-    .where('post_purchase_offer_id', '=', offerId)
-    .where('product_id', '=', productId)
+async function claimResponse(trx: CommerceDb, offerId: number, orderId: number, productId: number, snapshot: Record<string, unknown>, stamp: string): Promise<number | null> {
+  const findExisting = async (): Promise<ResponseRow | undefined> =>
+    await trx
+      .selectFrom('post_purchase_offer_responses')
+      .where('order_id', '=', orderId)
+      .where('post_purchase_offer_id', '=', offerId)
+      .where('product_id', '=', productId)
+      .selectAll()
+      .executeTakeFirst() as ResponseRow | undefined
 
-  const existing = await where(trx.selectFrom('post_purchase_offer_responses').selectAll()).executeTakeFirst() as ResponseRow | undefined
+  const existing = await findExisting()
   if (!existing) {
     try {
       await trx.insertInto('post_purchase_offer_responses').values({
@@ -796,7 +804,7 @@ async function claimResponse(trx: any, offerId: number, orderId: number, product
         created_at: stamp,
         ...snapshot,
       }).execute()
-      const row = await where(trx.selectFrom('post_purchase_offer_responses').selectAll()).executeTakeFirst() as ResponseRow | undefined
+      const row = await findExisting()
       return row ? Number(row.id) : null
     }
     catch (err) {
@@ -805,12 +813,17 @@ async function claimResponse(trx: any, offerId: number, orderId: number, product
     }
   }
 
-  const result = await where(trx.updateTable('post_purchase_offer_responses').set(snapshot))
+  const result = await trx
+    .updateTable('post_purchase_offer_responses')
+    .set(snapshot)
+    .where('order_id', '=', orderId)
+    .where('post_purchase_offer_id', '=', offerId)
+    .where('product_id', '=', productId)
     .where('status', 'in', ['viewed', 'failed'])
     .executeTakeFirst()
   if (mutationCount(result) === 0)
     return null
-  const row = await where(trx.selectFrom('post_purchase_offer_responses').selectAll()).executeTakeFirst() as ResponseRow | undefined
+  const row = await findExisting()
   return row ? Number(row.id) : null
 }
 
@@ -827,9 +840,9 @@ async function claimResponse(trx: any, offerId: number, orderId: number, product
  */
 async function finishAccepted(response: ResponseRow, payment: { reference?: string | null, provider?: string | null, tax?: number, taxFor?: AcceptOfferInput['taxFor'], amount?: number | null }): Promise<AcceptOfferResult> {
   const now = formatDate(new Date())
-  const outcome = await db.transaction(async (trx: any) => {
+  const outcome = await db.transaction(async (trx) => {
     await lockRow(trx, 'orders', { id: Number(response.order_id) })
-    const order = await trx.selectFrom('orders').where('id', '=', response.order_id).selectAll().executeTakeFirst()
+    const order = await trx.selectFrom('orders').where('id', '=', response.order_id).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
     if (!order)
       throw new Error(`Order ${response.order_id} disappeared while finishing an upsell.`)
 
@@ -902,8 +915,8 @@ async function finishAccepted(response: ResponseRow, payment: { reference?: stri
       .execute()
 
     return {
-      order: await trx.selectFrom('orders').where('id', '=', response.order_id).selectAll().executeTakeFirst(),
-      response: await trx.selectFrom('post_purchase_offer_responses').where('id', '=', response.id).selectAll().executeTakeFirst() as ResponseRow,
+      order: await trx.selectFrom('orders').where('id', '=', response.order_id).selectAll().executeTakeFirst() as Record<string, unknown>,
+      response: await trx.selectFrom('post_purchase_offer_responses').where('id', '=', response.id).selectAll().executeTakeFirst() as unknown as ResponseRow,
       orderItemId: Number(item?.id),
     }
   }, sqliteWriteOptions())
@@ -932,7 +945,7 @@ async function finishAccepted(response: ResponseRow, payment: { reference?: stri
 /** Mark a pending acceptance failed and put its stock back. */
 async function failAcceptance(responseId: number, reason: string): Promise<ResponseRow | undefined> {
   const stamp = formatDate(new Date())
-  return await db.transaction(async (trx: any) => {
+  return await db.transaction(async (trx) => {
     const response = await trx.selectFrom('post_purchase_offer_responses').where('id', '=', responseId).selectAll().executeTakeFirst() as ResponseRow | undefined
     if (!response)
       return undefined
@@ -944,24 +957,24 @@ async function failAcceptance(responseId: number, reason: string): Promise<Respo
       .executeTakeFirst()
     if (mutationCount(moved) > 0 && response.quantity)
       await adjustInventoryOnConnection(trx, response.product_id, Number(response.quantity), stamp, response.variant_id)
-    return await trx.selectFrom('post_purchase_offer_responses').where('id', '=', responseId).selectAll().executeTakeFirst() as ResponseRow
+    return await trx.selectFrom('post_purchase_offer_responses').where('id', '=', responseId).selectAll().executeTakeFirst() as unknown as ResponseRow
   })
 }
 
 async function recordPendingPayment(responseId: number, reference: string | null, provider: string | null): Promise<ResponseRow | undefined> {
-  await q()
+  await db
     .updateTable('post_purchase_offer_responses')
     .set({ payment_reference: reference, payment_provider: provider, updated_at: formatDate(new Date()) })
     .where('id', '=', responseId)
     .where('status', '=', 'pending')
     .execute()
-  return await q().selectFrom('post_purchase_offer_responses').where('id', '=', responseId).selectAll().executeTakeFirst() as ResponseRow | undefined
+  return await db.selectFrom('post_purchase_offer_responses').where('id', '=', responseId).selectAll().executeTakeFirst() as ResponseRow | undefined
 }
 
 async function recordView(offerId: number, orderId: number, productId: number): Promise<void> {
   const stamp = formatDate(new Date())
   try {
-    await q().insertInto('post_purchase_offer_responses').values({
+    await db.insertInto('post_purchase_offer_responses').values({
       post_purchase_offer_id: offerId,
       order_id: orderId,
       product_id: productId,
@@ -989,21 +1002,21 @@ async function emitUpsellAccepted(order: Record<string, unknown>, response: Resp
   }
 }
 
-async function loadOrder(orderId: number): Promise<Record<string, any> | undefined> {
-  return await q().selectFrom('orders').where('id', '=', orderId).selectAll().executeTakeFirst()
+async function loadOrder(orderId: number): Promise<Record<string, unknown> | undefined> {
+  return await db.selectFrom('orders').where('id', '=', orderId).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
 }
 
 async function loadOrderProductIds(orderId: number): Promise<number[]> {
-  const rows = await q().selectFrom('order_items').where('order_id', '=', orderId).select(['product_id']).execute() as Array<{ product_id: number | null }>
+  const rows = await db.selectFrom('order_items').where('order_id', '=', orderId).select(['product_id']).execute() as Array<{ product_id: number | null }>
   return rows.map(r => Number(r.product_id)).filter(Number.isSafeInteger)
 }
 
 async function loadResponses(orderId: number): Promise<ResponseRow[]> {
-  return await q().selectFrom('post_purchase_offer_responses').where('order_id', '=', orderId).selectAll().execute() as ResponseRow[]
+  return await db.selectFrom('post_purchase_offer_responses').where('order_id', '=', orderId).selectAll().execute() as unknown as ResponseRow[]
 }
 
-async function loadVariants(productId: number): Promise<Array<Record<string, any>>> {
-  const rows = await q().selectFrom('product_variants').where('product_id', '=', productId).selectAll().orderBy('id', 'asc').execute() as Array<Record<string, any>>
+async function loadVariants(productId: number): Promise<Array<Record<string, unknown>>> {
+  const rows = await db.selectFrom('product_variants').where('product_id', '=', productId).selectAll().orderBy('id', 'asc').execute() as Array<Record<string, unknown>>
   return rows.filter(v => v.status == null || !['inactive', 'archived', 'draft'].includes(String(v.status).toLowerCase()))
 }
 

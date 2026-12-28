@@ -202,7 +202,7 @@ export async function cleanupAbandonedCarts(
   const idsOf = (rows: unknown): number[] => (rows as Array<{ id: number | string }>).map(row => Number(row.id))
 
   try {
-    const deleted = await db.transaction(async (trx: any): Promise<number> => {
+    const deleted = await db.transaction(async (trx): Promise<number> => {
       const found = idsOf(await trx.unsafe(`SELECT id FROM carts WHERE ${isStale(p(1))} ORDER BY id LIMIT ${p(2)}`, [cutoffAt, limit]))
       if (found.length === 0)
         return 0

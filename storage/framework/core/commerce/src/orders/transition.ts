@@ -1,3 +1,4 @@
+import type { CommerceDb } from '../utils/db'
 import type { OrderStatus } from './events'
 import { db, enqueueAfterCommit, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
@@ -34,7 +35,7 @@ function didUpdateMatchRow(result: unknown): boolean {
 }
 
 async function conditionalStatusUpdate(
-  trx: any,
+  trx: CommerceDb,
   id: number,
   from: OrderStatus,
   to: OrderStatus,
@@ -43,13 +44,13 @@ async function conditionalStatusUpdate(
   const payload = { ...values, status: to, updated_at: formatDate(new Date()) }
   const query = trx
     .updateTable('orders')
-    .set(payload)
+    .set(payload as never)
     .where('id', '=', id)
     .where('status', '=', from)
 
-  if (typeof query.returning === 'function') {
+  if ('returning' in query && typeof query.returning === 'function') {
     try {
-      const result = await query.returning('id').execute()
+      const result = await (query as unknown as { returning: (_col: string) => { execute: () => Promise<unknown> } }).returning('id').execute()
       return didUpdateMatchRow(result)
     }
     catch (error) {
@@ -65,7 +66,7 @@ async function conditionalStatusUpdate(
   // Fallback for SQLite/MySQL builds that do not support UPDATE ... RETURNING.
   const fallbackResult = await trx
     .updateTable('orders')
-    .set(payload)
+    .set(payload as never)
     .where('id', '=', id)
     .where('status', '=', from)
     .execute()

@@ -1,3 +1,4 @@
+import type { RowOf } from '@stacksjs/database/runtime'
 import type { Coupon, Customer, GiftCard, Manufacturer, ModelRow, Order, OrderItem as OrderItemModel, Review } from '@stacksjs/orm'
 // Import the CustomerTable type from the ORM
 
@@ -237,7 +238,7 @@ export interface CategoryStats {
   with_images: number
 
   /** Recently added categories */
-  recently_added: Array<any>
+  recently_added: Array<RowOf<'categories'>>
 
   /** Top parent categories with most children */
   top_parent_categories: Array<{

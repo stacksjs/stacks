@@ -23,6 +23,7 @@
  * died before the gateway was asked. A default job runs it.
  */
 
+import type { CommerceDb } from '../utils/db'
 import type { OrderStatus } from './events'
 import type { LedgerSupport, PaymentRow, RefundRow } from './refund-ledger'
 import { db, lockRow, mutationCount, parseSqlDateTime, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
@@ -214,7 +215,7 @@ export const REFUNDS_SCHEMA_SQL: string = buildRefundsSchemaSql('sqlite')
 
 /** What this refund puts back, never more than the order still holds. */
 async function resolveRestockPlan(
-  trx: any,
+  trx: CommerceDb,
   orderId: number,
   restockItems: RefundOrderInput['restockItems'],
   support: LedgerSupport,
@@ -277,13 +278,13 @@ const msSince = (value: unknown, now: number): number => now - (parseSqlDateTime
 const isUnconfirmed = (row: RefundRow): boolean => row.status === 'pending' && !row.provider_refund_id
 
 /** The live parts already made under a key. Throws while one is at the gateway. */
-async function findRefundsByIdempotencyKey(conn: any, idempotencyKey: string, payments: readonly PaymentRow[]): Promise<RefundRow[]> {
+async function findRefundsByIdempotencyKey(conn: CommerceDb, idempotencyKey: string, payments: readonly PaymentRow[]): Promise<RefundRow[]> {
   const rows = await conn
     .selectFrom('refunds')
     .where('idempotency_key', 'in', partKeys(idempotencyKey, payments))
     .orderBy('id', 'asc')
     .selectAll()
-    .execute() as TimedRefundRow[]
+    .execute() as unknown as TimedRefundRow[]
   const live = rows.filter(row => row.status !== 'failed')
   // `pending` with the provider's id is waiting for a webhook, which can take
   // days; without one, the request that made it may still be talking to the
@@ -314,7 +315,7 @@ function repeatedPart(row: RefundRow, payments: readonly PaymentRow[]): Reserved
 }
 
 /** Hold rows while they are asked for again. The order row is locked. */
-async function takeLease(trx: any, rows: readonly RefundRow[]): Promise<void> {
+async function takeLease(trx: CommerceDb, rows: readonly RefundRow[]): Promise<void> {
   if (rows.length > 0)
     await trx.updateTable('refunds').set({ updated_at: formatDate(new Date()) }).where('id', 'in', rows.map(row => Number(row.id))).execute()
 }
@@ -327,7 +328,7 @@ const partOf = (row: RefundRow): RefundPart => ({
   status: row.status === 'pending' ? 'pending' : 'succeeded',
 })
 
-async function buildIdempotentRefundResult(conn: any, rows: readonly RefundRow[]): Promise<RefundOrderResult> {
+async function buildIdempotentRefundResult(conn: CommerceDb, rows: readonly RefundRow[]): Promise<RefundOrderResult> {
   const first = rows[0]!
   const orderId = Number(first.order_id)
   const order = await conn.selectFrom('orders').where('id', '=', orderId).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
@@ -399,7 +400,7 @@ function gatewayStatus(status: string | undefined): 'pending' | 'succeeded' {
   return ['pending', 'processing', 'received', 'requires_action', 'pending_approval'].includes(word) ? 'pending' : 'succeeded'
 }
 
-async function insertRefundRow(trx: any, values: Record<string, unknown>, orderId: number): Promise<number | null> {
+async function insertRefundRow(trx: CommerceDb, values: Record<string, unknown>, orderId: number): Promise<number | null> {
   const insertBuilder = trx.insertInto('refunds').values(values) as {
     returning?: (cols: string[]) => { executeTakeFirst: () => Promise<unknown> }
     executeTakeFirst: () => Promise<unknown>
@@ -433,7 +434,7 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
   // gateway.
   let reservation: Reservation
   try {
-    reservation = await db.transaction(async (trx: any): Promise<Reservation> => {
+    reservation = await db.transaction(async (trx): Promise<Reservation> => {
       await lockRow(trx, 'orders', { id: input.orderId })
       const order = await trx
         .selectFrom('orders')
@@ -658,7 +659,7 @@ async function carryOut(input: Pick<RefundOrderInput, 'orderId' | 'reason' | 're
   // Statuses are worked out from the current rows inside the transaction, so
   // concurrent partial refunds completing out of order NEVER downgrade
   // REFUNDED -> PARTIALLY_REFUNDED, and a webhook that got here first is kept.
-  const settledNow = await db.transaction(async (trx: any) => {
+  const settledNow = await db.transaction(async (trx) => {
     const now = formatDate(new Date())
     await lockRow(trx, 'orders', { id: input.orderId })
 
@@ -771,7 +772,7 @@ export async function retryUnconfirmedRefunds(options: { refundPayment: NonNulla
   const candidates = (await db.selectFrom('refunds').where('status', '=', 'pending').orderBy('id', 'asc').selectAll().execute() as unknown as TimedRefundRow[]).filter(isUnconfirmed)
 
   for (const { id, order_id: orderId } of candidates) {
-    const claimed = await db.transaction(async (trx: any): Promise<{ row: TimedRefundRow, reservation: Reservation } | 'too-old' | null> => {
+    const claimed = await db.transaction(async (trx): Promise<{ row: TimedRefundRow, reservation: Reservation } | 'too-old' | null> => {
       await lockRow(trx, 'orders', { id: Number(orderId) })
       const row = await trx.selectFrom('refunds').where('id', '=', id).selectAll().executeTakeFirst() as TimedRefundRow | undefined
       if (!row || !isUnconfirmed(row) || msSince(row.updated_at ?? row.created_at, now) < staleMs)
@@ -824,7 +825,7 @@ export async function resolveRefund(refundRecordId: number, outcome: 'succeeded'
   const support = await refundLedgerSupport()
   if (support === 'none')
     return false
-  const settled = await db.transaction(async (trx: any) => {
+  const settled = await db.transaction(async (trx) => {
     const found = await trx.selectFrom('refunds').where('id', '=', refundRecordId).selectAll().executeTakeFirst() as RefundRow | undefined
     if (!found)
       return null
@@ -855,7 +856,7 @@ export async function resolveRefund(refundRecordId: number, outcome: 'succeeded'
   return settled !== null
 }
 
-async function releaseReservedAmount(trx: any, paymentId: number, amountCents: number, now: string): Promise<void> {
+async function releaseReservedAmount(trx: CommerceDb, paymentId: number, amountCents: number, now: string): Promise<void> {
   const p = sqlHelpers(env.DB_CONNECTION || 'sqlite').param
   await trx.unsafe(
     `UPDATE payments
@@ -870,7 +871,7 @@ async function releaseReservedAmount(trx: any, paymentId: number, amountCents: n
 async function releaseReservedParts(parts: readonly ReservedPart[]): Promise<void> {
   if (parts.length === 0)
     return
-  await db.transaction(async (trx: any) => {
+  await db.transaction(async (trx) => {
     const now = formatDate(new Date())
     for (const part of parts) {
       if (part.recordId != null) {

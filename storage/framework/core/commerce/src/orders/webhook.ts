@@ -45,6 +45,7 @@
  */
 
 import type { PaymentDriver, PaymentEvent } from '@stacksjs/payments'
+import type { CommerceDb } from '../utils/db'
 import type { PaymentRow, RefundRow } from './refund-ledger'
 import { db, lockRow, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
@@ -71,7 +72,7 @@ const TAKEN = new Set(['succeeded', 'completed', 'partiallyRefunded', 'refunded'
  */
 let warnedAboutMissingDedupTable = false
 
-async function recordEventOrSkip(event: PaymentEvent, trx: any): Promise<boolean> {
+async function recordEventOrSkip(event: PaymentEvent, trx: CommerceDb): Promise<boolean> {
   try {
     const now = formatDate(new Date())
     await trx
@@ -85,7 +86,7 @@ async function recordEventOrSkip(event: PaymentEvent, trx: any): Promise<boolean
       .execute()
     return true
   }
-  catch (err: any) {
+  catch (err: unknown) {
     // Unique constraint hit = already processed = skip.
     if (isUniqueViolation(err))
       return false
@@ -115,11 +116,11 @@ function isUniqueViolation(err: unknown): boolean {
  * payment and read it fresh. The payment is looked up BEFORE the event is
  * recorded, so one that arrives ahead of its payment is not marked handled.
  */
-async function withPayment(event: PaymentEvent, apply: (trx: any, payment: PaymentRow, now: string) => Promise<void>): Promise<boolean> {
+async function withPayment(event: PaymentEvent, apply: (trx: CommerceDb, payment: PaymentRow, now: string) => Promise<void>): Promise<boolean> {
   if (!event.reference)
     return false
   let found = false
-  await db.transaction(async (trx: any) => {
+  await db.transaction(async (trx) => {
     const row = await trx.selectFrom('payments').where('transaction_id', '=', event.reference).select(['id']).executeTakeFirst()
     if (!row)
       return
@@ -127,7 +128,7 @@ async function withPayment(event: PaymentEvent, apply: (trx: any, payment: Payme
     if (!await recordEventOrSkip(event, trx))
       return // already processed
     await lockRow(trx, 'payments', { id: Number(row.id) })
-    const payment = await trx.selectFrom('payments').where('id', '=', row.id).selectAll().executeTakeFirst() as PaymentRow
+    const payment = await trx.selectFrom('payments').where('id', '=', row.id).selectAll().executeTakeFirst() as unknown as PaymentRow
     await apply(trx, payment, formatDate(new Date()))
   }, sqliteWriteOptions())
   return found
@@ -159,7 +160,7 @@ async function handlePaymentSucceeded(event: PaymentEvent): Promise<boolean> {
       return
 
     await lockRow(trx, 'orders', { id: Number(payment.order_id) })
-    const order = await trx.selectFrom('orders').where('id', '=', payment.order_id).selectAll().executeTakeFirst()
+    const order = await trx.selectFrom('orders').where('id', '=', Number(payment.order_id)).selectAll().executeTakeFirst()
     // Orders past PENDING advanced some other way and are not moved back.
     if (!order || (order.status !== 'PENDING' && order.status !== 'CANCELLED'))
       return
@@ -219,7 +220,7 @@ async function handlePaymentFailed(event: PaymentEvent): Promise<boolean> {
       .execute()
 
     await lockRow(trx, 'orders', { id: Number(payment.order_id) })
-    const order = await trx.selectFrom('orders').where('id', '=', payment.order_id).selectAll().executeTakeFirst()
+    const order = await trx.selectFrom('orders').where('id', '=', Number(payment.order_id)).selectAll().executeTakeFirst()
     if (order && order.status === 'PENDING') {
       await trx.updateTable('orders').set({ status: 'CANCELLED', updated_at: now }).where('id', '=', order.id).execute()
       await restoreOrderInventory(trx, Number(order.id), now, support)

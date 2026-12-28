@@ -41,11 +41,11 @@ export async function keepUnmatchedPaymentEvent(event: PaymentEvent): Promise<bo
   // holds the shopper's details, and none of them are needed.
   const payload = JSON.stringify({ ...event, raw: null })
   try {
-    await (db as any)
+    await db
       .deleteFrom('unmatched_payment_events')
       .where('created_at', '<', formatDate(new Date(now.getTime() - KEEP_DAYS * 86_400_000)))
       .execute()
-    await (db as any)
+    await db
       .insertInto('unmatched_payment_events')
       .values({ provider: event.provider, event_id: event.id.slice(0, 255), reference: event.reference, payload, created_at: formatDate(now) })
       .execute()
@@ -68,7 +68,7 @@ async function applyRows(rows: readonly KeptRow[]): Promise<number> {
     // the row goes only once its event found a payment.
     if (await applyPaymentEvent(JSON.parse(row.payload) as PaymentEvent) !== 'applied')
       continue
-    await (db as any).deleteFrom('unmatched_payment_events').where('id', '=', row.id).execute()
+    await db.deleteFrom('unmatched_payment_events').where('id', '=', row.id).execute()
     applied++
   }
   return applied
@@ -77,10 +77,10 @@ async function applyRows(rows: readonly KeptRow[]): Promise<number> {
 async function keptRows(reference?: string): Promise<KeptRow[]> {
   if (!await hasTable('unmatched_payment_events'))
     return []
-  let query = (db as any).selectFrom('unmatched_payment_events').select(['id', 'payload'])
+  let query = db.selectFrom('unmatched_payment_events').select(['id', 'payload'])
   if (reference !== undefined)
     query = query.where('reference', '=', reference)
-  return await query.orderBy('id', 'asc').execute()
+  return await query.orderBy('id', 'asc').execute() as unknown as KeptRow[]
 }
 
 /**

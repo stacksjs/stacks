@@ -7,7 +7,9 @@
  */
 
 import { aggregateFunctions, db } from '@stacksjs/database/runtime'
-import type { AggregateExpression, ExpressionOperator } from '@stacksjs/database/runtime'
+import type { AggregateExpression, ExpressionOperator, TableName } from '@stacksjs/database/runtime'
+
+type SelectChain<TTable extends TableName> = ReturnType<typeof db.selectFrom<TTable>>
 
 /**
  * Stats descriptors map: each key is the result-row alias; each value is
@@ -33,15 +35,15 @@ export type StatsDescriptor =
  * // typeof stats: { total: number; success: number; averageSize: number }
  * ```
  */
-export async function aggregateStats<TKeys extends string>(
-  table: string,
+export async function aggregateStats<TTable extends TableName, TKeys extends string>(
+  table: TTable,
   descriptors: Record<TKeys, StatsDescriptor>,
-  applyWhere?: (qb: any) => any,
+  applyWhere?: (_qb: SelectChain<TTable>) => SelectChain<TTable>,
 ): Promise<Record<TKeys, number>> {
-  let query: any = db.selectFrom(table)
+  let query = db.selectFrom(table)
   if (applyWhere) query = applyWhere(query)
 
-  query = query.select((Object.entries(descriptors) as [TKeys, StatsDescriptor][]).map(([alias, d]) => {
+  const selected = query.select((Object.entries(descriptors) as [TKeys, StatsDescriptor][]).map(([alias, d]) => {
     const col = (d as { column?: string }).column ?? 'id'
     let expr: AggregateExpression = aggregateFunctions[d.kind](col)
     if (d.filter)
@@ -49,7 +51,7 @@ export async function aggregateStats<TKeys extends string>(
     return expr.as(alias)
   }))
 
-  const row = await query.executeTakeFirst()
+  const row = await selected.executeTakeFirst() as Record<string, unknown> | undefined
   const out = {} as Record<TKeys, number>
   for (const alias of Object.keys(descriptors) as TKeys[]) {
     const v = row?.[alias]

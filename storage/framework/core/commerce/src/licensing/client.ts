@@ -164,7 +164,7 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
     }
   }
 
-  async function post(path: string, body: Record<string, unknown>): Promise<{ status: number, data: Record<string, any> }> {
+  async function post(path: string, body: Record<string, unknown>): Promise<{ status: number, data: Record<string, unknown> }> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 10_000)
     timer.unref?.()
@@ -180,9 +180,12 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
     finally {
       clearTimeout(timer)
     }
-    let data: Record<string, any> = {}
+    let data: Record<string, unknown> = {}
     try {
-      data = await response.json() as Record<string, any>
+      const parsed: unknown = await response.json()
+      data = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? parsed as Record<string, unknown>
+        : {}
     }
     catch {
       data = {}
@@ -321,7 +324,7 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
       // device was released from another one.
       if (data.valid === false || status === 403 || status === 404) {
         await options.storage.delete(name)
-        const reason = ['revoked', 'refunded', 'released', 'expired'].includes(data.reason) ? data.reason as LicenseStandingReason : 'unlicensed'
+        const reason = typeof data.reason === 'string' && ['revoked', 'refunded', 'released', 'expired'].includes(data.reason) ? data.reason as LicenseStandingReason : 'unlicensed'
         return { ...UNLICENSED, reason }
       }
       return read(state, true)

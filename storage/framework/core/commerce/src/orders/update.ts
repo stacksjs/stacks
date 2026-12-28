@@ -134,7 +134,11 @@ export async function updateDeliveryInfo(
   }
 
   // Create update data with only provided fields
-  const updateData: Record<string, any> = {
+  const updateData: {
+    updated_at: string
+    delivery_address?: string
+    estimated_delivery_time?: string
+  } = {
     updated_at: formatDate(new Date()),
   }
 

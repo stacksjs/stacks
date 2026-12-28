@@ -364,7 +364,7 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
     },
     async reserveHold({ productId, cartId, quantity, nowMs, expiresAt }) {
       await ensureTable()
-      return await db.transaction(async (trx: any) => {
+      return await db.transaction(async (trx) => {
         await lockRow(trx, 'products', { id: productId })
         const productRow = await trx
           .selectFrom('products')
@@ -426,7 +426,7 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
       await ensureTable()
       const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
       const p = dialect.param
-      return await db.transaction(async (trx: any) => {
+      return await db.transaction(async (trx) => {
         const row = await trx
           .selectFrom('inventory_holds')
           .where('id', '=', holdId)

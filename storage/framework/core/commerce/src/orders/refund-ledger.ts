@@ -10,6 +10,7 @@
  * the pending ones out, and that is what payment and order statuses follow.
  */
 
+import type { CommerceDb } from '../utils/db'
 import type { OrderStatus } from './events'
 import { mutationCount, sqlHelpers, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
@@ -44,7 +45,9 @@ export interface RefundRow {
   order_status_before?: string | null
 }
 
-export type PaymentRow = Record<string, any> & { id: number }
+export type PaymentLedgerStatus = 'pending' | 'processing' | 'succeeded' | 'completed' | 'failed' | 'partiallyRefunded' | 'refunded'
+
+export type PaymentRow = Record<string, unknown> & { id: number, status?: PaymentLedgerStatus | null }
 
 /** What the database can record: everything, a table without the later columns, or nothing. */
 export type LedgerSupport = 'full' | 'basic' | 'none'
@@ -88,14 +91,14 @@ const CHARGED = new Set(['succeeded', 'completed', 'partiallyRefunded', 'refunde
  * for each post-purchase offer. Failed attempts never took money. An order
  * whose payments are all still `pending` counts those.
  */
-export async function chargedPayments(trx: any, orderId: number): Promise<PaymentRow[]> {
-  const rows = await trx.selectFrom('payments').where('order_id', '=', orderId).orderBy('id', 'asc').selectAll().execute() as PaymentRow[]
+export async function chargedPayments(trx: CommerceDb, orderId: number): Promise<PaymentRow[]> {
+  const rows = await trx.selectFrom('payments').where('order_id', '=', orderId).orderBy('id', 'asc').selectAll().execute() as unknown as PaymentRow[]
   const charged = rows.filter(row => CHARGED.has(String(row.status)))
   return charged.length > 0 ? charged : rows.filter(row => row.status !== 'failed')
 }
 
-export async function refundRows(trx: any, column: 'order_id' | 'payment_id', id: number): Promise<RefundRow[]> {
-  return await trx.selectFrom('refunds').where(column, '=', id).orderBy('id', 'asc').selectAll().execute() as RefundRow[]
+export async function refundRows(trx: CommerceDb, column: 'order_id' | 'payment_id', id: number): Promise<RefundRow[]> {
+  return await trx.selectFrom('refunds').where(column, '=', id).orderBy('id', 'asc').selectAll().execute() as unknown as RefundRow[]
 }
 
 function parseRestocked(row: Pick<RefundRow, 'restocked_items'>): { moved: RestockedItem[], planned: RestockedItem[] } {
@@ -118,7 +121,7 @@ export function plannedRestock(items: readonly RestockedItem[]): string | null {
  * first does it, whether that is the request, a repeat of it, or the webhook.
  * Returns the units the refund has put back, now or before.
  */
-export async function carryOutPlannedRestock(trx: any, refundId: number, now: string): Promise<RestockedItem[]> {
+export async function carryOutPlannedRestock(trx: CommerceDb, refundId: number, now: string): Promise<RestockedItem[]> {
   const row = await trx.selectFrom('refunds').where('id', '=', refundId).select(['restocked_items']).executeTakeFirst() as { restocked_items?: string | null } | undefined
   const { moved, planned } = parseRestocked(row ?? {})
   if (planned.length === 0)
@@ -134,7 +137,7 @@ export function stockKey(item: Pick<RestockedItem, 'productId' | 'variantId'>): 
 }
 
 /** Which variant each line of an order is, for those that are one. Only an accepted offer sells variants, and its response names the line. */
-async function lineVariants(trx: any, orderId: number): Promise<Map<number, number>> {
+async function lineVariants(trx: CommerceDb, orderId: number): Promise<Map<number, number>> {
   if (!await hasTable('post_purchase_offer_responses'))
     return new Map()
   const rows = await trx.selectFrom('post_purchase_offer_responses').where('order_id', '=', orderId).where('status', '=', 'accepted').select(['order_item_id', 'variant_id']).execute() as Array<{ order_item_id?: number | null, variant_id?: number | null }>
@@ -142,7 +145,7 @@ async function lineVariants(trx: any, orderId: number): Promise<Map<number, numb
 }
 
 /** Units sold on an order and not yet put back by a refund, by {@link stockKey}. */
-export async function unitsLeftToRestock(trx: any, orderId: number, support: LedgerSupport): Promise<Map<string, RestockedItem>> {
+export async function unitsLeftToRestock(trx: CommerceDb, orderId: number, support: LedgerSupport): Promise<Map<string, RestockedItem>> {
   const left = new Map<string, RestockedItem>()
   if (!await hasTable('order_items'))
     return left
@@ -174,7 +177,7 @@ export async function unitsLeftToRestock(trx: any, orderId: number, support: Led
 }
 
 /** Put units back into stock, answering the ones a product was there to take. */
-export async function restock(trx: any, items: readonly RestockedItem[], now: string): Promise<RestockedItem[]> {
+export async function restock(trx: CommerceDb, items: readonly RestockedItem[], now: string): Promise<RestockedItem[]> {
   const restocked: RestockedItem[] = []
   for (const item of items) {
     if (item.quantity > 0 && await adjustInventoryOnConnection(trx, item.productId, item.quantity, now, item.variantId) > 0)
@@ -184,7 +187,7 @@ export async function restock(trx: any, items: readonly RestockedItem[], now: st
 }
 
 /** Give back the stock an order still holds, answering what moved. */
-export async function restoreOrderInventory(trx: any, orderId: number, now: string, support: LedgerSupport): Promise<RestockedItem[]> {
+export async function restoreOrderInventory(trx: CommerceDb, orderId: number, now: string, support: LedgerSupport): Promise<RestockedItem[]> {
   return await restock(trx, [...(await unitsLeftToRestock(trx, orderId, support)).values()], now)
 }
 
@@ -193,7 +196,7 @@ export async function restoreOrderInventory(trx: any, orderId: number, now: stri
  * nothing: when a product has run out, what was taken is returned and the
  * product's id answered. A product that is gone or not tracked always passes.
  */
-export async function retakeOrderInventory(trx: any, orderId: number, now: string, support: LedgerSupport): Promise<{ ok: true } | { ok: false, productId: number }> {
+export async function retakeOrderInventory(trx: CommerceDb, orderId: number, now: string, support: LedgerSupport): Promise<{ ok: true } | { ok: false, productId: number }> {
   const taken: RestockedItem[] = []
   for (const line of (await unitsLeftToRestock(trx, orderId, support)).values()) {
     const { productId, variantId, quantity } = line
@@ -213,7 +216,7 @@ export async function retakeOrderInventory(trx: any, orderId: number, now: strin
   return { ok: true }
 }
 
-export async function confirmRefundRow(trx: any, row: RefundRow, refundId: string | null, now: string): Promise<void> {
+export async function confirmRefundRow(trx: CommerceDb, row: RefundRow, refundId: string | null, now: string): Promise<void> {
   await trx
     .updateTable('refunds')
     .set({ status: 'succeeded', updated_at: now, ...(refundId ? { provider_refund_id: refundId } : {}) })
@@ -249,7 +252,7 @@ export interface MadeRefund {
  *
  * `payment` must have been read in this transaction, with its row locked.
  */
-export async function recordMadeRefund(trx: any, payment: PaymentRow, refund: MadeRefund, now: string, support: LedgerSupport): Promise<{ becameRefunded: boolean }> {
+export async function recordMadeRefund(trx: CommerceDb, payment: PaymentRow, refund: MadeRefund, now: string, support: LedgerSupport): Promise<{ becameRefunded: boolean }> {
   const already = Number(payment.refund_amount ?? 0)
   const total = already + refund.amount
   const p = sqlHelpers(env.DB_CONNECTION || 'sqlite').param
@@ -316,7 +319,7 @@ export interface SettledOrder {
  * `reopen` lets the order leave REFUNDED or PARTIALLY_REFUNDED again, for a
  * refund that failed after it was confirmed.
  */
-export async function settleOrderRefunds(trx: any, orderId: number, now: string, options: { support: LedgerSupport, markPartial?: boolean, reopen?: boolean }): Promise<SettledOrder> {
+export async function settleOrderRefunds(trx: CommerceDb, orderId: number, now: string, options: { support: LedgerSupport, markPartial?: boolean, reopen?: boolean }): Promise<SettledOrder> {
   const rows = options.support === 'none' ? [] : await refundRows(trx, 'order_id', orderId)
   const payments = await chargedPayments(trx, orderId)
   let fullyRefunded = payments.length > 0
@@ -330,9 +333,12 @@ export async function settleOrderRefunds(trx: any, orderId: number, now: string,
       fullyRefunded = false
     if (settled > 0)
       anyRefunded = true
-    const wasRefunded = payment.status === 'refunded' || payment.status === 'partiallyRefunded'
-    const status = settled > 0 ? (isFull ? 'refunded' : 'partiallyRefunded') : (wasRefunded ? 'succeeded' : payment.status)
-    if (status !== payment.status)
+    const currentPaymentStatus = payment.status ?? undefined
+    const wasRefunded = currentPaymentStatus === 'refunded' || currentPaymentStatus === 'partiallyRefunded'
+    const status: PaymentLedgerStatus | undefined = settled > 0
+      ? (isFull ? 'refunded' : 'partiallyRefunded')
+      : (wasRefunded ? 'succeeded' : currentPaymentStatus)
+    if (status && status !== currentPaymentStatus)
       await trx.updateTable('payments').set({ status, updated_at: now }).where('id', '=', payment.id).execute()
   }
 

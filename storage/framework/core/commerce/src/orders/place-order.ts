@@ -1,4 +1,5 @@
 import type { ModelRow, NewModelData, Order, OrderItem, Payment } from '@stacksjs/orm'
+import type { CommerceDb } from '../utils/db'
 /**
  * Atomic order placement (stacksjs/stacks#1879 Co-1).
  *
@@ -79,7 +80,7 @@ export interface PlaceOrderInput {
    */
   idempotencyKey?: string
   /** Optional transactional hook invoked inside `placeOrder`'s DB transaction after the order, items, payment, and inventory succeed (e.g. atomic discount redemption). */
-  afterOrderInsert?: (trx: any, order: OrderJsonResponse) => Promise<void>
+  afterOrderInsert?: (trx: CommerceDb, order: OrderJsonResponse) => Promise<void>
 }
 
 /**
@@ -130,7 +131,7 @@ export async function findOrderByIdempotencyKey(key: string): Promise<OrderJsonR
       .executeTakeFirst()
     return (order ?? null) as OrderJsonResponse | null
   }
-  catch (err: any) {
+  catch (err: unknown) {
     if (isMissingTableError(err)) {
       if (!warnedAboutMissingOrderIdempotencyTable) {
         warnedAboutMissingOrderIdempotencyTable = true
@@ -158,7 +159,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
   }
 
   try {
-    const result = await db.transaction(async (trx: any) => {
+    const result = await db.transaction(async (trx) => {
       const now = formatDate(new Date())
 
       // 1. Insert the order row.
@@ -253,10 +254,10 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
           if (!paymentRow)
             throw Object.assign(new Error('payment insert could not be resolved by uuid'), { __placeFail: true, failedAt: 'payment', reason: 'unknown' })
         }
-        catch (err: any) {
+        catch (err: unknown) {
           if (isUniqueViolation(err))
             throw Object.assign(new Error('duplicate payment transaction_id'), { __placeFail: true, failedAt: 'payment', reason: 'duplicate-payment' })
-          throw Object.assign(err, { __placeFail: true, failedAt: 'payment', reason: 'unknown' })
+          throw Object.assign(err instanceof Error ? err : new Error(String(err)), { __placeFail: true, failedAt: 'payment', reason: 'unknown' })
         }
       }
 
@@ -297,7 +298,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
             })
             .execute()
         }
-        catch (err: any) {
+        catch (err: unknown) {
           // Unique-constraint collision = concurrent retry won the
           // race; abort this transaction so the caller falls back
           // to the existing order via the pre-transaction lookup
@@ -345,17 +346,18 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
 
     return { ok: true, order: result.order, items: result.items, payment: result.payment, replayed: false }
   }
-  catch (err: any) {
-    if (err?.__placeFail) {
-      if (err.reason === 'duplicate-idempotency-key' && input.idempotencyKey) {
+  catch (err: unknown) {
+    const placeErr = err as { __placeFail?: boolean, reason?: string, failedAt?: string } | null
+    if (placeErr?.__placeFail) {
+      if (placeErr.reason === 'duplicate-idempotency-key' && input.idempotencyKey) {
         const existing = await findOrderByIdempotencyKey(input.idempotencyKey)
         if (existing)
           return { ok: true, order: existing, replayed: true }
       }
       return {
         ok: false,
-        reason: err.reason as Extract<PlaceOrderResult, { ok: false }>['reason'],
-        failedAt: err.failedAt,
+        reason: placeErr.reason as Extract<PlaceOrderResult, { ok: false }>['reason'],
+        failedAt: placeErr.failedAt,
         error: err,
       }
     }

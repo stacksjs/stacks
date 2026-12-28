@@ -74,7 +74,7 @@ export async function fetchOrdersForExport(): Promise<OrderWithTotals[]> {
     .selectFrom('orders')
     .selectAll()
     .orderBy('id', 'asc')
-    .execute() as Record<string, any>[]
+    .execute() as Record<string, unknown>[]
 
   if (orders.length === 0)
     return []
@@ -82,40 +82,40 @@ export async function fetchOrdersForExport(): Promise<OrderWithTotals[]> {
   const orderIds = uniqueIds(orders.map(order => order.id))
   const customerIds = uniqueIds(orders.map(order => order.customer_id))
 
-  const customers = new Map<number, Record<string, any>>()
+  const customers = new Map<number, Record<string, unknown>>()
   for (const ids of chunks(customerIds)) {
     const rows = await db
       .selectFrom('customers')
       .where('id', 'in', ids)
       .select(['id', 'name', 'email'])
-      .execute() as Record<string, any>[]
+      .execute() as Record<string, unknown>[]
     for (const row of rows)
       customers.set(Number(row.id), row)
   }
 
-  const items: Record<string, any>[] = []
+  const items: Record<string, unknown>[] = []
   for (const ids of chunks(orderIds)) {
     const rows = await db
       .selectFrom('order_items')
       .where('order_id', 'in', ids)
       .select(['id', 'order_id', 'product_id', 'quantity', 'price'])
       .orderBy('id', 'asc')
-      .execute() as Record<string, any>[]
+      .execute() as Record<string, unknown>[]
     items.push(...rows)
   }
 
-  const products = new Map<number, Record<string, any>>()
+  const products = new Map<number, Record<string, unknown>>()
   for (const ids of chunks(uniqueIds(items.map(item => item.product_id)))) {
     const rows = await db
       .selectFrom('products')
       .where('id', 'in', ids)
       .select(['id', 'name'])
-      .execute() as Record<string, any>[]
+      .execute() as Record<string, unknown>[]
     for (const row of rows)
       products.set(Number(row.id), row)
   }
 
-  const itemsByOrder = new Map<number, Record<string, any>[]>()
+  const itemsByOrder = new Map<number, Record<string, unknown>[]>()
   for (const item of items) {
     const orderId = Number(item.order_id)
     const line = { ...item, product: products.get(Number(item.product_id)) }
@@ -164,18 +164,26 @@ export function prepareOrdersForExport(orders: OrderWithTotals[]): { headings: (
   ]
 
   // Transform orders into export format
-  const data = orders.map((order: any) => {
-    const currency = typeof order.currency === 'string' && order.currency ? order.currency : null
+  const data = orders.map((order) => {
+    const rawCurrency = (order as OrderWithTotals & { currency?: unknown }).currency
+    const currency = typeof rawCurrency === 'string' && rawCurrency ? rawCurrency : null
 
     // Convert items to a readable string
     const itemsString = order.order_items
-      ?.map((item: any) => `${item.product?.name || `Product #${item.product_id ?? '?'}`} (Qty: ${item.quantity}, Price: ${formatMinor(Number(item.price ?? 0), currency)})`)
+      ?.map((item) => {
+        const line = item as (typeof item) & { product?: { name?: string | null } }
+        return `${line.product?.name || `Product #${line.product_id ?? '?'}`} (Qty: ${line.quantity}, Price: ${formatMinor(Number(line.price ?? 0), currency)})`
+      })
       .join(' | ') || 'No Items'
+
+    const createdAt = order.created_at instanceof Date
+      ? order.created_at.toISOString()
+      : String(order.created_at ?? '')
 
     return [
       order.id,
       order.customer?.name || order.customer_name || 'N/A',
-      order.created_at,
+      createdAt,
       formatMinor(Number(order.total_amount ?? 0), currency),
       order.status,
       itemsString,

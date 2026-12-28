@@ -19,16 +19,13 @@
  */
 
 import type { PaymentEvent } from '@stacksjs/payments'
+import type { CommerceDb } from '../utils/db'
 import type { LicenseSigningKey, LicenseTier } from './token'
 import { randomUUIDv7 } from 'bun'
-import { db as typedDb, lockRow, parseSqlDateTime, sqlDateTime, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { db, lockRow, parseSqlDateTime, sqlDateTime, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
 import { generateLicenseKey, normalizeEmail, normalizeLicenseKey, parseLicensePurchaseReference } from './keys'
 import { signLicenseToken } from './token'
-
-// The license tables are newer than some apps' generated database types, and
-// every query here names its columns, so the builder is used untyped.
-const db = typedDb as any
 
 export type LicenseStatus = 'active' | 'inactive' | 'unassigned' | 'revoked' | 'refunded'
 
@@ -109,11 +106,11 @@ export class LicensingNotConfiguredError extends Error {
   }
 }
 
-const TEMPLATES: Record<LicenseTier, string> = {
+const TEMPLATES = {
   standard: 'Standard License',
   lifetime: 'Premium License',
   team: 'Enterprise License',
-}
+} as const satisfies Record<LicenseTier, 'Standard License' | 'Premium License' | 'Enterprise License'>
 
 let configured: LicensingOptions = {}
 let fallbackOnIssued: OnLicenseIssued | undefined
@@ -167,24 +164,34 @@ function numberOrNull(value: unknown): number | null {
   return value === null || value === undefined ? null : Number(value)
 }
 
-function toLicense(row: Record<string, any>): License {
+function stringOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
+}
+
+function toLicense(row: Record<string, unknown>): License {
   return {
     id: String(row.uuid),
     rowId: Number(row.id),
     key: String(row.key),
     tier: (row.tier ?? 'standard') as LicenseTier,
     status: (row.status ?? 'unassigned') as LicenseStatus,
-    email: row.email ?? null,
+    email: stringOrNull(row.email),
     maxDevices: Number(row.max_devices ?? 2),
     seats: Number(row.seats ?? 1),
     updatesUntil: isoOrNull(row.updates_until),
     expiresAt: isoOrNull(row.expiry_date),
-    purchaseReference: row.purchase_reference ?? null,
-    paymentReference: row.payment_reference ?? null,
-    provider: row.provider ?? null,
+    purchaseReference: stringOrNull(row.purchase_reference),
+    paymentReference: stringOrNull(row.payment_reference),
+    provider: stringOrNull(row.provider),
     amountPaid: numberOrNull(row.amount_paid),
     amountRefunded: Number(row.amount_refunded ?? 0),
-    currency: row.currency ?? null,
+    currency: stringOrNull(row.currency),
     customerId: numberOrNull(row.customer_id),
     productId: numberOrNull(row.product_id),
     orderId: numberOrNull(row.order_id),
@@ -218,12 +225,12 @@ async function emit(name: string, license: License): Promise<void> {
   }
 }
 
-async function rowByKey(key: string, trx: any = db): Promise<Record<string, any> | null> {
-  return await trx.selectFrom('license_keys').where('key', '=', key).selectAll().executeTakeFirst() ?? null
+async function rowByKey(key: string, trx: CommerceDb = db): Promise<Record<string, unknown> | null> {
+  return await trx.selectFrom('license_keys').where('key', '=', key).selectAll().executeTakeFirst() as Record<string, unknown> | undefined ?? null
 }
 
-async function rowById(id: number, trx: any = db): Promise<Record<string, any> | null> {
-  return await trx.selectFrom('license_keys').where('id', '=', id).selectAll().executeTakeFirst() ?? null
+async function rowById(id: number, trx: CommerceDb = db): Promise<Record<string, unknown> | null> {
+  return await trx.selectFrom('license_keys').where('id', '=', id).selectAll().executeTakeFirst() as Record<string, unknown> | undefined ?? null
 }
 
 /** The license with this key, however it was typed. */
@@ -237,7 +244,7 @@ export async function findLicenseByKey(rawKey: unknown): Promise<License | null>
 export async function findLicenseByPurchase(purchaseReference: string): Promise<License | null> {
   if (!purchaseReference)
     return null
-  const row = await db.selectFrom('license_keys').where('purchase_reference', '=', purchaseReference).selectAll().executeTakeFirst()
+  const row = await db.selectFrom('license_keys').where('purchase_reference', '=', purchaseReference).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
   return row ? toLicense(row) : null
 }
 
@@ -356,18 +363,19 @@ export async function issueLicense(input: IssueLicenseInput, options?: Licensing
  * knows where Stripe, Lemon Squeezy and Adyen state it.
  */
 export function buyerEmailFromEvent(event: PaymentEvent): string | null {
-  const raw = (event.raw ?? {}) as Record<string, any>
-  const object = raw.data?.object ?? raw.data ?? raw
+  const raw = asRecord(event.raw) ?? {}
+  const data = asRecord(raw.data)
+  const object = asRecord(data?.object) ?? data ?? raw
   const candidates = [
-    object?.metadata?.email,
-    object?.custom_data?.email,
-    raw.meta?.custom_data?.email,
-    object?.customer_details?.email,
-    object?.customer_email,
-    object?.receipt_email,
-    object?.billing_details?.email,
-    object?.attributes?.user_email,
-    raw.additionalData?.shopperEmail,
+    asRecord(object.metadata)?.email,
+    asRecord(object.custom_data)?.email,
+    asRecord(asRecord(raw.meta)?.custom_data)?.email,
+    asRecord(object.customer_details)?.email,
+    object.customer_email,
+    object.receipt_email,
+    asRecord(object.billing_details)?.email,
+    asRecord(object.attributes)?.user_email,
+    asRecord(raw.additionalData)?.shopperEmail,
   ]
   for (const candidate of candidates) {
     const email = normalizeEmail(candidate)
@@ -408,7 +416,7 @@ export async function handleLicensePaymentEvent(event: PaymentEvent, options?: L
     return { action: 'ignored' }
   // A checkout can complete before its payment has (a bank debit): the paid
   // event that follows issues the license instead.
-  const paymentStatus = (event.raw as any)?.data?.object?.payment_status
+  const paymentStatus = asRecord(asRecord(asRecord(event.raw)?.data)?.object)?.payment_status
   if (event.type === 'checkout.completed' && paymentStatus === 'unpaid')
     return { action: 'ignored' }
 
@@ -460,17 +468,17 @@ export async function handleLicensePaymentEvent(event: PaymentEvent, options?: L
 
 async function applyRefund(event: PaymentEvent, options?: LicensingOptions): Promise<LicenseEventResult> {
   const { now } = resolve(options)
-  let row: Record<string, any> | null = null
+  let row: Record<string, unknown> | null = null
   if (event.reference)
-    row = await db.selectFrom('license_keys').where('payment_reference', '=', event.reference).selectAll().executeTakeFirst() ?? null
+    row = await db.selectFrom('license_keys').where('payment_reference', '=', event.reference).selectAll().executeTakeFirst() as Record<string, unknown> | undefined ?? null
   if (!row && parseLicensePurchaseReference(event.merchantReference))
-    row = await db.selectFrom('license_keys').where('purchase_reference', '=', event.merchantReference).selectAll().executeTakeFirst() ?? null
+    row = await db.selectFrom('license_keys').where('purchase_reference', '=', event.merchantReference).selectAll().executeTakeFirst() as Record<string, unknown> | undefined ?? null
   if (!row)
     return { action: 'ignored' }
 
   const licenseId = Number(row.id)
   let outcome: LicenseEventAction = 'ignored'
-  await db.transaction(async (trx: any) => {
+  await db.transaction(async (trx) => {
     // Recorded with the change it makes, so a provider's retry adds nothing.
     // The id is namespaced: commerce records the same event for its orders.
     const stamp = sqlDateTime(now())
@@ -538,11 +546,11 @@ function isTeam(license: License): boolean {
   return license.tier === 'team'
 }
 
-async function activeActivations(licenseId: number, seatId: number | null, trx: any = db): Promise<Array<Record<string, any>>> {
+async function activeActivations(licenseId: number, seatId: number | null, trx: CommerceDb = db): Promise<Array<Record<string, unknown>>> {
   let query = trx.selectFrom('license_activations').where('license_key_id', '=', licenseId).whereNull('released_at')
   if (seatId !== null)
     query = query.where('license_seat_id', '=', seatId)
-  return await query.selectAll().execute()
+  return await query.selectAll().execute() as Array<Record<string, unknown>>
 }
 
 function summary(license: License, devices: number): LicenseStandingSummary {
@@ -613,7 +621,7 @@ export async function activateLicense(input: ActivateLicenseInput, options?: Lic
   const at = now()
   const stamp = sqlDateTime(at)
 
-  return await db.transaction(async (trx: any): Promise<ActivateLicenseResult> => {
+  return await db.transaction(async (trx): Promise<ActivateLicenseResult> => {
     const initial = await rowByKey(key, trx)
     if (!initial)
       return { ok: false, reason: 'not-found', message: BLOCKED_MESSAGES['not-found'] }
@@ -647,8 +655,8 @@ export async function activateLicense(input: ActivateLicenseInput, options?: Lic
     const others = (await activeActivations(license.rowId, seatId, trx)).filter(activation => activation.device_hash !== deviceHash)
     if (others.length >= license.maxDevices) {
       const devices = others.map(activation => ({
-        name: activation.device_name ?? null,
-        platform: activation.platform ?? null,
+        name: stringOrNull(activation.device_name),
+        platform: stringOrNull(activation.platform),
         lastSeenAt: isoOrNull(activation.last_seen_at),
       }))
       const names = devices.map(device => device.name || 'an unnamed device').join(' and ')
@@ -760,8 +768,8 @@ export async function licenseDevices(rawKey: unknown): Promise<LicenseDeviceSumm
   if (!license)
     return []
   return (await activeActivations(license.rowId, null)).map(activation => ({
-    name: activation.device_name ?? null,
-    platform: activation.platform ?? null,
+    name: stringOrNull(activation.device_name),
+    platform: stringOrNull(activation.platform),
     lastSeenAt: isoOrNull(activation.last_seen_at),
   }))
 }
@@ -817,7 +825,7 @@ export async function transferLicense(input: { key: unknown, fromEmail: unknown,
     return { ok: false, reason, message: BLOCKED_MESSAGES[reason] }
 
   const stamp = sqlDateTime(at)
-  await db.transaction(async (trx: any) => {
+  await db.transaction(async (trx) => {
     await trx.updateTable('license_keys').set({ email: to, customer_id: null, updated_at: stamp }).where('id', '=', license.rowId).execute()
     await trx.updateTable('license_activations').set({ released_at: stamp, updated_at: stamp }).where('license_key_id', '=', license.rowId).whereNull('released_at').execute()
   })
@@ -840,12 +848,12 @@ export async function activeLicensesFor(rawEmail: unknown, options?: LicensingOp
   const email = normalizeEmail(rawEmail)
   if (!email)
     return []
-  const rows = await db.selectFrom('license_keys').where('email', '=', email).selectAll().execute() as Array<Record<string, any>>
+  const rows = await db.selectFrom('license_keys').where('email', '=', email).selectAll().execute() as Array<Record<string, unknown>>
   const at = now()
   return rows.map(toLicense).filter(license => license.status === 'active' && !blocked(license, at))
 }
 
-function toSeat(row: Record<string, any>): LicenseSeatSummary {
+function toSeat(row: Record<string, unknown>): LicenseSeatSummary {
   return {
     userId: Number(row.user_id),
     teamMemberId: numberOrNull(row.team_member_id),
@@ -859,7 +867,7 @@ export async function licenseSeats(rawKey: unknown): Promise<LicenseSeatSummary[
   const license = await findLicenseByKey(rawKey)
   if (!license)
     return []
-  const rows = await db.selectFrom('license_seats').where('license_key_id', '=', license.rowId).selectAll().execute() as Array<Record<string, any>>
+  const rows = await db.selectFrom('license_seats').where('license_key_id', '=', license.rowId).selectAll().execute() as Array<Record<string, unknown>>
   return rows.map(toSeat)
 }
 
@@ -882,7 +890,7 @@ export async function assignLicenseSeat(input: { key: unknown, userId: number },
     return { ok: false, reason: 'not-a-team-license', message: 'Seats are assigned on a team license that belongs to a team.' }
 
   const userId = Number(input.userId)
-  return await db.transaction(async (trx: any): Promise<AssignSeatResult> => {
+  return await db.transaction(async (trx): Promise<AssignSeatResult> => {
     // Lock the license row so concurrent seat assignments cannot race past `license.seats`.
     await lockRow(trx, 'license_keys', { id: license.rowId })
     const member = await trx.selectFrom('team_members')
@@ -890,13 +898,13 @@ export async function assignLicenseSeat(input: { key: unknown, userId: number },
       .where('user_id', '=', userId)
       .where('status', '=', 'active')
       .selectAll()
-      .executeTakeFirst()
-    const user = member ? await trx.selectFrom('users').where('id', '=', userId).select(['id', 'email']).executeTakeFirst() : null
+      .executeTakeFirst() as Record<string, unknown> | undefined
+    const user = member ? await trx.selectFrom('users').where('id', '=', userId).select(['id', 'email']).executeTakeFirst() as Record<string, unknown> | undefined : null
     const email = normalizeEmail(user?.email)
     if (!member || !email)
       return { ok: false, reason: 'not-a-member', message: 'Only an active member of the license\'s team can hold a seat.' }
 
-    const seats = await trx.selectFrom('license_seats').where('license_key_id', '=', license.rowId).selectAll().execute() as Array<Record<string, any>>
+    const seats = await trx.selectFrom('license_seats').where('license_key_id', '=', license.rowId).selectAll().execute() as Array<Record<string, unknown>>
     const held = seats.find(seat => Number(seat.user_id) === userId)
     if (held)
       return { ok: true, seat: toSeat(held) }
@@ -906,14 +914,14 @@ export async function assignLicenseSeat(input: { key: unknown, userId: number },
     const stamp = sqlDateTime(now())
     await trx.insertInto('license_seats').values({
       license_key_id: license.rowId,
-      team_member_id: member.id,
+      team_member_id: Number(member.id),
       user_id: userId,
       email,
       assigned_at: stamp,
       created_at: stamp,
       updated_at: stamp,
     }).execute()
-    const seat = await trx.selectFrom('license_seats').where('license_key_id', '=', license.rowId).where('user_id', '=', userId).selectAll().executeTakeFirst()
+    const seat = await trx.selectFrom('license_seats').where('license_key_id', '=', license.rowId).where('user_id', '=', userId).selectAll().executeTakeFirst() as Record<string, unknown>
     return { ok: true, seat: toSeat(seat) }
   }, sqliteWriteOptions())
 }
@@ -924,7 +932,7 @@ export async function unassignLicenseSeat(input: { key: unknown, userId: number 
   const license = await findLicenseByKey(input.key)
   if (!license)
     return { ok: false, removed: false }
-  return await db.transaction(async (trx: any) => {
+  return await db.transaction(async (trx) => {
     const seat = await trx.selectFrom('license_seats').where('license_key_id', '=', license.rowId).where('user_id', '=', Number(input.userId)).selectAll().executeTakeFirst()
     if (!seat)
       return { ok: true, removed: false }

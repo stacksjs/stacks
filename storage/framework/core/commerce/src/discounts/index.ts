@@ -28,13 +28,32 @@ import { COUPON_PREFIX, DISCOUNT_PREFIX, readableRules, ruleFromDiscount, truthy
 export * from './engine'
 export * from './rules'
 
+export interface DiscountQueryConnection {
+  selectFrom: (_table: 'discounts' | 'coupons') => {
+    whereNull: (_column: 'code') => {
+      orWhere: (_column: 'code', _op: '=', _value: string) => {
+        selectAll: () => {
+          execute: () => Promise<unknown[]> | unknown[]
+        }
+      }
+    }
+  }
+  unsafe: (_query: string, _params?: unknown[]) => {
+    execute: () => Promise<unknown[]> | unknown[]
+  }
+}
+
+export interface DiscountUnsafeConnection {
+  unsafe: (_query: string, _params?: unknown[]) => unknown
+}
+
 export interface FetchRulesOptions {
   /** Codes the shopper entered; their discounts and coupons are loaded with the automatic ones. */
   codes?: readonly string[]
   /** Load matching coupons as well. Default true. */
   includeCoupons?: boolean
   /** Read through this connection instead of the shared one. */
-  connection?: any
+  connection?: DiscountQueryConnection
 }
 
 /** The rows, or none when the table has not been migrated. Any other failure throws. */
@@ -59,10 +78,10 @@ async function rowsOrNone<Row>(read: () => Promise<Row[]>): Promise<Row[]> {
  * charge more than the shopper was shown.
  */
 export async function fetchRules(options: FetchRulesOptions = {}): Promise<DiscountRule[]> {
-  const conn = options.connection ?? db as any
+  const conn: DiscountQueryConnection = options.connection ?? db
   const codes = [...new Set((options.codes ?? []).map(c => String(c).trim()).filter(Boolean))]
 
-  const automatic = await rowsOrNone<DiscountRow>(() => conn.selectFrom('discounts').whereNull('code').orWhere('code', '=', '').selectAll().execute())
+  const automatic = await rowsOrNone<DiscountRow>(async () => await conn.selectFrom('discounts').whereNull('code').orWhere('code', '=', '').selectAll().execute() as DiscountRow[])
   const coded = await rowsOrNone(() => fetchByCode<DiscountRow>('discounts', codes, conn))
   const coupons = options.includeCoupons === false ? [] : await rowsOrNone(() => fetchByCode<CouponRow>('coupons', codes, conn))
 
@@ -75,7 +94,7 @@ export async function fetchRules(options: FetchRulesOptions = {}): Promise<Disco
  * Asked of the database. Every code a store ever issued used to be read and
  * compared here, on each cart page and each checkout.
  */
-export async function fetchByCode<Row extends { code?: string | null }>(table: 'discounts' | 'coupons', codes: readonly string[], conn: any = db): Promise<Row[]> {
+export async function fetchByCode<Row extends { code?: string | null }>(table: 'discounts' | 'coupons', codes: readonly string[], conn: Pick<DiscountQueryConnection, 'unsafe'> = db): Promise<Row[]> {
   const typed = [...new Set(codes.map(code => String(code).trim()).filter(Boolean))]
   if (typed.length === 0)
     return []
@@ -127,7 +146,7 @@ export async function redeemApplied(applied: readonly Pick<AppliedDiscount, 'rul
   const { redeem } = await import('../coupons/update')
 
   try {
-    return await db.transaction(async (trx: any) => {
+    return await db.transaction(async (trx) => {
       const outcomes: RedeemOutcome[] = []
       let anyFailed = false
 
@@ -173,7 +192,7 @@ export async function redeemApplied(applied: readonly Pick<AppliedDiscount, 'rul
 }
 
 /** Count one use of a `discounts` row, refusing past its limit or outside its dates. */
-export async function redeemDiscount(id: number, conn: any = db): Promise<boolean> {
+export async function redeemDiscount(id: number, conn: DiscountUnsafeConnection = db): Promise<boolean> {
   const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
   const p = dialect.param
   const now = formatDate(new Date())
@@ -222,7 +241,6 @@ export interface NewDiscount {
  * shopper's checkout.
  */
 export async function store(input: NewDiscount): Promise<DiscountRow> {
-  const q = db as any
   const { randomUUIDv7 } = await import('bun')
   const now = formatDate(new Date())
   const uuid = randomUUIDv7()
@@ -261,26 +279,26 @@ export async function store(input: NewDiscount): Promise<DiscountRow> {
   // Throws a TypeError naming the problem when the rule is unusable.
   applyDiscounts({ lines: [], rules: [ruleFromDiscount({ id: 0, ...values } as DiscountRow)] })
 
-  await q.insertInto('discounts').values(values).execute()
-  const row = await q.selectFrom('discounts').where('uuid', '=', uuid).selectAll().executeTakeFirst()
+  await db.insertInto('discounts').values(values).execute()
+  const row = await db.selectFrom('discounts').where('uuid', '=', uuid).selectAll().executeTakeFirst()
   if (!row)
     throw new Error('Discount insert could not be read back.')
-  return row as DiscountRow
+  return row as unknown as DiscountRow
 }
 
 /** Every discount, newest first. */
 export async function fetchAll(): Promise<DiscountRow[]> {
-  return await (db as any).selectFrom('discounts').selectAll().orderBy('id', 'desc').execute() as DiscountRow[]
+  return await db.selectFrom('discounts').selectAll().orderBy('id', 'desc').execute() as unknown as DiscountRow[]
 }
 
 /** One discount by id. */
 export async function fetchById(id: number): Promise<DiscountRow | undefined> {
-  return await (db as any).selectFrom('discounts').where('id', '=', id).selectAll().executeTakeFirst() as DiscountRow | undefined
+  return await db.selectFrom('discounts').where('id', '=', id).selectAll().executeTakeFirst() as unknown as DiscountRow | undefined
 }
 
 /** Switch a discount off. Answers whether a row changed. */
 export async function deactivate(id: number): Promise<boolean> {
-  const result = await (db as any)
+  const result = await db
     .updateTable('discounts')
     .set({ is_active: false, updated_at: formatDate(new Date()) })
     .where('id', '=', id)
