@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
-import { createWebviewGate, desktopAppPaths, INSTANCE_HEADER, INSTANCE_PATH, pickAgentPort, portIsFree, startWebviewAgent, widenedPath } from '../src/webview-agent'
+import { createWebviewGate, desktopAppPaths, INSTANCE_HEADER, INSTANCE_PATH, pickAgentPort, portIsFree, startWebviewAgent, webviewStxServeDirs, widenedPath } from '../src/webview-agent'
 import {
   acquireWebviewInstance,
   agentModuleOf,
@@ -278,6 +278,76 @@ describe('request handling', () => {
     expect(await (await fetch(`${agent.origin}/api/x`, { headers: { cookie } })).text()).toBe('api')
     agent.stop()
     expect(stopped).toBe(true)
+  })
+
+  test('stx views receive layouts, partials, components, and public dirs resolved against views.root after initialize chdirs (stacksjs/stacks#3767)', async () => {
+    const projectRoot = temporary()
+    const dataDir = temporary()
+    const viewsDir = join(projectRoot, 'resources/views')
+    mkdirSync(viewsDir, { recursive: true })
+    mkdirSync(join(projectRoot, 'resources/layouts'), { recursive: true })
+    mkdirSync(join(projectRoot, 'resources/partials'), { recursive: true })
+    mkdirSync(join(projectRoot, 'resources/components'), { recursive: true })
+    mkdirSync(join(projectRoot, 'public'), { recursive: true })
+    mkdirSync(join(projectRoot, 'storage/framework/defaults/resources/layouts'), { recursive: true })
+    mkdirSync(join(projectRoot, 'storage/framework/defaults/resources/components'), { recursive: true })
+
+    expect(webviewStxServeDirs({ dir: viewsDir, root: projectRoot })).toEqual({
+      componentsDir: join(projectRoot, 'resources/components'),
+      fallbackComponentsDir: join(projectRoot, 'storage/framework/defaults/resources/components'),
+      layoutsDir: join(projectRoot, 'resources/layouts'),
+      fallbackLayoutsDir: join(projectRoot, 'storage/framework/defaults/resources/layouts'),
+      partialsDir: join(projectRoot, 'resources/partials'),
+      publicDir: join(projectRoot, 'public'),
+    })
+
+    // Explicit `views.components` keeps its declared order instead of being replaced by the default probe.
+    mkdirSync(join(projectRoot, 'custom-components'), { recursive: true })
+    expect(webviewStxServeDirs({
+      dir: viewsDir,
+      root: projectRoot,
+      components: ['custom-components', 'resources/components'],
+    })).toMatchObject({
+      componentsDir: join(projectRoot, 'custom-components'),
+      additionalComponentsDirs: [join(projectRoot, 'resources/components')],
+    })
+
+    // A view-local public/ directory takes precedence over projectRoot/public.
+    mkdirSync(join(viewsDir, 'public'), { recursive: true })
+    expect(webviewStxServeDirs({ dir: viewsDir, root: projectRoot }).publicDir).toBe(join(viewsDir, 'public'))
+
+    const savedCwd = process.cwd()
+    let seenOptions: Parameters<StxServe>[0] | undefined
+    const serve: StxServe = async (opts) => {
+      seenOptions = opts
+      const server = Bun.serve({
+        hostname: '127.0.0.1',
+        port: opts.port,
+        fetch: async request => (await opts.onRequest(request, { stop: () => server.stop(true) })) ?? new Response('ok'),
+      })
+    }
+
+    try {
+      const agent = await started({
+        views: { kind: 'stx', dir: viewsDir, root: projectRoot, serve },
+        initialize: async () => {
+          process.chdir(dataDir)
+        },
+      })
+      expect(seenOptions).toMatchObject({
+        patterns: [viewsDir],
+        componentsDir: join(projectRoot, 'resources/components'),
+        fallbackComponentsDir: join(projectRoot, 'storage/framework/defaults/resources/components'),
+        layoutsDir: join(projectRoot, 'resources/layouts'),
+        fallbackLayoutsDir: join(projectRoot, 'storage/framework/defaults/resources/layouts'),
+        partialsDir: join(projectRoot, 'resources/partials'),
+        publicDir: join(viewsDir, 'public'),
+      })
+      agent.stop()
+    }
+    finally {
+      process.chdir(savedCwd)
+    }
   })
 })
 

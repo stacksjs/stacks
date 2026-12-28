@@ -1,9 +1,10 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { renderViewsBuildScript, resolveWebviewComponents } from '../src/webview-app'
-import { webviewComponentDirs } from '../src/webview-agent'
+import { startWebviewAgent, webviewComponentDirs } from '../src/webview-agent'
 
 /**
  * A component name two directories define, drawn by the real stx: once by
@@ -79,5 +80,77 @@ describe('a component two directories define', () => {
     const [build, dev] = await Promise.all([built(components, 'library-first'), served(components, 'library-first')])
     expect(build).toEqual(['library'])
     expect(dev).toEqual(build)
+  }, 90_000)
+})
+
+describe('stx dev server after initialize calls process.chdir(dataDir) (stacksjs/stacks#3767)', () => {
+  test('renders layouts, components, partials, public files, and /assets scripts from views.root', async () => {
+    const projectRoot = mkdtempSync(join(import.meta.dir, '.tmp-chdir-project-'))
+    const dataDir = mkdtempSync(join(tmpdir(), 'stacks-webview-chdir-data-'))
+    const savedCwd = process.cwd()
+    const warnings: string[] = []
+    const originalWarn = console.warn
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.map(arg => String(arg)).join(' '))
+    }
+
+    let agent: Awaited<ReturnType<typeof startWebviewAgent>> | undefined
+    try {
+      mkdirSync(join(projectRoot, 'resources/views'), { recursive: true })
+      mkdirSync(join(projectRoot, 'resources/layouts'), { recursive: true })
+      mkdirSync(join(projectRoot, 'resources/components'), { recursive: true })
+      mkdirSync(join(projectRoot, 'resources/partials'), { recursive: true })
+      mkdirSync(join(projectRoot, 'resources/assets/scripts'), { recursive: true })
+      mkdirSync(join(projectRoot, 'public'), { recursive: true })
+
+      writeFileSync(join(projectRoot, 'resources/layouts/app.stx'), '<!doctype html><html><body data-layout="app-shell">@yield(\'content\')</body></html>\n')
+      writeFileSync(join(projectRoot, 'resources/components/StatusPill.stx'), '<span data-component="status-pill">Ready</span>\n')
+      writeFileSync(join(projectRoot, 'resources/partials/banner.stx'), '<div data-partial="banner">Workspace</div>\n')
+      writeFileSync(join(projectRoot, 'resources/views/composer.stx'), '@extends(\'layouts/app\')\n@section(\'content\')\n@include(\'banner\')\n<StatusPill />\n@endsection\n')
+      writeFileSync(join(projectRoot, 'public/favicon.svg'), '<svg data-public="favicon"></svg>\n')
+      writeFileSync(join(projectRoot, 'resources/assets/scripts/splash.js'), 'window.__splashReady = true;\n')
+      writeFileSync(join(projectRoot, 'resources/assets/scripts/view-code.ts'), 'export const workspaceCode: string = "loaded";\n')
+
+      agent = await startWebviewAgent({
+        appName: 'ChdirFixture',
+        views: { kind: 'stx', dir: join(projectRoot, 'resources/views'), root: projectRoot },
+        initialize: async () => {
+          process.chdir(dataDir)
+        },
+      })
+
+      const trade = await fetch(agent.launchUrl('/composer'), { redirect: 'manual' })
+      expect(trade.status).toBe(302)
+      const cookie = trade.headers.get('set-cookie')!.split(';')[0]!
+
+      const page = await fetch(`${agent.origin}/composer`, { headers: { cookie } })
+      const html = await page.text()
+      expect(page.status, html).toBe(200)
+      expect(html).toContain('data-layout="app-shell"')
+      expect(html).toContain('data-component="status-pill"')
+      expect(html).toContain('data-partial="banner"')
+      expect(warnings.join('\n')).not.toContain('rejected resolved template path')
+      expect(warnings.join('\n')).not.toContain('Layout not found')
+
+      const favicon = await fetch(`${agent.origin}/favicon.svg`, { headers: { cookie } })
+      expect(favicon.status).toBe(200)
+      expect(await favicon.text()).toContain('data-public="favicon"')
+
+      const jsAsset = await fetch(`${agent.origin}/assets/scripts/splash.js`)
+      expect(jsAsset.status).toBe(200)
+      expect(await jsAsset.text()).toContain('__splashReady')
+
+      const tsAsset = await fetch(`${agent.origin}/assets/scripts/view-code.ts`)
+      expect(tsAsset.status).toBe(200)
+      expect(tsAsset.headers.get('content-type')).toContain('javascript')
+      expect(await tsAsset.text()).toContain('loaded')
+    }
+    finally {
+      agent?.stop()
+      console.warn = originalWarn
+      process.chdir(savedCwd)
+      rmSync(projectRoot, { recursive: true, force: true })
+      rmSync(dataDir, { recursive: true, force: true })
+    }
   }, 90_000)
 })

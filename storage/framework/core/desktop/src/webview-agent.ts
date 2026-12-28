@@ -1,8 +1,8 @@
 import type { Server, ServerWebSocket } from 'bun'
 import { timingSafeEqual } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, posix, win32 } from 'node:path'
+import { dirname, extname, join, posix, resolve, sep, win32 } from 'node:path'
 import process from 'node:process'
 import { internalServerErrorBody } from '@stacksjs/router/error-body'
 import { isAgentHost, newAgentToken, rememberedPort, sessionCookie, staticContentType, staticFileResponse } from './agent'
@@ -83,6 +83,11 @@ export type StxServe = (options: {
   quiet?: boolean
   componentsDir?: string
   additionalComponentsDirs?: string[]
+  fallbackComponentsDir?: string
+  layoutsDir?: string
+  fallbackLayoutsDir?: string
+  partialsDir?: string
+  publicDir?: string
   onRequest: (request: Request, server: { stop: (force?: boolean) => unknown }) => Response | undefined | Promise<Response | undefined>
 }) => Promise<void>
 
@@ -507,9 +512,12 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
   if (views.kind === 'stx') {
     port = pickAgentPort({ port: options.port, portFile: options.portFile })
     await initialize()
-    const serve = views.serve ?? ((await import(Bun.resolveSync('bun-plugin-stx/serve', views.root))) as { serve: StxServe }).serve
+    const serveModule = views.serve
+      ? { serve: views.serve }
+      : (await import(Bun.resolveSync('bun-plugin-stx/serve', views.root))) as { serve: StxServe, bundleBrowserAsset?: BrowserAssetBundler }
+    const serve = serveModule.serve
     let stxServer: { stop: (force?: boolean) => unknown } | undefined
-    const { componentsDir, additionalComponentsDirs = [] } = webviewComponentDirs(views.components)
+    const serveDirs = webviewStxServeDirs(views)
     let stxStartupError: unknown = null
     // serve() keeps the process alive and does not resolve; attach a rejection
     // handler so startup errors surface immediately instead of hanging silently.
@@ -517,11 +525,12 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
       patterns: [views.dir],
       port,
       quiet: true,
-      ...(componentsDir ? { componentsDir } : {}),
-      ...(additionalComponentsDirs.length ? { additionalComponentsDirs } : {}),
-      onRequest: (request, server) => {
+      ...serveDirs,
+      onRequest: async (request, server) => {
         stxServer = server
-        return before(request)
+        const answered = await before(request)
+        if (answered) return answered
+        return resolveMovedRootAsset(request, views.root, serveModule.bundleBrowserAsset)
       },
     })).catch((err) => {
       stxStartupError = err
@@ -645,4 +654,160 @@ export function webviewComponentDirs(components: readonly string[] = []): { comp
     ...(componentsDir ? { componentsDir } : {}),
     ...(additionalComponentsDirs.length ? { additionalComponentsDirs } : {}),
   }
+}
+
+export interface WebviewStxServeDirs {
+  componentsDir?: string
+  additionalComponentsDirs?: string[]
+  fallbackComponentsDir?: string
+  layoutsDir?: string
+  fallbackLayoutsDir?: string
+  partialsDir?: string
+  publicDir?: string
+}
+
+type BrowserAssetBundler = (entrypoint: string, cacheControl?: string) => Promise<Response>
+
+const BUNDLED_ASSET_EXTENSIONS = new Set(['.ts', '.tsx', '.jsx'])
+
+function firstExistingDirectory(candidates: readonly string[]): string | undefined {
+  for (const candidate of candidates) {
+    try {
+      if (existsSync(candidate) && statSync(candidate).isDirectory())
+        return candidate
+    }
+    catch {
+      // Ignore inaccessible candidates.
+    }
+  }
+  return undefined
+}
+
+function canonicalDirectory(directory: string): string {
+  try {
+    return realpathSync(directory)
+  }
+  catch {
+    return resolve(directory)
+  }
+}
+
+/**
+ * Resolve stx template and asset directories against `views.root` rather than
+ * `process.cwd()`. An app's `prepare` hook (such as `app/Desktop/Prepare.ts`)
+ * may call `process.chdir(dataDir)` before `bun-plugin-stx/serve` starts;
+ * handing stx explicit absolute directories keeps layouts, partials,
+ * components, and public files under `views.root` both discoverable and
+ * accepted by stx's root-containment check (stacksjs/stacks#3767).
+ */
+export function webviewStxServeDirs(views: { dir: string, root: string, components?: readonly string[] }): WebviewStxServeDirs {
+  const root = resolve(views.root)
+  const dir = resolve(root, views.dir)
+  const configuredComponents = views.components?.length
+    ? webviewComponentDirs(views.components.map(componentDir => resolve(root, componentDir)))
+    : {}
+  const componentsDir = configuredComponents.componentsDir ?? firstExistingDirectory([
+    join(root, 'resources/components'),
+    join(dir, 'components'),
+    join(root, 'components'),
+  ])
+  const layoutsDir = firstExistingDirectory([
+    join(root, 'resources/views/layouts'),
+    join(root, 'resources/layouts'),
+    join(dir, 'layouts'),
+    join(root, 'layouts'),
+  ])
+  const partialsDir = firstExistingDirectory([
+    join(root, 'resources/partials'),
+    join(root, 'resources/views/partials'),
+    join(dir, 'partials'),
+    join(root, 'partials'),
+    join(root, 'resources/components'),
+  ])
+  const publicDir = firstExistingDirectory([
+    join(dir, 'public'),
+    join(root, 'public'),
+  ])
+  const fallbackLayoutsDir = firstExistingDirectory([
+    join(root, 'storage/framework/defaults/resources/layouts'),
+    join(root, 'node_modules/@stacksjs/defaults/resources/layouts'),
+  ])
+  const fallbackComponentsDir = firstExistingDirectory([
+    join(root, 'storage/framework/defaults/resources/components'),
+    join(root, 'node_modules/@stacksjs/defaults/resources/components'),
+  ])
+
+  return {
+    ...(componentsDir ? { componentsDir } : {}),
+    ...(configuredComponents.additionalComponentsDirs?.length ? { additionalComponentsDirs: configuredComponents.additionalComponentsDirs } : {}),
+    ...(fallbackComponentsDir ? { fallbackComponentsDir } : {}),
+    ...(layoutsDir ? { layoutsDir } : {}),
+    ...(fallbackLayoutsDir ? { fallbackLayoutsDir } : {}),
+    ...(partialsDir ? { partialsDir } : {}),
+    ...(publicDir ? { publicDir } : {}),
+  }
+}
+
+async function resolveMovedRootAsset(
+  request: Request,
+  viewsRoot: string,
+  bundleBrowserAsset?: BrowserAssetBundler,
+): Promise<Response | undefined> {
+  if (request.method !== 'GET' && request.method !== 'HEAD')
+    return undefined
+  if (canonicalDirectory(process.cwd()) === canonicalDirectory(viewsRoot))
+    return undefined
+
+  const pathname = new URL(request.url).pathname
+  if (!pathname.startsWith('/assets/') && !pathname.startsWith('/resources/assets/'))
+    return undefined
+
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(pathname)
+  }
+  catch {
+    return undefined
+  }
+  if (decoded.includes('\0') || decoded.includes('\\'))
+    return undefined
+
+  const relativeAsset = decoded.startsWith('/resources/assets/')
+    ? decoded.slice('/resources/assets/'.length)
+    : decoded.slice('/assets/'.length)
+  if (!relativeAsset || relativeAsset.startsWith('/'))
+    return undefined
+
+  const root = resolve(viewsRoot)
+  const baseDirs = decoded.startsWith('/resources/assets/')
+    ? [join(root, 'resources/assets'), join(root, 'assets')]
+    : [join(root, 'assets'), join(root, 'resources/assets')]
+
+  for (const baseDir of baseDirs) {
+    const candidate = resolve(baseDir, relativeAsset)
+    const inside = candidate === baseDir || candidate.startsWith(`${baseDir}${sep}`)
+    if (!inside) continue
+    try {
+      if (!existsSync(candidate) || statSync(candidate).isDirectory())
+        continue
+    }
+    catch {
+      continue
+    }
+
+    if (BUNDLED_ASSET_EXTENSIONS.has(extname(candidate).toLowerCase()) && bundleBrowserAsset) {
+      const bundled = await bundleBrowserAsset(candidate, 'no-store')
+      if (request.method === 'HEAD')
+        return new Response(null, { status: bundled.status, headers: bundled.headers })
+      return bundled
+    }
+    return new Response(request.method === 'HEAD' ? null : Bun.file(candidate), {
+      headers: {
+        'content-type': staticContentType(candidate),
+        'cache-control': 'no-store',
+      },
+    })
+  }
+
+  return undefined
 }
