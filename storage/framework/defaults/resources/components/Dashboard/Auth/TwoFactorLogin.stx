@@ -5,6 +5,7 @@ import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
 
 const authI18n = await resolveAuthI18n($props.locale)
 export const ssrAuth = authI18n.messages
+defineClientPayload({ ssrAuth })
 </script>
 
 <script client>

@@ -5,6 +5,7 @@ import { config } from '@stacksjs/config'
 // or the app turned `config.auth.passkeys.enabled` on, as on the sign-in page.
 const rawPasskeys = $props.passkeys === undefined ? (config.auth?.passkeys?.enabled === true ? 'true' : '') : String($props.passkeys).trim()
 export const ssrPasskeys = ['true', '1'].includes(rawPasskeys)
+defineClientPayload({ ssrPasskeys })
 </script>
 <script client>
 import { browserSupportsWebAuthn, startRegistration } from '@stacksjs/auth/passkeys-browser'
