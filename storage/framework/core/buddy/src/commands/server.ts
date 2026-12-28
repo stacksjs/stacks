@@ -1,4 +1,6 @@
+import type { SshPreflightFacts } from '@stacksjs/ts-cloud'
 import type { CLI } from '@stacksjs/types'
+import type { TsCloudConfig } from './deploy'
 import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -32,10 +34,10 @@ import {
 
 /** Synchronous output: an async logger loses whatever precedes a process.exit. */
 const log = {
-  info: (...args: any[]) => console.log('\u2139', ...args),
-  success: (...args: any[]) => console.log('\u2713', ...args),
-  warn: (...args: any[]) => console.log('\u26A0', ...args),
-  error: (...args: any[]) => console.error('\u2717', ...args),
+  info: (...args: unknown[]) => console.log('\u2139', ...args),
+  success: (...args: unknown[]) => console.log('\u2713', ...args),
+  warn: (...args: unknown[]) => console.log('\u26A0', ...args),
+  error: (...args: unknown[]) => console.error('\u2717', ...args),
 }
 
 /**
@@ -230,9 +232,85 @@ async function resolveDecompressor(): Promise<string[]> {
  * inside a command into one sentence naming the upgrade, which is the same
  * approach `tsCloudPersistentStateSupport` takes for the deploy path.
  */
-async function loadSshApi(): Promise<any> {
+interface SshPreflightFinding {
+  code?: string
+  severity?: string
+  message?: string
+  remediation?: string
+  detail?: string
+}
+
+interface SshDeployApi {
+  SshDriver: new (_options: {
+    hosts: Array<{ host: string, user: string, port: number, privateKeyPath?: string }>
+    hostKey?: string
+    profile?: string
+  }) => {
+    preflight: (_host: string) => Promise<{ facts: SshPreflightFacts | null, findings: SshPreflightFinding[] }>
+  }
+  buildCloudInitFirstBoot: (
+    _input: {
+      hostname: string
+      user: string
+      publicKey: string
+      timezone?: string
+      wifi?: { ssid: string, passphrase: string, country: string }
+    },
+    _bootstrap: string,
+    _options: { os: string },
+  ) => { files: Record<string, string>, instructions?: string }
+  buildSshBootstrapScript: (_options: {
+    config: TsCloudConfig
+    environment: string
+    profile: 'generic' | 'raspberry-pi'
+    sudoUser?: string
+    lan?: unknown
+  }) => string
+  evaluatePreflight: (..._args: unknown[]) => unknown
+  formatPreflightFindings: (_findings: SshPreflightFinding[]) => string
+  preflightFailed?: (_findings: SshPreflightFinding[]) => boolean
+  createCloudDriver: (_options: { config: TsCloudConfig, provider: string }) => {
+    provisionComputeInfrastructure?: (_input: { config: TsCloudConfig, environment: string }) => Promise<{ deployStoragePath?: string } | undefined>
+  }
+}
+
+interface ServerFirstBootOptions {
+  hostname: string
+  user: string
+  sshKey?: string
+  os: ServerOsId
+  out?: string
+  wifiSsid?: string
+  wifiCountry?: string
+  timezone?: string
+  env: string
+  force?: boolean
+}
+
+interface ServerDoctorOptions {
+  env: string
+  discover?: boolean
+  json?: boolean
+}
+
+interface ServerSetupOptions {
+  env: string
+  discover?: boolean
+  dryRun?: boolean
+}
+
+interface ServerTrustOptions {
+  env: string
+  discover?: boolean
+  caPath: string
+  mobileconfig?: string
+  exportOnly?: boolean
+  json?: boolean
+}
+
+async function loadSshApi(): Promise<SshDeployApi> {
   const { loadTsCloudDeployApi } = await import('./deploy')
-  const api = await loadTsCloudDeployApi() as any
+  const api = await loadTsCloudDeployApi() as unknown as Record<string, unknown>
   const missing = ['SshDriver', 'buildCloudInitFirstBoot', 'buildSshBootstrapScript', 'evaluatePreflight', 'formatPreflightFindings']
     .filter(name => typeof api[name] !== 'function')
 
@@ -243,11 +321,11 @@ async function loadSshApi(): Promise<any> {
     process.exit(ExitCode.FatalError)
   }
 
-  return api
+  return api as unknown as SshDeployApi
 }
 
 /** The config this project deploys with, or a message about configuring one. */
-async function loadSshProject(environment: string): Promise<{ config: any, target: SshTarget }> {
+async function loadSshProject(environment: string): Promise<{ config: TsCloudConfig, target: SshTarget }> {
   const { loadTsCloudConfig, resolveProvider } = await import('./deploy')
   const config = await loadTsCloudConfig(environment)
   if (!config) {
@@ -294,15 +372,15 @@ async function discoverHosts(seconds = 4): Promise<Array<{ name: string, hostnam
 }
 
 /** Run the preflight and print it. Returns false when it found a blocker. */
-async function reportPreflight(api: any, target: SshTarget, asJson: boolean): Promise<boolean> {
+async function reportPreflight(api: SshDeployApi, target: SshTarget, asJson: boolean): Promise<boolean> {
   const driver = new api.SshDriver({
     hosts: [{ host: target.host, user: target.user, port: target.port, privateKeyPath: target.identityFile }],
     hostKey: target.hostKey,
     profile: target.profile,
   })
 
-  let facts: any
-  let findings: any[]
+  let facts: SshPreflightFacts | null
+  let findings: SshPreflightFinding[]
   try {
     ({ facts, findings } = await driver.preflight(target.host))
   }
@@ -340,14 +418,14 @@ async function reportPreflight(api: any, target: SshTarget, asJson: boolean): Pr
 
   const failed = typeof api.preflightFailed === 'function'
     ? api.preflightFailed(findings)
-    : findings.some((finding: any) => finding.severity === 'error')
+    : findings.some(finding => finding.severity === 'error')
 
   return !failed
 }
 
 
 /** Build the bootstrap, turning a config the host cannot run into one message. */
-function buildBootstrapOrExit(api: any, config: any, environment: string, sudoUser?: string): string {
+function buildBootstrapOrExit(api: SshDeployApi, config: TsCloudConfig, environment: string, sudoUser?: string): string {
   const profile = config.ssh?.profile === 'generic' ? 'generic' : 'raspberry-pi'
   try {
     return api.buildSshBootstrapScript({ config, environment, profile, sudoUser, lan: config.ssh?.lan })
@@ -585,7 +663,7 @@ export function server(buddy: CLI): void {
     .option('--timezone <tz>', 'IANA timezone for the board', { default: undefined })
     .option('--env <name>', 'Environment whose configuration to bootstrap', { default: 'production' })
     .option('--force', 'Overwrite first-boot files already on the card', { default: false })
-    .action(async (options: any) => {
+    .action(async (options: ServerFirstBootOptions) => {
       const perf = await intro('buddy server:first-boot')
       const api = await loadSshApi()
       options.env = await deployedEnvironmentName(options.env)
@@ -631,7 +709,7 @@ export function server(buddy: CLI): void {
         { os },
       )
 
-      let destination = options.out
+      let destination: string | null | undefined = options.out
       if (!destination) {
         const image = await resolveImage(options.os).catch(() => null)
         destination = image ? resolveBootVolume(image, existsSync) : null
@@ -669,7 +747,7 @@ export function server(buddy: CLI): void {
     .option('--env <name>', 'Environment whose configuration to check against', { default: 'production' })
     .option('--discover', 'Browse the local network for hosts advertising SSH', { default: false })
     .option('--json', 'Print the findings as JSON', { default: false })
-    .action(async (host: string | undefined, options: any) => {
+    .action(async (host: string | undefined, options: ServerDoctorOptions) => {
       const perf = options.json ? undefined : await intro('buddy server:doctor')
       const api = await loadSshApi()
       options.env = await deployedEnvironmentName(options.env)
@@ -699,7 +777,7 @@ export function server(buddy: CLI): void {
     .option('--env <name>', 'Environment whose configuration to bootstrap', { default: 'production' })
     .option('--discover', 'Browse the local network for hosts advertising SSH', { default: false })
     .option('--dry-run', 'Run the checks and stop before changing the host', { default: false })
-    .action(async (host: string | undefined, options: any) => {
+    .action(async (host: string | undefined, options: ServerSetupOptions) => {
       const perf = await intro('buddy server:setup')
       const api = await loadSshApi()
       options.env = await deployedEnvironmentName(options.env)
@@ -740,7 +818,7 @@ export function server(buddy: CLI): void {
       buildBootstrapOrExit(api, config, options.env, adopted.user === 'root' ? undefined : adopted.user)
 
       log.info('Installing the runtime, gateway and service units if they are missing...')
-      let outputs: any
+      let outputs: { deployStoragePath?: string } | undefined
       try {
         outputs = await driver.provisionComputeInfrastructure({ config, environment: options.env })
       }
@@ -779,7 +857,7 @@ export function server(buddy: CLI): void {
     .option('--mobileconfig <path>', 'Also write an Apple configuration profile for an iPhone or iPad', { default: undefined })
     .option('--export-only', 'Save the certificate without changing this machine, and say how to trust it by hand', { default: false })
     .option('--json', 'Print the result as JSON', { default: false })
-    .action(async (host: string | undefined, options: any) => {
+    .action(async (host: string | undefined, options: ServerTrustOptions) => {
       const asJson = options.json === true
       const perf = asJson ? undefined : await intro('buddy server:trust')
       options.env = await deployedEnvironmentName(options.env)

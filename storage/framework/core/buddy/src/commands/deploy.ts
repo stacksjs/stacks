@@ -1,5 +1,5 @@
-import type { DnsConfig, EnvironmentConfig } from '@stacksjs/ts-cloud'
-import type { CLI, DeploymentPreview, DeploymentSiteKind, DeployOptions, EmailConfig } from '@stacksjs/types'
+import type { DnsConfig, DnsProvider, DnsProviderConfig as NativeDnsProviderConfig, DnsRecord, EnvironmentConfig } from '@stacksjs/ts-cloud'
+import type { CLI, DeploymentPreview, DeployOptions, EmailConfig } from '@stacksjs/types'
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -59,17 +59,17 @@ import { awsBoxDeployProblem, awsCredentialSource, awsSameBoxMailMessage, driver
 
 // Use console.log for clean output without timestamps
 const log: {
-  info: (...args: any[]) => void
-  success: (...args: any[]) => void
-  warn: (...args: any[]) => void
-  error: (...args: any[]) => void
-  debug: (...args: any[]) => void
+  info: (...args: unknown[]) => void
+  success: (...args: unknown[]) => void
+  warn: (...args: unknown[]) => void
+  error: (...args: unknown[]) => void
+  debug: (...args: unknown[]) => void
 } = {
-  info: (...args: any[]) => console.log('ℹ', ...args),
-  success: (...args: any[]) => console.log('✓', ...args),
-  warn: (...args: any[]) => console.log('⚠', ...args),
-  error: (...args: any[]) => console.error('✗', ...args),
-  debug: (...args: any[]) => {
+  info: (...args: unknown[]) => console.log('ℹ', ...args),
+  success: (...args: unknown[]) => console.log('✓', ...args),
+  warn: (...args: unknown[]) => console.log('⚠', ...args),
+  error: (...args: unknown[]) => console.error('✗', ...args),
+  debug: (...args: unknown[]) => {
     if (process.argv.includes('--verbose') || process.argv.includes('-v')) {
       console.log('🔍', ...args)
     }
@@ -315,7 +315,7 @@ async function setupEmailDnsRecords(emailDomain: string, region: string, logger:
 
     // Find the hosted zone for the domain
     const zones = await route53.listHostedZones()
-    const zone = zones.HostedZones?.find((z: any) => z.Name === `${emailDomain}.`)
+    const zone = zones.HostedZones?.find(z => z.Name === `${emailDomain}.`)
 
     if (!zone) {
       logger.warn(`Hosted zone not found for ${emailDomain} - DNS records must be added manually`)
@@ -601,8 +601,8 @@ async function uploadMailServerToS3(bucketName: string, region: string, mode: st
       log.warn(`No Pantry-provided ${MAIL_TARGET_PLATFORM} mail binary found. Release ${MAIL_PACKAGE_DOMAIN}, then run the Pantry binary sync for that package.`)
     }
   }
-  catch (uploadErr: any) {
-    log.debug(`Could not upload mail server to S3 (bucket may not exist yet): ${uploadErr.message}`)
+  catch (uploadErr: unknown) {
+    log.debug(`Could not upload mail server to S3 (bucket may not exist yet): ${getErrorMessage(uploadErr)}`)
   }
 }
 
@@ -645,7 +645,7 @@ export async function loadTsCloudConfig(envName?: string): Promise<TsCloudConfig
 /**
  * Resolve the cloud provider from a ts-cloud config (defaults to aws).
  */
-export function resolveProvider(tsCloudConfig: any): string {
+export function resolveProvider(tsCloudConfig: TsCloudConfig | undefined): string {
   return tsCloudConfig?.cloud?.provider
     || (process.env.CLOUD_PROVIDER as string | undefined)
     || 'aws'
@@ -992,7 +992,7 @@ export function assertSafeDeploySlug(slug: string): string {
 
 export async function assertFragmentIsOurs(
   where: string | SshTarget,
-  tsCloudConfig: any,
+  tsCloudConfig: TsCloudConfig,
   log: { error: (m: string) => void, info: (m: string) => void },
 ): Promise<void> {
   const slug = assertSafeDeploySlug(String(tsCloudConfig.project?.slug || 'app'))
@@ -1056,7 +1056,7 @@ export async function assertFragmentIsOurs(
  */
 export async function assertPortsAreFree(
   where: string | SshTarget,
-  tsCloudConfig: any,
+  tsCloudConfig: TsCloudConfig,
   log: { error: (m: string) => void, info: (m: string) => void },
 ): Promise<void> {
   const slug = tsCloudConfig.project?.slug || 'app'
@@ -1261,10 +1261,10 @@ export function deployEnvFailureDetail(filePath: string, fileName: string): stri
  * is shipped as written.
  */
 export function mergeSiteDeployEnv(
-  sites: Record<string, any>,
+  sites: Record<string, TsCloudSite | null | undefined>,
   resolvedDeployEnv: Record<string, string>,
   deployOnly: DeployOnlyEnvOptions = {},
-): Record<string, any> {
+): Record<string, TsCloudSite | null | undefined> {
   const { runtime } = partitionDeployOnlyEnv(resolvedDeployEnv, deployOnly)
   return Object.fromEntries(
     Object.entries(sites).map(([siteName, site]) => {
@@ -1318,7 +1318,7 @@ function looksLikeSqliteFile(value: unknown): value is string {
  * when it looks like one — for every other driver it is a database NAME, and
  * linking `stacks` as a file would be nonsense.
  */
-export function siteSqlitePath(siteEnv: Record<string, any> = {}): string | null {
+export function siteSqlitePath(siteEnv: Record<string, unknown> = {}): string | null {
   const connection = String(siteEnv.DB_CONNECTION ?? 'sqlite').trim().toLowerCase()
   if (connection !== 'sqlite')
     return null
@@ -1362,7 +1362,7 @@ export function tsCloudPersistentStateSupport(buildSiteDeployScript: unknown): {
   const target = '/var/www/probe-shared/database/probe.sqlite'
   let script = ''
   try {
-    script = (buildSiteDeployScript as (o: any) => string[])({
+    script = (buildSiteDeployScript as (o: Record<string, unknown>) => string[])({
       siteName: 'probe',
       slug: 'probe',
       appDir: '/var/www/probe-probe',
@@ -1413,7 +1413,7 @@ export function projectDatabaseTarget(slug: string, relativePath: string): strin
  * today would eventually disagree, and the failure mode is a dump inserted at
  * the wrong place rather than an error.
  */
-function migrateIndex(site: any): number {
+function migrateIndex(site: TsCloudSite | null | undefined): number {
   if (!Array.isArray(site?.preStart))
     return -1
   return site.preStart.findIndex((cmd: unknown) => typeof cmd === 'string' && migratesDatabase(cmd))
@@ -1472,27 +1472,27 @@ function migratesDatabase(command: string): boolean {
  * Opt out with `migrateOnDeploy: false` on a site, for a release that must not
  * touch the schema — a rollback to code older than the migration, say.
  */
-export function applyAutomaticMigrations(sites: Record<string, any>): Record<string, any> {
+export function applyAutomaticMigrations(sites: Record<string, TsCloudSite | null | undefined>): Record<string, TsCloudSite | null | undefined> {
   // Already declared: the app owns the ordering.
   if (Object.values(sites).some(site => runsMigrations(site)))
     return sites
 
-  const isServerApp = (site: any): boolean => !!site && typeof site.start === 'string'
-  const appSites = Object.entries(sites).filter(([, site]) => isServerApp(site))
+  const isServerApp = (site: TsCloudSite | null | undefined): site is TsCloudSite => !!site && typeof site.start === 'string'
+  const appSites = Object.entries(sites).filter((entry): entry is [string, TsCloudSite] => isServerApp(entry[1]))
   const owner = appSites.find(([, site]) => site?.migrateOnDeploy !== false)?.[0]
 
   if (!owner)
     return sites
 
-  const site = sites[owner]
-  const preStart: any[] = Array.isArray(site.preStart) ? [...site.preStart] : []
+  const site = sites[owner]!
+  const preStart: NonNullable<TsCloudSite['preStart']> = Array.isArray(site.preStart) ? [...site.preStart] : []
   preStart.push('./buddy migrate --no-generate')
 
   return { ...sites, [owner]: { ...site, preStart } }
 }
 
 /** Does this site run `migrate`? That site owns the database. */
-function runsMigrations(site: any): boolean {
+function runsMigrations(site: TsCloudSite | null | undefined): boolean {
   return migrateIndex(site) !== -1
 }
 
@@ -1523,12 +1523,12 @@ function runsMigrations(site: any): boolean {
  * Additive: a site's own `sharedPaths` in config/cloud.ts always survive, so an
  * app can persist its own state (upload dirs, generated assets) the same way.
  */
-export function applyPersistentStatePaths(sites: Record<string, any>, slug: string): Record<string, any> {
-  const isServerApp = (site: any): boolean => !!site && typeof site.start === 'string'
+export function applyPersistentStatePaths(sites: Record<string, TsCloudSite | null | undefined>, slug: string): Record<string, TsCloudSite | null | undefined> {
+  const isServerApp = (site: TsCloudSite | null | undefined): site is TsCloudSite => !!site && typeof site.start === 'string'
   // Each SQLite target needs its own owner. A PostgreSQL service that migrates
   // first cannot create a sibling SQLite file, nor can the owner of one file
   // seed another. Prefer a migrating consumer, then the first consumer.
-  const appSites = Object.entries(sites).filter(([, site]) => isServerApp(site))
+  const appSites = Object.entries(sites).filter((entry): entry is [string, TsCloudSite] => isServerApp(entry[1]))
   const owners = new Map<string, { name: string, migrates: boolean }>()
   for (const [name, site] of appSites) {
     const sqlite = siteSqlitePath(site.env || {})
@@ -1538,7 +1538,7 @@ export function applyPersistentStatePaths(sites: Record<string, any>, slug: stri
     if (!previous || (!previous.migrates && migrates)) owners.set(sqlite, { name, migrates })
   }
 
-  const out: Record<string, any> = {}
+  const out: Record<string, TsCloudSite | null | undefined> = {}
   for (const [name, site] of Object.entries(sites)) {
     // server-app sites only: static sites are pure build output, and bucket
     // sites never touch the box's disk.
@@ -1548,7 +1548,8 @@ export function applyPersistentStatePaths(sites: Record<string, any>, slug: stri
     }
 
     const sqlite = siteSqlitePath(site.env || {})
-    const framework: any[] = [
+    type SharedPathItem = NonNullable<TsCloudSite['sharedPaths']>[number]
+    const framework: SharedPathItem[] = [
       // Deploy-to-deploy log continuity: logs written under the release root
       // are pruned along with the release that wrote them.
       'storage/logs',
@@ -1566,10 +1567,10 @@ export function applyPersistentStatePaths(sites: Record<string, any>, slug: stri
     // project-level target anyway. Opting a site onto its own database is done
     // by giving it its own DB_DATABASE_PATH — a deliberate act — not by a
     // shared-path declaration that reads identical to the accident.
-    const declared: any[] = Array.isArray(site.sharedPaths) ? site.sharedPaths.filter(Boolean) : []
-    const byPath = new Map<string, any>()
+    const declared: SharedPathItem[] = Array.isArray(site.sharedPaths) ? site.sharedPaths.filter(Boolean) : []
+    const byPath = new Map<string, SharedPathItem>()
     for (const entry of [...declared, ...framework])
-      byPath.set(typeof entry === 'string' ? entry : entry.path, entry)
+      byPath.set(typeof entry === 'string' ? entry : String(entry.path ?? ''), entry)
 
     out[name] = { ...site, sharedPaths: [...byPath.values()] }
   }
@@ -1621,7 +1622,7 @@ export function declaresScheduledWork(schedulerFile: string): boolean {
 }
 
 /** Does any site say for itself whether it runs the scheduler? Then nothing is inferred. */
-function choosesScheduler(sites: Record<string, any>): boolean {
+function choosesScheduler(sites: Record<string, TsCloudSite | null | undefined>): boolean {
   return Object.values(sites).some(site => site?.scheduler !== undefined)
 }
 
@@ -1650,7 +1651,7 @@ function choosesScheduler(sites: Record<string, any>): boolean {
  * that wants the scheduler somewhere else has said so, and one that has turned
  * it off has said that too.
  */
-export function applyScheduledWork(sites: Record<string, any>, schedulerFile: string, otherScheduledWork = false, execution: DeploymentExecution = 'application'): Record<string, any> {
+export function applyScheduledWork(sites: Record<string, TsCloudSite | null | undefined>, schedulerFile: string, otherScheduledWork = false, execution: DeploymentExecution = 'application'): Record<string, TsCloudSite | null | undefined> {
   // Preflight already refused effective scheduled work. Keep native inference
   // off throughout preview execution, including if the source file changes.
   if (execution === 'preview')
@@ -1700,7 +1701,7 @@ const apiStartPattern = /\bserve:api\b|(?:^|[\s/"'])(?:serve|storage\/framework\
  * or by what it actually runs - a site called something else that starts the
  * API is still the API, whichever way it spells it.
  */
-function servesApi(name: string, site: any): boolean {
+function servesApi(name: string, site: TsCloudSite | null | undefined): boolean {
   return name === 'api' || (typeof site?.start === 'string' && apiStartPattern.test(site.start))
 }
 
@@ -1718,7 +1719,7 @@ function servesApi(name: string, site: any): boolean {
  * deliberately domain-less, loopback-only on its own port, so a port alone has
  * to count.
  */
-function servesHttp(site: any): boolean {
+function servesHttp(site: TsCloudSite | null | undefined): boolean {
   return Boolean(site?.port || site?.domain)
 }
 
@@ -1731,7 +1732,7 @@ function servesHttp(site: any): boolean {
  * source. Showing the verdict per site makes a misclassification obvious on the
  * line that reports it.
  */
-function describeSiteClassification(sites: Record<string, any>): string {
+function describeSiteClassification(sites: Record<string, TsCloudSite | null | undefined>): string {
   const described = Object.entries(sites)
     .filter(([, site]) => typeof site?.start === 'string')
     .map(([name, site]) => {
@@ -1779,7 +1780,7 @@ function isDashboardSite(name: string): boolean {
   return name === 'dashboard' || name.startsWith('dashboard-')
 }
 
-export function apiDeploymentProblem(sites: Record<string, any>, hasApiRoutes: boolean): string | undefined {
+export function apiDeploymentProblem(sites: Record<string, TsCloudSite | null | undefined>, hasApiRoutes: boolean): string | undefined {
   if (!hasApiRoutes)
     return undefined
 
@@ -1808,7 +1809,7 @@ export function apiDeploymentProblem(sites: Record<string, any>, hasApiRoutes: b
 
   // Somebody has pointed the proxy somewhere explicitly. That is intent, and
   // it covers the API living on another host entirely.
-  const configured = (site: any): boolean => {
+  const configured = (site: TsCloudSite | null | undefined): boolean => {
     const env = (site?.env ?? {}) as Record<string, unknown>
     return Boolean(env.API_URL || env.PORT_API)
   }
@@ -1846,7 +1847,7 @@ export function apiDeploymentProblem(sites: Record<string, any>, hasApiRoutes: b
  * site ships no schema, and failing a deploy over the database a site never
  * opens would be a refusal nobody can act on.
  */
-export function siteDatabaseDrivers(sites: Record<string, any>): string[] {
+export function siteDatabaseDrivers(sites: Record<string, TsCloudSite | null | undefined>): string[] {
   const drivers = new Set<string>()
 
   for (const site of Object.values(sites ?? {})) {
@@ -1875,9 +1876,11 @@ export function siteDatabaseDrivers(sites: Record<string, any>): string[] {
 }
 
 /** A multi-source deployment audits each shipped application's own migration corpus. */
-export function siteDatabaseCorpora(sites: Record<string, any>, projectRoot: string): Array<{ root: string, driver: string }> {
+export function siteDatabaseCorpora(sites: Record<string, TsCloudSite | null | undefined>, projectRoot: string): Array<{ root: string, driver: string }> {
   const corpora = new Map<string, { root: string, driver: string }>()
   for (const site of Object.values(sites ?? {})) {
+    if (!site)
+      continue
     for (const driver of siteDatabaseDrivers({ site })) {
       const root = resolve(projectRoot, site.root || '.')
       corpora.set(`${root}\0${driver}`, { root, driver })
@@ -2007,7 +2010,7 @@ export function preMigrationBackupCommand(backupsDir: string, migrateCommand: un
  * nothing to test, and a scheduled dump would be deleted with its release. A
  * site that sets DB_BACKUP_DIR itself keeps its own.
  */
-export function applySharedBackupDir(sites: Record<string, any>, backupsDir: string): Record<string, any> {
+export function applySharedBackupDir(sites: Record<string, TsCloudSite | null | undefined>, backupsDir: string): Record<string, TsCloudSite | null | undefined> {
   return Object.fromEntries(Object.entries(sites).map(([name, site]) =>
     typeof site?.start !== 'string' || site.env?.DB_BACKUP_DIR
       ? [name, site]
@@ -2072,25 +2075,26 @@ export function deployBackupProblems(
  * with a warning. Not backing up a database is bad; guessing an invocation and
  * failing the preStart takes the whole release down instead, which is worse.
  */
-export function applyPreMigrationBackup(sites: Record<string, any>, backupsDir: string): Record<string, any> {
-  const out: Record<string, any> = {}
+export function applyPreMigrationBackup(sites: Record<string, TsCloudSite | null | undefined>, backupsDir: string): Record<string, TsCloudSite | null | undefined> {
+  const out: Record<string, TsCloudSite | null | undefined> = {}
 
   for (const [name, site] of Object.entries(sites)) {
     // Before the FIRST migrate command. A preStart that migrates twice still
     // gets its dump taken while the schema is the one the release inherited.
     const at = migrateIndex(site)
-    if (at === -1) {
+    if (at === -1 || !site) {
       out[name] = site
       continue
     }
 
-    const preStart: any[] = [...site.preStart]
+    const preStart: NonNullable<TsCloudSite['preStart']> = [...(site.preStart ?? [])]
     if (preStart.some(cmd => typeof cmd === 'string' && /\bdb:backup\b/.test(cmd))) {
       out[name] = site
       continue
     }
 
-    const backup = preMigrationBackupCommand(backupsDir, preStart[at])
+    const stepAt = preStart[at]
+    const backup = typeof stepAt === 'string' ? preMigrationBackupCommand(backupsDir, stepAt) : undefined
     if (!backup) {
       log.warn(`No pre-migration backup for "${name}": its migrate step (${String(preStart[at])}) is not a buddy invocation this can reuse. Add a \`db:backup\` command to its preStart to take one.`)
       out[name] = site
@@ -2135,6 +2139,22 @@ export interface TsCloudSite {
   /** One host, or several. Both spellings appear in real configs. */
   domain?: string | string[]
   env?: Record<string, string>
+  start?: string
+  root?: string
+  path?: string
+  aliases?: string[]
+  www?: boolean
+  redirect?: unknown
+  redirects?: unknown
+  bucket?: unknown
+  sharedPaths?: Array<string | { path?: string, target?: string, mode?: string, [key: string]: unknown }>
+  preStart?: Array<string | { command?: string, cmd?: string, name?: string, [key: string]: unknown }>
+  build?: string
+  ssl?: unknown
+  appDir?: unknown
+  installDir?: unknown
+  mounts?: unknown
+  volumes?: unknown
   [key: string]: unknown
 }
 
@@ -2142,11 +2162,16 @@ export interface TsCloudInfrastructure {
   compute?: {
     runtime?: unknown
     size?: unknown
+    database?: unknown
+    server?: { instanceType?: string, [key: string]: unknown }
     proxy?: {
       autoWww?: unknown
       cdn?: { provider?: string }
     }
+    [key: string]: unknown
   }
+  appDatabase?: unknown
+  database?: unknown
   /**
    * The DNS block, taken straight from `@stacksjs/ts-cloud` rather than
    * mirrored here.
@@ -2161,12 +2186,19 @@ export interface TsCloudInfrastructure {
    * names only `provider` is a legitimate one, not a type error.
    */
   dns?: Partial<DnsConfig>
+  [key: string]: unknown
 }
 
 export interface TsCloudConfig {
-  project?: { name?: string, slug?: string, region?: string }
-  cloud?: { attachTo?: string, retiredDomains?: unknown, provider?: string }
-  hetzner?: { apiToken?: string, location?: string }
+  project?: { name?: string, slug?: string, region?: string, stackName?: string }
+  cloud?: {
+    attachTo?: string
+    retiredDomains?: unknown
+    provider?: string
+    residency?: { countries: string[], locations?: string[] }
+    previews?: { domain?: string, site?: string }
+  }
+  hetzner?: { apiToken?: string, location?: string, sshPublicKeyPath?: string, sshPrivateKeyPath?: string }
   ssh?: {
     hosts?: Array<{ host?: string, user?: string, port?: number, privateKeyPath?: string, role?: string }>
     hostKey?: 'pin' | 'accept-new' | 'insecure'
@@ -2174,12 +2206,21 @@ export interface TsCloudConfig {
     profile?: 'raspberry-pi' | 'generic'
     publicIp?: 'auto' | string
     lan?: { hostname?: string, tls?: 'local-ca' | 'off' }
+    maxConcurrency?: number
+    rollingConcurrency?: number
+    healthCheckUrl?: string
+    healthCheckRetries?: number
+    healthCheckIntervalMs?: number
   }
   infrastructure?: TsCloudInfrastructure
   /** A site entry may be absent; `applyEnvironmentToSites` guards for it. */
   sites?: Record<string, TsCloudSite | null | undefined>
   environments?: Record<string, Partial<EnvironmentConfig> | undefined>
   mode?: string
+  stateDir?: string
+  objectStorage?: unknown
+  hooks?: unknown
+  notifications?: unknown
   /** Some call sites are handed the outer config, which nests the above. */
   tsCloud?: { infrastructure?: TsCloudInfrastructure }
   [key: string]: unknown
@@ -2237,21 +2278,21 @@ export function applyEnvironmentToSites(sites: Record<string, TsCloudSite | null
     return r
   }
 
-  const out: Record<string, any> = {}
+  const out: Record<string, TsCloudSite | null | undefined> = {}
   for (const [name, site] of Object.entries(sites)) {
     if (!site) {
       out[name] = site
       continue
     }
-    const s: any = { ...site }
+    const s: TsCloudSite = { ...site }
     if (typeof s.domain === 'string')
       s.domain = prefixHostForEnv(s.domain, prefix)
     else if (Array.isArray(s.domain))
-      s.domain = s.domain.map((d: any) => (typeof d === 'string' ? prefixHostForEnv(d, prefix) : d))
+      s.domain = s.domain.map(d => (typeof d === 'string' ? prefixHostForEnv(d, prefix) : d))
     if (typeof s.redirect === 'string')
       s.redirect = rewrite(s.redirect)
     if (s.env && typeof s.env === 'object') {
-      const e: Record<string, any> = { ...s.env }
+      const e: Record<string, string> = { ...s.env }
       for (const k of Object.keys(e)) if (typeof e[k] === 'string') e[k] = rewrite(e[k])
       s.env = e
     }
@@ -2270,11 +2311,11 @@ export function applyEnvironmentToSites(sites: Record<string, TsCloudSite | null
  *
  * The app is served directly on the server's public IP (no domain required).
  */
-async function deployOverSsh(tsCloudConfig: any, deployEnv: string, options: DeployOptions, holdPublicTls: boolean, envFile?: string, execution: DeploymentExecution = 'application'): Promise<void> {
+async function deployOverSsh(tsCloudConfig: TsCloudConfig, deployEnv: string, options: DeployOptions, holdPublicTls: boolean, envFile?: string, execution: DeploymentExecution = 'application'): Promise<void> {
   return withDeploymentIdentity(process.env.DEPLOY_SSH_KEY, identity => deployOverSshWithIdentity(deploymentIdentityConfig(tsCloudConfig, identity), deployEnv, options, holdPublicTls, envFile, execution))
 }
 
-async function deployOverSshWithIdentity(tsCloudConfig: any, deployEnv: string, options: DeployOptions, holdPublicTls: boolean, envFile?: string, execution: DeploymentExecution = 'application'): Promise<void> {
+async function deployOverSshWithIdentity(tsCloudConfig: TsCloudConfig, deployEnv: string, options: DeployOptions, holdPublicTls: boolean, envFile?: string, execution: DeploymentExecution = 'application'): Promise<void> {
   const verbose = options.verbose === true
   const environment = (deployEnv === 'prod' ? 'production' : deployEnv) as 'production' | 'staging' | 'development'
   const provider = resolveProvider(tsCloudConfig)
@@ -2557,7 +2598,7 @@ export function reconcilePartialDeployManagementDashboards(
   tsCloudConfig: TsCloudConfig,
   livePorts: Record<string, number>,
 ): { preserved: string[], removed: string[] } {
-  const sites = tsCloudConfig.sites as Record<string, any> | undefined
+  const sites = tsCloudConfig.sites
   const preserved: string[] = []
   const removed: string[] = []
   if (!sites) return { preserved, removed }
@@ -2584,7 +2625,7 @@ export function reconcilePartialDeployManagementDashboards(
 }
 
 async function reconcilePartialDeployManagementDashboardsWithLiveBox(
-  tsCloudConfig: any,
+  tsCloudConfig: TsCloudConfig,
   remote: BoxRemote,
 ): Promise<void> {
   const slug = String(tsCloudConfig.project?.slug || 'app').replace(/[^a-z0-9._-]+/gi, '-')
@@ -2637,7 +2678,7 @@ interface AttachedComputeBox {
  * an SSH release to a box that the owner project already provisioned.
  */
 export function resolvePersistedAttachTargetBox(
-  tsCloudConfig: any,
+  tsCloudConfig: TsCloudConfig,
   environment: string,
   cwd: string = process.cwd(),
 ): AttachedComputeBox | null {
@@ -2682,8 +2723,8 @@ export function scrubLoopbackSitePortsForFirewall(tsCloudConfig: TsCloudConfig):
     return tsCloudConfig
 
   const loopbackHosts = new Set(['127.0.0.1', '::1', 'localhost'])
-  const scrubbed: Record<string, any> = {}
-  for (const [siteName, site] of Object.entries<any>(sites)) {
+  const scrubbed: Record<string, TsCloudSite | null | undefined> = {}
+  for (const [siteName, site] of Object.entries(sites)) {
     const host = String(site?.env?.HOST ?? '').toLowerCase()
     if (site && typeof site.port === 'number' && !site.domain && loopbackHosts.has(host)) {
       const rest = { ...site }
@@ -2819,7 +2860,7 @@ export function deploymentReleaseSites<Site>(
 
 /** Record the shipped applications, deduplicated by repository and ref. */
 async function startGithubDeployments(args: {
-  sites: Record<string, any>
+  sites: Record<string, TsCloudSite | null | undefined>
   onlySite: string | undefined
   environment: string
   shipsARelease: typeof import('@stacksjs/ts-cloud').shipsARelease
@@ -2830,7 +2871,7 @@ async function startGithubDeployments(args: {
     return records
 
   const seen = new Set<string>()
-  for (const [siteName, site] of deploymentReleaseSites<any>(sites, onlySite, { shipsARelease })) {
+  for (const [, site] of deploymentReleaseSites(sites, onlySite, { shipsARelease: s => shipsARelease(s as Parameters<typeof shipsARelease>[0]) })) {
     const source = await resolveSiteGithubSource(site.root || '.')
     if (!source)
       continue
@@ -2898,11 +2939,11 @@ export type DeploymentExecution = 'application' | 'preview'
 
 export async function shipBoxRelease<Config extends TsCloudConfig>(args: {
   execution?: DeploymentExecution
-  deployAllComputeSites: (options: any) => Promise<boolean>
+  deployAllComputeSites: TsCloudDeployApi['deployAllComputeSites']
   driver: unknown
   tsCloudConfig: Config
   /** The environment-aware sites, with their resolved deploy env. */
-  sites: Record<string, any>
+  sites: Record<string, TsCloudSite | null | undefined>
   onlySite?: string
   environment: 'production' | 'staging' | 'development'
   sha: string
@@ -2941,25 +2982,25 @@ export async function shipBoxRelease<Config extends TsCloudConfig>(args: {
       return path
     },
     logger: args.logger,
-  })
+  } as unknown as Parameters<TsCloudDeployApi['deployAllComputeSites']>[0])
   return { ok, deployConfig, rpxConfig }
 }
 
 export async function runSshDeploy(args: {
   /** Preflight-validated previews cannot infer or reconcile ancillary app services. */
   execution?: DeploymentExecution
-  tsCloudConfig: any
+  tsCloudConfig: TsCloudConfig
   environment: 'production' | 'staging' | 'development'
   /** Read site env from this file only (a preview's `.env.preview`). */
   envFile?: string
   verbose: boolean
   docker: boolean
-  createCloudDriver: any
-  deployAllComputeSites: any
+  createCloudDriver: TsCloudDeployApi['createCloudDriver']
+  deployAllComputeSites: TsCloudDeployApi['deployAllComputeSites']
   holdPublicTls?: boolean
   renewRpxCertificates?: TsCloudDeployApi['renewRpxCertificates']
-  ensureManagementDashboard?: (config: any, options: any) => any
-  resolveSiteKind: (site: any) => DeploymentSiteKind
+  ensureManagementDashboard?: TsCloudDeployApi['ensureManagementDashboard']
+  resolveSiteKind: TsCloudDeployApi['resolveSiteKind']
   shipsARelease: typeof import('@stacksjs/ts-cloud').shipsARelease
   persistedAttachBox?: AttachedComputeBox | null
   /** Deploy ONLY this site (multi-tenant surgical add). Provisioning still uses
@@ -3028,7 +3069,7 @@ export async function runSshDeploy(args: {
   // export never blocks the app deploy. Set TS_CLOUD_UI_DISABLE=1 to opt out.
   try {
     if (args.execution !== 'preview' && shouldInjectManagementDashboard(tsCloudConfig) && typeof ensureManagementDashboard === 'function') {
-      ensureManagementDashboard(tsCloudConfig, {
+      ensureManagementDashboard(tsCloudConfig as Parameters<NonNullable<TsCloudDeployApi['ensureManagementDashboard']>>[0], {
         cwd: process.cwd(),
         logger: { info: (m: string) => log.info(m), warn: (m: string) => log.warn(m) },
       })
@@ -3041,7 +3082,10 @@ export async function runSshDeploy(args: {
     log.warn(`Management dashboard injection skipped: ${getErrorMessage(err)}`)
   }
 
-  const driver = createCloudDriver({ config: tsCloudConfig, provider })
+  const driver = createCloudDriver({
+    config: tsCloudConfig as Parameters<TsCloudDeployApi['createCloudDriver']>[0]['config'],
+    provider: provider as Parameters<TsCloudDeployApi['createCloudDriver']>[0]['provider'],
+  })
   if (!driver.provisionComputeInfrastructure) {
     log.error(`The ${provider} driver does not support compute provisioning (update @stacksjs/ts-cloud).`)
     process.exit(ExitCode.FatalError)
@@ -3147,10 +3191,10 @@ export async function runSshDeploy(args: {
     // but an attached tenant that didn't declare it got only the sites.d
     // fragment: its routes worked while its domain served the box's fallback
     // cert forever, with no unit to ever issue the real one.
-    const compute = ((tsCloudConfig.infrastructure ??= {}).compute ??= {}) as Record<string, any>
+    const compute = ((tsCloudConfig.infrastructure ??= {}).compute ??= {}) as Record<string, unknown>
     compute.webServer = 'rpx'
     const wantsPublicTls = dnsPublishingAllowed({ provider, publicIp: ip, sites: tsCloudConfig.sites })
-    compute.proxy = { ...(wantsPublicTls ? { onDemandTls: true } : {}), ...(compute.proxy ?? {}), engine: 'rpx' }
+    compute.proxy = { ...(wantsPublicTls ? { onDemandTls: true } : {}), ...((compute.proxy as Record<string, unknown> | undefined) ?? {}), engine: 'rpx' }
     // Pin the shared box in OUR own driver state so ts-cloud's deploy targets it
     // (keyed by our project's stack name — we never touch the owner's state file).
     // This is the exact shape ts-cloud's readDriverState expects; writing it
@@ -3190,7 +3234,11 @@ export async function runSshDeploy(args: {
     log.info(provider === 'ssh' ? `Adopting ${sshTarget?.host ?? 'host'} (preflight, then bootstrap if needed)...` : `Provisioning ${computeName} compute infrastructure...`)
     // Provision with loopback-only site ports stripped so the firewall never
     // exposes them (#1950); the full config still drives deployAllComputeSites.
-    const outputs = await driver.provisionComputeInfrastructure({ config: scrubLoopbackSitePortsForFirewall(tsCloudConfig), environment, holdPublicTls })
+    const outputs = await driver.provisionComputeInfrastructure({
+      config: scrubLoopbackSitePortsForFirewall(tsCloudConfig) as Parameters<NonNullable<typeof driver.provisionComputeInfrastructure>>[0]['config'],
+      environment,
+      holdPublicTls,
+    })
     ip = outputs.appPublicIp
     ipv6 = outputs.appPublicIpv6
     instanceId = outputs.appInstanceId
@@ -3368,8 +3416,8 @@ export async function runSshDeploy(args: {
   process.once('exit', removeReleaseDir)
   // The cloud driver's release classification is authoritative for both
   // packaging and GitHub records. Proxy/redirect routes only change the gateway.
-  for (const [siteName, site] of deploymentReleaseSites<any>(sites, onlySite, { shipsARelease })) {
-    const kind = resolveSiteKind(site)
+  for (const [siteName, site] of deploymentReleaseSites(sites, onlySite, { shipsARelease: s => shipsARelease(s as Parameters<typeof shipsARelease>[0]) })) {
+    const kind = resolveSiteKind(site as Parameters<TsCloudDeployApi['resolveSiteKind']>[0])
 
     // server-static: build the site locally first so the tarball contains the
     // FINAL static files (served verbatim by the reverse proxy's file_server at
@@ -3624,7 +3672,9 @@ export async function runSshDeploy(args: {
   if (ok && dnsAllowed) {
     // The same autoWww setting the gateway was built with, so the hostnames DNS
     // publishes and the routes rpx serves stay one set.
-    const autoWww = tsCloudConfig.infrastructure?.compute?.proxy?.autoWww
+    const autoWww = tsCloudConfig.infrastructure?.compute?.proxy?.autoWww !== undefined
+      ? Boolean(tsCloudConfig.infrastructure.compute.proxy.autoWww)
+      : undefined
     publishedDns = await reconcileHetznerDns(onlySite ? { [onlySite]: sites[onlySite] } : sites, ip, log, ipv6, autoWww)
   }
 
@@ -3637,7 +3687,13 @@ export async function runSshDeploy(args: {
   // gateway first booted with a hold deliberately has no renewal service yet.
   if (ok && dnsAllowed && renewRpxCertificates) {
     try {
-      if (!await renewRpxCertificates({ config: deployConfig, rpxConfig, environment, driver, logger: deployLogger }))
+      if (!await renewRpxCertificates({
+        config: deployConfig as Parameters<NonNullable<TsCloudDeployApi['renewRpxCertificates']>>[0]['config'],
+        rpxConfig: rpxConfig as Parameters<NonNullable<TsCloudDeployApi['renewRpxCertificates']>>[0]['rpxConfig'],
+        environment,
+        driver,
+        logger: deployLogger,
+      }))
         log.warn('Managed gateway certificates are still pending.')
     }
     catch (err) {
@@ -3687,7 +3743,7 @@ export async function runSshDeploy(args: {
   // The records config/cloud.ts declares (`infrastructure.dns.records`), which
   // belong to the zone rather than to a site, so a one-site deploy leaves them.
   if (reconcileAncillaries && !onlySite)
-    await reconcileCloudDnsRecords(tsCloudConfig, zone => resolveZoneDnsProvider(zone, dnsProviderConfigsFromEnv(declaredDnsProvider(tsCloudConfig)), log), log)
+    await reconcileCloudDnsRecords(tsCloudConfig as Parameters<typeof reconcileCloudDnsRecords>[0], zone => resolveZoneDnsProvider(zone, dnsProviderConfigsFromEnv(declaredDnsProvider(tsCloudConfig)), log), log)
 
   // An app connected to CommsHQ sends from its own domain once the domain's
   // DNS says it may. The records are published here, each deploy, until
@@ -4068,13 +4124,13 @@ export async function loadDeploymentMailConfig(environment: string): Promise<Ema
   }
 }
 
-function deploymentMailDomain(config: Pick<EmailConfig, 'domain' | 'from'> | undefined): string | undefined {
+function deploymentMailDomain(config: { domain?: string, from?: { address?: string } } | null | undefined): string | undefined {
   const address = config?.from?.address
   return config?.domain || (typeof address === 'string' && address.includes('@') ? address.split('@')[1] : undefined)
 }
 
 /** The effective native tenant policy, shared by preflight and provisioning. */
-export function mailProvisioningEnabled(config: any, explicit: boolean): boolean {
+export function mailProvisioningEnabled(config: DeployEmailConfig | EmailConfig | null | undefined, explicit: boolean): boolean {
   return explicit && config?.server?.enabled !== false && Boolean(
     deploymentMailDomain(config)
     || (config?.forwards && typeof config.forwards === 'object' && Object.keys(config.forwards).length > 0),
@@ -4221,23 +4277,32 @@ export function describeAttachLookupFailure(
  * collapse into an empty array inside `req()`: a 401, a network error and a
  * genuinely empty result were indistinguishable, and none were logged.
  */
+interface HetznerServerRecord {
+  id?: number
+  name: string
+  status?: string
+  public_net?: { ipv4?: { ip?: string }, ipv6?: { ip?: string } }
+  location?: { country?: string, name?: string }
+  datacenter?: { location?: { country?: string, name?: string } }
+}
+
 export async function resolveAttachTargetBox(
   owner: string,
   environment: string,
-  tsCloudConfig?: any,
+  tsCloudConfig?: TsCloudConfig,
 ): Promise<AttachLookupResult> {
   const token = resolveHetznerApiToken(tsCloudConfig)
   if (!token)
     return { box: null, failure: { kind: 'no-token' } }
 
-  const pick = (servers: any[]): any | undefined =>
+  const pick = (servers: HetznerServerRecord[]): HetznerServerRecord | undefined =>
     servers.find(s => s?.status !== 'off' && s?.public_net?.ipv4?.ip) || servers[0]
 
   // Kept from the FIRST failing request: by the time the name fallback also
   // comes back empty, the label query's 401 is the more useful thing to report.
   let requestFailure: AttachLookupFailure | undefined
 
-  const req = async (qs: string): Promise<any[]> => {
+  const req = async (qs: string): Promise<HetznerServerRecord[]> => {
     try {
       const res = await fetch(`https://api.hetzner.cloud/v1/servers?${qs}`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -4248,7 +4313,8 @@ export async function resolveAttachTargetBox(
         requestFailure ??= { kind: 'request-failed', status: res.status, detail: pollFailureDetail(body) }
         return []
       }
-      return ((await res.json())).servers || []
+      const data = await res.json() as { servers?: HetznerServerRecord[] }
+      return data.servers || []
     }
     catch (err) {
       // status 0: the request never got an answer at all.
@@ -4395,7 +4461,24 @@ export function reportMailboxCredentials(
  * plainly an address: the name goes into the mail server's configuration,
  * where it decides who may carry other domains' mail.
  */
-export function relayAccountFromConfig(cfg: any, domain: string | undefined, declared: Iterable<string>): { account?: string, problem?: string } {
+interface DeployEmailConfig {
+  domain?: string
+  from?: { address?: string, name?: string }
+  server?: {
+    enabled?: boolean
+    relay?: boolean | string
+    generatePasswords?: boolean
+    exactMailboxes?: boolean
+    attachTo?: unknown
+    dmarc?: { reportTo?: string, policy?: string }
+    postmaster?: { google?: string }
+    mode?: string
+  }
+  mailboxes?: unknown
+  forwards?: Record<string, string[]>
+}
+
+export function relayAccountFromConfig(cfg: DeployEmailConfig | null | undefined, domain: string | undefined, declared: Iterable<string>): { account?: string, problem?: string } {
   const asked = cfg?.server?.relay
   if (asked !== true && !(typeof asked === 'string' && asked.trim()))
     return {}
@@ -4403,7 +4486,7 @@ export function relayAccountFromConfig(cfg: any, domain: string | undefined, dec
   const named = typeof asked === 'string' ? asked.trim().toLowerCase() : ''
   const address = named
     ? (named.includes('@') ? named : `${named}@${(domain || '').toLowerCase()}`)
-    : (typeof cfg.from?.address === 'string' ? cfg.from.address.trim().toLowerCase() : '')
+    : (typeof cfg?.from?.address === 'string' ? cfg.from.address.trim().toLowerCase() : '')
   if (!domain || !/^[a-z0-9][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/.test(address) || !address.endsWith(`@${domain.toLowerCase()}`))
     return { problem: `email.server.relay is on, but its sender (${address || 'unset'}) is not an address on ${domain || 'the mail domain'}` }
   const boxes = new Set([...declared].map(box => box.toLowerCase()))
@@ -4463,11 +4546,11 @@ export async function persistGeneratedMailboxPasswords(
 export async function ensureMailboxPasswords(
   logger: Pick<typeof log, 'info' | 'warn'>,
   file = '.env.production',
-  options: { config?: any, save?: (key: string, value: string, file: string) => Promise<unknown> | unknown, hasConfig?: boolean } = {},
+  options: { config?: DeployEmailConfig, save?: (key: string, value: string, file: string) => Promise<unknown> | unknown, hasConfig?: boolean } = {},
 ): Promise<string[]> {
   if (!(options.hasConfig ?? hasExplicitEmailConfig()))
     return []
-  const cfg: any = options.config ?? stacksConfig.email ?? {}
+  const cfg: DeployEmailConfig = options.config ?? (stacksConfig.email as DeployEmailConfig | undefined) ?? {}
   if (cfg.server?.enabled === false)
     return []
   const domain = deploymentMailDomain(cfg)
@@ -4517,7 +4600,7 @@ export function mailDomainOwner(out: string): string | undefined {
  * DKIM public key), or null when there is nothing to reconcile / it failed.
  */
 export async function provisionMailTenant(ip: string, logger: typeof log, options: { projectSlug?: string } = {}): Promise<MailTenantResult | null> {
-  const cfg: any = stacksConfig.email || {}
+  const cfg: DeployEmailConfig = (stacksConfig.email as DeployEmailConfig | undefined) || {}
   // The same effective native policy is checked before preview publication.
   if (!mailProvisioningEnabled(cfg, hasExplicitEmailConfig()))
     return null
@@ -5391,14 +5474,14 @@ export function declaredDnsProviderProblem(declared: string | undefined, configs
  * Returns undefined when nothing configured owns it — the caller prints the
  * records for a human rather than writing into a zone it does not administer.
  */
-async function resolveZoneDnsProvider(domain: string, providerConfigs: any[], logger: typeof log): Promise<any | undefined> {
+async function resolveZoneDnsProvider(domain: string, providerConfigs: DnsProviderConfig[], logger: { info: (m: string) => void, warn: (m: string) => void }): Promise<DnsProvider | undefined> {
   if (providerConfigs.length === 0)
     return undefined
 
   const { createDnsProvider, detectDnsProvider } = await import('@stacksjs/ts-cloud')
 
-  const provider = await detectDnsProvider(domain, providerConfigs).catch((err: any) => {
-    logger.warn(`  DNS: ignoring a configured provider for ${domain} - its credentials were rejected (${err?.message || err})`)
+  const provider = await detectDnsProvider(domain, providerConfigs as NativeDnsProviderConfig[]).catch((err: unknown) => {
+    logger.warn(`  DNS: ignoring a configured provider for ${domain} - its credentials were rejected (${getErrorMessage(err)})`)
     return undefined
   })
   if (provider)
@@ -5413,7 +5496,7 @@ async function resolveZoneDnsProvider(domain: string, providerConfigs: any[], lo
 
   const providerName = dnsProviderNameFromNameservers(nameservers)
   const providerConfig = providerConfigs.find(config => config.provider === providerName)
-  return providerConfig ? createDnsProvider(providerConfig) : undefined
+  return providerConfig ? createDnsProvider(providerConfig as NativeDnsProviderConfig) : undefined
 }
 
 /**
@@ -5611,10 +5694,10 @@ export async function reconcileMailDns(res: MailTenantResult, ip: string, logger
   const spf = `v=spf1 ip4:${ip} ~all`
   // DMARC aggregate reports go to the configured from-address (falling back to
   // the first declared mailbox, then chris@) so reports reach a real inbox.
-  const cfg: any = stacksConfig.email || {}
+  const cfg: DeployEmailConfig = (stacksConfig.email as DeployEmailConfig | undefined) || {}
   const firstBox = resolveMailboxes(cfg.mailboxes, domain)[0]?.address
   const fromAddress = typeof cfg.from?.address === 'string' && cfg.from.address.includes('@') ? cfg.from.address : undefined
-  const dmarcCfg: any = cfg.server?.dmarc || {}
+  const dmarcCfg = cfg.server?.dmarc || {}
   const rua = dmarcCfg.reportTo || fromAddress || firstBox || `chris@${domain}`
   const dmarc = `v=DMARC1; p=${resolveDmarcPolicy(dmarcCfg.policy)}; rua=mailto:${rua}`
   const dkim = dkimPubB64 ? `v=DKIM1; k=rsa; p=${dkimPubB64}` : undefined
@@ -5696,7 +5779,7 @@ export async function reconcileMailDns(res: MailTenantResult, ip: string, logger
    * Re-read per call rather than cached, because the writes below change the
    * answer and a stale listing reintroduces exactly the bug above.
    */
-  const recordsAt = async (fqdn: string, type: string): Promise<any[]> => {
+  const recordsAt = async (fqdn: string, type: string): Promise<DnsRecord[]> => {
     const res = await provider.listRecords(domain)
     return selectRecordsAt(res?.success ? (res.records || []) : [], fqdn, type, domain)
   }
@@ -5811,15 +5894,16 @@ export { configDnsDomains }
  * reporting loudly but is not worth turning a good deploy into a failed one.
  */
 async function reconcileCloudflareCdnForDeploy(
-  tsCloudConfig: any,
+  tsCloudConfig: TsCloudConfig | undefined,
   ip: string | undefined,
   ipv6: string | undefined,
   logger: typeof log,
 ): Promise<void> {
-  let resolveCloudflareCdnPlan: any
-  let reconcileCloudflareCdn: any
-  let CloudflareProvider: any
-  let normalizePublicIpv6: any
+  type TsCloudMod = typeof import('@stacksjs/ts-cloud')
+  let resolveCloudflareCdnPlan: TsCloudMod['resolveCloudflareCdnPlan'] | undefined
+  let reconcileCloudflareCdn: TsCloudMod['reconcileCloudflareCdn'] | undefined
+  let CloudflareProvider: TsCloudMod['CloudflareProvider'] | undefined
+  let normalizePublicIpv6: TsCloudMod['normalizePublicIpv6'] | undefined
 
   try {
     ({ resolveCloudflareCdnPlan, reconcileCloudflareCdn, CloudflareProvider, normalizePublicIpv6 }
@@ -5838,8 +5922,8 @@ async function reconcileCloudflareCdnForDeploy(
       else if (result.error)
         logger.warn(`Cloudflare DNS cache purge: ${result.error}`)
     }
-    catch (err: any) {
-      logger.warn(`Cloudflare DNS cache purge: ${err?.message || err}`)
+    catch (err: unknown) {
+      logger.warn(`Cloudflare DNS cache purge: ${getErrorMessage(err)}`)
     }
   }
 
@@ -5847,14 +5931,14 @@ async function reconcileCloudflareCdnForDeploy(
   // "resolveCloudflareCdnPlan is not a function" from inside a deploy that
   // otherwise succeeded — and beats silently never proxying anything, which is
   // what a bare optional-call would do.
-  if (typeof resolveCloudflareCdnPlan !== 'function' || typeof reconcileCloudflareCdn !== 'function') {
+  if (typeof resolveCloudflareCdnPlan !== 'function' || typeof reconcileCloudflareCdn !== 'function' || typeof CloudflareProvider !== 'function') {
     if (tsCloudConfig?.infrastructure?.compute?.proxy?.cdn?.provider === 'cloudflare')
       logger.warn('Cloudflare CDN: installed @stacksjs/ts-cloud is too old to manage it - upgrade to ^0.9.4.')
     await purgeDnsCache()
     return
   }
 
-  const { plan, errors } = resolveCloudflareCdnPlan(tsCloudConfig)
+  const { plan, errors } = resolveCloudflareCdnPlan(tsCloudConfig as Parameters<TsCloudMod['resolveCloudflareCdnPlan']>[0])
   for (const error of errors) logger.warn(`Cloudflare CDN: ${error}`)
   if (!plan) {
     // Apps proxying hosts through `infrastructure.dns` (Cloudflare orange-cloud)
@@ -5914,8 +5998,8 @@ async function reconcileCloudflareCdnForDeploy(
       logger.warn(`  ${deferred.host} left DNS-only: ${deferred.reason}. The next deploy proxies it once the certificate is there.`)
     for (const warning of report.warnings) logger.warn(`  ${warning}`)
   }
-  catch (err: any) {
-    logger.warn(`Cloudflare CDN: ${err?.message || err}`)
+  catch (err: unknown) {
+    logger.warn(`Cloudflare CDN: ${getErrorMessage(err)}`)
   }
 }
 
@@ -5932,11 +6016,13 @@ async function reconcileCloudflareCdnForDeploy(
  * one failure worth naming precisely is an account that has never enabled R2,
  * because that is a dashboard click no token can make.
  */
-async function reconcileR2ForDeploy(tsCloudConfig: any, logger: typeof log): Promise<void> {
-  const buckets = tsCloudConfig?.infrastructure?.r2?.buckets
+async function reconcileR2ForDeploy(tsCloudConfig: TsCloudConfig | undefined, logger: typeof log): Promise<void> {
+  const r2 = tsCloudConfig?.infrastructure?.r2 as { buckets?: Record<string, unknown> } | undefined
+  const buckets = r2?.buckets
   if (!buckets || Object.keys(buckets).length === 0) return
 
-  let reconcileR2Buckets: any
+  type TsCloudMod = typeof import('@stacksjs/ts-cloud')
+  let reconcileR2Buckets: TsCloudMod['reconcileR2Buckets'] | undefined
   try {
     ({ reconcileR2Buckets } = await import('@stacksjs/ts-cloud'))
   }
@@ -5957,7 +6043,7 @@ async function reconcileR2ForDeploy(tsCloudConfig: any, logger: typeof log): Pro
 
   logger.info(`R2: reconciling ${Object.keys(buckets).length} bucket(s)...`)
   try {
-    const summary = await reconcileR2Buckets(tsCloudConfig, {
+    const summary = await reconcileR2Buckets(tsCloudConfig as Parameters<TsCloudMod['reconcileR2Buckets']>[0], {
       apiToken,
       accountId,
       zoneId: process.env.CLOUDFLARE_ZONE_ID || undefined,
@@ -5971,8 +6057,8 @@ async function reconcileR2ForDeploy(tsCloudConfig: any, logger: typeof log): Pro
     }
     for (const warning of summary?.warnings ?? []) logger.warn(`  ${warning}`)
   }
-  catch (err: any) {
-    logger.warn(`R2: ${err?.message || err}`)
+  catch (err: unknown) {
+    logger.warn(`R2: ${getErrorMessage(err)}`)
   }
 }
 
@@ -5988,8 +6074,9 @@ async function reconcileR2ForDeploy(tsCloudConfig: any, logger: typeof log): Pro
  * running app's (mail, buckets), so it is not borrowed for this. Non-fatal
  * like the reconcilers around it: the release is already live.
  */
-async function reconcileAwsAccountForDeploy(tsCloudConfig: any, environment: string, hostAddress: string | undefined, logger: typeof log): Promise<void> {
-  let ts: { reconcileAwsAccount?: any, hasAccountDeclarations?: any }
+async function reconcileAwsAccountForDeploy(tsCloudConfig: TsCloudConfig | undefined, environment: string, hostAddress: string | undefined, logger: typeof log): Promise<void> {
+  type TsCloudMod = typeof import('@stacksjs/ts-cloud')
+  let ts: Partial<Pick<TsCloudMod, 'reconcileAwsAccount' | 'hasAccountDeclarations'>>
   try {
     ts = await import('@stacksjs/ts-cloud')
   }
@@ -6001,7 +6088,7 @@ async function reconcileAwsAccountForDeploy(tsCloudConfig: any, environment: str
       logger.warn('AWS account: installed @stacksjs/ts-cloud is too old to reconcile buckets, budgets and alarms for an SSH deploy. Upgrade it.')
     return
   }
-  if (!ts.hasAccountDeclarations(tsCloudConfig)) return
+  if (!ts.hasAccountDeclarations(tsCloudConfig as Parameters<TsCloudMod['hasAccountDeclarations']>[0])) return
 
   const accessKeyId = process.env.DEPLOY_AWS_ACCESS_KEY_ID?.trim()
   const secretAccessKey = process.env.DEPLOY_AWS_SECRET_ACCESS_KEY?.trim()
@@ -6013,13 +6100,13 @@ async function reconcileAwsAccountForDeploy(tsCloudConfig: any, environment: str
   logger.info('AWS account: reconciling buckets, budgets and alarms...')
   try {
     await withAwsCredentials({ accessKeyId, secretAccessKey }, async () => {
-      const result = await ts.reconcileAwsAccount(tsCloudConfig, { environment, hostAddress })
+      const result = await ts.reconcileAwsAccount!(tsCloudConfig as Parameters<TsCloudMod['reconcileAwsAccount']>[0], { environment, hostAddress })
       for (const change of result?.changes ?? []) logger.success(`  ${change}`)
       for (const warning of result?.warnings ?? []) logger.warn(`  ${warning}`)
     })
   }
-  catch (err: any) {
-    logger.warn(`AWS account: ${err?.message || err}`)
+  catch (err: unknown) {
+    logger.warn(`AWS account: ${getErrorMessage(err)}`)
   }
 }
 
@@ -6053,11 +6140,12 @@ export async function withAwsCredentials<T>(credentials: { accessKeyId: string, 
  * plain variables) and attached to its custom domains. Non-fatal like the
  * reconcilers around it: the release is already live.
  */
-async function reconcileWorkersForDeploy(tsCloudConfig: any, logger: typeof log): Promise<void> {
-  const workers = tsCloudConfig?.infrastructure?.workers
+async function reconcileWorkersForDeploy(tsCloudConfig: TsCloudConfig | undefined, logger: typeof log): Promise<void> {
+  const workers = tsCloudConfig?.infrastructure?.workers as Record<string, unknown> | undefined
   if (!workers || Object.keys(workers).length === 0) return
 
-  let reconcileCloudflareWorkers: any
+  type TsCloudMod = typeof import('@stacksjs/ts-cloud')
+  let reconcileCloudflareWorkers: TsCloudMod['reconcileCloudflareWorkers'] | undefined
   try {
     ({ reconcileCloudflareWorkers } = await import('@stacksjs/ts-cloud'))
   }
@@ -6078,7 +6166,7 @@ async function reconcileWorkersForDeploy(tsCloudConfig: any, logger: typeof log)
 
   logger.info(`Workers: reconciling ${Object.keys(workers).length} worker(s)...`)
   try {
-    const summary = await reconcileCloudflareWorkers(tsCloudConfig, {
+    const summary = await reconcileCloudflareWorkers(tsCloudConfig as Parameters<TsCloudMod['reconcileCloudflareWorkers']>[0], {
       apiToken,
       accountId,
       projectRoot: process.cwd(),
@@ -6093,8 +6181,8 @@ async function reconcileWorkersForDeploy(tsCloudConfig: any, logger: typeof log)
     }
     for (const warning of summary?.warnings ?? []) logger.warn(`  ${warning}`)
   }
-  catch (err: any) {
-    logger.warn(`Workers: ${err?.message || err}`)
+  catch (err: unknown) {
+    logger.warn(`Workers: ${getErrorMessage(err)}`)
   }
 }
 
@@ -6131,7 +6219,7 @@ export function dnsProviderNameFromNameservers(nameservers: string[]): 'porkbun'
  * reconcilers around it: the release is already live, and until the domain
  * verifies CommsHQ sends from an address of its own.
  */
-async function reconcileCommsHqSendingDomain(deployEnv: Record<string, string>, tsCloudConfig: any, logger: typeof log): Promise<void> {
+async function reconcileCommsHqSendingDomain(deployEnv: Record<string, string>, tsCloudConfig: TsCloudConfig | undefined, logger: typeof log): Promise<void> {
   const key = deployEnv.COMMSHQ_KEY
   if (!key)
     return
@@ -6285,7 +6373,7 @@ let zoneDelegatedThisDeploy = false
 
 export async function delegateDeclaredZone(
   config: TsCloudConfig | null | undefined,
-  logger: typeof log,
+  logger: { info: (m: string) => void, warn: (m: string) => void },
 ): Promise<void> {
   const dns = config?.tsCloud?.infrastructure?.dns ?? config?.infrastructure?.dns
   zoneDelegatedThisDeploy = false
@@ -6300,7 +6388,7 @@ export async function delegateDeclaredZone(
       describeZoneSettings,
     } = await import('@stacksjs/ts-cloud')
 
-    const result = await delegateZoneFromConfig(dns as any)
+    const result = await delegateZoneFromConfig(dns as Parameters<typeof delegateZoneFromConfig>[0])
     zoneDelegatedThisDeploy = result.status === 'delegated' || result.status === 'already-delegated'
 
     for (const line of describeDelegation(result))
@@ -6317,7 +6405,7 @@ export async function delegateDeclaredZone(
     // half that drifts: a delegation happens once, but somebody can change
     // `ssl` in a dashboard any afternoon, and declaring it is only worth
     // anything if the next deploy puts it back.
-    const settings = await applyDeclaredZoneSettings(dns as any)
+    const settings = await applyDeclaredZoneSettings(dns as Parameters<typeof applyDeclaredZoneSettings>[0])
 
     for (const line of describeZoneSettings(settings))
       logger.info(line)
@@ -6337,7 +6425,13 @@ export async function delegateDeclaredZone(
  * `detectDnsProvider`, so whichever registrar actually hosts the zone is used.
  * Idempotent (upsert) and best-effort — failures are logged, not thrown.
  */
-export async function reconcileHetznerDns(sites: Record<string, any>, ip: string, logger: typeof log, ipv6?: string, autoWww?: boolean): Promise<string[]> {
+export async function reconcileHetznerDns(
+  sites: Record<string, TsCloudSite | null | undefined>,
+  ip: string,
+  logger: { info: (m: string) => void, warn: (m: string) => void, success: (m: string) => void },
+  ipv6?: string,
+  autoWww?: boolean,
+): Promise<string[]> {
   // FQDNs this run actually published, so the caller can re-issue TLS for
   // names that did not resolve when the gateway was last reloaded.
   const published: string[] = []
@@ -6353,7 +6447,7 @@ export async function reconcileHetznerDns(sites: Record<string, any>, ip: string
   // `gatewayHostnames` is the same function the gateway builds its route table
   // from, and a test in ts-cloud pins the two together.
   const { gatewayHostnames } = await import('@stacksjs/ts-cloud')
-  const hostnames: string[] = gatewayHostnames(sites, { autoWww })
+  const hostnames: string[] = gatewayHostnames(sites as Parameters<typeof gatewayHostnames>[0], { autoWww })
 
   // Group by the zone-ish base each hostname belongs to. The base is what gets
   // handed to provider detection and to `reconcileAddressRecords`'s `zone`
@@ -6445,8 +6539,8 @@ export async function reconcileHetznerDns(sites: Record<string, any>, ip: string
           logger.warn(`  DNS: ${warning}`)
       }
     }
-    catch (err: any) {
-      logger.warn(`  DNS: ${domain} reconciliation failed: ${err?.message || err}`)
+    catch (err: unknown) {
+      logger.warn(`  DNS: ${domain} reconciliation failed: ${getErrorMessage(err)}`)
     }
   }
 
@@ -6620,7 +6714,7 @@ async function removePreview(target: ReturnType<typeof previewTarget>, base: str
  * converge the Fly app. The work is in `deploy-fly.ts`; this supplies the real
  * process runner, filesystem and ts-cloud, and reports the outcome.
  */
-async function deployToFlyProvider(tsCloudConfig: any, environment: string, verbose: boolean, envFile?: string): Promise<void> {
+async function deployToFlyProvider(tsCloudConfig: TsCloudConfig, environment: string, verbose: boolean, envFile?: string): Promise<void> {
   await runBeforeDeployHook(p.projectPath(), { environment, region: tsCloudConfig.project?.region || 'us-east-1' })
   const { FlyDeployError, runFlyDeploy } = await import('./deploy-fly')
   const api = await loadTsCloudDeployApi()
@@ -6695,7 +6789,7 @@ async function deployToFlyProvider(tsCloudConfig: any, environment: string, verb
  */
 async function buildContainerImageWithPantry(args: {
   slug: string
-  sites: Record<string, any>
+  sites: Record<string, TsCloudSite | null | undefined>
   verbose: boolean
 }): Promise<void> {
   const { slug, sites, verbose } = args
@@ -7274,7 +7368,7 @@ async function checkIfAwsIsBootstrapped(options?: DeployOptions) {
     log.info('Ensuring AWS cloud stack exists...')
 
     // Check if AWS credentials are configured in env vars (non-empty values)
-    let hasCredentials: any = process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY
+    let hasCredentials = Boolean(process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY)
 
     // Try to load from environment-specific .env file first
     if (!hasCredentials) {
@@ -7380,30 +7474,30 @@ async function checkIfAwsIsBootstrapped(options?: DeployOptions) {
         // Check if email infrastructure is already deployed and matches config
         const resources = await cfnClient.listStackResources(stackName)
         const hasEmailBucket = resources.StackResourceSummaries?.some(
-          (r: any) => r.LogicalResourceId === 'EmailBucket'
+          r => r.LogicalResourceId === 'EmailBucket'
         )
         const hasOutboundLambda = resources.StackResourceSummaries?.some(
-          (r: any) => r.LogicalResourceId === 'OutboundEmailLambda'
+          r => r.LogicalResourceId === 'OutboundEmailLambda'
         )
         const hasConversionLambda = resources.StackResourceSummaries?.some(
-          (r: any) => r.LogicalResourceId === 'EmailConversionLambda'
+          r => r.LogicalResourceId === 'EmailConversionLambda'
         )
         const hasNotificationTopic = resources.StackResourceSummaries?.some(
-          (r: any) => r.LogicalResourceId === 'EmailNotificationTopic'
+          r => r.LogicalResourceId === 'EmailNotificationTopic'
         )
         const hasMailApiLambda = resources.StackResourceSummaries?.some(
-          (r: any) => r.LogicalResourceId === 'MailApiLambda'
+          r => r.LogicalResourceId === 'MailApiLambda'
         )
         const hasMailUsersTable = resources.StackResourceSummaries?.some(
-          (r: any) => r.LogicalResourceId === 'MailUsersTable'
+          r => r.LogicalResourceId === 'MailUsersTable'
         )
         const hasMailServerInstance = resources.StackResourceSummaries?.some(
-          (r: any) => r.LogicalResourceId === 'MailServerInstance'
+          r => r.LogicalResourceId === 'MailServerInstance'
         )
 
         // Get current email domain from stack outputs to check if it needs updating
         const currentEmailDomain = stack.Outputs?.find(
-          (o: any) => o.OutputKey === 'EmailDomain'
+          o => o.OutputKey === 'EmailDomain'
         )?.OutputValue
 
         const configuredDomain = (emailConfig?.from?.address?.includes('@') ? emailConfig.from.address.split('@')[1] : undefined) || 'stacksjs.com'
@@ -7431,7 +7525,7 @@ async function checkIfAwsIsBootstrapped(options?: DeployOptions) {
 
         // Always update if mail server mode changed or instance needs replacement
         const currentMode = (stack.Outputs || []).find(
-          (o: any) => o.OutputKey === 'MailServerMode'
+          o => o.OutputKey === 'MailServerMode'
         )?.OutputValue
         const configuredMode = emailConfig?.server?.mode || 'serverless'
         if (currentMode && currentMode !== configuredMode) {

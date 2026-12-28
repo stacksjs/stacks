@@ -1,6 +1,7 @@
 import type { JumpBoxChange } from '@stacksjs/cloud'
-import type { CloudConfig as NativeCloudConfig, EnvironmentType, OperationPlan } from '@stacksjs/ts-cloud'
+import type { DeclaredSite, HostProbe, InventoryServer, CloudConfig as NativeCloudConfig, EnvironmentType, OperationPlan, ServerRenameEffects, SiteMoveEffects } from '@stacksjs/ts-cloud'
 import type { CLI, CloudCliOptions } from '@stacksjs/types'
+import type { TsCloudConfig, TsCloudSite } from './deploy'
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -55,9 +56,9 @@ async function deleteTemporaryCdkRole(roleName: string): Promise<void> {
 
     log.success('Cleaned up temporary IAM role')
   }
-  catch (error: any) {
+  catch (error: unknown) {
     // Don't fail if cleanup doesn't work - role will be orphaned but harmless
-    log.debug(`Could not clean up temporary role: ${error.message}`)
+    log.debug(`Could not clean up temporary role: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
 
@@ -123,7 +124,13 @@ async function refuse(...messages: string[]): Promise<never> {
  * (`stacks-production` and `stacks-production-resize`), and a rename invalidates
  * both.
  */
-async function driverStatePins(): Promise<Array<{ file: string, state: any }>> {
+interface DriverStatePin {
+  serverName: string
+  serverId?: unknown
+  [key: string]: unknown
+}
+
+async function driverStatePins(): Promise<Array<{ file: string, state: DriverStatePin }>> {
   const { driverStatePath } = await import('@stacksjs/ts-cloud')
   const dir = join(driverStatePath('probe'), '..')
 
@@ -135,13 +142,13 @@ async function driverStatePins(): Promise<Array<{ file: string, state: any }>> {
     return []
   }
 
-  const pins: Array<{ file: string, state: any }> = []
+  const pins: Array<{ file: string, state: DriverStatePin }> = []
   for (const name of files) {
     const file = join(dir, name)
     try {
-      const state = JSON.parse(readFileSync(file, 'utf8'))
-      if (typeof state?.serverName === 'string')
-        pins.push({ file, state })
+      const state = JSON.parse(readFileSync(file, 'utf8')) as Partial<DriverStatePin> | null
+      if (state && typeof state.serverName === 'string')
+        pins.push({ file, state: state as DriverStatePin })
     }
     catch {
       // A pin that is not readable JSON is not this command's to repair, and
@@ -182,10 +189,14 @@ function writePinName(file: string, next: string): void {
  *    provider fleet the provider record IS the inventory, and the write here is
  *    against the snapshot this run is holding.
  */
-export async function renameEffects(tsCloudConfig: any, servers: any[], current: any): Promise<any> {
-  const taken = servers.map((s: any) => String(s?.name)).filter(Boolean)
+export async function renameEffects(
+  tsCloudConfig: TsCloudConfig | undefined,
+  servers: ReadonlyArray<Pick<InventoryServer, 'name'>>,
+  current: Pick<InventoryServer, 'name'> & { id?: number | string, ipv4?: string },
+): Promise<ServerRenameEffects> {
+  const taken = servers.map(s => String(s?.name)).filter(Boolean)
 
-  const effects: Record<string, unknown> = {
+  const effects: ServerRenameEffects = {
     takenNames: async () => taken,
     inventoryName: () => String(current?.name ?? ''),
     // Derived rather than stored: the provider record above is the inventory,
@@ -302,7 +313,10 @@ export function planServerDestroy(name: string, effects: ServerDestroyEffects): 
 }
 
 /** {@link ServerDestroyEffects} wired to this project's fleet. */
-export async function destroyEffects(tsCloudConfig: any, current: any): Promise<ServerDestroyEffects> {
+export async function destroyEffects(
+  tsCloudConfig: TsCloudConfig | undefined,
+  current: Pick<InventoryServer, 'name'> & { id?: number | string },
+): Promise<ServerDestroyEffects> {
   const pinned = (await driverStatePins()).filter(pin => pin.state.serverName === current?.name)
 
   const effects: ServerDestroyEffects = {
@@ -376,7 +390,12 @@ export async function destroyEffects(tsCloudConfig: any, current: any): Promise<
  * correct in isolation. The sharing lives in the project's own site model, so
  * the check does too.
  */
-export function sitesSharingHostnames(sites: Record<string, any>, siteName: string, hostnames: string[], hostsOf: (name: string, site: any) => string[]): string[] {
+export function sitesSharingHostnames(
+  sites: Record<string, TsCloudSite | null | undefined>,
+  siteName: string,
+  hostnames: string[],
+  hostsOf: (name: string, site: TsCloudSite | null | undefined) => string[],
+): string[] {
   return Object.entries(sites ?? {})
     .filter(([name]) => name !== siteName)
     .filter(([name, site]) => hostsOf(name, site).some(host => hostnames.includes(host)))
@@ -398,14 +417,14 @@ export function sitesSharingHostnames(sites: Record<string, any>, siteName: stri
  * relationship a move should not create on its own.
  */
 async function moveEffects(context: {
-  tsCloudConfig: any
+  tsCloudConfig: TsCloudConfig | undefined
   slug: string
   siteName: string
-  rawSite: any
-  source: any
-  target: any
+  rawSite: TsCloudSite
+  source: InventoryServer & { ipv4: string }
+  target: InventoryServer & { ipv4: string }
   hostnames: string[]
-}): Promise<any> {
+}): Promise<SiteMoveEffects> {
   const { slug, siteName, rawSite, source, target, tsCloudConfig } = context
   const {
     buildCertificatePackScript,
@@ -461,7 +480,7 @@ async function moveEffects(context: {
   const { siteMoveArchivePath, siteMoveCertArchivePath } = await import('@stacksjs/ts-cloud')
   const archive = siteMoveArchivePath(slug, siteName)
 
-  const effects: Record<string, unknown> = {
+  const effects: SiteMoveEffects = {
     runOnSource,
     runOnTarget,
     archiveStaged: () => staged(archive),
@@ -487,14 +506,14 @@ async function moveEffects(context: {
       const collect = new Proxy(log, {
         get: (target_, key) => key === 'warn'
           ? (message: string) => { warnings.push(String(message)) }
-          : (target_ as any)[key],
+          : Reflect.get(target_, key),
       })
       await reconcileHetznerDns(
         { [siteName]: rawSite },
         target.ipv4,
         collect as typeof log,
         target.ipv6,
-        tsCloudConfig?.infrastructure?.compute?.proxy?.autoWww,
+        Boolean(tsCloudConfig?.infrastructure?.compute?.proxy?.autoWww),
       )
       return warnings
     },
@@ -503,12 +522,12 @@ async function moveEffects(context: {
       const probe = await probeHostRoutes(target, (host: string, command: string) => sshExec(host, command, ssh))
       if (probe.unavailable)
         return false
-      return probe.routes.some((route: any) => context.hostnames.includes(String(route.host)))
+      return probe.routes.some(route => context.hostnames.includes(String(route.host)))
     },
 
     refreshTargetGateway: async () => {
-      const rpx = buildRpxConfig(tsCloudConfig?.sites ?? {}, {
-        proxy: tsCloudConfig?.infrastructure?.compute?.proxy ?? {},
+      const rpx = buildRpxConfig((tsCloudConfig?.sites ?? {}) as Parameters<typeof buildRpxConfig>[0], {
+        proxy: (tsCloudConfig?.infrastructure?.compute?.proxy ?? {}) as NonNullable<Parameters<typeof buildRpxConfig>[1]>['proxy'],
         slug,
       })
       await runOnTarget(buildRpxFragmentRefreshScript({ config: rpx, slug }).join('\n'))
@@ -542,18 +561,18 @@ async function moveEffects(context: {
  * site is DECLARED to live and a move is about where it actually is - which are
  * the same thing right up until the moment somebody needs to move it.
  */
-export async function serverServing(
-  servers: any[],
+export async function serverServing<TServer extends { ipv4?: string }>(
+  servers: readonly TServer[],
   hosts: string[],
-  probe: (server: any) => Promise<{ routes?: any[], unavailable?: string }>,
-): Promise<any | undefined> {
+  probe: (server: TServer) => Promise<{ routes?: ReadonlyArray<{ host?: unknown }>, unavailable?: string }>,
+): Promise<TServer | undefined> {
   for (const candidate of servers) {
     if (!candidate?.ipv4)
       continue
     const result = await probe(candidate)
     // A box that could not be asked is not a box that said no, but it is also
     // not an answer - so it is skipped and the operator is told to name --from.
-    if (!result.unavailable && (result.routes ?? []).some((route: any) => hosts.includes(String(route.host))))
+    if (!result.unavailable && (result.routes ?? []).some(route => hosts.includes(String(route.host))))
       return candidate
   }
   return undefined
@@ -574,22 +593,23 @@ export async function serverServing(
  * already. An external database is not either - the target reaches the same
  * endpoint the source did.
  */
-export async function onBoxDatabase(tsCloudConfig: any): Promise<{ name: string } | undefined> {
+export async function onBoxDatabase(tsCloudConfig: TsCloudConfig | undefined): Promise<{ name: string } | undefined> {
   const { isLocalDatabase, resolveAppDatabase } = await import('@stacksjs/ts-cloud')
-  const database = resolveAppDatabase(tsCloudConfig)
+  const database = resolveAppDatabase(tsCloudConfig as Parameters<typeof resolveAppDatabase>[0])
   if (!database || !isLocalDatabase(database))
     return undefined
 
-  const engine = String((database as any).engine || (database as any).driver || '')
+  const dbRecord = database as unknown as { engine?: unknown, driver?: unknown, name?: unknown }
+  const engine = String(dbRecord.engine || dbRecord.driver || '')
   if (engine === 'sqlite' || engine === 'better-sqlite3')
     return undefined
 
-  const name = String((database as any).name || '')
+  const name = String(dbRecord.name || '')
   return name ? { name } : undefined
 }
 
 /** Only an SSH-deployed fleet can be listed, and saying so beats printing an empty one. */
-async function assertFleetProvider(tsCloudConfig: any, command: string): Promise<void> {
+async function assertFleetProvider(tsCloudConfig: TsCloudConfig | undefined, command: string): Promise<void> {
   const provider = tsCloudConfig?.cloud?.provider || process.env.CLOUD_PROVIDER || 'aws'
   if (isSshPipelineProvider(provider))
     return
@@ -628,11 +648,11 @@ function readSshStatePins(cwd = process.cwd()): Array<Record<string, unknown>> {
  * different answers and each gets its own sentence, which is the lesson
  * `describeAttachLookupFailure` already learned in the deploy command.
  */
-async function listFleet(tsCloudConfig: any): Promise<{ servers: any[], problem?: string }> {
+async function listFleet(tsCloudConfig: TsCloudConfig | undefined): Promise<{ servers: InventoryServer[], problem?: string }> {
   // An ssh project has no API to enumerate: its fleet is exactly the hosts the
   // config names plus the ones previous deploys pinned.
   if ((tsCloudConfig?.cloud?.provider || process.env.CLOUD_PROVIDER) === 'ssh') {
-    const servers = sshFleetFromConfigAndState(tsCloudConfig, readSshStatePins())
+    const servers = sshFleetFromConfigAndState(tsCloudConfig, readSshStatePins()) as unknown as InventoryServer[]
     return {
       servers,
       problem: servers.length === 0
@@ -661,12 +681,14 @@ async function listFleet(tsCloudConfig: any): Promise<{ servers: any[], problem?
     const servers = await new HetznerClient({ apiToken }).listServers()
     return { servers: servers.map(server => toInventoryServer(server)).sort((a, b) => a.name.localeCompare(b.name)) }
   }
-  catch (error: any) {
-    const status = Number(error?.status)
+  catch (error: unknown) {
+    const errRecord = error as { status?: unknown, message?: unknown } | null
+    const status = Number(errRecord?.status)
     const where = Number.isFinite(status) && status > 0 ? `returned HTTP ${status}` : 'could not be reached'
+    const message = typeof errRecord?.message === 'string' ? errRecord.message : String(error)
     return {
       servers: [],
-      problem: `The Hetzner API ${where}, so the server list is incomplete. ${error?.message ?? String(error)}`
+      problem: `The Hetzner API ${where}, so the server list is incomplete. ${message}`
         + (status === 401 || status === 403
           ? ' That is an auth failure, not an empty project: check the token is valid for this Hetzner project.'
           : ''),
@@ -682,16 +704,16 @@ async function listFleet(tsCloudConfig: any): Promise<{ servers: any[], problem?
  * for the install path - and re-deriving either here would be free to drift
  * from what the deploy actually does.
  */
-async function declaredSitesFor(tsCloudConfig: any, slug: string): Promise<any[]> {
+async function declaredSitesFor(tsCloudConfig: TsCloudConfig | undefined, slug: string): Promise<DeclaredSite[]> {
   const { resolveSiteKind, siteInstallBase } = await import('@stacksjs/ts-cloud')
 
-  return Object.entries((tsCloudConfig?.sites ?? {}) as Record<string, any>).map(([name, site]) => {
+  return Object.entries(tsCloudConfig?.sites ?? {}).map(([name, site]) => {
     const domain = typeof site?.domain === 'string' && site.domain.trim() ? site.domain.trim() : undefined
     const port = Number(site?.port)
 
     return {
       name,
-      kind: resolveSiteKind(site),
+      kind: resolveSiteKind(site as Parameters<typeof resolveSiteKind>[0]),
       domain,
       path: typeof site?.path === 'string' && site.path.trim() ? site.path.trim() : '/',
       port: Number.isFinite(port) && port > 0 ? port : undefined,
@@ -1076,12 +1098,12 @@ export function cloud(buddy: CLI): void {
         await outro('Cloud infrastructure removed', { startTime, useSeconds: true })
         process.exit(ExitCode.Success)
       }
-      catch (error: any) {
+      catch (error: unknown) {
         console.log('')
         console.error('✗ Failed to remove cloud infrastructure')
 
         // Check for common error patterns
-        const errorStr = String(error.message || error)
+        const errorStr = error instanceof Error ? error.message : String(error)
         if (errorStr.includes('security token') || errorStr.includes('credentials')) {
           console.log('')
           console.error('  AWS credentials are invalid or expired')
@@ -1267,7 +1289,9 @@ export function cloud(buddy: CLI): void {
       // The cockpit (server management UI) lives in ts-cloud; it builds the stx
       // dashboard with this project's LIVE data and serves it locally with a small
       // control API (run deploys, manage SSH keys + sites, restart services).
-      const tsCloud = await import('@stacksjs/ts-cloud') as { startLocalDashboardServer?: (opts: any) => Promise<{ url: string }> }
+      const tsCloud = await import('@stacksjs/ts-cloud') as {
+        startLocalDashboardServer?: (_opts: { host?: string, port?: number, environment?: string, verbose?: boolean }) => Promise<{ url: string }>
+      }
       if (typeof tsCloud.startLocalDashboardServer !== 'function') {
         await outro(
           'The installed @stacksjs/ts-cloud does not provide the local cockpit yet',
@@ -1289,11 +1313,11 @@ export function cloud(buddy: CLI): void {
         // Hold the process open while the dashboard server runs.
         await new Promise(() => {})
       }
-      catch (error: any) {
+      catch (error: unknown) {
         await outro(
           'While starting the cloud dashboard, there was an issue',
           { startTime, useSeconds: true },
-          error?.message ?? String(error),
+          error instanceof Error ? error.message : String(error),
         )
         process.exit(ExitCode.FatalError)
       }
@@ -1336,9 +1360,9 @@ export function cloud(buddy: CLI): void {
       // failed is not, and the two must not exit the same way.
       process.exit(listing.problem && listing.servers.length === 0 ? ExitCode.FatalError : ExitCode.Success)
 
-      async function probeFleet(servers: any[]): Promise<any[]> {
+      async function probeFleet(servers: InventoryServer[]): Promise<HostProbe[]> {
         const { sshExec } = await import('@stacksjs/ts-cloud')
-        const probes: any[] = []
+        const probes: HostProbe[] = []
         // Batched rather than one Promise.all over the fleet: each probe opens
         // an SSH connection, and a large project should not fire forty at once.
         for (let index = 0; index < servers.length; index += 6) {
@@ -1546,7 +1570,7 @@ export function cloud(buddy: CLI): void {
       if (listing.problem)
         return await refuse(listing.problem)
 
-      const current = listing.servers.find((s: any) => s?.name === server)
+      const current = listing.servers.find(s => s?.name === server)
       if (!current)
         return await refuse(`No server named ${server}. \`buddy cloud:sites\` lists what is there.`)
 
@@ -1637,7 +1661,7 @@ export function cloud(buddy: CLI): void {
       if (listing.problem)
         return await refuse(listing.problem)
 
-      const current = listing.servers.find((s: any) => s?.name === server)
+      const current = listing.servers.find(s => s?.name === server)
       if (!current)
         return await refuse(`No server named ${server}. \`buddy cloud:sites\` lists what is there.`)
 
@@ -1764,7 +1788,7 @@ export function cloud(buddy: CLI): void {
       // Deliberately untyped: this is handed straight to ts-cloud, whose
       // SiteConfig is the authority on the shape, and buddy re-declaring it is
       // how the two drift.
-      const rawSite: any = (tsCloudConfig?.sites ?? {})[site]
+      const rawSite = (tsCloudConfig?.sites ?? {})[site]
       if (!rawSite)
         return await refuse(`config/cloud.ts declares no site named '${site}'.`)
 
@@ -1778,7 +1802,7 @@ export function cloud(buddy: CLI): void {
       const target = resolvedTarget.server
 
       const hostnames: string[] = gatewayHostnames(
-        { [site]: rawSite },
+        { [site]: rawSite } as Parameters<typeof gatewayHostnames>[0],
         { autoWww: Boolean(tsCloudConfig?.infrastructure?.compute?.proxy?.autoWww) },
       )
 
@@ -1787,7 +1811,7 @@ export function cloud(buddy: CLI): void {
         site,
         hostnames,
         (name, declared) => gatewayHostnames(
-          { [name]: declared },
+          { [name]: declared } as Parameters<typeof gatewayHostnames>[0],
           { autoWww: Boolean(tsCloudConfig?.infrastructure?.compute?.proxy?.autoWww) },
         ),
       )
@@ -1801,8 +1825,8 @@ export function cloud(buddy: CLI): void {
       }
 
       const source = options.from
-        ? listing.servers.find((s: any) => s?.name === options.from)
-        : await serverServing(listing.servers, hostnames, (candidate: any) =>
+        ? listing.servers.find(s => s?.name === options.from)
+        : await serverServing(listing.servers, hostnames, candidate =>
             probeHostRoutes(candidate, (host: string, command: string) => sshExec(host, command, { user: 'root', connectTimeoutSec: 10 })))
 
       if (!source) {
@@ -1818,6 +1842,9 @@ export function cloud(buddy: CLI): void {
       if (!source.ipv4 || !target.ipv4)
         return await refuse(`A move needs an address for both boxes, and ${(source.ipv4 ? target : source).name} has none.`)
 
+      const sourceWithIp: InventoryServer & { ipv4: string } = { ...source, ipv4: source.ipv4 }
+      const targetWithIp: InventoryServer & { ipv4: string } = { ...target, ipv4: target.ipv4 }
+
       let plan
       try {
         plan = await planSiteMove(
@@ -1825,13 +1852,13 @@ export function cloud(buddy: CLI): void {
             slug,
             siteName: site,
             appBase: siteInstallBase(slug, site),
-            from: source.name,
-            to: target.name,
-            targetAddress: target.ipv4,
+            from: sourceWithIp.name,
+            to: targetWithIp.name,
+            targetAddress: targetWithIp.ipv4,
             port: Number(rawSite?.port) || undefined,
             database: await onBoxDatabase(tsCloudConfig),
           },
-          await moveEffects({ tsCloudConfig, slug, siteName: site, rawSite, source, target, hostnames }),
+          await moveEffects({ tsCloudConfig, slug, siteName: site, rawSite, source: sourceWithIp, target: targetWithIp, hostnames }),
         )
       }
       catch (error) {

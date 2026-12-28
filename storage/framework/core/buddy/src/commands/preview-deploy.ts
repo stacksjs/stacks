@@ -1,3 +1,4 @@
+import type { TsCloudConfig, TsCloudSite } from './deploy'
 import { lstatSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveSiteKind } from '@stacksjs/ts-cloud/deploy'
@@ -36,7 +37,7 @@ export interface PreviewTarget {
  * provider the deploy has credentials for, or each preview's record is
  * created by hand.
  */
-export function previewDomain(config: any, env: Record<string, string | undefined>): string {
+export function previewDomain(config: TsCloudConfig | undefined, env: Record<string, string | undefined>): string {
   const domain = String(config?.cloud?.previews?.domain ?? env.PREVIEW_DOMAIN ?? '').trim().replace(/^\*\./, '').replace(/\.$/, '')
   if (!domain)
     throw new TypeError('Previews need a domain to live under: set cloud.previews.domain in config/cloud.ts, or PREVIEW_DOMAIN.')
@@ -46,8 +47,8 @@ export function previewDomain(config: any, env: Record<string, string | undefine
 }
 
 /** Legacy target selection, retained for removal of existing previews. */
-export function previewSite(config: any): string {
-  const sites: Record<string, any> = config?.sites ?? {}
+export function previewSite(config: TsCloudConfig | undefined): string {
+  const sites: Record<string, TsCloudSite | null | undefined> = config?.sites ?? {}
   const named = config?.cloud?.previews?.site
   if (named) {
     if (!sites[named])
@@ -60,11 +61,11 @@ export function previewSite(config: any): string {
   return serverApp[0]
 }
 
-export function previewTarget(config: any, name: string, domain: string): PreviewTarget {
+export function previewTarget(config: TsCloudConfig | undefined, name: string, domain: string): PreviewTarget {
   return createPreviewTarget(config, name, domain)
 }
 
-function createPreviewTarget(config: any, name: string, domain: string, selectedSite?: string): PreviewTarget {
+function createPreviewTarget(config: TsCloudConfig | undefined, name: string, domain: string, selectedSite?: string): PreviewTarget {
   assertPreviewName(name)
   const appSlug = config?.project?.slug
   if (!appSlug)
@@ -76,7 +77,7 @@ function createPreviewTarget(config: any, name: string, domain: string, selected
   // The preview's units and directories are named `<slug>-<site>`. One of the
   // app's own sites must never share that prefix, or removing the preview
   // would match the app's units.
-  for (const appSite of Object.keys(config.sites ?? {})) {
+  for (const appSite of Object.keys(config?.sites ?? {})) {
     if (`${appSlug}-${appSite}`.startsWith(`${slug}-`))
       throw new TypeError(`The preview "${name}" would share unit names with the app's site "${appSite}"; pick another preview name.`)
   }
@@ -97,9 +98,11 @@ function createPreviewTarget(config: any, name: string, domain: string, selected
  * The site's env strings that name the app's own host are pointed at the
  * preview's, the way an environment's `domainPrefix` rewrites them.
  */
-export function derivePreviewConfig(config: any, target: PreviewTarget, port: number): any {
+export function derivePreviewConfig<T extends TsCloudConfig>(config: T, target: PreviewTarget, port: number): T {
   const derived = structuredClone(config)
-  const site = derived.sites[target.site]
+  const site = derived.sites?.[target.site]
+  if (!site)
+    throw new TypeError(`config/cloud.ts declares no site "${target.site}".`)
   const appHost: string | undefined = typeof site.domain === 'string' ? site.domain : undefined
 
   derived.project = { ...derived.project, slug: target.slug }
@@ -110,7 +113,7 @@ export function derivePreviewConfig(config: any, target: PreviewTarget, port: nu
   // Environments rewrite hosts by prefix; a preview names its host outright.
   delete derived.environments
 
-  const env: Record<string, unknown> = { ...site.env }
+  const env: Record<string, string> = { ...site.env }
   if (appHost) {
     for (const [key, value] of Object.entries(env)) {
       if (typeof value === 'string')
@@ -214,9 +217,9 @@ export function isPreviewRelativePath(value: unknown): value is string {
 }
 
 /** Read-only: even a dangling symlink is not a preview-owned relative path. */
-export function previewHasSymlinkPaths(config: any, projectRoot: string): boolean {
+export function previewHasSymlinkPaths(config: TsCloudConfig | undefined, projectRoot: string): boolean {
   const paths = ['storage/logs', 'storage/app', config?.stateDir]
-  for (const site of Object.values(config?.sites ?? {}) as any[]) {
+  for (const site of Object.values(config?.sites ?? {})) {
     if (!site) continue
     const root = isPreviewRelativePath(site.root) ? site.root : '.'
     paths.push(root, join(root, 'database/stacks.sqlite'))
@@ -238,8 +241,8 @@ export function previewHasSymlinkPaths(config: any, projectRoot: string): boolea
       try {
         if (lstatSync(current).isSymbolicLink()) return true
       }
-      catch (error: any) {
-        if (error.code === 'ENOENT') break
+      catch (error: unknown) {
+        if ((error as { code?: string } | null)?.code === 'ENOENT') break
         // An unreadable component cannot establish a safe source path.
         return true
       }
@@ -254,34 +257,34 @@ export function previewHasSymlinkPaths(config: any, projectRoot: string): boolea
  * A conservative configuration guard for trusted apps, not an env provenance
  * guarantee or a sandbox for arbitrary application code/hardcoded adapters.
  */
-function previewPreflight(config: any, context: PreviewPreflightContext = {}): { problems: string[], site: string | undefined } {
+function previewPreflight(config: TsCloudConfig | undefined, context: PreviewPreflightContext = {}): { problems: string[], site: string | undefined } {
   const problems = new Set<string>()
   const refuse = (message: string): void => { problems.add(message) }
   const present = (value: unknown): boolean => value !== undefined && value !== null && value !== '' && value !== false
   const configured = (value: unknown): boolean => present(value) && (!Array.isArray(value) || value.length > 0) && (typeof value !== 'object' || Object.keys(value as object).length > 0)
-  const entries = Object.entries(config?.sites ?? {}) as [string, any][]
+  const entries = Object.entries(config?.sites ?? {}).filter((entry): entry is [string, TsCloudSite] => Boolean(entry[1]))
   const sites = entries.map(([, site]) => site)
-  const runtimes = entries.filter(([, site]) => site && resolveSiteKind(site) === 'server-app')
+  const runtimes = entries.filter(([, site]) => resolveSiteKind(site as Parameters<typeof resolveSiteKind>[0]) === 'server-app')
   // Resolve once from native kinds, then carry this exact validated identity
   // into the target. The legacy removal selector must not choose deployment.
   const site = config?.cloud?.previews?.site || (runtimes.length === 1 ? runtimes[0]?.[0] : undefined)
-  if (sites.some(site => site && resolveSiteKind(site) === 'server-php'))
+  if (sites.some(s => resolveSiteKind(s as Parameters<typeof resolveSiteKind>[0]) === 'server-php'))
     refuse('Other native server runtimes require an explicit isolation planner; only a self-contained server app is supported.')
-  if (sites.some(site => site && resolveSiteKind(site) === 'proxy'))
+  if (sites.some(s => resolveSiteKind(s as Parameters<typeof resolveSiteKind>[0]) === 'proxy'))
     refuse('Proxy upstreams are unsupported for previews; the preview must ship its own server runtime.')
   if (runtimes.length !== 1)
     refuse('Only a single self-contained server runtime can be previewed; multi-runtime selection requires an explicit isolation planner.')
   if (!runtimes.some(([name]) => name === site))
     refuse('The selected preview site must be the self-contained server runtime.')
-  const infra = config?.infrastructure ?? {}
-  const compute = infra.compute ?? {}
+  const infra = (config?.infrastructure ?? {}) as Record<string, unknown>
+  const compute = ((config?.infrastructure?.compute ?? {}) as Record<string, unknown>)
   if (present(infra.appDatabase) || present(compute.database) || present(infra.database))
     refuse('Managed database provisioning is unsupported for previews; inherited database and login identities must never be reused.')
   if (Object.entries(infra).some(([key, value]) => key !== 'compute' && configured(value)))
     refuse('Inherited provider resources are unsupported for previews.')
   if (['services', 'managedServices', 'volumes', 'backups', 'storage', 'dataDisk', 'servicesServer', 'deploymentStorage'].some(key => configured(compute[key])) || configured(config?.objectStorage))
     refuse('Inherited services, storage, volumes or backup policies are unsupported for previews.')
-  if (configured(compute.proxy?.cdn))
+  if (configured(config?.infrastructure?.compute?.proxy?.cdn))
     refuse('Inherited CDN policies are unsupported for previews; CDN hosts and zone settings require an explicit ownership policy.')
   if (context.hasDeployHooks || configured(config?.hooks) || configured(config?.notifications))
     refuse('Custom deployment hooks are unsupported for previews.')
@@ -291,24 +294,25 @@ function previewPreflight(config: any, context: PreviewPreflightContext = {}): {
     refuse('API routes require a separately isolated API runtime; single-runtime previews cannot infer that dependency.')
   if (context.hasSymlinkPaths)
     refuse('Symlinked source or state paths are unsupported for previews.')
-  if (present(config?.stateDir) && !isPreviewRelativePath(config.stateDir))
+  if (present(config?.stateDir) && !isPreviewRelativePath(config?.stateDir))
     refuse('Preview state paths must remain relative to the project.')
 
-  for (const [, site] of runtimes) {
-    if (['preStart', 'deployScript', 'daemons', 'queues', 'scheduler', 'repository', 'build', 'notifications'].some(key => configured(site[key])))
+  for (const [, runtimeSite] of runtimes) {
+    const siteRecord = runtimeSite as Record<string, unknown>
+    if (['preStart', 'deployScript', 'daemons', 'queues', 'scheduler', 'repository', 'build', 'notifications'].some(key => configured(siteRecord[key])))
       refuse('Custom build/deploy commands, background workers and site effects are unsupported for previews.')
-    if (present(site.root) && !isPreviewRelativePath(site.root))
+    if (present(runtimeSite.root) && !isPreviewRelativePath(runtimeSite.root))
       refuse('Preview source roots must remain relative to the project.')
-    if (present(site.appDir) || present(site.installDir) || present(site.mounts) || present(site.volumes))
+    if (present(runtimeSite.appDir) || present(runtimeSite.installDir) || present(runtimeSite.mounts) || present(runtimeSite.volumes))
       refuse('Custom runtime directories and mounts are unsupported for previews.')
-    if (site.sharedPaths !== undefined && (!Array.isArray(site.sharedPaths) || site.sharedPaths.some((entry: any) => !isPreviewRelativePath(typeof entry === 'string' ? entry : entry?.path) || (typeof entry !== 'string' && present(entry?.target)))))
+    if (runtimeSite.sharedPaths !== undefined && (!Array.isArray(runtimeSite.sharedPaths) || runtimeSite.sharedPaths.some(entry => !isPreviewRelativePath(typeof entry === 'string' ? entry : entry?.path) || (typeof entry !== 'string' && present(entry?.target)))))
       refuse('Shared preview paths must be relative, without traversal or explicit shared targets.')
-    if (configured(site.ssl) || configured(site.redirects))
+    if (configured(runtimeSite.ssl) || configured(runtimeSite.redirects))
       refuse('Custom TLS and redirect policies are unsupported for previews.')
-    if (typeof site.start !== 'string' || /[;&|`<>\r\n]|\$\(|(?:^|\s)(?:\/|~|[a-z]:|[a-z_]\w*=)|(?:--port|-p)(?:=|\s)/i.test(site.start))
+    if (typeof runtimeSite.start !== 'string' || /[;&|`<>\r\n]|\$\(|(?:^|\s)(?:\/|~|[a-z]:|[a-z_]\w*=)|(?:--port|-p)(?:=|\s)/i.test(runtimeSite.start))
       refuse('Custom shell effects, absolute commands and fixed port arguments are unsupported for previews.')
 
-    const env = site.env ?? {}
+    const env = runtimeSite.env ?? {}
     const has = (key: string): boolean => present(env[key])
     if (has('API_URL') || has('PORT_API'))
       refuse('API dependencies are unsupported for single-runtime previews; a production or loopback upstream must never be inherited.')
@@ -338,13 +342,13 @@ function previewPreflight(config: any, context: PreviewPreflightContext = {}): {
   return { problems: [...problems], site }
 }
 
-export function previewPreflightProblems(config: any, context: PreviewPreflightContext = {}): string[] {
+export function previewPreflightProblems(config: TsCloudConfig | undefined, context: PreviewPreflightContext = {}): string[] {
   return previewPreflight(config, context).problems
 }
 
 export interface PreviewDeployInput {
   /** Sites must already contain the actual mergeSiteDeployEnv result. */
-  config: any
+  config: TsCloudConfig
   name: string
   domain: string
   context?: PreviewPreflightContext
@@ -354,7 +358,7 @@ export interface PreviewDeployEffects {
   /** The real command puts host/provider discovery and port inspection here. */
   discoverPorts: (target: PreviewTarget) => Promise<ReadonlyMap<number, string>>
   /** The real command puts publication hooks and deployOverSsh here. */
-  deploy: (config: any, target: PreviewTarget, port: number) => Promise<void>
+  deploy: (config: TsCloudConfig, target: PreviewTarget, port: number) => Promise<void>
 }
 
 /** The command's effect boundary: no discovery or deployment on refusal. */
