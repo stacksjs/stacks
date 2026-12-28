@@ -314,14 +314,14 @@ POST   /api/invitations/{token}/accept # Accept invitation
 
 ```ts
 // List user's teams
-const response = await fetch('/api/teams', {
+const response = await fetch('/api/me/teams', {
   headers: {
     'Authorization': `Bearer ${token}`,
   },
 })
 const teams = await response.json()
 
-// Create a new team
+// Create a new team (assigns caller as active owner and pins active_team unless switch: false)
 const response = await fetch('/api/teams', {
   method: 'POST',
   headers: {
@@ -330,8 +330,7 @@ const response = await fetch('/api/teams', {
   },
   body: JSON.stringify({
     name: 'New Team',
-    company_name: 'New Company',
-    email: 'team@newcompany.com',
+    description: 'Shared workspace',
   }),
 })
 const newTeam = await response.json()
