@@ -125,8 +125,8 @@ export function prepareNumberColumnType(validator: NumberValidatorType, driver =
 
   // Check for integer types
   if ('getRules' in validator) {
-    const minRule = validator.getRules().find((rule: any) => rule.name === 'min')
-    const maxRule = validator.getRules().find((rule: any) => rule.name === 'max')
+    const minRule = validator.getRules().find(rule => rule.name === 'min')
+    const maxRule = validator.getRules().find(rule => rule.name === 'max')
 
     const min = typeof minRule?.params?.min === 'number' ? minRule.params.min : -2147483648
     const max = typeof maxRule?.params?.max === 'number' ? maxRule.params.max : 2147483647
@@ -144,7 +144,7 @@ export function prepareEnumColumnType(validator: EnumValidatorType, driver = 'my
   if (!allowedValues)
     throw new Error('Enum rule found but no allowedValues defined')
 
-  const enumStructure = allowedValues.map((value: any) => `'${value}'`).join(', ')
+  const enumStructure = allowedValues.map(value => `'${value}'`).join(', ')
 
   if (driver === 'sqlite')
     return `'text'` // SQLite doesn't support ENUM, but we'll enforce values at app level
@@ -188,7 +188,7 @@ export function prepareDateTimeColumnType(validator: DateValidatorType, driver =
 /** The `.max()` the model declared, or null when it declared none. */
 function declaredCharacterLength(validator: ValidationType): number | null {
   if ('getRules' in validator) {
-    const maxLengthRule = validator.getRules().find((rule: any) => rule.name === 'max')
+    const maxLengthRule = validator.getRules().find(rule => rule.name === 'max')
     const declared = maxLengthRule?.params?.length ?? maxLengthRule?.params?.max
 
     return typeof declared === 'number' ? declared : null

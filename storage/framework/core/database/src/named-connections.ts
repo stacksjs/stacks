@@ -574,7 +574,10 @@ function connectionFacade(state: ConnectionState): unknown {
     if (state.config.readonly && !isReadOnlyStatement(statement))
       throw new ReadOnlyConnectionError(state.config.name, statement)
   }
-  type Target = () => { sql: any, handle?: Handle }
+  type SqlCallable = ((_strings: unknown, ..._values: unknown[]) => unknown) & {
+    unsafe: (_text: string, _params?: unknown[]) => unknown
+  }
+  type Target = () => { sql: SqlCallable, handle?: Handle }
   const wrap = (target: Target): unknown => {
     const call = (strings: unknown, ...values: unknown[]) => {
       if (Array.isArray(strings) && 'raw' in (strings as object))
@@ -615,7 +618,7 @@ function connectionFacade(state: ConnectionState): unknown {
                   }
                   catch { /* MySQL may disallow changing mode after BEGIN; statement guard still enforces read-only */ }
                 }
-                return await original(wrap(() => ({ sql: tx })))
+                return await original(wrap(() => ({ sql: tx as SqlCallable })))
               }
             }
             return (value as (...a: unknown[]) => unknown).apply(sql, args)

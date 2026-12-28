@@ -4,12 +4,14 @@ import { mutationCount } from './affected-rows'
 import { sqlDateTime, sqlHelpers } from './sql-helpers'
 import { readCommittedTransactionOptions } from './transaction-options'
 
+export type RowLeaseConnection = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
 export interface RowLeaseColumns { token: string, heartbeat: string }
 export interface RowLease {
   token: string
   /** Check fencing inside the transaction that will commit a batch. */
   assertOwned: () => Promise<void>
-  commit: <T>(work: (connection: any) => Promise<T>) => Promise<T>
+  commit: <T>(work: (connection: RowLeaseConnection) => Promise<T>) => Promise<T>
   renew: () => Promise<boolean>
   release: () => Promise<void>
 }
@@ -23,9 +25,10 @@ export async function claimRowLease(table: string, scope: Record<string, string 
   for (const name of [table, ...Object.keys(scope), columns.token, columns.heartbeat]) assertSqlIdentifier(name)
   if (!Object.keys(scope).length || !Number.isSafeInteger(ttlMs) || ttlMs < 1) throw new RangeError('A row lease requires an owner scope and a positive TTL')
   const token = crypto.randomUUID()
-  const scoped = (query: any) => {
-    for (const [column, value] of Object.entries(scope)) query = query.where(column, '=', value)
-    return query
+  const scoped = <Q extends { where(_col: string, _op: string, _val: unknown): Q }>(query: Q): Q => {
+    let next = query
+    for (const [column, value] of Object.entries(scope)) next = next.where(column, '=', value)
+    return next
   }
   const quote = sqlHelpers(getDatabaseDialect()).isMysql ? '`' : '"'
   const column = (name: string) => `${quote}${name}${quote}`

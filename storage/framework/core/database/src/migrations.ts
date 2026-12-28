@@ -20,11 +20,11 @@ import { log as _log } from '@stacksjs/logging'
 // "log.error is not a function", which masked the underlying migration error
 // in the dev-server output.
 const log = {
-  info: (...args: any[]) => typeof _log?.info === 'function' ? (_log.info as (...a: any[]) => void)(...args) : console.log(...args),
+  info: (...args: unknown[]) => typeof _log?.info === 'function' ? (_log.info as (...a: unknown[]) => void)(...args) : console.log(...args),
   success: (msg: string) => typeof _log?.success === 'function' ? _log.success(msg) : console.log(msg),
   warn: (msg: string) => typeof _log?.warn === 'function' ? _log.warn(msg) : console.warn(msg),
-  error: (...args: any[]) => typeof _log?.error === 'function' ? (_log.error as (...a: any[]) => void)(...args) : console.error(...args),
-  debug: (...args: any[]) => typeof _log?.debug === 'function' ? (_log.debug as (...a: any[]) => void)(...args) : console.debug(...args),
+  error: (...args: unknown[]) => typeof _log?.error === 'function' ? (_log.error as (...a: unknown[]) => void)(...args) : console.error(...args),
+  debug: (...args: unknown[]) => typeof _log?.debug === 'function' ? (_log.debug as (...a: unknown[]) => void)(...args) : console.debug(...args),
 }
 import { err, handleError, ok } from '@stacksjs/error-handling'
 import { path } from '@stacksjs/path'
@@ -2396,8 +2396,8 @@ async function dropOrphanedEnumTypes(): Promise<void> {
 
     const raw = rows as UnsafeRowsResult
 
-    const names: string[] = (Array.isArray(raw) ? raw : (raw?.rows ?? []))
-      .map((row: any) => String(row.name ?? row.typname ?? ''))
+    const names: string[] = ((Array.isArray(raw) ? raw : (raw?.rows ?? [])) as Record<string, unknown>[])
+      .map(row => String(row.name ?? row.typname ?? ''))
       .filter(Boolean)
 
     for (const name of names) {

@@ -178,8 +178,8 @@ export async function getExecutedMigrations(): Promise<{ name: string }[]> {
     return await db.selectFrom('migrations').select('name').execute() as unknown as { name: string }[]
   }
 
-  catch (error: any) {
-    if (error?.message.includes('no such table: migrations')) {
+  catch (error: unknown) {
+    if (error instanceof Error && error.message.includes('no such table: migrations')) {
       console.warn('Migrations table does not exist, returning empty list.')
 
       return []
@@ -192,7 +192,7 @@ export async function getExecutedMigrations(): Promise<{ name: string }[]> {
 /** The `.max()` the model declared, or null when it declared none. */
 function declaredCharacterLength(validator: ValidationType): number | null {
   if ('getRules' in validator) {
-    const maxLengthRule = validator.getRules().find((rule: any) => rule.name === 'max')
+    const maxLengthRule = validator.getRules().find(rule => rule.name === 'max')
     const declared = maxLengthRule?.params?.length ?? maxLengthRule?.params?.max
 
     return typeof declared === 'number' ? declared : null
@@ -391,8 +391,8 @@ export function prepareNumberColumnType(validator: NumberValidatorType, driver =
 
   // Check for integer types
   if ('getRules' in validator) {
-    const minRule = validator.getRules().find((rule: any) => rule.name === 'min')
-    const maxRule = validator.getRules().find((rule: any) => rule.name === 'max')
+    const minRule = validator.getRules().find(rule => rule.name === 'min')
+    const maxRule = validator.getRules().find(rule => rule.name === 'max')
 
     const min = typeof minRule?.params?.min === 'number' ? minRule.params.min : -2147483648
     const max = typeof maxRule?.params?.max === 'number' ? maxRule.params.max : 2147483647
@@ -410,7 +410,7 @@ export function prepareEnumColumnType(validator: EnumValidatorType, driver = 'my
   if (!allowedValues)
     throw new Error('Enum rule found but no allowedValues defined')
 
-  const enumStructure = allowedValues.map((value: any) => `'${String(value).replace(/'/g, '\'\'')}'`).join(', ')
+  const enumStructure = allowedValues.map(value => `'${String(value).replace(/'/g, '\'\'')}'`).join(', ')
 
   if (driver === 'postgres')
     return `'varchar(255)'`

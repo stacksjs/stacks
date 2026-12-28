@@ -445,5 +445,5 @@ export async function hasUserDomainBeenAddedToCloud(domainName?: string): Promis
 }
 
 export async function addDomain(options: DeployOptions): Promise<Result<Subprocess, CommandError>> {
-  return await runNamedAction(Action.DomainsAdd, options)
+  return await runNamedAction<Result<Subprocess, CommandError>>(Action.DomainsAdd, options)
 }

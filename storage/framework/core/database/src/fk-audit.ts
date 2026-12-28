@@ -439,8 +439,8 @@ export async function findFkOrphans(dialect?: 'sqlite' | 'mysql' | 'postgres' | 
   const checkRows = Array.isArray(rows) ? rows : []
 
   // Cache `foreign_key_list` per table so we resolve fkid → column once.
-  const fkListCache = new Map<string, any[]>()
-  async function fkListFor(table: string): Promise<any[]> {
+  const fkListCache = new Map<string, unknown[]>()
+  async function fkListFor(table: string): Promise<unknown[]> {
     if (fkListCache.has(table)) return fkListCache.get(table)!
     if (!/^[a-z_]\w*$/i.test(table)) {
       fkListCache.set(table, [])
@@ -494,7 +494,11 @@ function currentDialect(): 'sqlite' | 'mysql' | 'postgres' | 'other' {
   return toSqlIntrospectionDialect(driver)
 }
 
-async function getSqliteLiveFKs(db: any): Promise<LiveFK[]> {
+interface UnsafeQueryRunner {
+  unsafe: (sql: string, params?: unknown[]) => Promise<unknown> | { execute: () => Promise<unknown> }
+}
+
+async function getSqliteLiveFKs(db: UnsafeQueryRunner): Promise<LiveFK[]> {
   // List tables, then enumerate FKs per table via PRAGMA. PRAGMA
   // foreign_key_list returns columns `id, seq, table, from, to,
   // on_update, on_delete, match`. We ignore composite keys (seq > 0)
@@ -529,7 +533,7 @@ async function getSqliteLiveFKs(db: any): Promise<LiveFK[]> {
   return fks
 }
 
-async function getMysqlLiveFKs(db: any): Promise<LiveFK[]> {
+async function getMysqlLiveFKs(db: UnsafeQueryRunner): Promise<LiveFK[]> {
   // MySQL: information_schema.KEY_COLUMN_USAGE. Filter by current
   // schema and only FK rows (REFERENCED_TABLE_NAME present).
   const rows = await db.unsafe(`
@@ -538,7 +542,7 @@ async function getMysqlLiveFKs(db: any): Promise<LiveFK[]> {
     WHERE TABLE_SCHEMA = DATABASE()
       AND REFERENCED_TABLE_NAME IS NOT NULL
   `)
-  return (Array.isArray(rows) ? rows : []).map((row: any) => ({
+  return (Array.isArray(rows) ? rows : []).map((row: Record<string, unknown>) => ({
     fromTable: String(row.TABLE_NAME ?? row.table_name ?? ''),
     fromColumn: String(row.COLUMN_NAME ?? row.column_name ?? ''),
     toTable: String(row.REFERENCED_TABLE_NAME ?? row.referenced_table_name ?? ''),
@@ -546,7 +550,7 @@ async function getMysqlLiveFKs(db: any): Promise<LiveFK[]> {
   })).filter((fk: LiveFK) => fk.fromTable && fk.fromColumn && fk.toTable && fk.toColumn)
 }
 
-async function getPostgresLiveFKs(db: any): Promise<LiveFK[]> {
+async function getPostgresLiveFKs(db: UnsafeQueryRunner): Promise<LiveFK[]> {
   // PostgreSQL: join referential_constraints with key_column_usage
   // and constraint_column_usage to walk the FK → referenced-column
   // mapping. Scoped to the active schema and database.
@@ -565,7 +569,7 @@ async function getPostgresLiveFKs(db: any): Promise<LiveFK[]> {
     AND ccu.constraint_schema = rc.constraint_schema
     WHERE rc.constraint_schema = current_schema()
   `)
-  return (Array.isArray(rows) ? rows : []).map((row: any) => ({
+  return (Array.isArray(rows) ? rows : []).map((row: Record<string, unknown>) => ({
     fromTable: String(row.from_table ?? ''),
     fromColumn: String(row.from_column ?? ''),
     toTable: String(row.to_table ?? ''),

@@ -288,7 +288,7 @@ export async function logQuery(event: LogEvent): Promise<void> {
         query: logRecord.query,
         duration: logRecord.duration,
         connection: logRecord.connection,
-        ...(error && { error }),
+        ...(error ? { error } : {}),
       })
     }
   }
@@ -360,7 +360,13 @@ function usableQueryText(text: string): string {
   return text.startsWith('[object ') ? '' : text
 }
 
-function extractQueryInfo(event: any) {
+interface QueryLogEvent {
+  query?: { sql?: unknown, parameters?: unknown }
+  queryDurationMillis?: number
+  error?: unknown
+}
+
+function extractQueryInfo(event: QueryLogEvent) {
   const query = queryText(event.query?.sql)
   const durationMs = event.queryDurationMillis || 0
   const error = event.error
@@ -374,7 +380,7 @@ function extractQueryInfo(event: any) {
 /**
  * Determine the status of a query based on duration and error
  */
-function determineQueryStatus(durationMs: number, error?: any): 'completed' | 'failed' | 'slow' {
+function determineQueryStatus(durationMs: number, error?: unknown): 'completed' | 'failed' | 'slow' {
   const slowThreshold = config.database?.queryLogging?.slowThreshold || 100 // in ms
 
   if (error)
@@ -457,7 +463,7 @@ async function createQueryLogRecord(
   query: string,
   durationMs: number,
   status: 'completed' | 'failed' | 'slow',
-  error?: any,
+  error?: unknown,
   parameters?: unknown,
 ): Promise<QueryLogRecord> {
   // Get the current database connection
@@ -587,7 +593,7 @@ function extractTraceInfo(): QueryTraceInfo {
 /**
  * Enhance the query log with additional analysis
  */
-async function enhanceWithQueryAnalysis(logRecord: QueryLogRecord, parameters?: any[]): Promise<void> {
+async function enhanceWithQueryAnalysis(logRecord: QueryLogRecord, parameters?: readonly unknown[]): Promise<void> {
   try {
     // Parse the query to get affected tables
     const { tables, type } = parseQuery(logRecord.query)
@@ -653,7 +659,7 @@ interface ExplainResult {
 // keyword fragment, which is interpolated directly into the SQL we send.
 const EXPLAIN_DIALECTS = new Set(['sqlite', 'turso', 'mysql', 'postgres'])
 
-async function getExplainPlan(query: string, parameters?: any[]): Promise<ExplainResult | null> {
+async function getExplainPlan(query: string, parameters?: readonly unknown[]): Promise<ExplainResult | null> {
   // SQLite & MySQL/PostgreSQL all accept `EXPLAIN <select>` as a prefix.
   // We re-enter `db.unsafe(...)` inside queryLogContext so EXPLAIN itself
   // doesn't end up logged (which would recurse through the slow-query path).
@@ -669,7 +675,7 @@ async function getExplainPlan(query: string, parameters?: any[]): Promise<Explai
     else sqlText = `EXPLAIN QUERY PLAN ${query}`
 
     const result = parameters && parameters.length > 0
-      ? await db.unsafe?.(sqlText, parameters)
+      ? await db.unsafe?.(sqlText, [...parameters])
       : await db.unsafe?.(sqlText)
     if (!result) return null
 
@@ -740,7 +746,7 @@ async function getExplainPlan(query: string, parameters?: any[]): Promise<Explai
 /**
  * Generate optimization suggestions based on query analysis
  */
-function generateOptimizationSuggestions(explainResult: any, logRecord: QueryLogRecord): string[] {
+function generateOptimizationSuggestions(explainResult: ExplainResult, logRecord: QueryLogRecord): string[] {
   const suggestions: string[] = []
 
   // Check for missing indexes

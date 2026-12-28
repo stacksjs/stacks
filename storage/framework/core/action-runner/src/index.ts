@@ -76,9 +76,9 @@ function isModuleNotFoundError(error: unknown, specifier: string): boolean {
  * job marked complete, or a scheduled task reported as run, with its work
  * undone - the one outcome these callers must never produce.
  */
-export async function runNamedAction(action: Action | string, options?: ActionOptions): Promise<unknown> {
+export async function runNamedAction<TResult = unknown>(action: Action | string, options?: ActionOptions): Promise<TResult> {
   if (registered)
-    return await registered(action, options)
+    return await registered(action, options) as TResult
 
   const version = registrationVersion
   const actionsPackage = '@stacksjs/actions/run-action'
@@ -89,7 +89,7 @@ export async function runNamedAction(action: Action | string, options?: ActionOp
   catch (cause) {
     const runner = getActionRunner()
     if (runner)
-      return await runner(action, options)
+      return await runner(action, options) as TResult
     if (!isModuleNotFoundError(cause, actionsPackage)) {
       throw new Error(
         `Failed to load ${actionsPackage} while running action "${action}": `
@@ -102,13 +102,13 @@ export async function runNamedAction(action: Action | string, options?: ActionOp
   // Import yields control, allowing an embedding application to install a runner.
   const runner = getActionRunner()
   if (runner)
-    return await runner(action, options)
+    return await runner(action, options) as TResult
 
   if (loaded?.runAction) {
     // A reset during import clears the cache even for this in-flight lookup.
     if (version === registrationVersion)
       registered = loaded.runAction
-    return await loaded.runAction(action, options)
+    return await loaded.runAction(action, options) as TResult
   }
 
   throw new Error(

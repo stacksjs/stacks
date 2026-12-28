@@ -204,7 +204,7 @@ async function createTableMigration(modelPath: string) {
     const fieldNameFormatted = snakeCase(fieldName)
     const columnType = mapFieldTypeToColumnType(fieldOptions.validation?.rule, 'postgres', fieldOptions.type)
     const isRequired = 'isRequired' in (fieldOptions.validation?.rule ?? {})
-      ? (fieldOptions.validation?.rule as Validator<any>).isRequired
+      ? (fieldOptions.validation?.rule as Validator<never>).isRequired
       : false
 
     migrationContent += `    .addColumn('${fieldNameFormatted}', ${columnType}`
@@ -442,7 +442,7 @@ async function createAlterTableMigration(modelPath: string) {
     const columnType = mapFieldTypeToColumnType(options.validation?.rule, 'postgres', options.type)
     const formattedFieldName = snakeCase(fieldName)
     const isRequired = 'isRequired' in (options.validation?.rule ?? {})
-      ? (options.validation?.rule as Validator<any>).isRequired
+      ? (options.validation?.rule as Validator<never>).isRequired
       : false
 
     migrationContent += `    .addColumn('${formattedFieldName}', ${columnType}`

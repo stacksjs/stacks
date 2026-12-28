@@ -175,13 +175,20 @@ export async function runApplicationSeeders(config: ApplicationSeederConfig = {}
    * A module that fails to import is kept in the list with its error so it
    * still reports as a failure rather than vanishing from the summary.
    */
+  type SeederClassExport = (new () => { run: () => Promise<void> | void }) & {
+    name?: string
+    order?: number
+    tags?: unknown
+    run?: () => Promise<void> | void
+  }
+
   interface LoadedSeeder {
     file: string
     displayFile: string
     name: string
     order: number
     tags: readonly string[]
-    SeederClass?: any
+    SeederClass?: SeederClassExport | { name?: string, order?: number, tags?: unknown, run?: () => Promise<void> | void }
     loadError?: unknown
   }
 
@@ -1354,8 +1361,8 @@ async function seedModel(model: SeederModel, options: SeederConfig): Promise<See
         }
       }
     }
-    catch (tableErr: any) {
-      const msg = tableErr?.message || ''
+    catch (tableErr: unknown) {
+      const msg = tableErr instanceof Error ? tableErr.message : String(tableErr ?? '')
       // Only skip for missing table errors, not for other connection issues
       if (msg.includes('does not exist') || msg.includes('no such table') || msg.includes('doesn\'t exist')) {
         if (options.verbose)

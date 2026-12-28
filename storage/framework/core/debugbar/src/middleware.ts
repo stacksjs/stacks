@@ -17,7 +17,7 @@ import { DEBUGBAR_ID_HEADER, withRecordId } from './inject'
 import { beginCollection, bootDebugbar, finishCollection, shouldCollect } from './runtime'
 
 // eslint-disable-next-line pickier/no-unused-vars
-export type DebugbarMiddleware = (request: Request, next: () => Response | Promise<Response>) => Promise<Response>
+export type DebugbarMiddleware = (request: Request, next: () => Response | null | Promise<Response | null>) => Promise<Response | null>
 
 /** Let a page on another origin read the id, where CORS already lets it read the response. */
 function exposeIdHeader(response: Response): void {
@@ -67,7 +67,7 @@ export function createApiDebugbarMiddleware(runtime: DebugbarRuntime): DebugbarM
     if (stamped._startNs == null)
       stamped._startNs = process.hrtime.bigint()
 
-    let response: Response
+    let response: Response | null
     try {
       response = await runWithCollection(collection, next)
     }

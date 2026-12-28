@@ -230,13 +230,15 @@ async function warnOnShapeMismatch(entry: NotificationTablePreflight): Promise<v
     return
 
   try {
-    const rows: any = await db
+    const rows: unknown = await db
       .unsafe(`SELECT * FROM ${table} WHERE 1 = 0`)
       .execute()
 
     // A zero-row result carries no column names on every driver, so fall back
     // to probing each column individually rather than guessing.
-    const known = Array.isArray(rows) && rows.length > 0 ? Object.keys(rows[0]) : null
+    const known = Array.isArray(rows) && rows.length > 0 && rows[0] && typeof rows[0] === 'object'
+      ? Object.keys(rows[0] as Record<string, unknown>)
+      : null
     const missing: string[] = []
 
     for (const column of required) {

@@ -481,9 +481,9 @@ export async function likeableTargets(): Promise<Array<{ table: string, foreignK
 
   const targets = new Map<string, { table: string, foreignKey: string }>()
   for (const modelFile of modelFiles) {
-    let model: any
+    let model: import('@stacksjs/types').Model | undefined
     try {
-      model = (await import(modelFile)).default
+      model = (await import(modelFile)).default as import('@stacksjs/types').Model | undefined
     }
     catch {
       continue // a model that can't be imported is the generator's problem, not ours

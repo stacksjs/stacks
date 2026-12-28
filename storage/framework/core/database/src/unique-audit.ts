@@ -191,22 +191,26 @@ export async function auditUniqueIndexes(dialect?: Dialect): Promise<UniqueAudit
  * Used to distinguish "table exists but unique index missing" (a real
  * drift) from "table never migrated" (a feature-gated model — skipped).
  */
+interface UnsafeExecutableDb {
+  unsafe: (sql: string, params?: unknown[]) => { execute: () => Promise<unknown> }
+}
+
 async function getLiveTables(dialect: Dialect): Promise<Set<string>> {
   const { db } = await import('./utils')
-  let rows: any[] = []
+  let rows: unknown[] = []
   if (dialect === 'sqlite') {
     const r = await db.unsafe(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`).execute()
-    rows = (Array.isArray(r) ? r : []).map((x: any) => x.name)
+    rows = (Array.isArray(r) ? r : []).map((x: Record<string, unknown>) => x.name)
   }
   else if (dialect === 'mysql') {
     const r = await db.unsafe(`SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()`).execute()
-    rows = (Array.isArray(r) ? r : []).map((x: any) => x.name ?? x.TABLE_NAME)
+    rows = (Array.isArray(r) ? r : []).map((x: Record<string, unknown>) => x.name ?? x.TABLE_NAME)
   }
   else if (dialect === 'postgres') {
     const r = await db.unsafe(`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public'`).execute()
-    rows = (Array.isArray(r) ? r : []).map((x: any) => x.name ?? x.tablename)
+    rows = (Array.isArray(r) ? r : []).map((x: Record<string, unknown>) => x.name ?? x.tablename)
   }
-  return new Set(rows.filter((n: any) => typeof n === 'string' && n.length > 0).map((n: string) => n.toLowerCase()))
+  return new Set(rows.filter((n): n is string => typeof n === 'string' && n.length > 0).map(n => n.toLowerCase()))
 }
 
 type Dialect = 'sqlite' | 'mysql' | 'postgres' | 'other'
@@ -219,7 +223,7 @@ function currentDialect(): Dialect {
   return toSqlIntrospectionDialect(resolvedDatabaseDriver().toLowerCase())
 }
 
-async function getSqliteLiveUniques(db: any): Promise<LiveUniqueIndex[]> {
+async function getSqliteLiveUniques(db: UnsafeExecutableDb): Promise<LiveUniqueIndex[]> {
   // List tables, then enumerate UNIQUE indexes per table. `index_list`
   // returns `{ seq, name, unique, origin, partial }`; we keep every
   // unique===1 row regardless of origin ('u' = inline UNIQUE autoindex,
@@ -239,7 +243,7 @@ async function getSqliteLiveUniques(db: any): Promise<LiveUniqueIndex[]> {
       if (Number(r.unique) !== 1 || !r.name) continue
       const colRows = await db.unsafe('SELECT name FROM pragma_index_info(?) ORDER BY seqno', [r.name]).execute()
       const columns = (Array.isArray(colRows) ? colRows : [])
-        .map((c: any) => String(c.name ?? ''))
+        .map((c: Record<string, unknown>) => String(c.name ?? ''))
         .filter((c: string) => c.length > 0)
       if (columns.length > 0)
         out.push({ table, name: r.name, columns })
@@ -248,7 +252,7 @@ async function getSqliteLiveUniques(db: any): Promise<LiveUniqueIndex[]> {
   return out
 }
 
-async function getMysqlLiveUniques(db: any): Promise<LiveUniqueIndex[]> {
+async function getMysqlLiveUniques(db: UnsafeExecutableDb): Promise<LiveUniqueIndex[]> {
   // MySQL: information_schema.STATISTICS, NON_UNIQUE=0 → unique index.
   // Group by TABLE_NAME + INDEX_NAME, ordering columns by SEQ_IN_INDEX.
   const rows = await db.unsafe(`
@@ -258,14 +262,14 @@ async function getMysqlLiveUniques(db: any): Promise<LiveUniqueIndex[]> {
       AND NON_UNIQUE = 0
     ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX
   `).execute()
-  return groupIndexRows(Array.isArray(rows) ? rows : [], r => ({
+  return groupIndexRows((Array.isArray(rows) ? rows : []) as Record<string, unknown>[], r => ({
     table: String(r.TABLE_NAME ?? r.table_name ?? ''),
     name: String(r.INDEX_NAME ?? r.index_name ?? ''),
     column: String(r.COLUMN_NAME ?? r.column_name ?? ''),
   }))
 }
 
-async function getPostgresLiveUniques(db: any): Promise<LiveUniqueIndex[]> {
+async function getPostgresLiveUniques(db: UnsafeExecutableDb): Promise<LiveUniqueIndex[]> {
   // PostgreSQL: pg_index (indisunique) joined to pg_class / pg_attribute,
   // scoped to the `public` schema. `ord` preserves column order.
   const rows = await db.unsafe(`
@@ -284,7 +288,7 @@ async function getPostgresLiveUniques(db: any): Promise<LiveUniqueIndex[]> {
       AND n.nspname = 'public'
     ORDER BY table_name, index_name, seq_in_index
   `).execute()
-  return groupIndexRows(Array.isArray(rows) ? rows : [], r => ({
+  return groupIndexRows((Array.isArray(rows) ? rows : []) as Record<string, unknown>[], r => ({
     table: String(r.table_name ?? ''),
     name: String(r.index_name ?? ''),
     column: String(r.column_name ?? ''),
@@ -296,8 +300,8 @@ async function getPostgresLiveUniques(db: any): Promise<LiveUniqueIndex[]> {
  * column position) into one `LiveUniqueIndex` per table+index.
  */
 function groupIndexRows(
-  rows: any[],
-  pick: (row: any) => { table: string, name: string, column: string },
+  rows: Record<string, unknown>[],
+  pick: (row: Record<string, unknown>) => { table: string, name: string, column: string },
 ): LiveUniqueIndex[] {
   const map = new Map<string, LiveUniqueIndex>()
   for (const row of rows) {
