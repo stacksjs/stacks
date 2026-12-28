@@ -41,6 +41,12 @@
       "import": "./dist/runtime.js",
       "default": "./dist/runtime.js"
     },
+    "./model-verify": {
+      "types": "./dist/model-verify.d.ts",
+      "bun": "./dist/model-verify.js",
+      "import": "./dist/model-verify.js",
+      "default": "./dist/model-verify.js"
+    },
     "./*": {
       "types": "./dist/*.d.ts",
       "bun": "./dist/*.js",

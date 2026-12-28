@@ -119,7 +119,10 @@ export * from './blueprint'
 export * from './schema'
 export * from './ts-migrations'
 export * from './ts-model-emitter'
-export * from './model-verify'
+// CLI-only migration corpus verifier lives at `@stacksjs/database/model-verify`
+// so importing `@stacksjs/database` never pulls `acorn` into runtime or desktop
+// bundles (stacksjs/stacks#3763).
+export type { ModelMigrationVerificationReport } from './model-verify'
 export { Column } from './column'
 export { Table } from './table'
 

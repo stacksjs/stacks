@@ -4645,7 +4645,11 @@ export async function regenerateMigrationCorpus(options: {
     if (typeScriptFiles.length && writtenTables.size) {
       // Inspect forward declarations without executing application code. A
       // second CREATE could silently mask drift behind IF NOT EXISTS.
-      const { applySchemaTables } = await import('./model-verify')
+      // Resolve at runtime via URL so single-file bundlers do not statically
+      // trace `./model-verify` and inline `acorn` into runtime/desktop bundles
+      // (stacksjs/stacks#3763).
+      const modelVerifyModule = `${['.', 'model'].join('/')}-verify${import.meta.url.endsWith('.ts') ? '.ts' : '.js'}`
+      const { applySchemaTables } = await import(new URL(modelVerifyModule, import.meta.url).href) as typeof import('./model-verify')
       for (const file of typeScriptFiles) {
         const tables = new Set<string>()
         applySchemaTables(readFileSync(join(dir, file), 'utf8'), tables)

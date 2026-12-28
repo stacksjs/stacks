@@ -27,9 +27,10 @@ await transpilePackage({
 })
 
 // Keep `@stacksjs/database` and `@stacksjs/database/runtime` free of heavy
-// framework barrels (`@stacksjs/storage`, `@stacksjs/router`, `@stacksjs/stx`,
+// framework barrels and CLI-only parsers (`acorn`, `./model-verify`,
+// `@stacksjs/storage`, `@stacksjs/router`, `@stacksjs/stx`,
 // `@stacksjs/ts-cloud`, `@stacksjs/cli`, `@stacksjs/tunnel`) so compiled apps
-// and CLIs importing `db` stay lean.
+// and CLIs importing `db` stay lean (stacksjs/stacks#3763).
 const forbiddenDatabaseDeps = new Set<string>()
 const bundleProbe = await Bun.build({
   entrypoints: ['./dist/index.js', './dist/runtime.js'],
@@ -41,7 +42,14 @@ const bundleProbe = await Bun.build({
     name: 'database-lean-bundle-probe',
     setup(build) {
       build.onResolve(
-        { filter: /^(?:stripe|localtunnels|@stacksjs\/(?:storage|router|stx|ts-cloud|cli|tunnel|payments|auth|queue|realtime))$/ },
+        { filter: /^(?:acorn|stripe|localtunnels|@stacksjs\/(?:storage|router|stx|ts-cloud|cli|tunnel|payments|auth|queue|realtime))$/ },
+        ({ path }) => {
+          forbiddenDatabaseDeps.add(path)
+          return { path, external: true }
+        },
+      )
+      build.onResolve(
+        { filter: /(?:^|\/)model-verify(?:\.[cm]?[jt]s)?$/ },
         ({ path }) => {
           forbiddenDatabaseDeps.add(path)
           return { path, external: true }
