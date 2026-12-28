@@ -38,6 +38,7 @@ export type FrameworkFeatureTable
     | 'feature_flags'
     | 'queue_workers'
     | 'dashboard_preferences'
+    | 'dashboard_setup_tokens'
 
 /** Every table {@link migrateFrameworkFeatureTables} creates. */
 export const FRAMEWORK_FEATURE_TABLES: readonly FrameworkFeatureTable[] = [
@@ -53,6 +54,7 @@ export const FRAMEWORK_FEATURE_TABLES: readonly FrameworkFeatureTable[] = [
   'feature_flags',
   'queue_workers',
   'dashboard_preferences',
+  'dashboard_setup_tokens',
 ] as const
 
 function quoteIdent(ident: string, sql: SqlHelpers): string {
@@ -271,6 +273,21 @@ function dashboardPreferencesTableSql(sql: SqlHelpers): string {
   )`
 }
 
+/**
+ * `dashboard_setup_tokens` - the one-time link `buddy admin:setup` prints. An
+ * app older than the DashboardSetupToken model has no migration for it, and
+ * without the table there is no way to make its first administrator.
+ */
+function dashboardSetupTokensTableSql(sql: SqlHelpers): string {
+  const { bigPkColumn, datetime } = sql
+  return `CREATE TABLE IF NOT EXISTS dashboard_setup_tokens (
+    ${bigPkColumn},
+    token VARCHAR(255) NOT NULL,
+    expires_at ${datetime} NOT NULL,
+    CONSTRAINT dashboard_setup_tokens_token_unique UNIQUE (token)
+  )`
+}
+
 export interface FeatureTableIndex {
   table: FrameworkFeatureTable
   sql: string
@@ -331,6 +348,7 @@ const TABLE_DDL_BUILDERS: Record<FrameworkFeatureTable, (sql: SqlHelpers) => str
   feature_flags: featureFlagsTableSql,
   queue_workers: queueWorkersTableSql,
   dashboard_preferences: dashboardPreferencesTableSql,
+  dashboard_setup_tokens: dashboardSetupTokensTableSql,
 }
 
 /**
