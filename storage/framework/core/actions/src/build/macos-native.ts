@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { log } from '@stacksjs/cli'
@@ -506,11 +506,62 @@ export function macosAgentMiddlewareFiles(root: string): Record<string, string> 
 }
 
 /**
+ * Every custom validator a compiled app can reference in `Action.validations`,
+ * by relative path without `.ts` (`IsoDate`, `Postline/ChannelHandle`):
+ * framework defaults first (vendored or packaged), then the app's own
+ * `app/Validators/` overriding defaults of the same key (stacksjs/stacks#3768).
+ */
+export function macosAgentValidatorFiles(root: string): Record<string, string> {
+  const collected = new Map<string, string>()
+  const defaultDir = [
+    join(root, 'storage/framework/defaults/app/Validators'),
+    join(root, 'node_modules/@stacksjs/defaults/app/Validators'),
+  ].find(dir => existsSync(dir))
+  const dirs = [
+    ...(defaultDir ? [defaultDir] : []),
+    join(root, 'app/Validators'),
+  ]
+  const glob = new Bun.Glob('**/*.ts')
+  for (const dir of dirs) {
+    if (!existsSync(dir)) continue
+    for (const match of [...glob.scanSync({ cwd: dir, onlyFiles: true })].sort()) {
+      const name = basename(match)
+      if (name.endsWith('.d.ts') || name.endsWith('.test.ts') || name.endsWith('.spec.ts') || name === 'index.ts')
+        continue
+      const key = match.replace(/\\/g, '/').replace(/\.ts$/, '')
+      collected.set(key, join(dir, match))
+    }
+  }
+  const validators: Record<string, string> = {}
+  for (const key of [...collected.keys()].sort())
+    validators[key] = collected.get(key)!
+  return validators
+}
+
+/**
+ * Validator alias registry modules (`Validators.ts`) in override order:
+ * framework defaults first (vendored or packaged), then the app's own
+ * `app/Validators.ts` second so user aliases override defaults
+ * (stacksjs/stacks#3768).
+ */
+export function macosAgentValidatorAliasFiles(root: string): string[] {
+  const defaultAliases = [
+    join(root, 'storage/framework/defaults/app/Validators.ts'),
+    join(root, 'node_modules/@stacksjs/defaults/app/Validators.ts'),
+  ].find(file => existsSync(file))
+  const userAliases = join(root, 'app/Validators.ts')
+  return [
+    ...(defaultAliases ? [defaultAliases] : []),
+    ...(existsSync(userAliases) ? [userAliases] : []),
+  ]
+}
+
+/**
  * Everything of the project a compiled app's agent carries so it can serve the
  * app's own routes: the registry's route files, the actions those files and
- * `extraSources` (the agent's own module) name by string, and every
- * middleware. Shared by the macOS agent and the web view build
- * (stacksjs/stacks#3368).
+ * `extraSources` (the agent's own module) name by string, every middleware,
+ * and every custom validator and alias registry. Shared by the macOS agent and
+ * the web view build (stacksjs/stacks#3368, stacksjs/stacks#3768).
  */
 export async function appBundleFiles(root: string, extraSources: string[] = []): Promise<Required<AgentBundleFiles>> {
   const routes = await macosAgentRouteFiles(root)
@@ -518,6 +569,8 @@ export async function appBundleFiles(root: string, extraSources: string[] = []):
     routes,
     actions: macosAgentActionFiles(root, [...routes.map(route => route.file), ...extraSources]),
     middleware: macosAgentMiddlewareFiles(root),
+    validators: macosAgentValidatorFiles(root),
+    validatorAliases: macosAgentValidatorAliasFiles(root),
   }
 }
 
@@ -775,7 +828,10 @@ export async function prepareMacosAgent(config: ResolvedMacosDesktop, prepared: 
   const routes = config.agent.appRoutes === false ? [] : await macosAgentRouteFiles(prepared.root)
   const actions = macosAgentActionFiles(prepared.root, [...routes.map(route => route.file), ...(agentEntry ? [agentEntry] : [])])
   const middleware = config.agent.appRoutes === false ? {} : macosAgentMiddlewareFiles(prepared.root)
-  writeFileSync(entry, renderAgentEntry({ agentEntry, routes, actions, middleware }))
+  const includeValidators = config.agent.appRoutes !== false || Object.keys(actions).length > 0
+  const validators = includeValidators ? macosAgentValidatorFiles(prepared.root) : {}
+  const validatorAliases = includeValidators ? macosAgentValidatorAliasFiles(prepared.root) : []
+  writeFileSync(entry, renderAgentEntry({ agentEntry, routes, actions, middleware, validators, validatorAliases }))
   const launcher = join(work, `${config.executable}-agent`)
   const compile = Bun.spawnSync(['bun', ...desktopLauncherCompileArgs({ entry, outfile: launcher, runtimeExecutable: process.env.DESKTOP_BUN_EXECUTABLE })], { cwd: prepared.root, stdout: 'pipe', stderr: 'pipe' })
   if (compile.exitCode !== 0)

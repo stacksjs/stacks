@@ -116,6 +116,14 @@ describe('appBundleFiles', () => {
       put('storage/framework/defaults/app/Middleware/Auth.ts', 'export default {}\n')
       put('app/Middleware/Auth.ts', 'export default {}\n')
       put('app/Middleware/Team.ts', 'export default {}\n')
+      put('storage/framework/defaults/app/Validators/IsoDate.ts', 'export default {}\n')
+      put('storage/framework/defaults/app/Validators/Unique.ts', 'export default {}\n')
+      put('storage/framework/defaults/app/Validators.ts', "export default { 'iso-date': 'IsoDate' }\n")
+      put('app/Validators/IsoDate.ts', 'export default {}\n')
+      put('app/Validators/Postline/ChannelHandle.ts', 'export default {}\n')
+      put('app/Validators/Postline/ChannelHandle.test.ts', 'export default {}\n')
+      put('app/Validators/index.ts', 'export default {}\n')
+      put('app/Validators.ts', "export default { 'channel-handle': 'Postline/ChannelHandle' }\n")
 
       const files = await appBundleFiles(root, [join(root, 'app/Desktop/Agent.ts')])
 
@@ -130,6 +138,18 @@ describe('appBundleFiles', () => {
       })
       // The app's middleware replaces the default of the same name.
       expect(files.middleware).toEqual({ Auth: join(root, 'app/Middleware/Auth.ts'), Team: join(root, 'app/Middleware/Team.ts') })
+      // The app's validators override defaults of the same key, include nested
+      // subdirectories, and skip tests and barrel files (stacksjs/stacks#3768).
+      expect(files.validators).toEqual({
+        'IsoDate': join(root, 'app/Validators/IsoDate.ts'),
+        'Postline/ChannelHandle': join(root, 'app/Validators/Postline/ChannelHandle.ts'),
+        'Unique': join(root, 'storage/framework/defaults/app/Validators/Unique.ts'),
+      })
+      // Defaults first, user second so app/Validators.ts overrides framework aliases.
+      expect(files.validatorAliases).toEqual([
+        join(root, 'storage/framework/defaults/app/Validators.ts'),
+        join(root, 'app/Validators.ts'),
+      ])
     }
     finally {
       rmSync(root, { recursive: true, force: true })

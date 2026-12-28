@@ -76,7 +76,7 @@ const prepareEntry = config.agent.prepare ? resolve(root, config.agent.prepare) 
 if (prepareEntry && !existsSync(prepareEntry)) throw new Error(`desktop.webview.agent.prepare does not exist: ${prepareEntry}`)
 // The project's routes, actions and middleware, named so the bundler carries them (stacksjs/stacks#3368).
 const appFiles = config.agent.appRoutes ? await appBundleFiles(root, agentEntry ? [agentEntry] : []) : undefined
-if (appFiles) await log.info(`Bundling ${appFiles.routes.length} route file(s), ${Object.keys(appFiles.actions).length} action(s) and ${Object.keys(appFiles.middleware).length} middleware into the agent`)
+if (appFiles) await log.info(`Bundling ${appFiles.routes.length} route file(s), ${Object.keys(appFiles.actions).length} action(s), ${Object.keys(appFiles.middleware).length} middleware and ${Object.keys(appFiles.validators).length} validator(s) into the agent`)
 // The migrations buddy migrate applies, compiled in and applied at launch (stacksjs/stacks#3368).
 const migrationFiles = config.agent.database ? await appMigrationFiles(root) : undefined
 const schemaDump = migrationFiles ? appSchemaDump(root) : undefined
