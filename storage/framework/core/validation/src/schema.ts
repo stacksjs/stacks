@@ -24,12 +24,12 @@ export interface InferredArrayValidator<TValue> extends Validator<TValue[]> {
   unique: () => this
 }
 
-type WithConditionals<TValidator extends Validator<any>> = TValidator & ConditionalAPI<TValidator>
+type WithConditionals<TValidator extends Validator<never>> = TValidator & ConditionalAPI<TValidator>
 
 type ConditionalValidationInstance = {
   // eslint-disable-next-line pickier/no-unused-vars
   [TKey in keyof ValidationInstance]: ValidationInstance[TKey] extends (...args: infer TArgs) => infer TValidator
-    ? TValidator extends Validator<any>
+    ? TValidator extends Validator<never>
       // eslint-disable-next-line pickier/no-unused-vars
       ? (...args: TArgs) => WithConditionals<TValidator>
       : ValidationInstance[TKey]
@@ -148,14 +148,14 @@ function timestampInputFactory(): ReturnType<ValidationInstance['timestamp']> {
 // forwarding function per name, then resolve the upstream factory when that
 // function runs so extensions to ts-validation remain visible.
 const elementRule = Symbol.for('stacks.validation.arrayElement')
-function projectArray(validator: Validator<any>): Validator<any> {
-  const array = validator as Validator<any> & { each: (rule: Validator<any>) => unknown, [elementRule]?: Validator<any> }
+function projectArray(validator: Validator<never>): Validator<never> {
+  const array = validator as Validator<never> & { each: (rule: Validator<never>) => unknown, [elementRule]?: Validator<never> }
   const each = array.each
-  const validate = array.validate
+  const validate = array.validate as (this: Validator<never>, input: unknown) => ReturnType<Validator<never>['validate']>
   array.each = function (rule) { this[elementRule] = rule; return each.call(this, rule) }
-  array.validate = function (input) {
+  ;(array as unknown as { validate: (this: typeof array, input: unknown) => ReturnType<Validator<never>['validate']> }).validate = function (input: unknown) {
     const result = validate.call(this, input)
-    const child = (this as typeof array)[elementRule]
+    const child = this[elementRule]
     if (result.valid && child && Array.isArray(input)) {
       const value = input.map(item => validatedValue(child, item))
       rememberValidatedValue(this, input, value)
@@ -174,7 +174,7 @@ function projectArray(validator: Validator<any>): Validator<any> {
  * fields, its options, the failure message - reads `allowedValues`, which is
  * live here.
  */
-function liveEnum(validator: Validator<any>, values: () => readonly string[]): Validator<any> {
+function liveEnum(validator: Validator<never>, values: () => readonly string[]): Validator<never> {
   Object.defineProperty(validator, 'allowedValues', { get: () => [...values()], configurable: true })
   const rules = (validator as unknown as { rules?: Array<{ name: string, params?: Record<string, unknown> }> }).rules ?? []
   for (const rule of rules) {
@@ -186,9 +186,9 @@ function liveEnum(validator: Validator<any>, values: () => readonly string[]): V
 
 const FINITE_NUMBER_FACTORIES = new Set(['number', 'float', 'double', 'decimal'])
 
-function enforceFiniteNumber(validator: Validator<any>): Validator<any> {
-  const withCustom = validator as Validator<any> & {
-    custom?: (fn: (value: unknown) => boolean, message: string) => Validator<any>
+function enforceFiniteNumber(validator: Validator<never>): Validator<never> {
+  const withCustom = validator as Validator<never> & {
+    custom?: (fn: (value: unknown) => boolean, message: string) => Validator<never>
   }
   if (typeof withCustom.custom === 'function') {
     withCustom.custom(
@@ -199,7 +199,7 @@ function enforceFiniteNumber(validator: Validator<any>): Validator<any> {
   return validator
 }
 
-const wrappedFactories: Record<string, (...args: any[]) => Validator<any>> = Object.create(null)
+const wrappedFactories: Record<string, (...args: unknown[]) => Validator<never>> = Object.create(null)
 
 /**
  * `Object.assign({}, v, { file })` would defeat the ts-validation
@@ -218,8 +218,8 @@ export const schema: SchemaWithFile = new Proxy(v as unknown as SchemaWithFile, 
       const cached = wrappedFactories[prop]
       if (cached) return cached
       if (!FACTORY_KEYS.has(prop)) return Reflect.get(target, prop, receiver)
-      const wrapped = (...args: any[]) => {
-        const factory = Reflect.get(target, prop, receiver)
+      const wrapped = (...args: unknown[]) => {
+        const factory = Reflect.get(target, prop, receiver) as (...factoryArgs: unknown[]) => Validator<never>
         if (prop === 'enum' && typeof args[0] === 'function') {
           const values = args[0] as () => readonly string[]
           return withConditionals(liveEnum(factory([...values()]), values))

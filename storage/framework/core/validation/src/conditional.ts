@@ -4,7 +4,7 @@
  * `.requiredWithout*()`.
  */
 
-import type { ValidationResult, ValidationRule, Validator } from '@stacksjs/ts-validation'
+import type { RequiredMarker, ValidationResult, ValidationRule, Validator } from '@stacksjs/ts-validation'
 
 export type MatchPredicate = unknown | ((value: unknown, parent?: Record<string, unknown>) => boolean)
 
@@ -30,12 +30,12 @@ export type FieldCondition =
   | { kind: 'requiredWithout', fields: string[] }
   | { kind: 'requiredWithoutAll', fields: string[] }
 
-export interface ValidatorWithConditionals<V extends Validator<any>> {
+export interface ValidatorWithConditionals<V extends Validator<never>> {
   __conditionals?: ConditionalRecord<V>[]
   __fieldConditions?: FieldCondition[]
 }
 
-export interface ConditionalAPI<V extends Validator<any>> {
+export interface ConditionalAPI<V extends Validator<never>> {
   when: (
     field: string,
     match: unknown | ((value: unknown) => boolean),
@@ -55,11 +55,11 @@ export interface ConditionalAPI<V extends Validator<any>> {
   requiredWithoutAll: (...fields: string[]) => V & ConditionalAPI<V>
 }
 
-type ConditionalValidator<V extends Validator<any>> = V
+type ConditionalValidator<V extends Validator<never>> = V
   & ConditionalAPI<V>
   & ValidatorWithConditionals<V>
 
-function pushFieldCondition<V extends Validator<any>>(
+function pushFieldCondition<V extends Validator<never>>(
   target: ConditionalValidator<V>,
   condition: FieldCondition,
 ): V & ConditionalAPI<V> {
@@ -69,7 +69,7 @@ function pushFieldCondition<V extends Validator<any>>(
   return target
 }
 
-function when<V extends Validator<any>>(
+function when<V extends Validator<never>>(
   this: ConditionalValidator<V>,
   field: string,
   match: unknown | ((value: unknown) => boolean),
@@ -80,53 +80,53 @@ function when<V extends Validator<any>>(
   return this
 }
 
-function sometimes<V extends Validator<any>>(this: ConditionalValidator<V>): V & ConditionalAPI<V> {
+function sometimes<V extends Validator<never>>(this: ConditionalValidator<V>): V & ConditionalAPI<V> {
   this.optional()
   return this
 }
 
-function prohibitedMethod<V extends Validator<any>>(this: ConditionalValidator<V>): V & ConditionalAPI<V> {
+function prohibitedMethod<V extends Validator<never>>(this: ConditionalValidator<V>): V & ConditionalAPI<V> {
   this.optional()
   return pushFieldCondition(this, { kind: 'prohibited' })
 }
 
-function prohibitedIfMethod<V extends Validator<any>>(this: ConditionalValidator<V>, field: string, valueOrFn: MatchPredicate): V & ConditionalAPI<V> {
+function prohibitedIfMethod<V extends Validator<never>>(this: ConditionalValidator<V>, field: string, valueOrFn: MatchPredicate): V & ConditionalAPI<V> {
   return pushFieldCondition(this, { kind: 'prohibitedIf', field, match: valueOrFn })
 }
 
-function prohibitedUnlessMethod<V extends Validator<any>>(this: ConditionalValidator<V>, field: string, valueOrFn: MatchPredicate): V & ConditionalAPI<V> {
+function prohibitedUnlessMethod<V extends Validator<never>>(this: ConditionalValidator<V>, field: string, valueOrFn: MatchPredicate): V & ConditionalAPI<V> {
   return pushFieldCondition(this, { kind: 'prohibitedUnless', field, match: valueOrFn })
 }
 
-function excludeIfMethod<V extends Validator<any>>(this: ConditionalValidator<V>, field: string, valueOrFn: MatchPredicate): V & ConditionalAPI<V> {
+function excludeIfMethod<V extends Validator<never>>(this: ConditionalValidator<V>, field: string, valueOrFn: MatchPredicate): V & ConditionalAPI<V> {
   return pushFieldCondition(this, { kind: 'excludeIf', field, match: valueOrFn })
 }
 
-function excludeUnlessMethod<V extends Validator<any>>(this: ConditionalValidator<V>, field: string, valueOrFn: MatchPredicate): V & ConditionalAPI<V> {
+function excludeUnlessMethod<V extends Validator<never>>(this: ConditionalValidator<V>, field: string, valueOrFn: MatchPredicate): V & ConditionalAPI<V> {
   return pushFieldCondition(this, { kind: 'excludeUnless', field, match: valueOrFn })
 }
 
-function requiredIfMethod<V extends Validator<any>>(this: ConditionalValidator<V>, field: string, valueOrFn: MatchPredicate): V & ConditionalAPI<V> {
+function requiredIfMethod<V extends Validator<never>>(this: ConditionalValidator<V>, field: string, valueOrFn: MatchPredicate): V & ConditionalAPI<V> {
   return pushFieldCondition(this, { kind: 'requiredIf', field, match: valueOrFn })
 }
 
-function requiredUnlessMethod<V extends Validator<any>>(this: ConditionalValidator<V>, field: string, valueOrFn: MatchPredicate): V & ConditionalAPI<V> {
+function requiredUnlessMethod<V extends Validator<never>>(this: ConditionalValidator<V>, field: string, valueOrFn: MatchPredicate): V & ConditionalAPI<V> {
   return pushFieldCondition(this, { kind: 'requiredUnless', field, match: valueOrFn })
 }
 
-function requiredWithMethod<V extends Validator<any>>(this: ConditionalValidator<V>, ...fields: string[]): V & ConditionalAPI<V> {
+function requiredWithMethod<V extends Validator<never>>(this: ConditionalValidator<V>, ...fields: string[]): V & ConditionalAPI<V> {
   return pushFieldCondition(this, { kind: 'requiredWith', fields })
 }
 
-function requiredWithAllMethod<V extends Validator<any>>(this: ConditionalValidator<V>, ...fields: string[]): V & ConditionalAPI<V> {
+function requiredWithAllMethod<V extends Validator<never>>(this: ConditionalValidator<V>, ...fields: string[]): V & ConditionalAPI<V> {
   return pushFieldCondition(this, { kind: 'requiredWithAll', fields })
 }
 
-function requiredWithoutMethod<V extends Validator<any>>(this: ConditionalValidator<V>, ...fields: string[]): V & ConditionalAPI<V> {
+function requiredWithoutMethod<V extends Validator<never>>(this: ConditionalValidator<V>, ...fields: string[]): V & ConditionalAPI<V> {
   return pushFieldCondition(this, { kind: 'requiredWithout', fields })
 }
 
-function requiredWithoutAllMethod<V extends Validator<any>>(this: ConditionalValidator<V>, ...fields: string[]): V & ConditionalAPI<V> {
+function requiredWithoutAllMethod<V extends Validator<never>>(this: ConditionalValidator<V>, ...fields: string[]): V & ConditionalAPI<V> {
   return pushFieldCondition(this, { kind: 'requiredWithoutAll', fields })
 }
 
@@ -134,7 +134,7 @@ function requiredWithoutAllMethod<V extends Validator<any>>(this: ConditionalVal
  * Mixin: add `.when()`, `.sometimes()`, `.prohibited*()`, `.exclude*()`,
  * and `.required*()` methods to a validator instance.
  */
-export function withConditionals<V extends Validator<any>>(validator: V): V & ConditionalAPI<V> {
+export function withConditionals<V extends Validator<never>>(validator: V): V & ConditionalAPI<V> {
   const augmented = validator as V & ConditionalAPI<V> & ValidatorWithConditionals<V>
 
   augmented.when = when
@@ -295,10 +295,10 @@ export function applyConditionals<V extends object>(
     if (refined !== working) {
       // A replacement can be a reusable schema. Keep prior field constraints
       // without mutating that schema or evaluating shared predicates twice.
-      const previous = (working as ValidatorWithConditionals<any>).__fieldConditions
+      const previous = (working as ValidatorWithConditionals<Validator<never>>).__fieldConditions
       working = cloneValidator(refined)
       if (previous?.length) {
-        const next = working as ValidatorWithConditionals<any>
+        const next = working as ValidatorWithConditionals<Validator<never>>
         next.__fieldConditions = [...new Set([...previous, ...(next.__fieldConditions ?? [])])]
       }
     }
@@ -311,8 +311,8 @@ export function cloneValidator<V>(v: V): V {
   Object.assign(clone, v)
   const rules = (v as unknown as { rules?: unknown[] }).rules
   if (Array.isArray(rules)) (clone as unknown as { rules: unknown[] }).rules = rules.slice()
-  const conditionals = (v as unknown as { __conditionals?: ConditionalRecord<any>[] }).__conditionals
-  if (Array.isArray(conditionals)) (clone as unknown as { __conditionals: ConditionalRecord<any>[] }).__conditionals = conditionals.slice()
+  const conditionals = (v as unknown as { __conditionals?: ConditionalRecord<Validator<never>>[] }).__conditionals
+  if (Array.isArray(conditionals)) (clone as unknown as { __conditionals: ConditionalRecord<Validator<never>>[] }).__conditionals = conditionals.slice()
   const fieldConditions = (v as unknown as { __fieldConditions?: FieldCondition[] }).__fieldConditions
   if (Array.isArray(fieldConditions)) (clone as unknown as { __fieldConditions: FieldCondition[] }).__fieldConditions = fieldConditions.slice()
   return clone as V
@@ -322,9 +322,9 @@ export function cloneValidator<V>(v: V): V {
  * Lightweight standalone conditional validator for direct use in rule objects
  * (e.g. `{ secret: prohibitedIf('role', 'guest') }`).
  */
-function createStandaloneConditionalValidator(): Validator<any> & ConditionalAPI<Validator<any>> {
-  const rules: ValidationRule<any>[] = []
-  const base: Validator<any> = {
+function createStandaloneConditionalValidator(): Validator<unknown> & ConditionalAPI<Validator<unknown>> {
+  const rules: ValidationRule<unknown>[] = []
+  const base: Validator<unknown> = {
     name: 'custom',
     isRequired: false,
     getRules() {
@@ -335,7 +335,7 @@ function createStandaloneConditionalValidator(): Validator<any> & ConditionalAPI
     },
     required() {
       this.isRequired = true
-      return this as any
+      return this as typeof this & RequiredMarker
     },
     optional() {
       this.isRequired = false
@@ -355,46 +355,46 @@ function createStandaloneConditionalValidator(): Validator<any> & ConditionalAPI
 }
 
 // Standalone Laravel-style conditional rule helpers
-export function prohibited(): Validator<any> & ConditionalAPI<Validator<any>> {
+export function prohibited(): Validator<unknown> & ConditionalAPI<Validator<unknown>> {
   return createStandaloneConditionalValidator().prohibited()
 }
 
-export function prohibitedIf(field: string, valueOrFn: MatchPredicate): Validator<any> & ConditionalAPI<Validator<any>> {
+export function prohibitedIf(field: string, valueOrFn: MatchPredicate): Validator<unknown> & ConditionalAPI<Validator<unknown>> {
   return createStandaloneConditionalValidator().prohibitedIf(field, valueOrFn)
 }
 
-export function prohibitedUnless(field: string, valueOrFn: MatchPredicate): Validator<any> & ConditionalAPI<Validator<any>> {
+export function prohibitedUnless(field: string, valueOrFn: MatchPredicate): Validator<unknown> & ConditionalAPI<Validator<unknown>> {
   return createStandaloneConditionalValidator().prohibitedUnless(field, valueOrFn)
 }
 
-export function excludeIf(field: string, valueOrFn: MatchPredicate): Validator<any> & ConditionalAPI<Validator<any>> {
+export function excludeIf(field: string, valueOrFn: MatchPredicate): Validator<unknown> & ConditionalAPI<Validator<unknown>> {
   return createStandaloneConditionalValidator().excludeIf(field, valueOrFn)
 }
 
-export function excludeUnless(field: string, valueOrFn: MatchPredicate): Validator<any> & ConditionalAPI<Validator<any>> {
+export function excludeUnless(field: string, valueOrFn: MatchPredicate): Validator<unknown> & ConditionalAPI<Validator<unknown>> {
   return createStandaloneConditionalValidator().excludeUnless(field, valueOrFn)
 }
 
-export function requiredIf(field: string, valueOrFn: MatchPredicate): Validator<any> & ConditionalAPI<Validator<any>> {
+export function requiredIf(field: string, valueOrFn: MatchPredicate): Validator<unknown> & ConditionalAPI<Validator<unknown>> {
   return createStandaloneConditionalValidator().requiredIf(field, valueOrFn)
 }
 
-export function requiredUnless(field: string, valueOrFn: MatchPredicate): Validator<any> & ConditionalAPI<Validator<any>> {
+export function requiredUnless(field: string, valueOrFn: MatchPredicate): Validator<unknown> & ConditionalAPI<Validator<unknown>> {
   return createStandaloneConditionalValidator().requiredUnless(field, valueOrFn)
 }
 
-export function requiredWith(...fields: string[]): Validator<any> & ConditionalAPI<Validator<any>> {
+export function requiredWith(...fields: string[]): Validator<unknown> & ConditionalAPI<Validator<unknown>> {
   return createStandaloneConditionalValidator().requiredWith(...fields)
 }
 
-export function requiredWithAll(...fields: string[]): Validator<any> & ConditionalAPI<Validator<any>> {
+export function requiredWithAll(...fields: string[]): Validator<unknown> & ConditionalAPI<Validator<unknown>> {
   return createStandaloneConditionalValidator().requiredWithAll(...fields)
 }
 
-export function requiredWithout(...fields: string[]): Validator<any> & ConditionalAPI<Validator<any>> {
+export function requiredWithout(...fields: string[]): Validator<unknown> & ConditionalAPI<Validator<unknown>> {
   return createStandaloneConditionalValidator().requiredWithout(...fields)
 }
 
-export function requiredWithoutAll(...fields: string[]): Validator<any> & ConditionalAPI<Validator<any>> {
+export function requiredWithoutAll(...fields: string[]): Validator<unknown> & ConditionalAPI<Validator<unknown>> {
   return createStandaloneConditionalValidator().requiredWithoutAll(...fields)
 }

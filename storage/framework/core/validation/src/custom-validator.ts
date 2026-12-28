@@ -15,14 +15,14 @@ export type {
 
 export type SchemaInstance = typeof schema
 
-export interface CustomValidatorRuleDefinition<TRule extends Validator<any>> {
+export interface CustomValidatorRuleDefinition<TRule extends Validator<never>> {
   name?: string
   /** Synchronous schema rule (or factory `(schema) => rule`) run before `validate()`. */
   rule: TRule | ((s: SchemaInstance) => TRule)
   /** Optional explicit normalization hook run before `validate()`, whose return value replaces the validated value. */
-  transform?: (value: Infer<TRule>, ctx: CustomValidatorContext) => Infer<TRule> | Promise<Infer<TRule>>
+  transform?(value: Infer<TRule>, ctx: CustomValidatorContext): Infer<TRule> | Promise<Infer<TRule>>
   /** Check-only sync or async validator. Return `true`/`undefined` on pass, or `string`/`string[]`/`false` on failure. */
-  validate: (value: Infer<TRule>, ctx: CustomValidatorContext) => CustomValidatorOutcome | Promise<CustomValidatorOutcome>
+  validate(value: Infer<TRule>, ctx: CustomValidatorContext): CustomValidatorOutcome | Promise<CustomValidatorOutcome>
   /** When true, `validate()` runs even if the field is `undefined` / omitted (default: false). */
   runWhenEmpty?: boolean
   /** Marks a validator as expecting positional arguments in tuple form (`['Unique', 'posts', 'slug']`). */
@@ -38,11 +38,11 @@ export interface CustomValidatorRuleDefinition<TRule extends Validator<any>> {
 export interface CustomValidatorDefinition<TValue = unknown, TRequired extends boolean = true> {
   name?: string
   /** Optional synchronous schema rule (or factory `(schema) => rule`) run before `validate()`. */
-  rule?: Validator<any> | ((s: SchemaInstance) => Validator<any>)
+  rule?: Validator<never> | ((s: SchemaInstance) => Validator<never>)
   /** Optional explicit normalization hook run before `validate()`, whose return value replaces the validated value. */
-  transform?: (value: TValue, ctx: CustomValidatorContext) => TValue | Promise<TValue>
+  transform?(value: TValue, ctx: CustomValidatorContext): TValue | Promise<TValue>
   /** Check-only sync or async validator. Return `true`/`undefined` on pass, or `string`/`string[]`/`false` on failure. */
-  validate: (value: TValue, ctx: CustomValidatorContext) => CustomValidatorOutcome | Promise<CustomValidatorOutcome>
+  validate(value: TValue, ctx: CustomValidatorContext): CustomValidatorOutcome | Promise<CustomValidatorOutcome>
   /** When true, `validate()` runs even if the field is `undefined` / omitted (default: false). */
   runWhenEmpty?: boolean
   /** Marks a validator as expecting positional arguments in tuple form (`['Unique', 'posts', 'slug']`). */
@@ -65,21 +65,21 @@ export interface CustomValidatorDefinition<TValue = unknown, TRequired extends b
  * check-only `validate(value, ctx)` function returning `true`/`void` on pass
  * or `string`/`string[]`/`false` on failure.
  */
-export function defineValidator<TRule extends Validator<any>>(
+export function defineValidator<TRule extends Validator<never>>(
   definition: CustomValidatorRuleDefinition<TRule>,
 ): StacksValidator<Infer<TRule>, IsRequired<TRule>>
 export function defineValidator<TValue = unknown, TRequired extends boolean = true>(
   definition: CustomValidatorDefinition<TValue, TRequired>,
 ): StacksValidator<TValue, TRequired>
 export function defineValidator(
-  definition: CustomValidatorDefinition<any, any> | CustomValidatorRuleDefinition<any>,
-): StacksValidator<any, any> {
+  definition: CustomValidatorDefinition<unknown, boolean> | CustomValidatorRuleDefinition<Validator<never>>,
+): StacksValidator<unknown, boolean> {
   if (!definition || typeof definition.validate !== 'function')
     throw new TypeError('[validation] defineValidator() requires a validate(value, ctx) function.')
 
   return {
     __isStacksValidator: true,
-    ...definition,
+    ...(definition as Omit<StacksValidator<unknown, boolean>, '__isStacksValidator'>),
   }
 }
 
@@ -93,7 +93,7 @@ export function defineValidators<const T extends Record<string, ValidatorClassNa
 }
 
 /** Runtime type guard for values created by `defineValidator()`. */
-export function isCustomValidator(value: unknown): value is StacksValidator<any, any> {
+export function isCustomValidator(value: unknown): value is StacksValidator<unknown, boolean> {
   return Boolean(
     value
     && typeof value === 'object'
@@ -112,7 +112,7 @@ export interface ResolvedSyncValidationRule {
  * Evaluate a custom validator's optional synchronous `rule` (accepting either a
  * prebuilt rule instance or a `(schema) => rule` factory).
  */
-export function resolveValidatorSyncRule(validator: StacksValidator<any, any>): ResolvedSyncValidationRule | undefined {
+export function resolveValidatorSyncRule(validator: StacksValidator<unknown, boolean>): ResolvedSyncValidationRule | undefined {
   if (!validator.rule)
     return undefined
   const resolved = typeof validator.rule === 'function'

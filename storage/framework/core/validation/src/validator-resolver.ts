@@ -6,7 +6,7 @@ import { isCustomValidator, parseValidatorSpecString } from './custom-validator'
 
 export interface ResolvedCustomValidatorCall {
   readonly reference: string
-  readonly validator: StacksValidator<any, any>
+  readonly validator: StacksValidator<unknown, boolean>
   readonly args: readonly string[]
 }
 
@@ -17,18 +17,18 @@ export interface ValidatorResolveOptions {
   defaultsRoot?: string
 }
 
-const registeredValidators = new Map<string, StacksValidator<any, any>>()
+const registeredValidators = new Map<string, StacksValidator<unknown, boolean>>()
 const providedValidatorLoaders = new Map<string, () => Promise<{ default?: unknown }>>()
 
 let cachedAliasesPromise: Promise<Record<string, string>> | null = null
 let cachedRegistryPromise: Promise<Record<string, string> | null> | null = null
-const cachedLoadedValidators = new Map<string, StacksValidator<any, any> | null>()
+const cachedLoadedValidators = new Map<string, StacksValidator<unknown, boolean> | null>()
 
 /**
  * Programmatically register a custom validator by name (takes precedence over
  * disk discovery; useful for plugins and deterministic unit tests).
  */
-export function registerValidator(name: string, validator: StacksValidator<any, any>): void {
+export function registerValidator(name: string, validator: StacksValidator<unknown, boolean>): void {
   if (!isCustomValidator(validator))
     throw new TypeError(`[validation] registerValidator('${name}') requires a validator created with defineValidator().`)
   registeredValidators.set(name, validator)
@@ -42,7 +42,7 @@ export function unregisterValidator(name: string): boolean {
 }
 
 /** Retrieve a programmatically registered custom validator by exact name. */
-export function getRegisteredValidator(name: string): StacksValidator<any, any> | undefined {
+export function getRegisteredValidator(name: string): StacksValidator<unknown, boolean> | undefined {
   return registeredValidators.get(name)
 }
 
@@ -194,7 +194,7 @@ function scanValidatorFiles(dir: string): Map<string, string> {
   return files
 }
 
-async function loadValidatorFromFile(filePath: string, reference: string): Promise<StacksValidator<any, any>> {
+async function loadValidatorFromFile(filePath: string, reference: string): Promise<StacksValidator<unknown, boolean>> {
   const mod = await import(filePath) as { default?: unknown }
   const exported = mod.default
   if (!isCustomValidator(exported)) {
@@ -211,7 +211,7 @@ async function loadValidatorFromFile(filePath: string, reference: string): Promi
 export async function lookupCustomValidator(
   rawName: string,
   options?: ValidatorResolveOptions,
-): Promise<StacksValidator<any, any> | null> {
+): Promise<StacksValidator<unknown, boolean> | null> {
   const dirs = resolveDirs(options)
   const aliases = await getValidatorAliases(options)
   const aliased = Object.hasOwn(aliases, rawName) ? aliases[rawName]! : rawName

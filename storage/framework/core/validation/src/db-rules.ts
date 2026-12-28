@@ -82,12 +82,18 @@ async function defaultDatabaseRunner(spec: DbRuleQuerySpec): Promise<boolean> {
   assertSafeIdentifier(spec.table, 'database rule table')
   assertSafeIdentifier(spec.column, 'database rule column')
 
+  interface DbRuleQuery {
+    where: (column: string, op: string, value: unknown) => DbRuleQuery
+    select: (columns: string[]) => { limit: (n: number) => { executeTakeFirst: () => Promise<unknown> } }
+  }
+
   const { db } = await import('@stacksjs/database/runtime')
   // Always read from primary so uniqueness/existence checks don't race stale read replicas.
-  const conn: any = (db as any).primary ?? db
-  let query: any = spec.value === null
-    ? conn.selectFrom(spec.table).where(spec.column, 'is', null)
-    : conn.selectFrom(spec.table).where(spec.column, '=', spec.value)
+  const conn = (db as typeof db & { primary?: typeof db }).primary ?? db
+  const baseSelect = conn.selectFrom(spec.table) as unknown as DbRuleQuery
+  let query: DbRuleQuery = spec.value === null
+    ? baseSelect.where(spec.column, 'is', null)
+    : baseSelect.where(spec.column, '=', spec.value)
   if (spec.ignore !== undefined && spec.ignore.id !== undefined && spec.ignore.id !== null) {
     assertSafeIdentifier(spec.ignore.idColumn, 'database rule ignore idColumn')
     query = query.where(spec.ignore.idColumn, '!=', spec.ignore.id)

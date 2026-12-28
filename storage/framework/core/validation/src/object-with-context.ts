@@ -19,14 +19,14 @@ import {
 } from './conditional'
 import type { ConditionalAPI } from './conditional'
 
-export type FieldRuleEntry = Validator<any> | readonly Validator<any>[]
+export type FieldRuleEntry = Validator<never> | readonly Validator<never>[]
 export type ValidatorShape = Readonly<Record<string, FieldRuleEntry>>
 
 /** Resolve the value accepted by one validator or rule tuple. */
 export type InferValidatorValue<TValidator> =
   TValidator extends Validator<infer TValue>
     ? TValue
-    : TValidator extends readonly [Validator<infer TFirst>, ...any[]]
+    : TValidator extends readonly [Validator<infer TFirst>, ...unknown[]]
       ? TFirst
       : TValidator extends readonly Validator<infer TItem>[]
         ? TItem
@@ -210,9 +210,9 @@ export function expandWildcardTargets(
   return expandWildcardTargetsDetailed(pattern, parent).targets
 }
 
-function defineOwn(target: Record<string, unknown>, key: string | number, value: unknown): void {
+function defineOwn(target: Record<string | number, unknown> | unknown[], key: string | number, value: unknown): void {
   if (typeof key === 'number' || Array.isArray(target)) {
-    ;(target as any)[key] = value
+    ;(target as Record<string | number, unknown>)[key] = value
   }
   else {
     Object.defineProperty(target, key, {
@@ -227,7 +227,7 @@ function defineOwn(target: Record<string, unknown>, key: string | number, value:
 function setDeepValue(target: Record<string, unknown>, segments: Array<string | number>, value: unknown, onlyIfMissing = false): void {
   if (segments.length === 0)
     return
-  let cursor: any = target
+  let cursor: Record<string | number, unknown> = target
   for (let i = 0; i < segments.length - 1; i++) {
     const seg = segments[i]!
     const nextSeg = segments[i + 1]
@@ -235,7 +235,7 @@ function setDeepValue(target: Record<string, unknown>, segments: Array<string | 
     if (existing === undefined || existing === null || typeof existing !== 'object') {
       defineOwn(cursor, seg, typeof nextSeg === 'number' ? [] : {})
     }
-    cursor = cursor[seg]
+    cursor = cursor[seg] as Record<string | number, unknown>
   }
   const lastSeg = segments[segments.length - 1]!
   if (!onlyIfMissing || !Object.hasOwn(cursor, lastSeg))
@@ -248,8 +248,8 @@ function preserveWildcardRow(target: Record<string, unknown>, segments: Array<st
     setDeepValue(target, segments.slice(0, index + 1), {}, true)
 }
 
-function normalizeRuleList(entry: FieldRuleEntry): Validator<any>[] {
-  return Array.isArray(entry) ? [...entry] : [entry as Validator<any>]
+function normalizeRuleList(entry: FieldRuleEntry): Validator<never>[] {
+  return Array.isArray(entry) ? [...entry] : [entry as Validator<never>]
 }
 
 interface SingleFieldOutcome {
@@ -260,7 +260,7 @@ interface SingleFieldOutcome {
 }
 
 function runSyncFieldValidators(
-  ruleList: Validator<any>[],
+  ruleList: Validator<never>[],
   fieldKey: string,
   fieldValue: unknown,
   checks: AsyncCheck[],
@@ -338,7 +338,7 @@ function runSyncFieldValidators(
 const ARRAY_ELEMENT_SYMBOL = Symbol.for('stacks.validation.arrayElement')
 const OBJECT_SYMBOL = Symbol.for('stacks.validation.contextObject')
 
-type AsyncCapableValidator = Validator<any> & {
+type AsyncCapableValidator = Validator<never> & {
   validateAsync?: (value: unknown, fieldName?: string) => Promise<ValidationResult>
   [ARRAY_ELEMENT_SYMBOL]?: AsyncCapableValidator
   [OBJECT_SYMBOL]?: boolean
@@ -617,7 +617,7 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
   }
 
   type ObjectChain = ObjectState & ConditionalAPI<ObjectWithContextValidator<TShape>>
-  const augmented = withConditionals(validator as unknown as Validator<any>) as unknown as ObjectChain
+  const augmented = withConditionals(validator as unknown as Validator<never>) as unknown as ObjectChain
 
   return augmented
 }

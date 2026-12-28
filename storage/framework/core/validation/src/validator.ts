@@ -56,7 +56,7 @@ interface RequestData {
 }
 
 interface ValidationField {
-  rule: Validator<any>
+  rule: Validator<never>
   message?: FieldMessages
 }
 
@@ -113,7 +113,7 @@ export async function validateField(modelFile: string, params: RequestData): Pro
   const attributes = model.attributes
   const input: RequestData = Object.assign(Object.create(null), params)
 
-  const ruleObject: Record<string, Validator<any>> = Object.create(null)
+  const ruleObject: Record<string, Validator<never>> = Object.create(null)
   // Applied to the errors afterwards (see `./messages`): registered with
   // ts-validation's process-wide provider as `name.min` they were never found,
   // and every call replaced whatever provider the app had set.
@@ -126,7 +126,7 @@ export async function validateField(modelFile: string, params: RequestData): Pro
         continue
 
       const isRequired = 'isRequired' in (attributeKey.validation?.rule ?? {})
-        ? (attributeKey.validation?.rule as Validator<any>).isRequired
+        ? (attributeKey.validation?.rule as Validator<never>).isRequired
         : false
 
       const field = snakeCase(key)
@@ -137,7 +137,7 @@ export async function validateField(modelFile: string, params: RequestData): Pro
       if (attributeKey.default !== undefined && isRequired === false && !Object.hasOwn(input, field))
         continue
 
-      ruleObject[snakeCase(key)] = attributeKey.validation?.rule as Validator<any>
+      ruleObject[snakeCase(key)] = attributeKey.validation?.rule as Validator<never>
 
       const validatorMessages = attributeKey.validation?.message
       if (validatorMessages)
@@ -196,8 +196,12 @@ export function unique(table: string, column: string, exceptId?: number | string
   assertSafeIdentifier(table, 'unique table')
   assertSafeIdentifier(column, 'unique column')
   return async (value: unknown): Promise<boolean | string> => {
+    interface UniqueQuery {
+      where: (col: string, op: string, val: unknown) => UniqueQuery
+      selectAll: () => { executeTakeFirst: () => Promise<unknown> }
+    }
     const { db } = await import('@stacksjs/database/runtime')
-    let query: any = db.selectFrom(table).where(column, '=', value)
+    let query = (db.selectFrom(table) as unknown as UniqueQuery).where(column, '=', value)
     if (exceptId !== undefined && exceptId !== null)
       query = query.where('id', '!=', exceptId)
     const existing = await query.selectAll().executeTakeFirst()
@@ -254,7 +258,7 @@ export async function validateFieldAsync(
 
 export async function customValidate(attributes: CustomAttributes, params: RequestData): Promise<ValidationResult> {
   beginValidation()
-  const ruleObject: Record<string, Validator<any>> = Object.create(null)
+  const ruleObject: Record<string, Validator<never>> = Object.create(null)
   // Built and then never handed to anything, so these were dropped too.
   const messages: Record<string, FieldMessages> = Object.create(null)
 
@@ -262,7 +266,7 @@ export async function customValidate(attributes: CustomAttributes, params: Reque
     if (Object.prototype.hasOwnProperty.call(attributes, key)) {
       const rule = attributes[key]?.rule
       if (rule)
-        ruleObject[key] = rule as Validator<any>
+        ruleObject[key] = rule
 
       const validatorMessages = attributes[key]?.message
       if (validatorMessages)
@@ -291,7 +295,7 @@ export async function customValidate(attributes: CustomAttributes, params: Reque
 /** Put each field's custom messages on its errors, in place. */
 function applyMessages(
   result: { valid: boolean, errors?: unknown },
-  rules: Record<string, Validator<any>>,
+  rules: Record<string, Validator<never>>,
   messages: Record<string, FieldMessages>,
   params: RequestData,
 ): void {

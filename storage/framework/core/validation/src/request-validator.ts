@@ -7,9 +7,9 @@ import { objectWithContext } from './object-with-context'
 import { beginValidation, reportError } from './reporter'
 
 export type ValidationRuleDefinition =
-  | Validator<any>
-  | readonly Validator<any>[]
-  | { rule: Validator<any> | readonly Validator<any>[], message?: FieldMessages }
+  | Validator<never>
+  | readonly Validator<never>[]
+  | { rule: Validator<never> | readonly Validator<never>[], message?: FieldMessages }
 
 export type ValidationRules = Record<string, ValidationRuleDefinition>
 
@@ -131,12 +131,12 @@ function expandWildcardMessages(
   errors: Record<string, { message: string }[]>,
   ruleObject: Record<string, FieldRuleEntry>,
   messages: Record<string, FieldMessages>,
-): { expandedRules: Record<string, Validator<any>>, expandedMessages: Record<string, FieldMessages> } {
-  const expandedRules: Record<string, Validator<any>> = Object.create(null)
+): { expandedRules: Record<string, Validator<never>>, expandedMessages: Record<string, FieldMessages> } {
+  const expandedRules: Record<string, Validator<never>> = Object.create(null)
   const expandedMessages: Record<string, FieldMessages> = Object.create(null)
 
   for (const [key, entry] of Object.entries(ruleObject)) {
-    expandedRules[key] = Array.isArray(entry) ? entry[0] : (entry as Validator<any>)
+    expandedRules[key] = Array.isArray(entry) ? entry[0] : (entry as Validator<never>)
   }
   for (const [key, msg] of Object.entries(messages)) {
     expandedMessages[key] = msg
@@ -147,7 +147,7 @@ function expandWildcardMessages(
       const matched = resolveWildcardPattern(errorField, ruleObject)
       if (matched) {
         const entry = ruleObject[matched]
-        expandedRules[errorField] = Array.isArray(entry) ? entry[0] : (entry as Validator<any>)
+        expandedRules[errorField] = Array.isArray(entry) ? entry[0] : (entry as Validator<never>)
       }
     }
     if (!Object.hasOwn(expandedMessages, errorField)) {

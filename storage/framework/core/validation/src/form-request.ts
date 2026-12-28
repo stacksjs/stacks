@@ -24,7 +24,12 @@ import { beginValidation, getErrors, reportError } from './reporter'
  * `TValidated` type argument if provided, otherwise infers it statically from
  * its `rules()` return type.
  */
-export type InferFormRequestValidated<TReq extends FormRequest<any>> =
+export interface FormRequestLike {
+  rules: () => ValidationRules | Promise<ValidationRules>
+  validate: (request?: RequestLike | Record<string, unknown>, options?: Omit<ValidateOptions, 'errorBag'>) => Promise<unknown>
+}
+
+export type InferFormRequestValidated<TReq extends FormRequestLike> =
   TReq extends FormRequest<infer TVal>
     ? string extends keyof TVal
       ? Awaited<ReturnType<TReq['rules']>> extends ValidationRules
@@ -172,7 +177,7 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
    * Static shorthand to instantiate and validate a `FormRequest` in one call.
    */
   static async validate<
-    TReq extends FormRequest<any>,
+    TReq extends FormRequestLike,
   >(
     this: new (request?: RequestLike | Record<string, unknown>) => TReq,
     request: RequestLike | Record<string, unknown>,
