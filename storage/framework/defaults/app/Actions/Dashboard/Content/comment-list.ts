@@ -91,13 +91,13 @@ function legacyRecord(row: CommentRow): DashboardComment {
 }
 
 /** `comments.status` is an enum or CHECK of exactly these values, so it compares as is. */
-function legacyFiltered(query: CommentListQuery): any {
-  let chain: any = db.selectFrom('comments')
+function legacyFiltered(query: CommentListQuery) {
+  let chain = db.selectFrom('comments')
   if (query.status !== 'all')
     chain = chain.where('status', '=', query.status)
   if (query.search) {
     const term = containsPattern(query.search)
-    chain = chain.whereGroup((group: any) => group
+    chain = chain.whereGroup(group => group
       .whereRaw(raw`LOWER(content) LIKE ${term} ESCAPE '!'`)
       .orWhereRaw(raw`LOWER(body) LIKE ${term} ESCAPE '!'`)
       .orWhereRaw(raw`LOWER(author_name) LIKE ${term} ESCAPE '!'`)
@@ -190,7 +190,16 @@ async function ownerLabels(rows: CommentableRow[], columns: Map<string, 'title' 
 
   for (const [type, ids] of idsByType) {
     const column = columns.get(type)!
-    const owners = await (db as any).selectFrom(type).select(['id', column]).whereIn('id', [...new Set(ids)]).execute() as Array<Record<string, unknown>>
+    const dynamicDb = db as unknown as {
+      selectFrom: (table: string) => {
+        select: (cols: readonly string[]) => {
+          whereIn: (col: string, vals: readonly number[]) => {
+            execute: () => Promise<Array<Record<string, unknown>>>
+          }
+        }
+      }
+    }
+    const owners = await dynamicDb.selectFrom(type).select(['id', column]).whereIn('id', [...new Set(ids)]).execute()
     for (const owner of owners) {
       const label = String(owner[column] ?? '').trim()
       if (label)

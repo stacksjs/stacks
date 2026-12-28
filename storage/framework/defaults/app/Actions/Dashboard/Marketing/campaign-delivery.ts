@@ -4,7 +4,7 @@ import { Campaign, EmailList } from '@stacksjs/orm'
 export type CampaignDeliveryOperation = 'send' | 'schedule' | 'cancel'
 
 export interface CampaignDeliveryContext {
-  campaign: any | null
+  campaign: Awaited<ReturnType<typeof Campaign.find>> | null
   activeMembers: number
   listStatus: string
 }
@@ -34,9 +34,15 @@ export async function loadCampaignDeliveryContext(id: number): Promise<CampaignD
   }
 }
 
-function value(record: any, ...keys: string[]): unknown {
+function value(record: unknown, ...keys: string[]): unknown {
+  if (!record || typeof record !== 'object')
+    return undefined
+  const getter = 'get' in record && typeof (record as { get?: unknown }).get === 'function'
+    ? (record as { get: (key: string) => unknown }).get.bind(record)
+    : null
+  const obj = record as Record<string, unknown>
   for (const key of keys) {
-    const result = typeof record?.get === 'function' ? record.get(key) : record?.[key]
+    const result = getter ? getter(key) : obj[key]
     if (result !== null && result !== undefined)
       return result
   }
@@ -48,7 +54,7 @@ function text(input: unknown): string {
 }
 
 export function validateCampaignDelivery(
-  campaign: any,
+  campaign: unknown,
   operation: CampaignDeliveryOperation,
   activeMembers = 0,
   listStatus = 'active',

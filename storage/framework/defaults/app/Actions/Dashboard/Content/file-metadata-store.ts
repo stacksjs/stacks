@@ -72,7 +72,7 @@ async function rowsUnder(disk: string, prefix: string): Promise<StorageItemRow[]
   // is a different folder that happens to share a spelling.
   const [exact, beneath] = await Promise.all([
     all(query => query.where('path', '=', prefix)),
-    all(query => (query as any).whereRaw(raw`path LIKE ${`${escapeLike(prefix)}/%`} ESCAPE '!'`)),
+    all(query => (query as typeof query & { whereRaw: (expr: ReturnType<typeof raw>) => typeof query }).whereRaw(raw`path LIKE ${`${escapeLike(prefix)}/%`} ESCAPE '!'`)),
   ])
 
   return [...exact, ...beneath]

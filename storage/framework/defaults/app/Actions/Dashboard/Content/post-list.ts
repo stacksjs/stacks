@@ -69,8 +69,8 @@ export function parsePostListQuery(read: QueryReader): PostListQuery | { error: 
 }
 
 /** The search and status that a page and its count share. */
-function filtered(query: PostListQuery, database: typeof db): any {
-  let chain: any = database.selectFrom('posts')
+function filtered(query: PostListQuery, database: typeof db) {
+  let chain = database.selectFrom('posts')
   if (query.status !== 'all')
     chain = chain.where('status', '=', query.status)
   if (query.search) {
@@ -78,7 +78,7 @@ function filtered(query: PostListQuery, database: typeof db): any {
     // viewer types matches as a wildcard, as it does on the models page. The
     // builder would parenthesise the ORs anyway; the group says so.
     const term = `%${query.search}%`
-    chain = chain.whereGroup((group: any) => group
+    chain = chain.whereGroup(group => group
       .whereLike('title', term)
       .orWhereLike('excerpt', term)
       .orWhereLike('content', term))
@@ -92,7 +92,7 @@ function filtered(query: PostListQuery, database: typeof db): any {
  * spelled out; titles compare without case, as the table always sorted them.
  * The id last keeps a page boundary stable between requests.
  */
-function ordered(chain: any, query: PostListQuery): any {
+function ordered(chain: ReturnType<typeof filtered>, query: PostListQuery) {
   const direction = query.direction === 'asc' ? 'ASC' : 'DESC'
   if (query.sort === 'status')
     chain = chain.orderByRaw(sql.raw(`CASE status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END ${direction}`))
@@ -116,7 +116,7 @@ export async function readPostPage(query: PostListQuery, database: typeof db = d
         ])
         .limit(query.perPage)
         .offset((page - 1) * query.perPage)
-        .execute() as PostListRow[]
+        .execute() as unknown as PostListRow[]
 
   const [byStatus, views] = await Promise.all([
     database.selectFrom('posts').select(['status', database.fn.count('id').as('count')]).groupBy('status').execute() as unknown as Array<{ status: string, count: unknown }>,

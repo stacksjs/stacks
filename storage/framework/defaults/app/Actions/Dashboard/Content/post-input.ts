@@ -5,12 +5,14 @@ import { insertedId, str, timestamp } from './content-input'
 
 export { insertedId, timestamp }
 
+export type PostInputStatus = 'published' | 'draft' | 'archived'
+
 export interface PostPayload {
   title: string
   excerpt: string
   content: string
   poster: string
-  status: string
+  status: PostInputStatus
   authorId: number | null
   featured: boolean
   categoryIds?: number[]
@@ -22,7 +24,7 @@ export interface PostPayload {
  * so anything else — including a capitalized 'Draft' — fails the insert. Fold
  * casing and fall back to 'draft' rather than letting a bad value reach SQL.
  */
-export function normalizeStatus(value: unknown): string {
+export function normalizeStatus(value: unknown): PostInputStatus {
   const status = str(value).trim().toLowerCase()
 
   return status === 'published' || status === 'archived' ? status : 'draft'

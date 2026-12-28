@@ -28,9 +28,15 @@ export interface MarketingListSummary {
   counterDriftLists: number
 }
 
-function value(record: any, ...keys: string[]): unknown {
+function value(record: unknown, ...keys: string[]): unknown {
+  if (!record || typeof record !== 'object')
+    return undefined
+  const getter = 'get' in record && typeof (record as { get?: unknown }).get === 'function'
+    ? (record as { get: (key: string) => unknown }).get.bind(record)
+    : null
+  const obj = record as Record<string, unknown>
   for (const key of keys) {
-    const result = typeof record?.get === 'function' ? record.get(key) : record?.[key]
+    const result = getter ? getter(key) : obj[key]
     if (result !== null && result !== undefined)
       return result
   }
@@ -57,7 +63,7 @@ function status(input: unknown): MarketingListStatus {
     : 'inactive'
 }
 
-function countsByList(rows: any[]): Map<string, Record<string, number>> {
+function countsByList(rows: readonly unknown[]): Map<string, Record<string, number>> {
   const counts = new Map<string, Record<string, number>>()
   for (const row of rows) {
     const listId = text(value(row, 'email_list_id', 'emailListId'))
@@ -72,10 +78,10 @@ function countsByList(rows: any[]): Map<string, Record<string, number>> {
 }
 
 export function normalizeMarketingLists(
-  listRows: any[],
-  membershipRows: any[],
-  newMembershipRows: any[],
-  campaignRows: any[],
+  listRows: readonly unknown[],
+  membershipRows: readonly unknown[],
+  newMembershipRows: readonly unknown[],
+  campaignRows: readonly unknown[],
 ): { records: MarketingListRecord[], summary: MarketingListSummary } {
   const memberships = countsByList(membershipRows)
   const newMemberships = new Map(newMembershipRows.map(row => [

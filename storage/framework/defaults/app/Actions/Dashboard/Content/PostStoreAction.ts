@@ -51,7 +51,7 @@ export default new Action({
             published_at: publishedAtFor(payload.status, null, now),
             created_at: now,
             updated_at: now,
-          } as any)
+          })
           // PostgreSQL reports no insert id without RETURNING (#3004).
           .returningAll()
           .executeTakeFirst()

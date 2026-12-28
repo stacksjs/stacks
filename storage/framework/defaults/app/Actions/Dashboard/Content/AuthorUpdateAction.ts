@@ -46,7 +46,7 @@ export default new Action({
             bio: input.data.bio || null,
             avatar: input.data.avatar || null,
             updated_at: timestamp(),
-          } as any)
+          })
           .where('id', '=', id)
           .execute()
 

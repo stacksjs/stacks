@@ -63,7 +63,7 @@ export default new Action({
               is_featured: Boolean(payload.featured),
             }),
             updated_at: timestamp(),
-          } as any)
+          })
           .where('id', '=', id)
           .execute()
 

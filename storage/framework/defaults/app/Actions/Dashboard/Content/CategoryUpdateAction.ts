@@ -59,7 +59,7 @@ export default new Action({
             slug,
             description,
             updated_at: timestamp(),
-          } as any)
+          })
           .where('id', '=', id)
           .execute()
 

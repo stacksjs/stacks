@@ -32,7 +32,7 @@ export default new Action({
 
         await trx
           .updateTable('posts')
-          .set({ author_id: null, updated_at: timestamp() } as any)
+          .set({ author_id: null, updated_at: timestamp() })
           .where('author_id', '=', id)
           .execute()
 

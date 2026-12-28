@@ -42,7 +42,7 @@ export default new Action({
             ...(request.get('template') === undefined ? {} : { template: input.data.template }),
             ...(published === undefined ? {} : { published_at: parsePublished(published) ? current?.published_at || timestamp() : null }),
             updated_at: timestamp(),
-          } as any)
+          })
           .where('id', '=', id)
           .execute()
 

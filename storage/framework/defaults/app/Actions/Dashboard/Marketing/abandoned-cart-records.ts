@@ -85,9 +85,15 @@ export interface AbandonedCartIndexPayload {
   defaultIdleHours: number
 }
 
-function value(record: any, ...keys: string[]): unknown {
+function value(record: unknown, ...keys: string[]): unknown {
+  if (!record || typeof record !== 'object')
+    return undefined
+  const getter = 'get' in record && typeof (record as { get?: unknown }).get === 'function'
+    ? (record as { get: (key: string) => unknown }).get.bind(record)
+    : null
+  const obj = record as Record<string, unknown>
   for (const key of keys) {
-    const result = typeof record?.get === 'function' ? record.get(key) : record?.[key]
+    const result = getter ? getter(key) : obj[key]
     if (result !== null && result !== undefined)
       return result
   }
@@ -165,14 +171,14 @@ export function isRecoverySegment(input: unknown): boolean {
   return parsed?.trigger === ABANDONED_CART_TRIGGER
 }
 
-function parseSegment(input: unknown): Record<string, any> | null {
+function parseSegment(input: unknown): Record<string, unknown> | null {
   if (!input)
     return null
   if (typeof input === 'object')
-    return input as Record<string, any>
+    return input as Record<string, unknown>
   try {
-    const parsed = JSON.parse(text(input))
-    return parsed && typeof parsed === 'object' ? parsed : null
+    const parsed: unknown = JSON.parse(text(input))
+    return parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : null
   }
   catch {
     // A segment nobody can parse is a segment nobody can be sure of, and
@@ -181,14 +187,15 @@ function parseSegment(input: unknown): Record<string, any> | null {
   }
 }
 
-function ruleValue(segment: Record<string, any> | null, field: string, fallback: number): number {
-  const rules = Array.isArray(segment?.rules) ? segment!.rules : []
-  const rule = rules.find((candidate: any) => candidate?.field === field)
+function ruleValue(segment: Record<string, unknown> | null, field: string, fallback: number): number {
+  const rules = Array.isArray(segment?.rules) ? segment.rules : []
+  const rule = rules.find((candidate): candidate is { field?: unknown, value?: unknown } =>
+    typeof candidate === 'object' && candidate !== null && (candidate as { field?: unknown }).field === field)
   const found = Number(rule?.value)
   return Number.isFinite(found) ? found : fallback
 }
 
-function groupItems(itemRows: any[]): Map<string, { count: number, names: string[] }> {
+function groupItems(itemRows: readonly unknown[]): Map<string, { count: number, names: string[] }> {
   const grouped = new Map<string, { count: number, names: string[] }>()
   for (const row of itemRows) {
     const cartId = text(value(row, 'cart_id', 'cartId'))
@@ -211,7 +218,7 @@ function groupItems(itemRows: any[]): Map<string, { count: number, names: string
  * the recipient it actually wrote to, and that address is the only thing a
  * cart's customer and a campaign's send have in common.
  */
-function contactedRecipients(sendRows: any[], recoveryCampaignIds: Set<string>): Map<string, number> {
+function contactedRecipients(sendRows: readonly unknown[], recoveryCampaignIds: Set<string>): Map<string, number> {
   const contacted = new Map<string, number>()
   for (const row of sendRows) {
     if (!recoveryCampaignIds.has(text(value(row, 'campaign_id', 'campaignId'))))
@@ -230,11 +237,11 @@ function contactedRecipients(sendRows: any[], recoveryCampaignIds: Set<string>):
 }
 
 export function normalizeAbandonedCarts(
-  cartRows: any[],
-  itemRows: any[],
-  customerRows: any[],
-  campaignRows: any[],
-  sendRows: any[],
+  cartRows: readonly unknown[],
+  itemRows: readonly unknown[],
+  customerRows: readonly unknown[],
+  campaignRows: readonly unknown[],
+  sendRows: readonly unknown[],
   options: { defaultCurrency?: string, now?: Date, idleHours?: number } = {},
 ): AbandonedCartIndexPayload {
   const defaultCurrency = (options.defaultCurrency || 'USD').toUpperCase()

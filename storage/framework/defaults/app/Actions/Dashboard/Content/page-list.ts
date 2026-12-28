@@ -47,11 +47,11 @@ export function parsePageListQuery(read: QueryReader): PageListQuery | { error: 
 }
 
 /** The search that a page and its count share: the title, and the template shown under it. */
-function filtered(query: PageListQuery, database: typeof db): any {
-  let chain: any = database.selectFrom('pages')
+function filtered(query: PageListQuery, database: typeof db) {
+  let chain = database.selectFrom('pages')
   if (query.search) {
     const term = `%${query.search}%`
-    chain = chain.whereGroup((group: any) => group
+    chain = chain.whereGroup(group => group
       .whereLike('title', term)
       .orWhereLike('template', term))
   }
@@ -64,7 +64,7 @@ function filtered(query: PageListQuery, database: typeof db): any {
  * then by that date; titles compare without case. The id breaks ties so a
  * page boundary is stable between requests.
  */
-function ordered(chain: any, query: PageListQuery): any {
+function ordered(chain: ReturnType<typeof filtered>, query: PageListQuery) {
   const direction = query.direction === 'asc' ? 'ASC' : 'DESC'
   if (query.sort === 'published')
     chain = chain.orderByRaw(sql.raw(`CASE WHEN published_at IS NULL THEN 0 ELSE 1 END ${direction}, published_at ${direction}`))

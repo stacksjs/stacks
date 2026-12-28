@@ -59,7 +59,7 @@ export default new Action({
               approved_at: stored === 'approved' ? now : null,
               rejected_at: stored === 'rejected' ? now : null,
               updated_at: timestamp(),
-            } as any)
+            })
             .where('id', '=', id)
             .execute()
 
@@ -91,7 +91,7 @@ export default new Action({
             status,
             is_approved: status === 'approved',
             updated_at: timestamp(),
-          } as any)
+          })
           .where('id', '=', id)
           .execute()
 

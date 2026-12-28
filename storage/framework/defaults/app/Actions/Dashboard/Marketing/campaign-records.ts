@@ -62,9 +62,15 @@ export interface CampaignSummary {
   failedDeliveries: number
 }
 
-function value(record: any, ...keys: string[]): unknown {
+function value(record: unknown, ...keys: string[]): unknown {
+  if (!record || typeof record !== 'object')
+    return undefined
+  const getter = 'get' in record && typeof (record as { get?: unknown }).get === 'function'
+    ? (record as { get: (key: string) => unknown }).get.bind(record)
+    : null
+  const obj = record as Record<string, unknown>
   for (const key of keys) {
-    const result = typeof record?.get === 'function' ? record.get(key) : record?.[key]
+    const result = getter ? getter(key) : obj[key]
     if (result !== null && result !== undefined)
       return result
   }
@@ -105,7 +111,7 @@ function campaignStatus(input: unknown): CampaignStatus {
     : 'draft'
 }
 
-function groupedCounts(rows: any[], idKey: string): Map<string, Record<string, number>> {
+function groupedCounts(rows: readonly unknown[], idKey: string): Map<string, Record<string, number>> {
   const grouped = new Map<string, Record<string, number>>()
   for (const row of rows) {
     const id = text(value(row, idKey))
@@ -119,7 +125,7 @@ function groupedCounts(rows: any[], idKey: string): Map<string, Record<string, n
   return grouped
 }
 
-function countMap(rows: any[], idKey: string): Map<string, number> {
+function countMap(rows: readonly unknown[], idKey: string): Map<string, number> {
   return new Map(rows.map(row => [
     text(value(row, idKey)),
     number(value(row, 'count')),
@@ -131,12 +137,12 @@ function rate(count: number, sent: number): number {
 }
 
 export function normalizeCampaigns(
-  campaignRows: any[],
-  listRows: any[],
-  membershipRows: any[],
-  sendRows: any[],
-  openedRows: any[],
-  clickedRows: any[],
+  campaignRows: readonly unknown[],
+  listRows: readonly unknown[],
+  membershipRows: readonly unknown[],
+  sendRows: readonly unknown[],
+  openedRows: readonly unknown[],
+  clickedRows: readonly unknown[],
   defaultCurrency = 'USD',
 ): { records: CampaignRecord[], summary: CampaignSummary, lists: CampaignListOption[], defaultCurrency: string } {
   const activeMembers = countMap(membershipRows, 'email_list_id')
