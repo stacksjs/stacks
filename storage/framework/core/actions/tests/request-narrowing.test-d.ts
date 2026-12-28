@@ -122,10 +122,9 @@ void new Action({
   },
 })
 
-// A model named by a string is a runtime lookup. No registry of names types it,
-// so the request stays open.
+// A model named by an unregistered string stays open.
 void new Action({
-  name: 'StoreByName',
+  name: 'StoreByUnknownName',
   model: 'Article',
   handle(open) {
     const anything: number = open.get('title')
@@ -133,3 +132,40 @@ void new Action({
     return { anything }
   },
 })
+
+// A registered app/default model name string narrows the request directly from app/Models.
+void new Action({
+  name: 'StoreUserByName',
+  model: 'User',
+  async handle(req) {
+    const email: string = req.get('email')
+    const jsonEmail: string = req.getJsonBody().email
+    const picked = req.only(['email', 'name'])
+    const pickedEmail: string = picked.email
+    const boundUser = req.getModel('user')
+    const boundEmail: string | undefined = boundUser?.email
+    // @ts-expect-error `User` has no `nonexistent` attribute
+    req.only(['nonexistent'])
+    // @ts-expect-error `email` is a string on User
+    const wrongEmail: number = req.get('email')
+    return { email, jsonEmail, pickedEmail, boundEmail, wrongEmail }
+  },
+})
+
+// RequestInstance<typeof Model> and RequestInstance<'ModelName'> narrow automatically.
+export function modelParameterizedRequests(
+  byObject: RequestInstance<typeof Article>,
+  byName: RequestInstance<'User'>,
+): void {
+  const title: string = byObject.get('title')
+  const jsonTitle: string = byObject.getJsonBody?.().title ?? ''
+  // @ts-expect-error `slug` is not an attribute on Article
+  byObject.only(['slug'])
+
+  const userEmail: string = byName.get('email')
+  const userJsonEmail: string = byName.getJsonBody?.().email ?? ''
+  // @ts-expect-error `nonexistent` is not an attribute on User
+  byName.only(['nonexistent'])
+
+  void [title, jsonTitle, userEmail, userJsonEmail]
+}

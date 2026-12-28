@@ -1,4 +1,4 @@
-import type { ActionValidationField, ActionValidationRuleObject, ActionValidatorRef, ExtractParams, InferValidations, JobOptions, RequestInstance } from '@stacksjs/types'
+import type { ActionValidationField, ActionValidationRuleObject, ActionValidatorRef, ExtractParams, InferValidations, JobOptions, ModelFieldsRegistry, RequestInstance } from '@stacksjs/types'
 
 export type { ActionValidationField, ActionValidationRuleObject, ActionValidatorRef }
 
@@ -42,17 +42,27 @@ type WithCamelAliases<TRow extends Record<string, unknown>> = TRow & {
 }
 
 /**
+ * Model reference accepted by `new Action({ model })`: either a `defineModel()`
+ * object or a registered model name string (autocompleted from `app/Models`).
+ */
+// eslint-disable-next-line ts/ban-types -- `(string & {})` keeps custom/runtime model names open while preserving literal inference and autocomplete
+export type ActionModelTarget = (keyof ModelFieldsRegistry & string) | (string & {}) | object
+
+/**
  * Extract the attribute bag from a `defineModel()` return structurally via
- * `find().getAttributes()`, avoiding a circular package dependency on `@stacksjs/orm`.
+ * `find().getAttributes()`, or from `ModelFieldsRegistry` when `model:` is a
+ * registered model name string (e.g. `model: 'User'`, `model: 'Post'`).
  * Also exposes camelCase aliases for snake_case foreign keys (e.g. `product_id` → `productId`)
  * so `request.only(...)` and `request.get(...)` accept both wire spellings with exact types.
  */
 type ExtractModelBody<TModel> =
-  TModel extends { readonly find: (id: never) => infer TResult }
-    ? NonNullable<Awaited<TResult>> extends { readonly getAttributes: () => infer TRow extends Record<string, unknown> }
-      ? WithCamelAliases<TRow>
+  [TModel] extends [keyof ModelFieldsRegistry]
+    ? ModelFieldsRegistry[TModel]
+    : TModel extends { readonly find: (id: never) => infer TResult }
+      ? NonNullable<Awaited<TResult>> extends { readonly getAttributes: () => infer TRow extends Record<string, unknown> }
+        ? WithCamelAliases<TRow>
+        : never
       : never
-    : never
 
 /**
  * Resolve the body shape (`TFields`) for an action's request:
@@ -144,7 +154,7 @@ export type ActionResponses = Record<string | number, ActionResponse>
 export type ActionMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD'
 
 interface ActionOptions<
-  TModel = string,
+  TModel extends ActionModelTarget = string,
   TValidations extends ActionValidations | undefined = undefined,
   TPath extends string = '',
   /**
@@ -454,7 +464,7 @@ interface ActionOptions<
 }
 
 type ActionOptionsWithThis<
-  TModel = string,
+  TModel extends ActionModelTarget = string,
   TValidations extends ActionValidations | undefined = undefined,
   TPath extends string = '',
   TPayload = never,
@@ -506,7 +516,7 @@ export type ActionResult =
   | unknown[]
 
 export class Action<
-  TModel = string,
+  TModel extends ActionModelTarget = string,
   TValidations extends ActionValidations | undefined = undefined,
   TPath extends string = '',
   TPayload = never,
