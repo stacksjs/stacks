@@ -70,7 +70,7 @@ export function useBase64(
 
   // Watch if source is a ref
   if (isRef(source)) {
-    watch(source as Ref<any>, () => {
+    watch(source as Ref<unknown>, () => {
       execute().catch(() => {})
     })
   }

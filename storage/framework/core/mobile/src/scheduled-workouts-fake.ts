@@ -34,7 +34,7 @@ export interface ScheduledWorkoutsFakeOptions {
 
 export interface ScheduledWorkoutsFake {
   /** The `craft.scheduledWorkouts` object. */
-  readonly bridge: Record<ScheduledWorkoutsMethod, (...args: any[]) => Promise<unknown>>
+  readonly bridge: Record<ScheduledWorkoutsMethod, (...args: never[]) => Promise<unknown>>
   /** A `window.craft` that has it: iOS, with the capability on. */
   readonly craft: { platform: 'ios', capabilities: { scheduledWorkouts: true }, scheduledWorkouts: ScheduledWorkoutsFake['bridge'] }
   /** What the watch holds now. */

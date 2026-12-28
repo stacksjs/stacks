@@ -11,7 +11,7 @@ export interface UseLastChangedOptions {
  * @param source - The reactive source to watch
  * @param options - Optional initial timestamp value
  */
-export function useLastChanged(source: Ref<any>, options: UseLastChangedOptions = {}): Ref<number | null> {
+export function useLastChanged<T = unknown>(source: Ref<T>, options: UseLastChangedOptions = {}): Ref<number | null> {
   const { initialValue = null } = options
   const lastChanged = ref<number | null>(initialValue) as Ref<number | null>
 

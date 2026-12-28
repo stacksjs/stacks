@@ -28,7 +28,7 @@ export interface UseEventBusReturn<T = unknown> {
   reset: () => void
 }
 
-const buses = new Map<string | symbol, Set<EventBusListener<any>>>()
+const buses = new Map<string | symbol, Set<EventBusListener<never>>>()
 
 /**
  * A reactive event bus for cross-component communication.
@@ -62,7 +62,7 @@ export function useEventBus<T = unknown>(key: string | symbol | EventBusKey<T>):
   function emit(event: T): void
   function emit(...args: EventBusEmitArgs<T>): void
   function emit(...args: unknown[]): void {
-    const event = args[0] as T
+    const event = args[0] as never
     for (const listener of [...listeners]) {
       if (listeners.has(listener))
         listener(event)

@@ -31,10 +31,16 @@ export function craftHost(): CraftHost | undefined {
   return undefined
 }
 
+export interface CraftBridgeRoot {
+  platform?: 'ios' | 'android' | 'macos' | string
+  capabilities?: Record<string, boolean | undefined>
+  [key: string]: unknown
+}
+
 /** `window.craft`, the bridge object, once installed. */
-export function craftRoot(): Record<string, any> | undefined {
+export function craftRoot(): CraftBridgeRoot | undefined {
   const bridge = craftHost()?.craft
-  return bridge && typeof bridge === 'object' ? bridge as Record<string, any> : undefined
+  return bridge && typeof bridge === 'object' ? bridge as CraftBridgeRoot : undefined
 }
 
 /** Detect iOS/iPadOS, including iPadOS 13+ desktop-class Safari (`Macintosh` + touch). */
@@ -113,27 +119,27 @@ function listenForBridge(current: CraftHost, timeoutMs: number, ready: () => voi
 
 const BLOCKED_LOOKUP_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
-function lookup(root: Record<string, any> | undefined, path: string): ((...args: any[]) => unknown) | null {
+function lookup(root: Record<string, unknown> | undefined, path: string): ((...args: unknown[]) => unknown) | null {
   if (!root || !path) return null
   const parts = path.split('.')
   if (parts.some(part => !part || BLOCKED_LOOKUP_KEYS.has(part))) return null
-  let owner: any = root
+  let owner: unknown = root
   for (const part of parts.slice(0, -1)) {
-    owner = owner?.[part]
+    owner = (owner as Record<string, unknown>)?.[part]
     if (!owner || (typeof owner !== 'object' && typeof owner !== 'function')) return null
   }
   const leaf = parts[parts.length - 1] as string
-  const fn = owner?.[leaf]
+  const fn = (owner as Record<string, unknown>)?.[leaf]
   if (typeof fn !== 'function' || fn === (Object.prototype as Record<string, unknown>)[leaf])
     return null
-  return fn.bind(owner)
+  return (fn as (...args: unknown[]) => unknown).bind(owner)
 }
 
 /**
  * The bridge function at `path` (`'dialog.confirm'`), or null when this host
  * has none. Synchronous: no waiting for a bridge still on its way.
  */
-export function nativeFunctionNow(path: string): ((...args: any[]) => unknown) | null {
+export function nativeFunctionNow(path: string): ((...args: unknown[]) => unknown) | null {
   return lookup(craftRoot(), path)
 }
 
@@ -142,7 +148,7 @@ export function nativeFunctionNow(path: string): ((...args: any[]) => unknown) |
  * first. Null in a browser, on a shell that predates the API, or when the
  * bridge did not come within `timeoutMs`.
  */
-export async function nativeFunction(path: string, timeoutMs: number = BRIDGE_WAIT_MS): Promise<((...args: any[]) => unknown) | null> {
+export async function nativeFunction(path: string, timeoutMs: number = BRIDGE_WAIT_MS): Promise<((...args: unknown[]) => unknown) | null> {
   const now = nativeFunctionNow(path)
   if (now || !bridgePending()) return now
   await whenBridgeReady(timeoutMs)

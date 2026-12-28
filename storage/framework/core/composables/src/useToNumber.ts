@@ -51,7 +51,7 @@ export function useToNumber(
     // getter - we can't watch it without deps, just evaluate once
   }
   else if (value && typeof value === 'object' && 'value' in value && 'subscribe' in value) {
-    watch(value as Ref<any>, (newVal) => {
+    watch(value as Ref<string | number>, (newVal) => {
       result.value = convert(newVal)
     })
   }

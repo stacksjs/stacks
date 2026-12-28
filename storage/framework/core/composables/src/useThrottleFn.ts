@@ -8,16 +8,16 @@
  * @param ms - Throttle interval in milliseconds (default 200)
  * @returns The throttled function with a `cancel` method
  */
-export function useThrottleFn<T extends (...args: any[]) => any>(
+export function useThrottleFn<T extends (...args: never[]) => unknown>(
   fn: T,
   ms: number = 200,
 ): T & { cancel: () => void } {
   let lastExec = 0
   let timeoutId: ReturnType<typeof setTimeout> | null = null
   let lastArgs: Parameters<T> | null = null
-  let lastThis: any = null
+  let lastThis: unknown = null
 
-  const throttled = function (this: any, ...args: Parameters<T>): void {
+  const throttled = function (this: unknown, ...args: Parameters<T>): void {
     const now = Date.now()
     const elapsed = now - lastExec
 

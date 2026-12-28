@@ -1,4 +1,4 @@
-type SSRHandler = (..._args: any[]) => any
+type SSRHandler = (..._args: never[]) => unknown
 
 const handlers = new Map<string, SSRHandler>()
 

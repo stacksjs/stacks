@@ -48,7 +48,7 @@ export function useEventListener(
 export function useEventListener(
   target: MaybeRef<EventTarget | null | undefined> | EventTarget,
   event: string,
-  handler: EventListenerOrEventListenerObject | ((event: any) => void),
+  handler: EventListenerOrEventListenerObject | ((event: never) => void),
   options?: boolean | AddEventListenerOptions,
 ): () => void {
   let cleanup = noop

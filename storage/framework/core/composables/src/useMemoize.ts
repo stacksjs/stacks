@@ -5,7 +5,7 @@
  * @param getKey - Optional function to generate cache key from arguments
  * @returns A memoized version of the function with cache control methods
  */
-export function useMemoize<T, Args extends any[]>(
+export function useMemoize<T, Args extends unknown[]>(
   _fn: (..._args: Args) => T,
   getKey?: (...args: Args) => string,
 ): ((...args: Args) => T) & {

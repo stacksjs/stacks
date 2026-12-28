@@ -46,7 +46,7 @@ export function useWebWorker<TData = unknown, TPost = unknown>(url: string | URL
 /**
  * Run a function in a Web Worker via inline blob.
  */
-export function useWebWorkerFn<T extends (...args: any[]) => any>(
+export function useWebWorkerFn<T extends (...args: never[]) => unknown>(
   fn: T,
 ): {
     workerFn: (...args: Parameters<T>) => Promise<ReturnType<T>>

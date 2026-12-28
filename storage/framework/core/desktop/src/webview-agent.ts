@@ -48,11 +48,11 @@ export interface WebviewWebSocketHandler<T = unknown> {
    * Return `{ data }` or `true` to accept an authenticated upgrade, or
    * `false`/`null`/`undefined` to reject with 404.
    */
-  upgrade?: (request: Request, context: WebviewAgentContext) => { data?: T } | boolean | null | undefined | Promise<{ data?: T } | boolean | null | undefined>
-  open?: (ws: ServerWebSocket<T>, context: WebviewAgentContext) => void | Promise<void>
-  message?: (ws: ServerWebSocket<T>, message: string | Buffer, context: WebviewAgentContext) => void | Promise<void>
-  close?: (ws: ServerWebSocket<T>, code: number, reason: string, context: WebviewAgentContext) => void | Promise<void>
-  drain?: (ws: ServerWebSocket<T>, context: WebviewAgentContext) => void
+  upgrade?(request: Request, context: WebviewAgentContext): { data?: T } | boolean | null | undefined | Promise<{ data?: T } | boolean | null | undefined>
+  open?(ws: ServerWebSocket<T>, context: WebviewAgentContext): void | Promise<void>
+  message?(ws: ServerWebSocket<T>, message: string | Buffer, context: WebviewAgentContext): void | Promise<void>
+  close?(ws: ServerWebSocket<T>, code: number, reason: string, context: WebviewAgentContext): void | Promise<void>
+  drain?(ws: ServerWebSocket<T>, context: WebviewAgentContext): void
   idleTimeout?: number
   maxPayloadLength?: number
 }
@@ -86,13 +86,13 @@ export type StxServe = (options: {
   onRequest: (request: Request, server: { stop: (force?: boolean) => unknown }) => Response | undefined | Promise<Response | undefined>
 }) => Promise<void>
 
-export interface WebviewAgentOptions {
+export interface WebviewAgentOptions<T = unknown> {
   appName: string
   version?: string
   views: WebviewViews
   handler?: WebviewHandler
   /** Optional gate-protected loopback WebSocket handler (supported for static, embedded, and none views). */
-  websocket?: WebviewWebSocketHandler<any>
+  websocket?: WebviewWebSocketHandler<T>
   /** Initialize the workspace after selecting the agent origin, before serving it. */
   initialize?: (context: WebviewAgentContext) => Promise<void>
   /** The port to try first. Default: the one in `portFile`, else any free port. */
@@ -547,7 +547,7 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
     return { port, origin: `http://127.0.0.1:${port}`, launchUrl, windowReady, stop: () => { stxServer?.stop(true) } }
   }
 
-  const fetchHandler = async (request: Request, server: Server<any>): Promise<Response | undefined> => {
+  const fetchHandler = async (request: Request, server: Server<unknown>): Promise<Response | undefined> => {
     if (options.websocket && request.headers.get('upgrade')?.toLowerCase() === 'websocket') {
       if (!initialized) return new Response('The desktop workspace is starting.', { status: 503, headers: { 'cache-control': 'no-store' } })
       const decision = gate.check(request)
@@ -581,16 +581,16 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
     ? {
         ...(options.websocket.idleTimeout !== undefined ? { idleTimeout: options.websocket.idleTimeout } : {}),
         ...(options.websocket.maxPayloadLength !== undefined ? { maxPayloadLength: options.websocket.maxPayloadLength } : {}),
-        open: (ws: ServerWebSocket<any>) => {
+        open: (ws: ServerWebSocket<unknown>) => {
           void Promise.resolve().then(() => options.websocket?.open?.(ws, context())).catch(() => {})
         },
-        message: (ws: ServerWebSocket<any>, message: string | Buffer) => {
+        message: (ws: ServerWebSocket<unknown>, message: string | Buffer) => {
           void Promise.resolve().then(() => options.websocket?.message?.(ws, message, context())).catch(() => {})
         },
-        close: (ws: ServerWebSocket<any>, code: number, reason: string) => {
+        close: (ws: ServerWebSocket<unknown>, code: number, reason: string) => {
           void Promise.resolve().then(() => options.websocket?.close?.(ws, code, reason, context())).catch(() => {})
         },
-        drain: (ws: ServerWebSocket<any>) => {
+        drain: (ws: ServerWebSocket<unknown>) => {
           void Promise.resolve().then(() => options.websocket?.drain?.(ws, context())).catch(() => {})
         },
       }

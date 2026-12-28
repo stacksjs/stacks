@@ -85,7 +85,7 @@ export const crashReporting = {
           return null
         const kept = result || crumb
         if (inApp)
-          void crashReporter.addBreadcrumb(kept as Record<string, any>)
+          void crashReporter.addBreadcrumb(kept as unknown as Record<string, unknown>)
         return kept
       },
     })
@@ -109,7 +109,7 @@ export const crashReporting = {
     if (client)
       client.addBreadcrumb(crumb)
     else
-      void crashReporter.addBreadcrumb(crumb as Record<string, any>)
+      void crashReporter.addBreadcrumb(crumb as unknown as Record<string, unknown>)
   },
 
   /** Send what is queued, natively and in this page. */

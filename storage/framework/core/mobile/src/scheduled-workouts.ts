@@ -130,11 +130,11 @@ export interface ScheduledWorkoutsApi {
 
 const AUTHORIZATIONS: ScheduledWorkoutsAuthorization[] = ['authorized', 'denied', 'notDetermined', 'restricted', 'unsupported']
 
-function native(): Record<string, any> | undefined {
+function native(): Record<string, ((...args: unknown[]) => unknown) | undefined> | undefined {
   const craft = craftRoot()
   const bridge = craft?.scheduledWorkouts
   if (!bridge || typeof bridge !== 'object' || craft?.capabilities?.scheduledWorkouts !== true) return undefined
-  return bridge
+  return bridge as Record<string, ((...args: unknown[]) => unknown) | undefined>
 }
 
 /** The rejection every call but `isSupported()` gets where nothing can schedule. */

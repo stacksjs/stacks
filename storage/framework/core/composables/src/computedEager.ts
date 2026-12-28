@@ -26,12 +26,12 @@ import { ref, watch } from '@stacksjs/stx'
  * console.log(sum.value) // 30
  * ```
  */
-export function computedEager<T>(fn: () => T, deps?: Ref<any>[]): Ref<T> {
+export function computedEager<T>(fn: () => T, deps?: ReadonlyArray<{ readonly value: unknown }>): Ref<T> {
   const result = ref(fn()) as Ref<T>
 
   if (deps && deps.length > 0) {
     for (const dep of deps) {
-      watch(dep, () => {
+      watch(dep as Ref<unknown>, () => {
         result.value = fn()
       })
     }

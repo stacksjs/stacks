@@ -7,13 +7,13 @@
  * @param ms - Delay in milliseconds (default 200)
  * @returns The debounced function with a `cancel` method
  */
-export function useDebounceFn<T extends (...args: any[]) => any>(
+export function useDebounceFn<T extends (...args: never[]) => unknown>(
   fn: T,
   ms: number = 200,
 ): T & { cancel: () => void } {
   let timeoutId: ReturnType<typeof setTimeout> | null = null
 
-  const debounced = function (this: any, ...args: Parameters<T>): void {
+  const debounced = function (this: unknown, ...args: Parameters<T>): void {
     if (timeoutId !== null) {
       clearTimeout(timeoutId)
     }

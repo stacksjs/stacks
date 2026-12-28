@@ -18,16 +18,16 @@ import { errorBody, internalServerErrorBody } from '@stacksjs/router/error-body'
  * on every launch, so a cookie from an earlier run is worthless.
  */
 
-export interface AgentHandler {
-  (request: Request, server?: Server<any>): Response | undefined | Promise<Response | undefined>
-  websocket?: WebSocketHandler<any>
+export interface AgentHandler<T = unknown> {
+  (request: Request, server?: Server<T>): Response | undefined | Promise<Response | undefined>
+  websocket?: WebSocketHandler<T>
 }
 
-export interface DesktopAgentOptions {
+export interface DesktopAgentOptions<T = unknown> {
   /** Answers every authorized request: the app's routes and actions. */
-  handler: AgentHandler
+  handler: AgentHandler<T>
   /** Optional WebSocket handler for authenticated loopback WebSocket upgrades (e.g. terminal data plane). */
-  websocket?: WebSocketHandler<any>
+  websocket?: WebSocketHandler<T>
   /** Shown by `/native/session`, for the host and for diagnostics. */
   name?: string
   version?: string
@@ -41,11 +41,11 @@ export interface DesktopAgentOptions {
   staticDir?: string
 }
 
-export interface DesktopAgent {
+export interface DesktopAgent<T = unknown> {
   port: number
   /** `http://127.0.0.1:<port>`, what the host is given as `--api-url`. */
   url: string
-  server: Server<any>
+  server: Server<T>
   /** The session in force. */
   readonly token: string
   /** Mint a new session; every cookie issued before it stops working. */
@@ -173,7 +173,7 @@ const forbidden = (): Response => json(errorBody({ error: 'Forbidden', message: 
 
 const AGENT_LAUNCH_TOKEN_TTL_MS = 60_000
 
-export async function startDesktopAgent(options: DesktopAgentOptions): Promise<DesktopAgent> {
+export async function startDesktopAgent<T = unknown>(options: DesktopAgentOptions<T>): Promise<DesktopAgent<T>> {
   const cookieName = options.cookieName ?? 'stacks_desktop'
   let token = newAgentToken()
   let port = 0
@@ -216,7 +216,7 @@ export async function startDesktopAgent(options: DesktopAgentOptions): Promise<D
     return offered.length > 0 && constantTimeEquals(offered, token)
   }
 
-  async function fetch(request: Request, srv: Server<any>): Promise<Response | undefined> {
+  async function fetch(request: Request, srv: Server<T>): Promise<Response | undefined> {
     const url = new URL(request.url)
     const host = request.headers.get('host')
 
@@ -264,8 +264,8 @@ export async function startDesktopAgent(options: DesktopAgentOptions): Promise<D
   }
 
   const wsHandler = options.websocket ?? options.handler.websocket
-  const serve = (wanted: number): Server<any> => wsHandler
-    ? Bun.serve({
+  const serve = (wanted: number): Server<T> => wsHandler
+    ? Bun.serve<T>({
         hostname: '127.0.0.1',
         port: wanted,
         idleTimeout: 0,
@@ -276,10 +276,10 @@ export async function startDesktopAgent(options: DesktopAgentOptions): Promise<D
         hostname: '127.0.0.1',
         port: wanted,
         idleTimeout: 0,
-        fetch: async (request, srv) => (await fetch(request, srv)) ?? new Response(null, { status: 404 }),
-      })
+        fetch: async (request, srv) => (await fetch(request, srv as unknown as Server<T>)) ?? new Response(null, { status: 404 }),
+      }) as unknown as Server<T>
   const wanted = options.port ?? rememberedPort(options.portFile)
-  let server: Server<any>
+  let server: Server<T>
   try {
     server = serve(wanted)
   }
