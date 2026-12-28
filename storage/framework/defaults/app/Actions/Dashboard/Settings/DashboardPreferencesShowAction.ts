@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError } from '../dashboard-response'
@@ -9,7 +8,7 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
   description: 'Reads the current dashboard viewer’s appearance, themes and onboarding preferences.',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const viewer = await dashboardPreferenceViewer(request)
     if (viewer === undefined) return response.json({ message: 'Sign in to view your dashboard preferences.' }, 401)
     try {

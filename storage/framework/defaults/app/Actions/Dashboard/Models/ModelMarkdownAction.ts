@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { sanitize } from '@stacksjs/sanitizer'
@@ -26,7 +25,7 @@ export default new Action({
   description: 'Renders Markdown to sanitized HTML for a form\'s preview.',
   method: 'POST',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const text = request.get('text', '')
     if (typeof text !== 'string')
       return response.json({ message: 'The text to preview must be text.' }, 422)

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { hosts } from '~/config/remote'
 import { response } from '@stacksjs/router'
@@ -16,7 +15,7 @@ export default new Action({
   name: 'RemoteTerminalOpenAction',
   description: 'Opens an interactive terminal session on a configured host.',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const user = (await request.user()) ?? null
       const session = await terminalSessions.open({

@@ -1,5 +1,4 @@
 import type { ConfiguredAIOptions } from '@stacksjs/ai'
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { buddyState } from '@stacksjs/ai'
 import { config } from '@stacksjs/config'
@@ -11,7 +10,7 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const aiConfig = (config.ai || {}) as ConfiguredAIOptions
     const state = buddyState.getState()
     const scope = await buddyUserScope(request)

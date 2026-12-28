@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { AnalyticsEvent, ModelValidationError } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -19,7 +18,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const name = token(request.get('name'), '')
     const category = token(request.get('category'), 'custom')
     const path = String(request.get('path') || '').trim()

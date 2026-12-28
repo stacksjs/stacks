@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { dashboardOperationalError } from '../dashboard-response'
 import { recoveryEnvironment, recoveryRuntime, safeRecoveryDestination } from './recovery-runtime'
@@ -8,7 +7,7 @@ export default new Action({
   description: 'Returns recovery coverage, destinations, policies, points, jobs, and eligible resources.',
   method: 'GET',
   apiResponse: true,
-  async handle(_request: RequestInstance) {
+  async handle(_request) {
     try {
       const { controlPlane, environment } = recoveryEnvironment()
       const runtime = recoveryRuntime()

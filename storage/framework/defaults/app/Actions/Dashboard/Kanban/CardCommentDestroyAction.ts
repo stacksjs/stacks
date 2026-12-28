@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { CardComment } from '@stacksjs/orm'
 import { kanbanId } from './kanban-input'
@@ -13,7 +12,7 @@ export default new Action({
   description: 'Hard-deletes a single card comment.',
   method: 'DELETE',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = kanbanId(request.getParam('id'))
     if (!id)
       return kanbanError('Invalid comment id', 400)

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { MailPreference } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -11,7 +10,7 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const mailbox = dashboardMailbox(request)
       const record = await MailPreference.where('mailbox', '=', mailbox).first()

@@ -214,7 +214,7 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const days = requestedDays(request)
     const since = threshold(days)
 

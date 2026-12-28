@@ -1,5 +1,4 @@
 import type { NotificationChannel } from '@stacksjs/notifications'
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { notify } from '@stacksjs/notifications'
 import { NotificationDelivery } from '@stacksjs/orm'
@@ -19,7 +18,7 @@ export default new Action({
   description: 'Retries a failed email or SMS notification using its stored payload.',
   method: 'POST',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

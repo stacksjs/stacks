@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { tax } from '@stacksjs/commerce'
 import { response } from '@stacksjs/router'
@@ -10,7 +9,7 @@ export default new Action({
   method: 'PATCH',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = Number(request.getParam('id'))
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.json({ error: 'A valid tax rate id is required.' }, 400)

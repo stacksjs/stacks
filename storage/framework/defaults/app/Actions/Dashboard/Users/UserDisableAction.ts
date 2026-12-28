@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { DisabledAtMissingError, disableUser } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
@@ -23,7 +22,7 @@ export default new Action({
   description: 'Disables a user account: it cannot sign in, and its sessions, tokens and API keys are revoked.',
   method: 'POST',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

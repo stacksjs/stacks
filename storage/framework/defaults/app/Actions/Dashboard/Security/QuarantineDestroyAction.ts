@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { log } from '@stacksjs/logging'
 import { deleteQuarantined } from '@stacksjs/malware'
@@ -19,7 +18,7 @@ export default new Action({
   method: 'DELETE',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db, sql } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
@@ -10,7 +9,7 @@ export default new Action({
   description: 'Lists webhook endpoints, newest first, optionally for one owner. Never returns secrets.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const page = Math.min(1_000_000, Math.max(1, Number.parseInt(dashboardRequestValue(request, 'page') || '1', 10) || 1))
     const perPage = Math.min(100, Math.max(1, Number.parseInt(dashboardRequestValue(request, 'per_page') || '25', 10) || 25))
     const owner = webhookOwner(request)

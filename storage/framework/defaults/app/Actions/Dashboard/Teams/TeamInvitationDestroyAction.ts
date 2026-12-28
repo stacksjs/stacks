@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database/runtime'
 import { logActivity } from '@stacksjs/orm'
@@ -18,7 +17,7 @@ export default new Action({
   method: 'DELETE',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const teamId = parsePositiveId(request.getParam('id'))
     const invitationId = parsePositiveId(request.getParam('invitationId'))
     if (!teamId || !invitationId)

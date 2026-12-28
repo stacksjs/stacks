@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
 import { Action, createComponent as scaffoldComponent } from '@stacksjs/actions'
 import { isLocalDeployment } from '@stacksjs/env'
@@ -13,7 +12,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

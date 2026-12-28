@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import { removeCardAttachments, storageDisks } from './card-attachments'
@@ -27,7 +26,7 @@ export default new Action({
   description: 'Hard-deletes a board and all of its columns, cards, labels, and pivot rows.',
   method: 'DELETE',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = kanbanId(request.getParam('id'))
     if (!id) {
       return kanbanError('Invalid board id', 400)

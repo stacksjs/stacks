@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { isUniqueViolation, transaction } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -10,7 +9,7 @@ export default new Action({
   name: 'AuthorUpdateAction',
   description: 'Updates a CMS author from the dashboard.',
   method: 'PATCH',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = rowId(request)
 
     if (!id)

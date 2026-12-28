@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
@@ -17,7 +16,7 @@ export default new Action({
   description: 'Returns the body of one CMS post for the dashboard editor.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = rowId(request)
 
     if (!id)

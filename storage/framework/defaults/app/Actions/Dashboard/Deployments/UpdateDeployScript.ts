@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { randomUUIDv7 } from 'bun'
 import { createHash } from 'node:crypto'
 import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -19,7 +18,7 @@ export default new Action({
   method: 'PUT',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

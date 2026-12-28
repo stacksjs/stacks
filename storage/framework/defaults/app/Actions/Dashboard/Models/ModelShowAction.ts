@@ -232,7 +232,7 @@ export default new Action({
   description: 'Queries a single model by URL slug with paging, sorting, search and column filters.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const slug = request.getParam('slug')
     if (!isValidModelSlug(slug))
       return routerResponse.json({ message: 'Model slug must be lowercase kebab-case.' }, 400)

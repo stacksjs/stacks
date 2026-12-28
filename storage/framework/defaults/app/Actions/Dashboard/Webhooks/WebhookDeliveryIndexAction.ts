@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { findWebhookEndpoint, webhookDeliveries } from '@stacksjs/notifications/webhooks'
 import { response } from '@stacksjs/router'
@@ -10,7 +9,7 @@ export default new Action({
   description: 'The delivery log of one endpoint, newest attempt first.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = webhookId(request)
     if (!id)
       return response.json({ message: 'A valid endpoint id is required.' }, 400)

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { auditsModelReads, recordModelRead } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -19,7 +18,7 @@ export default new Action({
   description: 'Lists the records that point at one record, by the model\'s hasMany and hasOne.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const slug = String(request.getParam('slug') ?? '')
     if (!isValidModelSlug(slug))
       return response.json({ message: 'Model slug must be lowercase kebab-case.' }, 400)

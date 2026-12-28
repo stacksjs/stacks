@@ -66,7 +66,7 @@ export default new Action({
   description: 'Returns the authenticated user + their RBAC roles for dashboard role gating.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     let user: { id?: number | string | null, name?: unknown, email?: string | null } | null | undefined = await request.user()
 
     // Soft-auth resolution: `/api/dashboard/auth/me` intentionally runs without

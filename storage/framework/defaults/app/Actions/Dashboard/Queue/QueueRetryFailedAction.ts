@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database/runtime'
 import { retryFailedJob } from '@stacksjs/queue'
@@ -31,7 +30,7 @@ export default new Action({
   name: 'QueueRetryFailedAction',
   description: 'Re-queues every failed job recorded in the failed_jobs table.',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

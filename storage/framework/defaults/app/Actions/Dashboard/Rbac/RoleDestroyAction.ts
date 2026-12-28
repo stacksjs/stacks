@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { deleteRole } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
@@ -20,7 +19,7 @@ export default new Action({
   description: 'Hard-delete a role + its pivot rows.',
   method: 'DELETE',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

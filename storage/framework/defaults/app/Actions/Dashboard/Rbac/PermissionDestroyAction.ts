@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { deletePermission } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
@@ -17,7 +16,7 @@ export default new Action({
   description: 'Hard-delete a permission + its pivot rows.',
   method: 'DELETE',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

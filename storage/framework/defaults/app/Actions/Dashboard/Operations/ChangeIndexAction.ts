@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { operationsControlPlane, operationsEnvironment, recentOperatorOperations } from './control-plane'
 import { migrationPlan } from './migration-operations'
@@ -9,7 +8,7 @@ export default new Action({
   description: 'Returns one review surface for pending schema, deployment, and release changes.',
   method: 'GET',
   apiResponse: true,
-  async handle(_request: RequestInstance) {
+  async handle(_request) {
     const controlPlane = operationsControlPlane()
     const environment = operationsEnvironment(controlPlane)
     const releases = releaseStore().list({ projectId: controlPlane.project.id, environmentId: environment?.id })

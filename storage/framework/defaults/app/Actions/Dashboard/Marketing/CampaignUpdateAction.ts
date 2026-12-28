@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { config } from '@stacksjs/config'
 import { Campaign } from '@stacksjs/orm'
@@ -12,7 +11,7 @@ export default new Action({
   method: 'PATCH',
   model: Campaign,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = marketingRecordId(request)
     if (!id)
       return response.json({ message: 'A valid campaign id is required.' }, 400)

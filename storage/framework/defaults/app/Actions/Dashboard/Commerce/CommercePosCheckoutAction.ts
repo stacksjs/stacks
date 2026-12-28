@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { randomUUIDv7 } from 'bun'
 import { Action } from '@stacksjs/actions/runtime'
 import { orders } from '@stacksjs/commerce'
@@ -158,7 +157,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const rawIdempotencyKey = request.get('idempotencyKey')
     const idempotencyKey = typeof rawIdempotencyKey === 'string' ? rawIdempotencyKey.trim() : ''
     if (idempotencyKey.length < 8 || idempotencyKey.length > 255)

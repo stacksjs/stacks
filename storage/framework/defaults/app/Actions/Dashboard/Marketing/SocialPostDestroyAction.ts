@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { SocialPost } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -9,7 +8,7 @@ export default new Action({
   description: 'Deletes a persisted SocialPost record from the dashboard.',
   method: 'DELETE',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = marketingRecordId(request)
     if (!id)
       return response.json({ message: 'A valid social post id is required.' }, 400)

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { reprocessDashboardFile, requireDashboardFileDiskAccess } from './file-manager'
@@ -8,7 +7,7 @@ export default new Action({
   name: 'FileReprocessAction',
   description: 'Re-runs the background processing for a file: image variants, video renditions, AI tags, previews.',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const disk = String(request.get('disk', 'public'))
       const denied = await requireDashboardFileDiskAccess(request, disk)

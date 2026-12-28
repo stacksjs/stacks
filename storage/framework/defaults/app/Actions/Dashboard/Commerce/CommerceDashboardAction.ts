@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { Customer, Order, OrderItem, Product } from '@stacksjs/orm'
 import { dashboardOperationalError } from '../dashboard-response'
@@ -39,7 +38,7 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const range = normalizeCommerceDashboardRange(request.get('range'))
       const now = new Date()

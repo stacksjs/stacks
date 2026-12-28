@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { operationsControlPlane, operationsEnvironment, recentOperatorOperations } from './control-plane'
 import { alertStore } from './operations-runtime'
@@ -8,7 +7,7 @@ export default new Action({
   description: 'Returns native application alerts, rules, health checks, and notification delivery state.',
   method: 'GET',
   apiResponse: true,
-  async handle(_request: RequestInstance) {
+  async handle(_request) {
     const controlPlane = operationsControlPlane()
     const environment = operationsEnvironment(controlPlane)
     const store = alertStore()

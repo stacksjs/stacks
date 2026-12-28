@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { RemoteCommandError } from './remote-commands'
@@ -9,7 +8,7 @@ export default new Action({
   name: 'RemoteTerminalCloseAction',
   description: 'Closes a terminal session.',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const user = (await request.user()) ?? null
       await terminalSessions.close(request.getParam('id'), user)

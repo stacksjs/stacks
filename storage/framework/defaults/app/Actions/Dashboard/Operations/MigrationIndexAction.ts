@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { dashboardOperationalError } from '../dashboard-response'
 import { recentOperatorOperations } from './control-plane'
@@ -9,7 +8,7 @@ export default new Action({
   description: 'Returns the model-derived schema plan and migration ledger health.',
   method: 'GET',
   apiResponse: true,
-  async handle(_request: RequestInstance) {
+  async handle(_request) {
     try {
       return {
         ...await migrationPlan(),

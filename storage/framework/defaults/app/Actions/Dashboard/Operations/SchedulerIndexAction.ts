@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { dashboardOperationalError } from '../dashboard-response'
 import { recentOperatorOperations } from './control-plane'
@@ -9,7 +8,7 @@ export default new Action({
   description: 'Lists registered scheduled tasks and their durable operator history.',
   method: 'GET',
   apiResponse: true,
-  async handle(_request: RequestInstance) {
+  async handle(_request) {
     try {
       const tasks = await listSchedulerTasks()
       const operations = recentOperatorOperations('dashboard.scheduler.', 20)

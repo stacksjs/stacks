@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response, stream } from '@stacksjs/router'
 import { RemoteCommandError } from './remote-commands'
@@ -14,7 +13,7 @@ export default new Action({
   name: 'RemoteTerminalStreamAction',
   description: 'Streams a terminal session\'s output.',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const user = (await request.user()) ?? null
       const resumeFrom = request.get('after') ?? request.headers.get('last-event-id') ?? 0

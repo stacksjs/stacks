@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import type { UploadedFileLike } from '@stacksjs/storage'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
@@ -38,7 +37,7 @@ export default new Action({
   description: 'Stores the file chosen for one of a model\'s upload fields and returns its address.',
   method: 'POST',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const resolved = await resolveWritableModel(request.getParam('slug'))
     if ('error' in resolved)
       return response.json({ message: resolved.error }, resolved.status)

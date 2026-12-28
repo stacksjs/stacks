@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { createHash } from 'node:crypto'
 import { Action } from '@stacksjs/actions/runtime'
 import { readFile } from 'node:fs/promises'
@@ -16,7 +15,7 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

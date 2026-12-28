@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { NotificationDelivery } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -32,7 +31,7 @@ export default new Action({
   description: 'Returns real email or SMS transport attempts for the dashboard.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

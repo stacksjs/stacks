@@ -1,5 +1,4 @@
 import type { ComplianceStandard } from '@stacksjs/compliance'
-import type { RequestInstance } from '@stacksjs/types'
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { Action } from '@stacksjs/actions/runtime'
@@ -98,7 +97,7 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

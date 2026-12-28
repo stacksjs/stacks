@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { config } from '@stacksjs/config'
 import { response } from '@stacksjs/router'
@@ -13,7 +12,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const result = await saveDiscount(null, request.all() as Record<string, unknown>, normalizeCommerceCurrency(config.commerce?.currency))
       if (!result.ok)

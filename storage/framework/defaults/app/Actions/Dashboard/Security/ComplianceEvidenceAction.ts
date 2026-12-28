@@ -1,5 +1,4 @@
 import type { ComplianceStandard } from '@stacksjs/compliance'
-import type { RequestInstance } from '@stacksjs/types'
 import { relative } from 'node:path'
 import { Action } from '@stacksjs/actions/runtime'
 import { collectEvidence, defaultEvidenceDirectory, writeEvidenceBundle } from '@stacksjs/buddy/compliance-evidence'
@@ -26,7 +25,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

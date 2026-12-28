@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { FailedJob, Job } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -9,7 +8,7 @@ export default new Action({
   name: 'JobShowAction',
   description: 'Returns one native Job or FailedJob record for dashboard inspection.',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const reference = request.getParam('id')
     const parsed = parseJobReference(reference)
     const id = Number(parsed.id)

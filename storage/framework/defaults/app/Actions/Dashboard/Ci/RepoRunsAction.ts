@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { dashboard as dashboardConfig } from '@stacksjs/config'
 import { fetchWorkflowRuns } from '@stacksjs/github'
@@ -26,7 +25,7 @@ export default new Action({
   description: 'Latest N workflow runs for a single repo (drilldown).',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const ci = dashboardConfig?.ci
 
     if (!ci?.enabled) {

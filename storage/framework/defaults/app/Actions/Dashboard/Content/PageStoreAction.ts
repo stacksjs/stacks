@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { transaction } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -17,7 +16,7 @@ export default new Action({
   name: 'PageStoreAction',
   description: 'Creates a CMS page from the dashboard.',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const input = parsePageInput(request)
 
     if ('message' in input)

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { emailSDK } from '@stacksjs/email'
 import { response } from '@stacksjs/router'
@@ -10,7 +9,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const messageId = String(request.get('messageId') || '')
 
     if (!messageId)

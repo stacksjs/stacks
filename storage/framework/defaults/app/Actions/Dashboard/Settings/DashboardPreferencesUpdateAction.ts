@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { InvalidDashboardPreference, parseDashboardPreferences } from '../../../../views/dashboard/composables/dashboard-preferences'
@@ -10,7 +9,7 @@ export default new Action({
   method: 'PATCH',
   apiResponse: true,
   description: 'Saves preference groups for the current dashboard viewer.',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const viewer = await dashboardPreferenceViewer(request)
     if (viewer === undefined) return response.json({ message: 'Sign in to save your dashboard preferences.' }, 401)
     try {

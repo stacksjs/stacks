@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { transaction } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -182,7 +181,7 @@ export default new Action({
   description: 'Saves a record and its related rows together, all or nothing, from the dashboard.',
   method: 'PATCH',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const input = request.all()
     if (input.fields !== undefined && !isRecord(input.fields))
       return response.json({ message: 'Record fields must be an object.' }, 422)

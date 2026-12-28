@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { sqlDateTime } from '@stacksjs/database/runtime'
 import { AnalyticsEvent } from '@stacksjs/orm'
@@ -28,7 +27,7 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     let range
     try {
       range = normalizeAnalyticsRange(request.get('range'))

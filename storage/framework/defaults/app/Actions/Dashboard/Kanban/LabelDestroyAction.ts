@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database/runtime'
 import { kanbanId } from './kanban-input'
@@ -17,7 +16,7 @@ export default new Action({
   description: 'Hard-deletes a label and its card_labels pivot rows.',
   method: 'DELETE',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = kanbanId(request.getParam('id'))
     if (!id)
       return kanbanError('Invalid label id', 400)

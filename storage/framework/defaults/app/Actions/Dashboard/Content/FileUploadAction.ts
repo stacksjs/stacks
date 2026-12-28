@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import type { UploadedFileLike } from '@stacksjs/storage'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
@@ -12,7 +11,7 @@ export default new Action({
   name: 'FileUploadAction',
   description: 'Uploads files to a configured storage disk.',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const multiple = request.getFiles('files')
     const single = request.file('file')
     const files = (multiple.length ? multiple : single ? [single] : []) as UploadedFileLike[]

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { SocialPost } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -11,7 +10,7 @@ export default new Action({
   method: 'POST',
   model: SocialPost,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const data = socialPostWriteData(await request.all())
     const validationError = validateSocialPostWriteData(data)
     if (validationError)

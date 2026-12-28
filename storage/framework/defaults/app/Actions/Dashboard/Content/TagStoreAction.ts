@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { isUniqueViolation, transaction } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -16,7 +15,7 @@ export default new Action({
   name: 'TagStoreAction',
   description: 'Creates a CMS tag from the dashboard.',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const name = str(request.get('name')).trim()
     const description = str(request.get('description'))
     const slug = slugify(str(request.get('slug')) || name)

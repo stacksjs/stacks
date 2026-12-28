@@ -133,7 +133,7 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const requestedRange = queryValue(request, 'range').toLowerCase()
     const range = RANGES.includes(requestedRange as ActivityRange)
       ? requestedRange as ActivityRange

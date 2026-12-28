@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { requireDashboardFileDiskAccess } from './file-manager'
@@ -9,7 +8,7 @@ export default new Action({
   name: 'FileTransformAction',
   description: 'Transforms a stored raster image (resize, format, quality, rotate, flip/flop, visual effect) into a non-destructive copy.',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const disk = String(request.get('disk', 'public'))
       const denied = await requireDashboardFileDiskAccess(request, disk)

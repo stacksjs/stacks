@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { passwordResets } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
@@ -24,7 +23,7 @@ export default new Action({
   description: 'Emails a user a link to choose a new password.',
   method: 'POST',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

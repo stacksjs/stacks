@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { payments } from '@stacksjs/commerce'
 import { log } from '@stacksjs/logging'
@@ -11,7 +10,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const rawId = String(request.getParam('id') ?? '').trim()
     const id = /^[1-9]\d*$/.test(rawId) ? Number(rawId) : Number.NaN
     if (!Number.isSafeInteger(id) || id <= 0)

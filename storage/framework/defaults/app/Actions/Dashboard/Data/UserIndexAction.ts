@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { anonymizedRows, GDPR_SUBJECT_MODEL, User } from '@stacksjs/orm'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
@@ -10,7 +9,7 @@ export default new Action({
   description: 'Returns a safe projection of users and native registration statistics.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       // The page that shows these numbers lists its rows through the model
       // browser, and asks here for the numbers alone.

@@ -87,7 +87,7 @@ export default new Action({
   description: 'Exports any model table as formula-safe RFC 4180 CSV or NDJSON with search, sort, and filter support.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const slug = request.getParam('slug')
     if (!isValidModelSlug(slug))
       return routerResponse.json({ message: 'Model slug must be lowercase kebab-case.' }, 400)

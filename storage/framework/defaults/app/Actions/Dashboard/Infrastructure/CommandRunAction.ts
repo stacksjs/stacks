@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { log } from '@stacksjs/logging'
 import { response } from '@stacksjs/router'
@@ -26,7 +25,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = (await request.user()) ?? null
     if (!user)
       return response.json({ message: 'Sign in to the dashboard to run commands.' }, 401)

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { disableWebhookEndpoint, enableWebhookEndpoint, findWebhookEndpoint, updateWebhookEndpoint } from '@stacksjs/notifications/webhooks'
 import { response } from '@stacksjs/router'
@@ -11,7 +10,7 @@ export default new Action({
   description: 'Changes an endpoint\'s URL or subscribed events, or switches it on or off.',
   method: 'PATCH',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import { overridesReady } from '@stacksjs/config'
@@ -214,7 +213,7 @@ export default new Action({
   description: 'Searches fields declared by model useSearch traits and groups matching records by model.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const q = String(request.get('q') || '').trim().slice(0, MAX_QUERY_LENGTH)
     if (q.length < 2)
       return { results: {}, unavailable: [] }

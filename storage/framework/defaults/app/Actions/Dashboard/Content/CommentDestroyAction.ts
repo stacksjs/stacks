@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { transaction } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -19,7 +18,7 @@ export default new Action({
   name: 'CommentDestroyAction',
   description: 'Deletes a CMS comment from the dashboard.',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = rowId(request)
 
     if (!id)

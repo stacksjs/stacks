@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { kanbanActionError } from './kanban-response'
@@ -22,7 +21,7 @@ export default new Action({
   description: 'Lightweight user list for the kanban assignee picker.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const query = parseKanbanUserQuery(key => request.get<unknown>(key, ''))
     if ('error' in query)
       return response.json({ message: query.error }, 422)

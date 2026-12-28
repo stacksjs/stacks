@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { dashboard as dashboardConfig } from '@stacksjs/config'
 import { fetchRunJobs } from '@stacksjs/github'
@@ -21,7 +20,7 @@ export default new Action({
   description: 'Job-level breakdown for a single workflow run (drilldown expand).',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const ci = dashboardConfig?.ci
 
     if (!ci?.enabled) {

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import {
   emailSDK,
@@ -14,7 +13,7 @@ export default new Action({
   method: 'GET',
   apiResponse: false,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const messageId = String(request.getParam('id') || '')
     const attachmentId = String(request.getParam('attachmentId') || '')
 

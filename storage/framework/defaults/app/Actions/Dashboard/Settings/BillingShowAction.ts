@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { log } from '@stacksjs/logging'
 import { PaymentTransaction, User } from '@stacksjs/orm'
@@ -71,7 +70,7 @@ export default new Action({
   description: 'Returns the authenticated user billing overview for the dashboard.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const authenticatedUser = await request.user()
     if (!authenticatedUser)
       return response.unauthorized('Authentication required')

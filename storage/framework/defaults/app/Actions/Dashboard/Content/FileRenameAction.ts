@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { renameDashboardFile, requireDashboardFileDiskAccess } from './file-manager'
@@ -8,7 +7,7 @@ export default new Action({
   name: 'FileRenameAction',
   description: 'Renames a file or directory in place on a configured storage disk.',
   method: 'PATCH',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const disk = String(request.get('disk', 'public'))
       const denied = await requireDashboardFileDiskAccess(request, disk)

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { duplicateDashboardFile, requireDashboardFileDiskAccess } from './file-manager'
@@ -8,7 +7,7 @@ export default new Action({
   name: 'FileDuplicateAction',
   description: 'Copies a file or directory beside the original on a configured storage disk.',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const disk = String(request.get('disk', 'public'))
       const denied = await requireDashboardFileDiskAccess(request, disk)

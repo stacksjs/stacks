@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { Gate } from '@stacksjs/auth'
 import { commands, hosts } from '~/config/remote'
@@ -18,7 +17,7 @@ export default new Action({
   name: 'RemoteCommandRunAction',
   description: 'Runs a configured operation on a configured host over SSH.',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       // `request.user()` answers `AuthenticatedUser | undefined`; the gate and
       // the audit identity both want the model or an explicit null.

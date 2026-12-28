@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { readSidebarOrder, sidebarOrderScope } from './sidebar-order-store'
@@ -12,7 +11,7 @@ export default new Action({
     200: { description: 'The saved order, viewer scope and any recoverable file warning.', schema: { type: 'object', additionalProperties: true } },
     503: { description: 'The local preference file could not be read.' },
   },
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const location = { viewer: await sidebarOrderViewer(request) }
       return response.json({ ...await readSidebarOrder(location), scope: sidebarOrderScope(location) }, { headers: { 'Cache-Control': 'private, no-store' } })

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { isUniqueViolation, transaction } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -20,7 +19,7 @@ export default new Action({
   name: 'AuthorStoreAction',
   description: 'Creates a CMS author from the dashboard.',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const input = parseAuthorInput(request)
 
     if ('message' in input)

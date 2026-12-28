@@ -24,7 +24,7 @@ export default new Action({
   description: 'Returns filtered, sorted, paginated notification transport history.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

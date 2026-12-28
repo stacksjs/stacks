@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
@@ -51,7 +50,7 @@ export default new Action({
   description: 'Returns CMS posts for the dashboard.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const query = parsePostListQuery(key => request.get<unknown>(key, ''))
     if ('error' in query)
       return response.json({ message: query.error }, 422)

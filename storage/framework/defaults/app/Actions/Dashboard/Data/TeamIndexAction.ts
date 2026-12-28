@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { Team } from '@stacksjs/orm'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
@@ -10,7 +9,7 @@ export default new Action({
   description: 'Returns teams and native team statistics for the dashboard.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       // The page that shows these numbers lists its rows through the model
       // browser, and asks here for the numbers alone.

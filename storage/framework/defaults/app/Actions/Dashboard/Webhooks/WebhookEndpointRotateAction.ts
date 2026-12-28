@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { rotateWebhookSecret } from '@stacksjs/notifications/webhooks'
 import { response } from '@stacksjs/router'
@@ -11,7 +10,7 @@ export default new Action({
   description: 'Issues a new signing secret; the old one keeps signing for the overlap window.',
   method: 'POST',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

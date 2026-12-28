@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import type { DashboardModelLike } from './model-types'
 import { Action } from '@stacksjs/actions/runtime'
 import { hasAnyRole } from '@stacksjs/auth'
@@ -32,7 +31,7 @@ export default new Action({
   description: 'Runs one of the actions a model lists under dashboard.actions on one of its records.',
   method: 'POST',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const slug = String(request.getParam('dashboardModel') ?? '')
     if (!isValidModelSlug(slug))
       return response.json({ message: 'Model slug must be lowercase kebab-case.' }, 400)

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { destroyModelRow, requestAccountId, requirePrivilegedModelWriteAccess, rowRefusalResponse } from './model-row-writes'
@@ -17,7 +16,7 @@ export default new Action({
   description: 'Deletes one row of a model from the dashboard model browser.',
   method: 'DELETE',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const resolved = await resolveWritableModel(request.getParam('slug'), 'destroy')
     if ('error' in resolved)
       return response.json({ message: resolved.error }, resolved.status)

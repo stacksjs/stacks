@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { isUniqueViolation, transaction } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -12,7 +11,7 @@ export default new Action({
   name: 'TagUpdateAction',
   description: 'Updates a CMS tag from the dashboard.',
   method: 'PATCH',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = rowId(request)
     if (!id)
       return response.json({ message: 'Invalid tag id.' }, 400)

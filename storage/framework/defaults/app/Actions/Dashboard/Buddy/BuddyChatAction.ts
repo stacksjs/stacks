@@ -1,5 +1,4 @@
 import type { ConfiguredAIOptions } from '@stacksjs/ai'
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { buddyState, createAIClient } from '@stacksjs/ai'
 import { config } from '@stacksjs/config'
@@ -13,7 +12,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const message = String(request.get('message') || '').trim()
     if (message.length < 3)
       return response.json({ message: 'Question must be at least 3 characters.' }, 422)

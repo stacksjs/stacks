@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import { modelBoolean } from './kanban-model'
@@ -76,7 +75,7 @@ export default new Action({
   description: 'Returns a single kanban board with its columns + cards + label palette.',
   method: 'GET',
   apiResponse: true,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const rawId = request.getParam('id')
     const id = Number(rawId)
     if (!/^\d+$/.test(String(rawId ?? '')) || !Number.isSafeInteger(id) || id <= 0) {
