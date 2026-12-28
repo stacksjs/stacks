@@ -50,7 +50,7 @@ The password page is plain on purpose. To show a branded one instead, such as a 
 export default {
   passwordProtection: {
     page: '/coming-soon',
-    allow: ['/fonts/*', '/images/logo.svg'],
+    allow: ['/fonts/*', '/images/logo.svg', '/favicon.svg'],
   },
 }
 ```
@@ -63,7 +63,7 @@ export default {
 
 Every address sends a visitor without the password to that page. The right password takes them on to the page they asked for, and a wrong one brings them back with a message. `<AccessForm />` is a plain form with no script, and takes its colours from CSS variables.
 
-Only the page itself is open. List what it loads in `allow`, and nothing more: `/images/*` would open every picture on the site. An app without a `coming-soon.stx` of its own gets the framework's, which shows the form too.
+Only the page itself is open. List what it loads in `allow`, by the names the files have in `public/`, and nothing more: `/images/*` would open every picture on the site. An app without a `coming-soon.stx` of its own gets the framework's, which shows the form too.
 
 The API answers as before. If no usable password is set, visitors get the plain page and a 503, because a form there could not let anyone in.
 

@@ -296,6 +296,15 @@ describe('the API', () => {
   })
 })
 
+describe('matchesAccessPath', () => {
+  it('knows a file by its own name once production has fingerprinted it', () => {
+    expect(matchesAccessPath('/favicon.stx-c22f82ebd32b5bd0.svg', ['/favicon.svg'])).toBe(true)
+    expect(matchesAccessPath('/favicon.svg', ['/favicon.svg'])).toBe(true)
+    for (const path of ['/other.stx-c22f82ebd32b5bd0.svg', '/favicon.stx-c22f82ebd32b5bd0.png', '/favicon.stx-nothash.svg', '/favicon.stx-c22f82ebd32b5bd0.svg/x'])
+      expect(matchesAccessPath(path, ['/favicon.svg'])).toBe(false)
+  })
+})
+
 describe('a page of the app\'s own', () => {
   const visit = async (request: Request): Promise<Response | undefined> => await passwordProtection()?.onRequest(request, { views: true })
   const goingTo = (response: Response | undefined): string | null => response?.headers.get('location') ?? null

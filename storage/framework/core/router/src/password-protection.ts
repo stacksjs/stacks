@@ -159,15 +159,24 @@ function isDisguisedPath(path: string): boolean {
 }
 
 /**
+ * The name a public file has on disk. Production links to it as
+ * `/logo.stx-<hash>.svg`, and an entry is written before there is a hash.
+ */
+function withoutFingerprint(path: string): string {
+  return path.replace(/\.stx-[0-9a-f]{16}(?=\.\w+$)/, '')
+}
+
+/**
  * Whether `path` is one of `entries`: an exact path, or everything under one
- * written with a trailing `/` or `/*`.
+ * written with a trailing `/` or `/*`. A fingerprinted file matches by its
+ * own name.
  */
 export function matchesAccessPath(path: string, entries: readonly string[]): boolean {
   if (isDisguisedPath(path))
     return false
   return entries.some((entry) => {
     const prefix = entry.endsWith('*') ? entry.slice(0, -1) : entry.endsWith('/') && entry !== '/' ? entry : undefined
-    return prefix === undefined ? path === entry : path.startsWith(prefix)
+    return prefix === undefined ? path === entry || withoutFingerprint(path) === entry : path.startsWith(prefix)
   })
 }
 
