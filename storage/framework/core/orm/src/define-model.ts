@@ -3549,7 +3549,7 @@ function wrapReadsWithProxy(
         if (method === 'all') return qb.get()
         if (typeof qb[method] === 'function') return (qb[method] as (...inner: unknown[]) => unknown)(...args)
       }
-      const result = (original as Function).apply(this, args)
+      const result = (original as (this: unknown, ...inner: unknown[]) => unknown).apply(this, args)
       const finalizeDirect = (res: unknown) => {
         const wrapped = applyReadResult(res)
 
@@ -3574,7 +3574,7 @@ function wrapReadsWithProxy(
     baseModel[method] = function (...args: unknown[]) {
       markContextWrote()
       const self = this
-      const result = serializeSqliteWrite(() => (original as Function).apply(self, args))
+      const result = serializeSqliteWrite(() => (original as (this: unknown, ...inner: unknown[]) => unknown).apply(self, args))
       const finalizeDirect = (res: unknown) => {
         const wrapped = applyReadResult(res)
 
@@ -3595,7 +3595,7 @@ function wrapReadsWithProxy(
 
   if (typeof make === 'function') {
     baseModel.make = function (...args: unknown[]) {
-      return applyReadResult((make as Function).apply(this, args))
+      return applyReadResult((make as (this: unknown, ...inner: unknown[]) => unknown).apply(this, args))
     }
   }
 
@@ -3610,7 +3610,7 @@ function wrapReadsWithProxy(
     if (typeof original !== 'function') continue
 
     baseModel[method] = function (...args: unknown[]) {
-      const qb = (original as Function).apply(this, args) as DynamicQueryBuilder
+      const qb = (original as (this: unknown, ...inner: unknown[]) => DynamicQueryBuilder).apply(this, args)
       return wrapQueryBuilder(qb, casts, waitsForWrite(waits), definition, baseModel as StaticModelTarget)
     }
   }
@@ -3642,7 +3642,7 @@ function wrapReadsWithProxy(
         const qb = (baseModel.query as () => DynamicQueryBuilder)()
         if (typeof qb[agg] === 'function') return (qb[agg] as (...inner: unknown[]) => unknown)(...args)
       }
-      return (orig as Function).apply(this, args)
+      return (orig as (this: unknown, ...inner: unknown[]) => unknown).apply(this, args)
     }
   }
 }
@@ -3972,28 +3972,40 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
   // *underlying* create so the escape hatch actually escapes.
   const unwrappedCreate = baseModel.create
 
-  function getWhere(method: string): Function {
+  type WhereMethod = (this: unknown, ...args: unknown[]) => {
+    update: (data: Record<string, unknown>) => unknown
+    delete: () => unknown
+    first?: () => unknown
+    get?: () => unknown
+    count?: () => unknown
+  }
+  type FindMethod = (this: unknown, id: unknown) => unknown
+  type CreateMethod = (this: unknown, data: Record<string, unknown>, ...rest: unknown[]) => unknown
+  type UpdateMethod = (this: unknown, id: unknown, data: Record<string, unknown>, ...rest: unknown[]) => unknown
+  type ZeroArgMethod = (this: unknown) => unknown
+
+  function getWhere(method: string): WhereMethod {
     const w = baseModel.where
     if (typeof w !== 'function')
       throw new Error(`[ORM] ${definition.name}.${method} needs a working where(): the underlying query builder did not expose one`)
 
-    return w as Function
+    return w as WhereMethod
   }
 
-  function getFind(method: string): Function {
+  function getFind(method: string): FindMethod {
     const f = baseModel.find
     if (typeof f !== 'function')
       throw new Error(`[ORM] ${definition.name}.${method} needs a working find(): the underlying query builder did not expose one`)
 
-    return f as Function
+    return f as FindMethod
   }
 
-  function getCreate(method: string): Function {
+  function getCreate(method: string): CreateMethod {
     const c = baseModel.create
     if (typeof c !== 'function')
       throw new Error(`[ORM] ${definition.name}.${method} cannot create: the underlying query builder did not expose create()`)
 
-    return c as Function
+    return c as CreateMethod
   }
 
   // Model.update(id, data) — wrap where(pk, id).update(data) and re-read.
@@ -4031,7 +4043,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           throw new Error(`[ORM] ${definition.name}.update requires a data object as the second argument`)
         if (Object.keys(data).length === 0) {
           log.debug(`[orm] ${definition.name}.update called with empty data - short-circuiting and returning current row`)
-          const f = baseModel.find as Function | undefined
+          const f = baseModel.find as FindMethod | undefined
           return typeof f === 'function' ? (yield* wait(f.call(baseModel, id))) : null
         }
 
@@ -4040,7 +4052,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
 
         const hasObservers = getObservers(definition).length > 0
         const optLockCfg = resolveOptimisticLockingConfig(definition.traits as Record<string, unknown> | undefined)
-        const findFn = baseModel.find as Function | undefined
+        const findFn = baseModel.find as FindMethod | undefined
 
         let existingForHooks: unknown
         if (hasObservers && typeof findFn === 'function') {
@@ -4125,13 +4137,13 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           yield* wait(getWhere('update').call(baseModel, pk, id).update(finalData))
         }
 
-        const updated = typeof findFn === 'function' ? (yield* wait(withoutRetrievedObserver(() => findFn.call(baseModel, id)))) : null
+        const updated = (typeof findFn === 'function' ? (yield* wait(withoutRetrievedObserver(() => findFn.call(baseModel, id)))) : null) as OrmInstanceLike | null
         if (updated && hasObservers) {
           yield* wait(runObserverHook(definition, 'updated', updated, eventsAreSuppressed))
           yield* wait(runObserverHook(definition, 'saved', updated, eventsAreSuppressed))
         }
         if (updated && (definition as { touches?: readonly string[] }).touches?.length) {
-          yield* wait(touchParents(definition as unknown as OrmRelationModelDef, updated as OrmInstanceLike))
+          yield* wait(touchParents(definition as unknown as OrmRelationModelDef, updated))
         }
         const updateSearchCfg = resolveSearchConfig(definition.traits?.useSearch, definition)
         if (updated && updateSearchCfg && !eventsAreSuppressed() && !searchSyncIsSuppressed()) {
@@ -4168,7 +4180,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           throw new Error(`[ORM] ${definition.name}.forceUpdate requires a data object as the second argument`)
         const finalData = (yield* wait(applyDefinedSetters(definition, data)))
         yield* wait(getWhere('forceUpdate').call(baseModel, pk, id).update(finalData))
-        const f = baseModel.find as Function | undefined
+        const f = baseModel.find as FindMethod | undefined
         return typeof f === 'function' ? (yield* wait(f.call(baseModel, id))) : null
       })
     }
@@ -4200,7 +4212,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           // encrypted attributes the read wrappers hand back a promise, and an
           // un-awaited promise has no forceFill/save, so this silently fell
           // through to the un-forced path.
-          const instance = (yield* wait((make as Function).call(baseModel))) as {
+          const instance = (yield* wait((make as ZeroArgMethod).call(baseModel))) as {
             forceFill?: (data: Record<string, unknown>) => unknown
             save?: () => unknown
           } | null
@@ -4219,7 +4231,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
 
         if (typeof unwrappedCreate !== 'function')
           throw new Error(`[ORM] ${definition.name}.forceCreate cannot create: the underlying query builder did not expose create()`)
-        return (yield* wait((unwrappedCreate as Function).call(baseModel, data)))
+        return (yield* wait((unwrappedCreate as CreateMethod).call(baseModel, data)))
       })
     }
   }
@@ -4582,7 +4594,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           const n = (yield* wait(q.count()))
           return Number(n) > 0
         }
-        const f = baseModel.find as Function | undefined
+        const f = baseModel.find as FindMethod | undefined
         return typeof f === 'function' ? ((yield* wait(f.call(baseModel, id)))) != null : false
       })
     }
@@ -4631,12 +4643,12 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           const id = (existing as Record<string, unknown>)[pk]
 
           if (typeof baseModel.update === 'function') {
-            return (yield* wait((baseModel.update as Function).call(baseModel, id, values)))
+            return (yield* wait((baseModel.update as UpdateMethod).call(baseModel, id, values)))
           }
 
           const hookedValues = (yield* wait(applyDefinedSetters(definition, values))) as Record<string, unknown>
           yield* wait(getWhere('updateOrCreate').call(baseModel, pk, id).update(hookedValues))
-          const f = baseModel.find as Function | undefined
+          const f = baseModel.find as FindMethod | undefined
           return typeof f === 'function' ? (yield* wait(f.call(baseModel, id))) : { ...existing, ...hookedValues }
         }
 
@@ -4660,8 +4672,8 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
             return Number(n) || 0
           }
         }
-        const all = baseModel.all as Function | undefined
-        const get = baseModel.get as Function | undefined
+        const all = baseModel.all as ZeroArgMethod | undefined
+        const get = baseModel.get as ZeroArgMethod | undefined
         if (typeof all === 'function') return ((yield* wait(all.call(baseModel))) as unknown[] | null | undefined || []).length
         if (typeof get === 'function') return ((yield* wait(get.call(baseModel))) as unknown[] | null | undefined || []).length
         return 0
@@ -4675,7 +4687,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
       return settle(function* (): Generator<unknown, T[], unknown> {
         if (!column || typeof column !== 'string')
           throw new Error(`[ORM] ${definition.name}.pluck requires a column name`)
-        const all = baseModel.all as Function | undefined
+        const all = baseModel.all as ZeroArgMethod | undefined
         const rows = (typeof all === 'function' ? (yield* wait(all.call(baseModel))) : []) as Record<string, unknown>[] | null | undefined
         return (rows || []).map(r => r?.[column] as T)
       })
@@ -4692,7 +4704,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           throw new Error(`[ORM] ${definition.name}.whereIn requires an array of values`)
         if (values.length === 0) return []
 
-        const w = baseModel.where as Function | undefined
+        const w = baseModel.where as WhereMethod | undefined
         if (typeof w !== 'function') return []
         const q = w.call(baseModel, column, 'in', values) as { get?: () => unknown } | null
         if (q && typeof q.get === 'function') return (yield* wait(q.get()))
@@ -4722,7 +4734,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
               return rows?.[0] ?? null
             }
           }
-          const all = baseModel.all as Function | undefined
+          const all = baseModel.all as ZeroArgMethod | undefined
           if (typeof all !== 'function') return null
           const rows = ((yield* wait(all.call(baseModel))) as Record<string, unknown>[] | null | undefined) || []
           const sorted = [...rows].sort((a, b) => {
@@ -5348,6 +5360,8 @@ function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKe
     return r
   })
 
+  type VariadicMethod = (this: unknown, ...args: unknown[]) => unknown
+
   const directReads = ['find', 'first', 'last', 'all', 'firstOrFail', 'findOrFail', 'findMany']
 
   for (const method of directReads) {
@@ -5355,7 +5369,7 @@ function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKe
     if (typeof original !== 'function') continue
 
     baseModel[method] = function (...args: unknown[]) {
-      return decryptResult((original as Function).apply(this, args))
+      return decryptResult((original as VariadicMethod).apply(this, args))
     }
   }
 
@@ -5371,7 +5385,7 @@ function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKe
     baseModel[method] = function (...args: unknown[]) {
       const self = this
       return settle(function* () {
-        const result = (yield* wait((original as Function).apply(self, args)))
+        const result = (yield* wait((original as VariadicMethod).apply(self, args)))
         return (yield* wait(decryptResult(result)))
       })
     }
@@ -5385,7 +5399,7 @@ function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKe
     baseModel[method] = function (id: number | string, data: Record<string, unknown>) {
       const self = this
       return settle(function* () {
-        const result = (yield* wait((original as Function).call(self, id, data)))
+        const result = (yield* wait((original as (this: unknown, id: number | string, data: Record<string, unknown>) => unknown).call(self, id, data)))
         return (yield* wait(decryptResult(result)))
       })
     }
@@ -5413,7 +5427,7 @@ function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKe
       if (typeof original !== 'function') continue
 
       target[method] = function (...args: unknown[]) {
-        return decryptResult((original as Function).apply(this, args))
+        return decryptResult((original as VariadicMethod).apply(this, args))
       }
     }
 
@@ -5424,7 +5438,7 @@ function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKe
       if (typeof original !== 'function') continue
 
       target[method] = function (...args: unknown[]) {
-        return decorateBuilder((original as Function).apply(this, args))
+        return decorateBuilder((original as VariadicMethod).apply(this, args))
       }
     }
 
@@ -5437,7 +5451,7 @@ function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKe
     if (typeof original !== 'function') continue
 
     baseModel[entry] = function (...args: unknown[]) {
-      return decorateBuilder((original as Function).apply(this, args))
+      return decorateBuilder((original as VariadicMethod).apply(this, args))
     }
   }
 }
@@ -5486,7 +5500,7 @@ function wrapWritesWithMassAssignment(baseModel: Record<string, unknown>, defini
       return withoutRetrievedObserver(() => settle(function* () {
         const finalData = (yield* wait(prepareCreatePayload(data))) as Record<string, unknown>
         try {
-          return (yield* wait((origCreate as Function).call(self, finalData, ...rest)))
+          return (yield* wait((origCreate as (this: unknown, data: Record<string, unknown>, ...rest: unknown[]) => unknown).call(self, finalData, ...rest)))
         }
         catch (err) {
           if (err instanceof ObserverCancelledError) return null
@@ -5510,7 +5524,7 @@ function wrapWritesWithMassAssignment(baseModel: Record<string, unknown>, defini
         for (const data of items) {
           finalItems.push((yield* wait(prepareCreatePayload(data))) as Record<string, unknown>)
         }
-        return (yield* wait((origCreateMany as Function).call(self, finalItems, ...rest)))
+        return (yield* wait((origCreateMany as (this: unknown, items: Record<string, unknown>[], ...rest: unknown[]) => unknown).call(self, finalItems, ...rest)))
       }))
     }
   }
@@ -5583,7 +5597,7 @@ function wrapWritesWithValidation(baseModel: Record<string, unknown>, definition
       const self = this
       return settle(function* () {
         check(data, 'creating')
-        return (yield* wait((origCreate as Function).call(self, normalizeTimestampWrites(data, definition), ...rest)))
+        return (yield* wait((origCreate as (this: unknown, data: Record<string, unknown>, ...rest: unknown[]) => unknown).call(self, normalizeTimestampWrites(data, definition), ...rest)))
       })
     }
   }
@@ -5601,7 +5615,7 @@ function wrapWritesWithValidation(baseModel: Record<string, unknown>, definition
             check(data, 'creating')
         }
         const normalized = Array.isArray(items) ? items.map(data => normalizeTimestampWrites(data, definition)) : items
-        return (yield* wait((origCreateMany as Function).call(self, normalized, ...rest)))
+        return (yield* wait((origCreateMany as (this: unknown, items: Record<string, unknown>[], ...rest: unknown[]) => unknown).call(self, normalized, ...rest)))
       })
     }
   }
@@ -5614,7 +5628,7 @@ function wrapWritesWithValidation(baseModel: Record<string, unknown>, definition
       const self = this
       return settle(function* () {
         check(data, 'updating')
-        return (yield* wait((origUpdate as Function).call(self, id, normalizeTimestampWrites(data, definition), ...rest)))
+        return (yield* wait((origUpdate as (this: unknown, id: unknown, data: Record<string, unknown>, ...rest: unknown[]) => unknown).call(self, id, normalizeTimestampWrites(data, definition), ...rest)))
       })
     }
   }
@@ -5636,7 +5650,7 @@ function wrapQueryMethodsWithCasts(baseModel: Record<string, unknown>, casts: Re
         const cast = Array.isArray(items)
           ? items.map(item => item && typeof item === 'object' && !Array.isArray(item) ? castAttributes(item as Record<string, unknown>, casts, 'set') : item)
           : items
-        return (yield* wait((originalCreateMany as Function).call(self, cast, ...rest)))
+        return (yield* wait((originalCreateMany as (this: unknown, items: unknown[], ...rest: unknown[]) => unknown).call(self, cast, ...rest)))
       })
     }
   }
@@ -5656,7 +5670,7 @@ function wrapQueryMethodsWithCasts(baseModel: Record<string, unknown>, casts: Re
           if ((method === 'updateOrCreate' || method === 'firstOrCreate') && args[1] && typeof args[1] === 'object' && !Array.isArray(args[1])) {
             args[1] = castAttributes(args[1] as Record<string, unknown>, casts, 'set')
           }
-          return (yield* wait((original as Function).apply(self, args)))
+          return (yield* wait((original as (this: unknown, ...inner: unknown[]) => unknown).apply(self, args)))
         })
       }
     }
@@ -5674,7 +5688,7 @@ function wrapQueryMethodsWithCasts(baseModel: Record<string, unknown>, casts: Re
         const cast = data && typeof data === 'object' && !Array.isArray(data)
           ? castAttributes(data, casts, 'set')
           : data
-        return (yield* wait((origUpdate as Function).call(self, id, cast)))
+        return (yield* wait((origUpdate as (this: unknown, id: number | string, data: Record<string, unknown>) => unknown).call(self, id, cast)))
       })
     }
   }

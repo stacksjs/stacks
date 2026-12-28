@@ -1,7 +1,9 @@
+export type MacroFn = (this: never, ...args: never[]) => unknown
+
 /** Dynamic methods with constructor-local registration and reversible overrides. */
 export interface MacroableConstructor {
   new (...args: any[]): object
-  macro(name: string, fn: Function, replace?: boolean): void
+  macro(name: string, fn: MacroFn, replace?: boolean): void
   mixin(obj: Record<string, unknown>, replace?: boolean): void
   hasMacro(name: string): boolean
   flushMacros(): void
@@ -12,7 +14,7 @@ export interface MacroableConstructor {
 type Constructor = new (...args: any[]) => object
 
 interface MacroTarget { prototype: object }
-interface Registration { fn: Function, original?: PropertyDescriptor }
+interface Registration { fn: MacroFn, original?: PropertyDescriptor }
 const registries = new WeakMap<MacroTarget, Map<string, Registration>>()
 
 function parentOf(target: MacroTarget): MacroTarget | undefined {
@@ -30,7 +32,7 @@ function registration(target: MacroTarget, name: string): Registration | undefin
 }
 
 export class Macroable {
-  static macro(this: MacroTarget, name: string, fn: Function, replace = false): void {
+  static macro(this: MacroTarget, name: string, fn: MacroFn, replace = false): void {
     if (name === 'constructor') throw new Error('The constructor cannot be a macro')
     if (typeof fn !== 'function') throw new TypeError('A macro must be a function')
     if (!replace && name in this.prototype) {
@@ -50,7 +52,7 @@ export class Macroable {
     for (const name of Object.getOwnPropertyNames(obj)) {
       if (name === 'constructor' || (!replace && name in this.prototype)) continue
       const descriptor = Object.getOwnPropertyDescriptor(obj, name)
-      if (descriptor && typeof descriptor.value === 'function') this.macro(name, descriptor.value, replace)
+      if (descriptor && typeof descriptor.value === 'function') this.macro(name, descriptor.value as MacroFn, replace)
     }
   }
 
@@ -81,7 +83,7 @@ export class Macroable {
   protected callMacro<TReturn = unknown>(name: string, ...args: unknown[]): TReturn {
     const found = registration(this.constructor, name)
     if (!found) throw new Error(`Macro "${name}" is not registered`)
-    return found.fn.apply(this, args) as TReturn
+    return (found.fn as (this: unknown, ...params: unknown[]) => unknown).apply(this, args) as TReturn
   }
 }
 
