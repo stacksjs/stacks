@@ -42,8 +42,8 @@ function restoreCase(word: string, token: string): string {
   return token.toLowerCase()
 }
 
-function interpolate(str: string, ...args: any[]): string {
-  return str.replace(/\$(\d{1,2})/g, (_match, index) => args[Number(index)] || '')
+function interpolate(str: string, ...args: unknown[]): string {
+  return str.replace(/\$(\d{1,2})/g, (_match, index) => String(args[Number(index)] ?? ''))
 }
 
 function replace(word: string, rule: Rule): string {

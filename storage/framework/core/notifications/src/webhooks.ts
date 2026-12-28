@@ -263,8 +263,9 @@ const num = (value: unknown): number | null => (value === null || value === unde
  * Secrets are encrypted with the app key.
  */
 export function databaseWebhookStore(): WebhookStore {
+  type RuntimeDatabase = typeof import('@stacksjs/database/runtime').db
   interface WebhookDbContext {
-    db: any
+    db: RuntimeDatabase
     mutationCount: (result: unknown) => number
     getDatabaseDialect: () => string
     sqlHelpers: (dialect: string) => { param: (index: number) => string }
@@ -288,7 +289,7 @@ export function databaseWebhookStore(): WebhookStore {
     ready = undefined
     throw error
   })
-  const database = async (): Promise<any> => (await databaseCtx()).db
+  const database = async (): Promise<RuntimeDatabase> => (await databaseCtx()).db
 
   const toEndpointRow = async (patch: Partial<WebhookEndpoint>): Promise<Record<string, unknown>> => {
     const row: Record<string, unknown> = {}
@@ -302,35 +303,35 @@ export function databaseWebhookStore(): WebhookStore {
     }
     return row
   }
-  const fromEndpointRow = async (row: Record<string, any>): Promise<WebhookEndpoint> => ({
-    id: row.id,
-    ownerType: row.owner_type,
+  const fromEndpointRow = async (row: Record<string, unknown>): Promise<WebhookEndpoint> => ({
+    id: String(row.id),
+    ownerType: String(row.owner_type),
     ownerId: String(row.owner_id),
-    url: row.url,
-    events: JSON.parse(row.events),
-    secret: await decrypt(row.secret),
-    previousSecret: row.previous_secret ? await decrypt(row.previous_secret) : null,
+    url: String(row.url),
+    events: JSON.parse(String(row.events)) as string[],
+    secret: await decrypt(String(row.secret)),
+    previousSecret: row.previous_secret ? await decrypt(String(row.previous_secret)) : null,
     previousSecretExpiresAt: num(row.previous_secret_expires_at),
-    status: row.status,
+    status: row.status as WebhookEndpoint['status'],
     failureCount: Number(row.failure_count),
     disabledAt: num(row.disabled_at),
-    disabledReason: row.disabled_reason ?? null,
+    disabledReason: row.disabled_reason != null ? String(row.disabled_reason) : null,
     createdAt: Number(row.created_at),
   })
   const toDeliveryRow = (patch: Partial<WebhookDelivery>): Record<string, unknown> =>
     Object.fromEntries(Object.entries(patch).map(([key, value]) => [deliveryColumns[key as keyof WebhookDelivery], value]))
-  const fromDeliveryRow = (row: Record<string, any>): WebhookDelivery => ({
-    id: row.id,
-    endpointId: row.endpoint_id,
-    event: row.event,
-    messageId: row.message_id,
-    payload: row.payload,
-    payloadHash: row.payload_hash,
+  const fromDeliveryRow = (row: Record<string, unknown>): WebhookDelivery => ({
+    id: String(row.id),
+    endpointId: String(row.endpoint_id),
+    event: String(row.event),
+    messageId: String(row.message_id),
+    payload: String(row.payload),
+    payloadHash: String(row.payload_hash),
     attempt: Number(row.attempt),
-    status: row.status,
+    status: row.status as WebhookDelivery['status'],
     statusCode: num(row.status_code),
     durationMs: num(row.duration_ms),
-    responseExcerpt: row.response_excerpt ?? null,
+    responseExcerpt: row.response_excerpt != null ? String(row.response_excerpt) : null,
     scheduledAt: Number(row.scheduled_at),
     completedAt: num(row.completed_at),
     createdAt: Number(row.created_at),
@@ -342,14 +343,14 @@ export function databaseWebhookStore(): WebhookStore {
     },
     async getEndpoint(id) {
       const row = await (await database()).selectFrom(ENDPOINTS).where('id', '=', id).selectAll().executeTakeFirst()
-      return row ? await fromEndpointRow(row) : null
+      return row ? await fromEndpointRow(row as Record<string, unknown>) : null
     },
     async updateEndpoint(id, patch) {
       await (await database()).updateTable(ENDPOINTS).set(await toEndpointRow(patch)).where('id', '=', id).execute()
     },
     async endpointsOf(owner) {
       const rows = await (await database()).selectFrom(ENDPOINTS).where('owner_type', '=', owner.type).where('owner_id', '=', String(owner.id)).selectAll().execute()
-      return await Promise.all((rows as Array<Record<string, any>>).map(fromEndpointRow))
+      return await Promise.all((rows as Array<Record<string, unknown>>).map(fromEndpointRow))
     },
     async deleteEndpoint(id) {
       const db = await database()
@@ -376,7 +377,7 @@ export function databaseWebhookStore(): WebhookStore {
     },
     async getDelivery(id) {
       const row = await (await database()).selectFrom(DELIVERIES).where('id', '=', id).selectAll().executeTakeFirst()
-      return row ? fromDeliveryRow(row) : null
+      return row ? fromDeliveryRow(row as Record<string, unknown>) : null
     },
     async updateDelivery(id, patch) {
       await (await database()).updateTable(DELIVERIES).set(toDeliveryRow(patch)).where('id', '=', id).execute()
@@ -445,7 +446,7 @@ export function databaseWebhookStore(): WebhookStore {
     },
     async deliveriesOf(endpointId, limit = 100) {
       const rows = await (await database()).selectFrom(DELIVERIES).where('endpoint_id', '=', endpointId).selectAll().orderBy('created_at', 'desc').orderBy('attempt', 'desc').limit(limit).execute()
-      return (rows as Array<Record<string, any>>).map(fromDeliveryRow)
+      return (rows as Array<Record<string, unknown>>).map(fromDeliveryRow)
     },
     async hasMessage(messageId) {
       return Boolean(await (await database()).selectFrom(DELIVERIES).where('message_id', '=', messageId).select(['id']).executeTakeFirst())

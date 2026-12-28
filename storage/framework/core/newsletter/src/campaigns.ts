@@ -136,16 +136,38 @@ export function canQueueCampaignStatus(status: unknown): boolean {
   return ['draft', 'scheduled', 'paused', 'failed'].includes(String(status || '').toLowerCase())
 }
 
-function withScheduledAtMatch(query: any, scheduledAt: string | null): any {
-  return scheduledAt === null
-    ? query.whereNull('scheduled_at')
-    : query.where('scheduled_at', '=', scheduledAt)
+interface CampaignFilterQuery {
+  where: (column: string, operator: '=', value: string | number) => CampaignFilterQuery
+  whereNull: (column: string) => CampaignFilterQuery
 }
 
-function withUpdatedAtMatch(query: any, updatedAt: string | null): any {
-  return updatedAt === null
+interface CampaignUpdateExecutionQuery extends CampaignFilterQuery {
+  execute: () => Promise<unknown>
+  executeTakeFirst: () => Promise<unknown>
+}
+
+interface CampaignLockedQuery {
+  executeTakeFirst: () => Promise<unknown>
+}
+
+interface CampaignLockableQuery {
+  lockForUpdate: () => CampaignLockedQuery
+}
+
+interface CampaignSelectExecutionQuery extends CampaignFilterQuery {
+  select: (columns: string[]) => CampaignLockableQuery
+}
+
+function withScheduledAtMatch<T extends CampaignFilterQuery>(query: T, scheduledAt: string | null): T {
+  return (scheduledAt === null
+    ? query.whereNull('scheduled_at')
+    : query.where('scheduled_at', '=', scheduledAt)) as T
+}
+
+function withUpdatedAtMatch<T extends CampaignFilterQuery>(query: T, updatedAt: string | null): T {
+  return (updatedAt === null
     ? query.whereNull('updated_at')
-    : query.where('updated_at', '=', updatedAt)
+    : query.where('updated_at', '=', updatedAt)) as T
 }
 
 /**
@@ -188,23 +210,25 @@ async function transitionCampaignDelivery(
   expected: CampaignDeliverySnapshot,
   target: CampaignDeliveryTarget,
 ): Promise<void> {
-  const matchingSnapshot = (query: any): any => withUpdatedAtMatch(
-    withScheduledAtMatch(
-      query
-        .where('id', '=', id)
-        .where('status', '=', expected.status),
-      expected.scheduledAt,
-    ),
-    expected.updatedAt,
-  )
-  const write = (connection: typeof db): any => matchingSnapshot(
+  function matchingSnapshot<T extends CampaignFilterQuery>(query: T): T {
+    return withUpdatedAtMatch(
+      withScheduledAtMatch(
+        query
+          .where('id', '=', id)
+          .where('status', '=', expected.status) as T,
+        expected.scheduledAt,
+      ),
+      expected.updatedAt,
+    )
+  }
+  const write = (connection: typeof db): CampaignUpdateExecutionQuery => matchingSnapshot(
     connection
       .updateTable('campaigns')
       .set({
         status: target.status,
         scheduled_at: target.scheduledAt,
         updated_at: target.updatedAt,
-      }),
+      }) as unknown as CampaignUpdateExecutionQuery,
   )
 
   if (!sqlHelpers(getDatabaseDialect()).isMysql) {
@@ -215,7 +239,7 @@ async function transitionCampaignDelivery(
 
   await db.transaction(async (rawTrx) => {
     const trx = rawTrx as unknown as typeof db
-    const current = await matchingSnapshot(trx.selectFrom('campaigns')).select(['id']).lockForUpdate().executeTakeFirst()
+    const current = await matchingSnapshot(trx.selectFrom('campaigns') as unknown as CampaignSelectExecutionQuery).select(['id']).lockForUpdate().executeTakeFirst()
     if (!current)
       throw new CampaignStateConflictError(id)
     await write(trx).execute()
@@ -237,7 +261,7 @@ async function restoreCampaignDelivery(
       })
       .where('id', '=', id)
       .where('status', '=', expected.status)
-      .where('updated_at', '=', expected.updatedAt),
+      .where('updated_at', '=', expected.updatedAt) as unknown as CampaignUpdateExecutionQuery,
     expected.scheduledAt,
   )
   await query.execute()
