@@ -1,4 +1,5 @@
 import type { debitDetailsOf, debitEventOf, mandateReferenceOf, retrieveDebitMandate } from '../src/direct-debit'
+import type { refundedThisTime } from '../src/driver/stripe'
 import type { cardPresentDetails, latestChargeId, StripeTerminal, TerminalPaymentIntent, TerminalRefund } from '../src/terminal'
 
 type Expect<T extends true> = T
@@ -15,6 +16,8 @@ type _TerminalCancelPI = Expect<Equal<ReturnType<StripeTerminal['cancelPaymentIn
 type _TerminalRefund = Expect<Equal<ReturnType<StripeTerminal['refund']>, Promise<TerminalRefund>>>
 type _CardPresentParam = Expect<Equal<Parameters<typeof cardPresentDetails>[0], unknown>>
 type _LatestChargeParam = Expect<Equal<Parameters<typeof latestChargeId>[0], unknown>>
+type _RefundedChargeParam = Expect<Equal<Parameters<typeof refundedThisTime>[0], { amount_refunded?: unknown }>>
+type _RefundedPreviousParam = Expect<Equal<Parameters<typeof refundedThisTime>[1], { amount_refunded?: unknown } | null | undefined>>
 
 type _All = [
   _DebitDetailsParam,
@@ -27,5 +30,7 @@ type _All = [
   _TerminalRefund,
   _CardPresentParam,
   _LatestChargeParam,
+  _RefundedChargeParam,
+  _RefundedPreviousParam,
 ]
 export type { _All }

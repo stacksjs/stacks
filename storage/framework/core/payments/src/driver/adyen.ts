@@ -404,7 +404,16 @@ export class AdyenDriver implements PaymentDriver {
   }
 
   async paymentMethods(payer: Payer): Promise<StoredPaymentMethod[]> {
-    const response = await this.request<{ storedPaymentMethods?: Array<Record<string, any>> }>('GET', '/storedPaymentMethods', {
+    interface AdyenStoredPaymentMethod {
+      id?: string | number
+      type?: string
+      brand?: string | null
+      lastFour?: string | null
+      expiryMonth?: string | number
+      expiryYear?: string | number
+      [key: string]: unknown
+    }
+    const response = await this.request<{ storedPaymentMethods?: AdyenStoredPaymentMethod[] }>('GET', '/storedPaymentMethods', {
       query: { merchantAccount: this.config.merchantAccount, shopperReference: this.shopperReference(payer) },
     })
     return (response?.storedPaymentMethods ?? []).map(method => ({

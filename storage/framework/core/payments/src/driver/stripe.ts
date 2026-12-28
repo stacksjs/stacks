@@ -130,7 +130,20 @@ export function fromStripeAmount(amount: number, currency: string): Money {
   return { amount: shift >= 0 ? Math.round(amount / 10 ** shift) : amount * 10 ** -shift, currency }
 }
 
-export function refundedThisTime(charge: Record<string, any>, previous?: Record<string, any> | null): number | undefined {
+interface StripeWebhookObject {
+  id?: unknown
+  payment_intent?: unknown
+  amount?: unknown
+  amount_total?: unknown
+  amount_refunded?: unknown
+  currency?: unknown
+  client_reference_id?: string | null
+  metadata?: { reference?: string | null }
+  last_payment_error?: { message?: string | null }
+  failure_reason?: string | null
+}
+
+export function refundedThisTime(charge: { amount_refunded?: unknown }, previous?: { amount_refunded?: unknown } | null): number | undefined {
   if (typeof charge.amount_refunded !== 'number' || !Number.isFinite(charge.amount_refunded))
     return undefined
   const before = typeof previous?.amount_refunded === 'number' && Number.isFinite(previous.amount_refunded)
@@ -510,11 +523,13 @@ export class StripeDriver implements PaymentDriver {
       throw new WebhookSignatureError('stripe', (error as Error).message)
     }
 
-    const object = event.data.object as unknown as Record<string, any>
+    const object = event.data.object as unknown as StripeWebhookObject
     // A charge or refund names the payment it belongs to; the event is about that payment.
     const isRefund = event.type === 'charge.refunded' || event.type === 'refund.failed'
     const reference = isRefund ? object.payment_intent ?? object.id : object.id
-    const minor = event.type === 'charge.refunded' ? refundedThisTime(object, event.data.previous_attributes) : object.amount ?? object.amount_total
+    const minor = event.type === 'charge.refunded'
+      ? refundedThisTime(object, event.data.previous_attributes as { amount_refunded?: unknown } | null | undefined)
+      : object.amount ?? object.amount_total
     const amount = typeof minor === 'number' && object.currency ? fromStripeAmount(minor, String(object.currency)) : null
     // Include cumulative refundedTotal on charge.refunded so commerce webhook
     // handlers compute the idempotent delta instead of double-counting refunds

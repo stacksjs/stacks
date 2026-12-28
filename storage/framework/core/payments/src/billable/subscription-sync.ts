@@ -107,10 +107,32 @@ function customerOf(subscription: Stripe.Subscription): string | null {
   return customer?.id ?? null
 }
 
+interface SubscriptionSyncQueryLike {
+  where: (col: string, op: string, val: unknown) => SubscriptionSyncQueryLike
+  whereIn: (col: string, vals: readonly unknown[]) => SubscriptionSyncQueryLike
+  whereNotIn: (col: string, vals: readonly unknown[]) => SubscriptionSyncQueryLike
+  select: (cols: string[]) => SubscriptionSyncQueryLike
+  selectAll: () => SubscriptionSyncQueryLike
+  values: (row: Record<string, unknown>) => SubscriptionSyncQueryLike
+  set: (row: Record<string, unknown>) => SubscriptionSyncQueryLike
+  execute: () => Promise<unknown[]>
+  executeTakeFirst: () => Promise<unknown>
+}
+
+interface SubscriptionSyncDbLike {
+  selectFrom: (table: string) => SubscriptionSyncQueryLike
+  insertInto: (table: string) => SubscriptionSyncQueryLike
+  updateTable: (table: string) => SubscriptionSyncQueryLike
+}
+
+function syncDb(): SubscriptionSyncDbLike {
+  return db as unknown as SubscriptionSyncDbLike
+}
+
 async function userIdFor(subscription: Stripe.Subscription): Promise<number | null> {
   const customer = customerOf(subscription)
   if (customer) {
-    const user = await (db as any).selectFrom('users').where('stripe_id', '=', customer).select(['id']).executeTakeFirst() as { id: number } | undefined
+    const user = await syncDb().selectFrom('users').where('stripe_id', '=', customer).select(['id']).executeTakeFirst() as { id: number } | undefined
     if (user)
       return Number(user.id)
   }
@@ -146,7 +168,7 @@ async function persistSubscription(id: string, input: string | Stripe.Subscripti
     ? await stripe.subscriptions.retrieve(id)
     : input
 
-  let existing = await (db as any).selectFrom('subscriptions').where('provider_id', '=', id).selectAll().executeTakeFirst() as Row | undefined
+  let existing = await syncDb().selectFrom('subscriptions').where('provider_id', '=', id).selectAll().executeTakeFirst() as Row | undefined
   const metadata = subscription.metadata ?? {}
   const item = licensedItem(subscription)
   const plan = item?.price?.lookup_key ?? (existing?.plan ?? null) ?? item?.price?.id ?? null
@@ -176,12 +198,12 @@ async function persistSubscription(id: string, input: string | Stripe.Subscripti
   let rowId: number
   let created = false
   if (existing) {
-    await (db as any).updateTable('subscriptions').set(values).where('id', '=', existing.id).execute()
+    await syncDb().updateTable('subscriptions').set(values).where('id', '=', existing.id).execute()
     rowId = Number(existing.id)
   }
   else {
     try {
-      const inserted = await (db as any).insertInto('subscriptions').values({
+      const inserted = await syncDb().insertInto('subscriptions').values({
         ...values,
         type: metadata.type ? String(metadata.type) : 'default',
         provider_id: id,
@@ -190,7 +212,7 @@ async function persistSubscription(id: string, input: string | Stripe.Subscripti
       rowId = Number(inserted?.insertId)
       created = true
       if (!Number.isFinite(rowId) || rowId <= 0) {
-        const row = await (db as any).selectFrom('subscriptions').where('provider_id', '=', id).select(['id']).executeTakeFirst() as { id: number }
+        const row = await syncDb().selectFrom('subscriptions').where('provider_id', '=', id).select(['id']).executeTakeFirst() as { id: number }
         rowId = Number(row.id)
       }
     }
@@ -198,10 +220,10 @@ async function persistSubscription(id: string, input: string | Stripe.Subscripti
       // Another process created the row. Compare against it before notifying handlers.
       if (!isUniqueViolation(error))
         throw error
-      existing = await (db as any).selectFrom('subscriptions').where('provider_id', '=', id).selectAll().executeTakeFirst() as Row | undefined
+      existing = await syncDb().selectFrom('subscriptions').where('provider_id', '=', id).selectAll().executeTakeFirst() as Row | undefined
       if (!existing)
         throw error
-      await (db as any).updateTable('subscriptions').set(values).where('id', '=', existing.id).execute()
+      await syncDb().updateTable('subscriptions').set(values).where('id', '=', existing.id).execute()
       rowId = Number(existing.id)
     }
   }
@@ -236,9 +258,16 @@ async function persistSubscription(id: string, input: string | Stripe.Subscripti
   return { synced, subscription }
 }
 
+interface StripeSubscriptionEventObject {
+  id?: unknown
+  mode?: unknown
+  subscription?: string | { id?: string | null } | null
+  parent?: { subscription_details?: { subscription?: string | { id?: string | null } | null } }
+}
+
 /** The subscription a webhook event is about, if any. */
 export function subscriptionIdOfEvent(event: Stripe.Event): string | null {
-  const object = event.data?.object as unknown as Record<string, any> | undefined
+  const object = event.data?.object as unknown as StripeSubscriptionEventObject | undefined
   if (!object)
     return null
   if (event.type.startsWith('customer.subscription.'))
@@ -287,7 +316,7 @@ export interface ReconcileResult {
  * the repair for webhooks that never arrived. Schedule it daily.
  */
 export async function reconcileStripeSubscriptions(options: { sinceDays?: number } = {}): Promise<ReconcileResult> {
-  const rows = await (db as any).selectFrom('subscriptions')
+  const rows = await syncDb().selectFrom('subscriptions')
     .where('provider_type', '=', 'stripe')
     .whereNotIn('provider_status', [...FINAL_SUBSCRIPTION_STATUSES])
     .select(['provider_id'])
@@ -320,7 +349,7 @@ export async function reconcileStripeSubscriptions(options: { sinceDays?: number
     if (pending.length === 0) return
     const batch = pending.splice(0, pending.length)
     const ids = batch.map(sub => sub.id)
-    const knownRows = await (db as any)
+    const knownRows = await syncDb()
       .selectFrom('subscriptions')
       .whereIn('provider_id', ids)
       .select(['provider_id'])

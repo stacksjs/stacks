@@ -123,6 +123,21 @@ const LEDGER_TABLE = 'payment_usage_reports'
 const PENDING_METER = -1
 const PENDING_INVOICE = -2
 
+interface UsageLedgerQueryLike {
+  where: (col: string, op: string, val: unknown) => UsageLedgerQueryLike
+  select: (cols: string[]) => UsageLedgerQueryLike
+  values: (row: Record<string, unknown>) => UsageLedgerQueryLike
+  set: (row: Record<string, unknown>) => UsageLedgerQueryLike
+  execute: () => Promise<unknown>
+  executeTakeFirst: () => Promise<{ quantity?: unknown } | undefined>
+}
+
+interface UsageLedgerDbLike {
+  selectFrom: (table: string) => UsageLedgerQueryLike
+  insertInto: (table: string) => UsageLedgerQueryLike
+  updateTable: (table: string) => UsageLedgerQueryLike
+}
+
 /** A ledger in the app's database (`payment_usage_reports`, created on first use). */
 export function databaseUsageReportLedger(): UsageReportLedger {
   let ready: Promise<void> | undefined
@@ -133,12 +148,14 @@ export function databaseUsageReportLedger(): UsageReportLedger {
     throw error
   })
   async function readQuantity(id: string): Promise<number | undefined> {
-    const row = await (db.primary as any).selectFrom(LEDGER_TABLE).where('id', '=', id).select(['quantity']).executeTakeFirst()
+    const primaryDb = db.primary as unknown as UsageLedgerDbLike
+    const row = await primaryDb.selectFrom(LEDGER_TABLE).where('id', '=', id).select(['quantity']).executeTakeFirst()
     return row ? Number(row.quantity) : undefined
   }
   async function insert(id: string, quantity: number): Promise<number> {
     try {
-      await (db as any).insertInto(LEDGER_TABLE).values({ id, quantity, reported_at: new Date().toISOString() }).execute()
+      const ledgerDb = db as unknown as UsageLedgerDbLike
+      await ledgerDb.insertInto(LEDGER_TABLE).values({ id, quantity, reported_at: new Date().toISOString() }).execute()
       return quantity
     }
     catch (error) {
@@ -168,7 +185,8 @@ export function databaseUsageReportLedger(): UsageReportLedger {
       await ensure()
       if (!Number.isSafeInteger(quantity) || quantity < 0)
         throw new RangeError('[payments] Reported usage must be a non-negative safe integer.')
-      const changed = await (db as any).updateTable(LEDGER_TABLE).set({ quantity, reported_at: new Date().toISOString() })
+      const ledgerDb = db as unknown as UsageLedgerDbLike
+      const changed = await ledgerDb.updateTable(LEDGER_TABLE).set({ quantity, reported_at: new Date().toISOString() })
         .where('id', '=', id).where('quantity', '<', 0).execute()
       // Preserve direct ledger.add() calls made without a prior reservation.
       if (!changed && await insert(id, quantity) < 0)

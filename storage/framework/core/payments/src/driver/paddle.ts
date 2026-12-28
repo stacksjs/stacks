@@ -749,9 +749,17 @@ export class PaddleDriver implements PaymentDriver {
     if (!matches)
       throw new WebhookSignatureError('paddle', 'it is signed with another key')
 
-    let notification: { event_id: string, event_type: string, data: Record<string, any> }
+    interface PaddleWebhookData {
+      id?: unknown
+      currency_code?: string
+      custom_data?: { reference?: unknown }
+      details?: { totals?: { grand_total?: string | number, currency_code?: string } }
+      payments?: Array<{ error_code?: string | null }>
+      [key: string]: unknown
+    }
+    let notification: { event_id: string, event_type: string, data: PaddleWebhookData }
     try {
-      notification = JSON.parse(request.payload)
+      notification = JSON.parse(request.payload) as { event_id: string, event_type: string, data: PaddleWebhookData }
     }
     catch {
       throw new WebhookSignatureError('paddle', 'the body is not JSON')
@@ -759,7 +767,18 @@ export class PaddleDriver implements PaymentDriver {
     return [this.translate(notification)]
   }
 
-  private translate(notification: { event_id: string, event_type: string, data: Record<string, any> }): PaymentEvent {
+  private translate(notification: {
+    event_id: string
+    event_type: string
+    data: {
+      id?: unknown
+      currency_code?: string
+      custom_data?: { reference?: unknown }
+      details?: { totals?: { grand_total?: string | number, currency_code?: string } }
+      payments?: Array<{ error_code?: string | null }>
+      [key: string]: unknown
+    }
+  }): PaymentEvent {
     const data = notification.data ?? {}
     const base = {
       provider: this.name,
@@ -790,7 +809,7 @@ export class PaddleDriver implements PaymentDriver {
     }
 
     if (notification.event_type === 'adjustment.created' || notification.event_type === 'adjustment.updated') {
-      const adjustment = data as PaddleAdjustment
+      const adjustment = data as unknown as PaddleAdjustment
       const settled = adjustment.action === 'refund' && (adjustment.status === 'approved' || adjustment.status === 'rejected')
       const currency = adjustment.totals?.currency_code ?? adjustment.currency_code
       return {

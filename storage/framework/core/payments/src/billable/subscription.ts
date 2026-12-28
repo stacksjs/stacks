@@ -449,7 +449,7 @@ export const manageSubscription: SubscriptionManager = (() => {
     return subscription as unknown as SubscriptionsTable | undefined
   }
 
-  function removeNullValues<T extends Record<string, any>>(obj: T): Partial<T> {
+  function removeNullValues<T extends object>(obj: T): Partial<T> {
     return Object.fromEntries(
       Object.entries(obj).filter(([_, value]) => value != null), // Filters out both `null` and `undefined`
     ) as Partial<T>

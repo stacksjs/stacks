@@ -572,9 +572,9 @@ export class LemonSqueezyDriver implements PaymentDriver {
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected))
       throw new WebhookSignatureError('lemonsqueezy', 'it is signed with another secret')
 
-    let notification: { meta?: { event_name?: string, custom_data?: Record<string, unknown> | null }, data?: Resource<Record<string, any>> }
+    let notification: { meta?: { event_name?: string, custom_data?: Record<string, unknown> | null }, data?: Resource<Record<string, unknown>> }
     try {
-      notification = JSON.parse(request.payload)
+      notification = JSON.parse(request.payload) as { meta?: { event_name?: string, custom_data?: Record<string, unknown> | null }, data?: Resource<Record<string, unknown>> }
     }
     catch {
       throw new WebhookSignatureError('lemonsqueezy', 'the body is not JSON')
@@ -586,7 +586,7 @@ export class LemonSqueezyDriver implements PaymentDriver {
     return [this.translate(id, notification)]
   }
 
-  private translate(id: string, notification: { meta?: { event_name?: string, custom_data?: Record<string, unknown> | null }, data?: Resource<Record<string, any>> }): PaymentEvent {
+  private translate(id: string, notification: { meta?: { event_name?: string, custom_data?: Record<string, unknown> | null }, data?: Resource<Record<string, unknown>> }): PaymentEvent {
     const name = notification.meta?.event_name ?? ''
     const data = notification.data
     const attributes = data?.attributes ?? {}
