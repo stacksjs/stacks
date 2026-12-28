@@ -663,6 +663,7 @@ export const actions = {
   'Actions/Dashboard/Models/model-row-writes': '../defaults/app/Actions/Dashboard/Models/model-row-writes.ts',
   'Actions/Dashboard/Models/model-second-factor': '../defaults/app/Actions/Dashboard/Models/model-second-factor.ts',
   'Actions/Dashboard/Models/model-switches': '../defaults/app/Actions/Dashboard/Models/model-switches.ts',
+  'Actions/Dashboard/Models/model-types': '../defaults/app/Actions/Dashboard/Models/model-types.ts',
   'Actions/Dashboard/Models/model-upload': '../defaults/app/Actions/Dashboard/Models/model-upload.ts',
   'Actions/Dashboard/Models/model-write': '../defaults/app/Actions/Dashboard/Models/model-write.ts',
   'Actions/Dashboard/Notifications/NotificationDeliveryHistoryAction': '../defaults/app/Actions/Dashboard/Notifications/NotificationDeliveryHistoryAction.ts',
