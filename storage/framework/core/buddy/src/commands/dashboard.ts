@@ -103,10 +103,11 @@ export function dashboard(buddy: CLI): void {
     .command('admin:setup', 'Create the first administrator of a deployed admin panel')
     .alias('dashboard:setup')
     .option('--email <address>', 'Grant the role to an existing account')
-    .option('--url <origin>', 'Public admin panel origin (defaults to DASHBOARD_URL or the dashboard subdomain of APP_URL)')
+    .option('--url <origin>', 'Public admin panel origin (defaults to DASHBOARD_URL, dashboard.deploy.domain or the dashboard subdomain of APP_URL)')
     .action(async (options: { email?: string, url?: string }) => {
       const { grantDashboardAdministrator, issueDashboardSetupToken } = await import('@stacksjs/auth/dashboard-setup')
       const { HttpError } = await import('@stacksjs/error-handling')
+
       if (options.email !== undefined) {
         try {
           await grantDashboardAdministrator(options.email)
@@ -122,17 +123,20 @@ export function dashboard(buddy: CLI): void {
       const { resolveDashboardDomain } = await import('@stacksjs/actions/dev/dashboard-proxy')
       await overridesReady
       const domain = resolveDashboardDomain(config.app?.url ?? '')
-      const origin = options.url || process.env.DASHBOARD_URL || (domain ? `https://${domain}` : '')
+      const deployed = config.dashboard?.deploy?.domain
+      const origin = options.url || process.env.DASHBOARD_URL || (deployed ? `https://${deployed}` : '') || (domain ? `https://${domain}` : '')
       if (!origin)
         fail('Set DASHBOARD_URL or pass --url with the deployed admin panel origin.')
 
       let link: URL
+
       try {
         link = new URL('/setup', dashboardSetupOrigin(origin))
       }
       catch {
         fail('Use an HTTPS admin panel origin, or an HTTP loopback origin for local testing.')
       }
+
       try {
         // A fragment stays in the browser. The setup page sends it in a POST
         // body so gateways, referrers, and HTTP access logs never carry it.
@@ -153,5 +157,6 @@ function dashboardSetupOrigin(value: string): URL {
     || (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback))) {
     throw new Error('Use an HTTPS dashboard origin, or an HTTP loopback origin for local testing.')
   }
+
   return url
 }

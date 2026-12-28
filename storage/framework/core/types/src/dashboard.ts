@@ -60,6 +60,75 @@ export interface DashboardNavItemOption {
   expanded?: boolean
 }
 
+/** One page of a panel made of listed pages (`dashboard.pages`). */
+export interface DashboardPageOption {
+  /** The page's path: `/models/inquiry`, `/content/blog`. */
+  href: string
+  /** What the sidebar and the home page call it. Defaults to the model's or the built-in row's name. */
+  label?: string
+  /** Translation key for the label. The literal label is the fallback. */
+  labelKey?: string
+  /** A full iconify class (`i-hugeicons-mail-01`) or a short sidebar icon name. */
+  icon?: string
+  /** Who sees the row, matching the per-model `dashboard.roles` metadata. */
+  roles?: string[]
+}
+
+/** The colors of one appearance of a panel theme: six-digit hex, every one required. */
+export type DashboardThemePalette = Record<
+  'window' | 'canvas' | 'surface' | 'surfaceMuted' | 'text' | 'muted' | 'border'
+  | 'accent' | 'accentFill' | 'accentText' | 'heroStart' | 'heroEnd' | 'heroText',
+  string
+>
+
+/** A panel theme, in the shape Settings exports one (docs/dashboard/themes.md). */
+export interface DashboardThemeOptions {
+  version: 1
+  /** Lowercase words joined by hyphens: `acme`. */
+  id: string
+  name: string
+  description?: string
+  layout: 'flush' | 'inset'
+  navigation: 'plain' | 'tiles' | 'sections'
+  overview?: 'panel' | 'immersive'
+  /** Corner radius in pixels, 0 to 24. */
+  radius: number
+  light: DashboardThemePalette
+  dark: DashboardThemePalette
+}
+
+/** The app's own look on its admin panel (`dashboard.brand`). */
+export interface DashboardBrandOptions {
+  /** Used in page titles and wherever there is no logo. Defaults to the app's name. */
+  name?: string
+  /** An image in `public/`, for light surfaces: `/images/logo.svg`. */
+  logo?: string
+  /** The same for dark surfaces. Defaults to `logo`. */
+  logoDark?: string
+  /**
+   * The panel's colors until a person picks others in Settings. Design one
+   * there, export it, and paste the JSON here.
+   */
+  theme?: DashboardThemeOptions
+}
+
+/** Where `buddy deploy` publishes the admin panel (`dashboard.deploy`). */
+export interface DashboardDeployOptions {
+  /** The panel's own hostname: `admin.example.com`. */
+  domain: string
+  /** The port the panel listens on. Must be free on the server. */
+  port: number
+  /** The port of the API process that serves the panel, on loopback only. */
+  apiPort: number
+  /** Memory limits of the panel's process. Default `256M` and `512M`. */
+  memoryHigh?: string
+  memoryMax?: string
+  /** Memory limits of its API process. Default `192M` and `384M`. */
+  api?: { memoryHigh?: string, memoryMax?: string }
+  /** Extra environment for both processes. */
+  env?: Record<string, string>
+}
+
 export interface DashboardOptions {
   /**
    * Top-level feature gate. When `false` or missing, the entire admin SPA +
@@ -121,6 +190,28 @@ export interface DashboardOptions {
     titleKey?: string
     items: DashboardNavItemOption[]
   }>
+  /**
+   * The pages this panel is made of, in sidebar order.
+   *
+   * ```ts
+   * pages: ['/models/inquiry', '/content/blog', { href: '/data/subscribers', label: 'Mailing list' }]
+   * ```
+   *
+   * With a list, the panel is those pages, a home page about them and the
+   * viewer's own account. No other built-in page is shown or served, and the
+   * model API answers for the listed models only. `sections` is not read: a
+   * listed page is wanted whatever its section says. Without a list, the panel
+   * is every built-in page its features and `sections` allow.
+   */
+  pages?: Array<string | DashboardPageOption>
+  /** The app's name and logo on the panel. The framework's own look when unset. */
+  brand?: DashboardBrandOptions
+  /**
+   * Publish the panel with the app. `buddy deploy` then runs it and its API
+   * beside the public site, on the site's database and environment, at an
+   * address of its own. Nothing about it goes in `config/cloud.ts`.
+   */
+  deploy?: DashboardDeployOptions
   /**
    * Built-in dashboard sections and their pages. Set `enabled: false` to hide
    * the section and stop serving its bundled views. Content, Commerce, and
@@ -613,6 +704,12 @@ export interface DashboardModelOptions {
    * Override the display name in the sidebar. Defaults to the model name.
    */
   label?: string
+  /**
+   * What one record is called, where the class name is not what its readers
+   * say: `label: 'Inquiries', singular: 'Inquiry'` on a `Lead`. Buttons,
+   * headings and confirmations use it.
+   */
+  singular?: string
 
   /**
    * Pin this model in Data above the collapsed More models group. A number orders the highlighted set;
