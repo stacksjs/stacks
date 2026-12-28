@@ -122,6 +122,12 @@ const INITIALISMS: ReadonlySet<string> = new Set([
   'seo', 'sku', 'sms', 'ssl', 'tls', 'uri', 'url', 'utm', 'uuid', 'vat',
 ])
 
+/** What one record of a model is called: the model's own word (`dashboard.singular`), else its class name in words. */
+export function modelSingular(Model: { dashboard?: { singular?: unknown } } | null | undefined, modelName: string): string {
+  const own = Model?.dashboard?.singular
+  return typeof own === 'string' && own.trim() ? own.trim() : humanizeIdentifier(modelName)
+}
+
 /**
  * A model, attribute or column name as a person reads it: `SocialPost` is
  * "Social Post", `imageUrl` and `image_url` are both "Image URL", `userIds`
@@ -144,6 +150,7 @@ export function humanizeIdentifier(name: string): string {
         return lower.toUpperCase()
       if (lower.endsWith('s') && INITIALISMS.has(lower.slice(0, -1)))
         return `${lower.slice(0, -1).toUpperCase()}s`
+
       return word.charAt(0).toUpperCase() + word.slice(1)
     })
     .join(' ')
@@ -163,6 +170,7 @@ function defaultColumnLabel(column: string): string {
   // Two-Factor (stacksjs/stacks#3601).
   if (column === 'two_factor_enabled')
     return 'Authenticator App'
+
   const label = humanize(column)
   return /_(?:at|on)$/.test(column) ? label.replace(/\s+(?:At|On)$/, '') : label
 }
@@ -209,10 +217,12 @@ export function modelSchemaColumns(Model: DashboardModelLike | null | undefined)
   const traits = Model?.traits ?? {}
   if (traits.useUuid)
     add('uuid')
+
   if ((traits.useTimestamps ?? traits.timestampable) !== false) {
     add('created_at')
     add('updated_at')
   }
+
   if (traits.useSoftDeletes ?? traits.softDeletable)
     add('deleted_at')
 
@@ -236,9 +246,11 @@ export function modelListColumns(Model: DashboardModelLike | null | undefined, a
   const relations = belongsToRelations(Model)
   const columns: string[] = []
   const unknown: string[] = []
+
   for (const name of names) {
     if (typeof name !== 'string' || !name.trim())
       continue
+
     const column = snakeCase(name.trim())
     const relation = relations.find(candidate => candidate.column === `${column}_id` || snakeCase(candidate.model) === column)
     const resolved = available.includes(column) ? column : relation && available.includes(relation.column) ? relation.column : null
@@ -247,6 +259,7 @@ export function modelListColumns(Model: DashboardModelLike | null | undefined, a
     else if (!columns.includes(resolved))
       columns.push(resolved)
   }
+
   return columns.length > 0 ? { columns, unknown, declared: true } : { columns: available, unknown, declared: false }
 }
 
@@ -270,13 +283,16 @@ function isProtectedField(name: string): boolean {
  */
 export function uncollectableRequiredFields(Model: DashboardModelLike | null | undefined): string[] {
   const names: string[] = []
+
   for (const [name, definition] of Object.entries(Model?.attributes ?? {})) {
     if (!definition?.fillable || definition.default !== undefined)
       continue
+
     const required = definition.required === true || definition.validation?.rule?.isRequired === true
     if (required && (definition.hidden || isProtectedField(name)))
       names.push(name)
   }
+
   return names
 }
 
@@ -345,11 +361,14 @@ export function duplicateFieldErrors(Model: DashboardModelLike | null | undefine
   const combination = duplicateIndexErrors(Model, columns, error)
   if (Object.keys(combination).length > 0)
     return combination
+
   const errors: Record<string, string[]> = {}
+
   for (const [name, definition] of Object.entries(Model?.attributes ?? {})) {
     if (definition?.unique === true && columns.includes(snakeCase(name)))
       errors[name] = [`${modelColumnLabel(Model, name)} is already in use.`]
   }
+
   return errors
 }
 
@@ -368,17 +387,22 @@ function duplicateIndexErrors(Model: DashboardModelLike | null | undefined, colu
   const said = sqlErrorText(error)
   if (!said)
     return {}
+
   const relations = belongsToRelations(Model)
+
   for (const index of (Model?.indexes ?? []) as Array<{ name?: unknown, columns?: unknown, unique?: unknown }>) {
     if (index?.unique !== true || !Array.isArray(index.columns) || index.columns.length < 2)
       continue
+
     const indexColumns = index.columns.map(column => snakeCase(String(column)))
     if (!indexColumns.every(column => columns.includes(column)))
       continue
+
     const named = (typeof index.name === 'string' && said.includes(index.name))
       || indexColumns.every(column => new RegExp(`(^|[^a-z0-9])${column}([^a-z0-9]|$)`, 'i').test(said))
     if (!named)
       continue
+
     const attributes = Object.keys((Model?.attributes ?? {}) as Record<string, unknown>)
     const fields = indexColumns.map(column => relations.find(relation => relation.column === column)?.field
       ?? attributes.find(name => snakeCase(name) === column) ?? column)
@@ -390,6 +414,7 @@ function duplicateIndexErrors(Model: DashboardModelLike | null | undefined, colu
     // repeating it on each column of the pair would say it twice.
     return { [fields[0]!]: [`That ${labels.join(' and ')} combination is already in use.`] }
   }
+
   return {}
 }
 
@@ -437,6 +462,7 @@ export function modelFieldType(name: string, definition: DashboardModelAttribute
     return 'longtext'
   if (name.toLowerCase().includes('email'))
     return 'email'
+
   return 'text'
 }
 
@@ -448,6 +474,7 @@ export function modelCreateFields(Model: DashboardModelLike | null | undefined):
   for (const [name, definition] of Object.entries(attributes)) {
     if (!definition?.fillable || definition.hidden || isProtectedField(name))
       continue
+
     const rule = definition.validation?.rule
     const options = Array.isArray(rule?.allowedValues) ? rule.allowedValues.map(String) : []
     const override = overrides[snakeCase(name)]
@@ -474,9 +501,11 @@ export function modelCreateFields(Model: DashboardModelLike | null | undefined):
   for (const relation of belongsToRelations(Model)) {
     if (isProtectedField(relation.field))
       continue
+
     const declaredAttribute = attributes[relation.field] ?? attributes[relation.column]
     if (declaredAttribute && (!declaredAttribute.fillable || declaredAttribute.hidden))
       continue
+
     const help = overrides[relation.column]?.help
     const asRelation = {
       type: 'relation' as const,
@@ -485,10 +514,12 @@ export function modelCreateFields(Model: DashboardModelLike | null | undefined):
       ...(help ? { help } : {}),
     }
     const declared = fields.find(field => field.name === relation.field || field.name === relation.column)
+
     if (declared) {
       Object.assign(declared, asRelation, { name: relation.field, options: [] })
       continue
     }
+
     fields.push({ name: relation.field, required: false, defaultValue: '', options: [], ...asRelation })
   }
 
@@ -512,12 +543,15 @@ export function modelFieldProblems(Model: DashboardModelLike | null | undefined,
   // a column the definition does not list (`email_verified_at`).
   const columns = new Set([...modelSchemaColumns(Model), ...tableColumns])
   const attributes = Object.fromEntries(Object.entries((Model?.attributes ?? {}) as Record<string, any>).map(([name, definition]) => [snakeCase(name), [name, definition] as const]))
+
   for (const [column, override] of Object.entries(fields)) {
     const called = `'${override.declared}'`
+
     if (!columns.has(column)) {
       found.push(`${called} is not a field of the model`)
       continue
     }
+
     if (override.input) {
       const attribute = attributes[column]
       const derived = attribute ? modelFieldType(attribute[0], attribute[1]) : null
@@ -528,10 +562,12 @@ export function modelFieldProblems(Model: DashboardModelLike | null | undefined,
       else if (!TEXT_KINDS.has(derived))
         found.push(`${called} asks for the '${override.input}' input, but it is not a field of text (it is asked for as ${derived})`)
     }
+
     const currency = override.display?.currencyColumn
     if (currency && !columns.has(currency))
       found.push(`${called} names '${currency}' as its currency field, which the model does not have`)
   }
+
   return found
 }
 
@@ -544,10 +580,12 @@ export function modelWritableColumns(Model: DashboardModelLike | null | undefine
 export function isModelDate(value: unknown, withTime = false): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:$|[T ])/i.test(value))
     return false
+
   const day = value.slice(0, 10)
   const date = new Date(day)
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day)
     return false
+
   return withTime ? Number.isFinite(Date.parse(value)) : value === day
 }
 
@@ -559,13 +597,16 @@ function storedMoment(date: Date): string {
 function normalizeModelValue(type: ModelCreateField['type'], value: unknown, rule?: DashboardValidationRule): unknown {
   if (type === 'relation')
     return value === '' || value == null ? null : parseRowId(value) ?? value
+
   if (type === 'number') {
     if (value === '' || value === null || value === undefined)
       return null
+
     return typeof value === 'string' && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim())
       ? Number(value)
       : value
   }
+
   if (type === 'boolean') {
     if (value === '' || value === null || value === undefined)
       return null
@@ -573,8 +614,10 @@ function normalizeModelValue(type: ModelCreateField['type'], value: unknown, rul
       return true
     if (value === false || value === 0 || value === '0' || value === 'false' || value === 'off')
       return false
+
     return value
   }
+
   if (type === 'datetime' && typeof value === 'string' && value.trim()) {
     // The form sends the instant with its offset, so the visitor's zone is
     // already accounted for. Stored the way the framework writes every other
@@ -583,23 +626,28 @@ function normalizeModelValue(type: ModelCreateField['type'], value: unknown, rul
     const moment = new Date(value)
     if (Number.isNaN(moment.getTime()))
       return value
+
     return rule?.name === 'timestampTz' ? moment.toISOString() : storedMoment(moment)
   }
+
   if (type === 'json' && value !== null && value !== undefined && typeof value !== 'string') {
     // An API caller may send the value itself; the rule and the column take text.
     return JSON.stringify(value)
   }
+
   return value
 }
 
 export function isSafeUploadUrl(value: unknown): boolean {
   if (typeof value !== 'string')
     return false
+
   const trimmed = value.trim()
   if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed))
     return false
   if (trimmed.startsWith('/'))
     return !trimmed.startsWith('//') && !trimmed.includes('\\')
+
   try {
     const parsed = new URL(trimmed)
     return parsed.protocol === 'http:' || parsed.protocol === 'https:'
@@ -612,13 +660,16 @@ export function isSafeUploadUrl(value: unknown): boolean {
 function normalizeValidationValue(rule: DashboardValidationRule | undefined, value: unknown): unknown {
   if (typeof value !== 'string')
     return value
+
   if (rule?.name === 'date') {
     return new Date(value)
   }
+
   if (rule?.name === 'datetime') {
     const parsed = new Date(value)
     return Number.isNaN(parsed.getTime()) ? value : parsed
   }
+
   return value
 }
 
@@ -642,6 +693,7 @@ export function prepareModelFields(
     const column = snakeCase(field.name)
     const hasAttribute = Object.prototype.hasOwnProperty.call(body, field.name)
     const hasColumn = Object.prototype.hasOwnProperty.call(body, column)
+
     if (!hasAttribute && !hasColumn) {
       if (!partial && field.required)
         errors[field.name] = [`${field.label} is required.`]
@@ -655,10 +707,12 @@ export function prepareModelFields(
     const value = keyedByString
       ? (rawValue === '' || rawValue === null || rawValue === undefined ? null : parseStringKey(rawValue) ?? rawValue)
       : normalizeModelValue(field.type, rawValue, definition?.validation?.rule)
+
     if ((value === '' || value === null || value === undefined) && field.required) {
       errors[field.name] = [`${field.label} is required.`]
       continue
     }
+
     if ((value === '' || value === null || value === undefined) && !field.required) {
       if (partial) {
         data[field.name] = value === '' && definition?.nullable === false ? '' : null
@@ -700,6 +754,7 @@ export function prepareModelFields(
     const validLink = keyedByString
       ? rowKeyShape(value) !== null
       : typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+
     if (field.type === 'relation' && !validLink) {
       errors[field.name] = [`${field.label} must be chosen from the list.`]
       continue
@@ -711,8 +766,10 @@ export function prepareModelFields(
     }
 
     const rule = definition?.validation?.rule
+
     if (rule && typeof rule.validate === 'function') {
       const result = rule.validate(normalizeValidationValue(rule, value))
+
       if (!result?.valid && Array.isArray(result?.errors)) {
         errors[field.name] = result.errors.map(error =>
           (error?.code ? definition?.validation?.message?.[error.code] : undefined) ?? error?.message ?? 'Invalid value.',
@@ -738,6 +795,7 @@ export async function resolveWritableModel(slug: string, operation?: ModelWriteO
 
   const modelName = slugToPascal(slug)
   let Model: DashboardModelLike | null
+
   try {
     Model = await resolveDashboardModel(modelName) as DashboardModelLike | null
   }
@@ -747,13 +805,16 @@ export async function resolveWritableModel(slug: string, operation?: ModelWriteO
       status: 500,
     }
   }
+
   if (!Model || typeof Model.find !== 'function')
     return { error: `No ORM model named ${modelName}. Rows from tables without a model are read-only.`, status: 404 }
+
   if (operation) {
     if (!modelDashboardWrites(Model).includes(operation)) {
       const verb = { store: 'created', update: 'edited', destroy: 'deleted' }[operation]
       return { error: `${modelName} records cannot be ${verb} from the dashboard: the model allows it in neither \`dashboard.writes\` nor its \`useApi\` routes.`, status: 405 }
     }
+
     if (operation === 'store') {
       const missing = uncollectableRequiredFields(Model)
       if (missing.length > 0) {
@@ -764,6 +825,7 @@ export async function resolveWritableModel(slug: string, operation?: ModelWriteO
       }
     }
   }
+
   return { Model: Model as WritableDashboardModel, modelName }
 }
 
@@ -786,6 +848,7 @@ export function modelRowKey(Model: DashboardModelLike | null | undefined): strin
 export function parseRowKey(Model: DashboardModelLike | null | undefined, raw: unknown): RowKey | null {
   if (Model?.autoIncrement !== false)
     return parseRowId(raw)
+
   return parseStringKey(raw)
 }
 
@@ -800,11 +863,13 @@ function parseStringKey(raw: unknown): string | null {
  */
 export async function stringKeyedRelations(Model: DashboardModelLike | null | undefined): Promise<Set<string>> {
   const keyed = new Set<string>()
+
   for (const relation of belongsToRelations(Model)) {
     const Related = await resolveDashboardModel(relation.model).catch(() => null)
     if (Related?.autoIncrement === false)
       keyed.add(relation.field)
   }
+
   return keyed
 }
 
@@ -816,15 +881,18 @@ export async function stringKeyedRelations(Model: DashboardModelLike | null | un
 export function rowKeyShape(raw: unknown): RowKey | null {
   if (typeof raw === 'number')
     return Number.isSafeInteger(raw) && raw > 0 ? raw : null
+
   return typeof raw === 'string' && raw.length > 0 && raw.length <= 512 ? raw : null
 }
 
 export function parseRowId(raw: unknown): number | null {
   if (typeof raw !== 'string' && typeof raw !== 'number')
     return null
+
   const text = String(raw)
   if (!/^[1-9]\d*$/.test(text))
     return null
+
   const id = Number(text)
   return Number.isSafeInteger(id) && id > 0 ? id : null
 }

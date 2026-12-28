@@ -3,6 +3,9 @@
 import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
 
 export const dashboardLinkAvailable = dashboardPageVisibility()
+/** The project's settings where the panel has them, else the viewer's own. */
+export const settingsHref = dashboardLinkAvailable('/settings') ? '/settings' : '/settings/account'
+defineClientPayload({ settingsHref })
 </script>
 
 <script client>
@@ -25,8 +28,8 @@ const roleLabel = derived(() => {
 })
 
 function openSettings(): void {
-  if (!openDashboardSettings('/settings'))
-    navigate('/settings')
+  if (!openDashboardSettings(settingsHref))
+    navigate(settingsHref)
 }
 
 async function handleSignOut(): Promise<void> {

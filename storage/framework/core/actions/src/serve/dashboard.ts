@@ -48,6 +48,7 @@ import { log } from '@stacksjs/logging'
 import { projectPath, publicPath } from '@stacksjs/path'
 import { dashboardAssetRoutes, dashboardRenderOptions } from '../dashboard-assets'
 import { prepareDashboardLocale } from '../dashboard-locale'
+import { writeDashboardManifest } from '../dashboard-manifest'
 import { seedCsrfPageResponse } from '../dev/csrf'
 import { resolveComponentsLibraryRoot, resolveDefaultsRoot } from '../dev/defaults-resources'
 import { decideDashboardAccess } from './dashboard-gate'
@@ -83,6 +84,7 @@ function readCookie(header: string | null, name: string): string | undefined {
     const eq = raw.indexOf('=')
     if (eq < 1)
       continue
+
     if (raw.slice(0, eq) === name) {
       try {
         return decodeURIComponent(raw.slice(eq + 1))
@@ -130,9 +132,18 @@ const viewSecurityRules = resolveViewSecurityRules(config.server?.security, conf
 
 installRequestScope()
 const dashboardLocale = await prepareDashboardLocale(config.dashboard?.i18n)
+const { brandDashboardTitle } = await import(join(defaultsRoot, 'resources/functions/dashboard/brand.ts'))
 const { dashboardViewExclusions, readDashboardPageAvailability } = await import(
   join(defaultsRoot, 'resources/functions/dashboard/page-availability.ts')
 )
+
+try {
+  await writeDashboardManifest()
+}
+catch (error) {
+  // The pages work without it. The sidebar then names no model of the app's.
+  log.error(`[dashboard] Could not list the app's models: ${error instanceof Error ? error.message : String(error)}`)
+}
 
 const isProduction = (process.env.NODE_ENV || '').toLowerCase() === 'production'
   || (isDeployedEnvironment() && !isDeveloperEnvironment())
@@ -181,6 +192,7 @@ const server = await serve({
   routes: dashboardAssetRoutes(defaultsRoot, projectPath(), async (request) => {
     const token = readCookie(request.headers.get('cookie'), authCookie)
     if (!token) return undefined
+
     const user = await Auth.getUserFromToken(token)
     const id = Number(user?.id)
     return Number.isSafeInteger(id) && id > 0 ? id : undefined
@@ -260,6 +272,7 @@ const server = await serve({
           catch (error) {
             if (req.signal.aborted)
               return new Response(null, { status: 499 })
+
             log.error(`API proxy to ${apiBase} failed: ${(error as Error).message}`)
             return new Response('Bad Gateway', { status: 502 })
           }
@@ -328,15 +341,20 @@ const server = await serve({
     const secured = applyViewSecurityHeaders(req, res, viewSecurityRules) ?? res
     const seeded = await seedCsrfPageResponse(req, secured) ?? secured
     const contentType = seeded.headers.get('content-type')?.toLowerCase() ?? ''
-    if (contentType.startsWith('text/html') && !seeded.headers.has('cache-control')) {
+
+    if (contentType.startsWith('text/html')) {
       const headers = new Headers(seeded.headers)
-      headers.set('cache-control', 'private, no-store')
-      return new Response(seeded.body, {
+      if (!headers.has('cache-control'))
+        headers.set('cache-control', 'private, no-store')
+      // A sign-in page for staff is nothing a search engine should list.
+      headers.set('x-robots-tag', 'noindex, nofollow')
+      return brandDashboardTitle(new Response(seeded.body, {
         status: seeded.status,
         statusText: seeded.statusText,
         headers,
-      })
+      }))
     }
+
     return seeded
   }),
 })

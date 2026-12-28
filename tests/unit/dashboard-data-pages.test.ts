@@ -36,7 +36,7 @@ describe('a page hosts the model\'s list', () => {
   it('the list can be told which model, what the page is called and where it lives', () => {
     expect(list).toContain('const hostedModel = useReactiveProp(\'model\', \'\')')
     expect(list).toContain('const slug = derived(() => hostedModel() || navigation.urlSegment(-1) || \'\')')
-    expect(list).toContain('const title = derived(() => heading() || modelName())')
+    expect(list).toContain('const title = derived(() => heading() || listLabel() || modelName())')
     expect(list).toContain('return description() || `${recordLabel()} in the ${tableName()} table`')
     expect(hosted).toContain(':model="recordsPage().model"')
     expect(hosted).toContain(':heading="recordsPage().title"')
@@ -217,7 +217,7 @@ describe('while a page is being asked for', () => {
       expect(read(`${models}/${page}.stx`)).toContain('const modelName = derived(() => record()?.modelName || modelNameFromSlug(slug()))')
     expect(read(`${models}/ModelRecordCreate.stx`)).toContain('const modelName = derived(() => form()?.modelName || modelNameFromSlug(slug()))')
     // The list's search box is worded once, from the page's heading.
-    expect(script).toContain('const searchPlaceholder = derived(() => `Search ${(heading() || modelName() || \'records\').toLowerCase()}`)')
+    expect(script).toContain('const searchPlaceholder = derived(() => `Search ${(heading() || listLabel() || modelName() || \'records\').toLowerCase()}`)')
   })
 })
 

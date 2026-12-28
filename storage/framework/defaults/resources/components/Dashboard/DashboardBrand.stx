@@ -1,0 +1,63 @@
+<script server>
+import { dashboardBrand } from '@stacksjs/defaults/resources/functions/dashboard/brand'
+
+/**
+ * The app's logo, or its name where it gave no logo: at the top of the
+ * sidebar, and above the card on the signed-out pages.
+ */
+export const brand = dashboardBrand()
+</script>
+
+<a
+  href="/"
+  data-dashboard-brand
+  aria-label="{{ brand.name }}"
+>
+  @if(brand.logo)
+    <img
+      data-dashboard-brand-light
+      src="{{ brand.logo }}"
+      alt=""
+    />
+    <img
+      data-dashboard-brand-dark
+      src="{{ brand.logoDark }}"
+      alt=""
+    />
+  @else
+    <span>{{ brand.name }}</span>
+  @endif
+</a>
+
+<style>
+[data-dashboard-brand] {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0.25rem 1rem 0.75rem;
+  color: var(--stx-fg, light-dark(#171717, #fafafa));
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+[data-dashboard-brand] img {
+  width: auto;
+  max-width: 100%;
+  height: 1.25rem;
+}
+[data-dashboard-brand] [data-dashboard-brand-dark],
+.dark [data-dashboard-brand] [data-dashboard-brand-light] {
+  display: none;
+}
+.dark [data-dashboard-brand] [data-dashboard-brand-dark] {
+  display: block;
+}
+[data-dashboard-guest] [data-dashboard-brand] {
+  justify-content: center;
+  padding: 0;
+  font-size: 1.125rem;
+}
+[data-dashboard-guest] [data-dashboard-brand] img {
+  height: 1.75rem;
+}
+</style>

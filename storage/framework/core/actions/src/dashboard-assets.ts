@@ -164,7 +164,8 @@ export function dashboardAssetRoutes(
     const output = result.outputs[0]
     if (!result.success || !output)
       throw new Error('Could not build the dashboard theme bootstrap.')
-    return makeAsset(await output.text())
+    const { installBrandTheme } = await import(join(defaultsRoot, 'resources/functions/dashboard/brand.ts')) as { installBrandTheme: () => string }
+    return makeAsset(installBrandTheme() + await output.text())
   }
 
   function resolveThemeCssStat(): { path: string, key: string } {

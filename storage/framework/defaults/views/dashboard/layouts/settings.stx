@@ -5,7 +5,10 @@ import { resolveSettingsPaneLabels, translatedSettingsPanes } from '@stacksjs/de
 const isDashboardPageAvailable = dashboardPageVisibility()
 export const builtInPanes = translatedSettingsPanes().filter(item => isDashboardPageAvailable(item.href))
 export const settingsPaneLabels = resolveSettingsPaneLabels()
-defineClientPayload({ builtInPanes, settingsPaneLabels })
+export const tourAvailable = isDashboardPageAvailable('/onboarding')
+/** Editing the project's configuration, which a panel of listed pages leaves out unless it lists `/settings`. */
+export const projectSettings = isDashboardPageAvailable('/settings/config')
+defineClientPayload({ builtInPanes, projectSettings, settingsPaneLabels, tourAvailable })
 </script>
 
 @head
@@ -73,6 +76,8 @@ const builtIn = builtInPanes
 const activePath = settingsWindow.activePath
 
 const projectEntries = derived(() => {
+  if (!projectSettings)
+    return []
   const populated = new Set(inventory.files().map(file => sectionForConfig(file.name)))
   return projectConfigSections
     .filter(section => section.id === 'general' || projectConfigHref(section.id) === activePath() || populated.has(section.id))
@@ -83,7 +88,7 @@ const groups = derived(() => [
   { id: 'project', label: 'Project', items: projectEntries().filter(section => section.id !== 'environment-schema') },
   { id: 'environment', label: 'Environment', items: [...builtIn.filter(item => item.group === 'environment'), ...projectEntries().filter(section => section.id === 'environment-schema')] },
   { id: 'dashboard', label: 'Dashboard', items: builtIn.filter(item => item.group === 'dashboard') },
-].map(group => ({ ...group, items: group.items.map(item => ({ detail: '', ...item })) })))
+].filter(group => group.items.length > 0).map(group => ({ ...group, items: group.items.map(item => ({ detail: '', ...item })) })))
 
 const searchResults = derived(() => {
   const terms = query().trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -133,7 +138,10 @@ function attachSettingsPaneListener(): void {
   })
 }
 
-onMount(() => { void inventory.load() })
+onMount(() => {
+  if (projectSettings)
+    void inventory.load()
+})
 useEventListener('craft:ready', () => {
   native.set(isNativeSettingsWindow())
   attachSettingsPaneListener()
@@ -149,7 +157,7 @@ onMount(() => {
   dashboardPreferences.start()
   const onboardingRoute = useRoute()
   effect(() => {
-    if (dashboardPreferences.ready() && needsDashboardOnboarding(dashboardPreferences.onboarding())
+    if (tourAvailable && dashboardPreferences.ready() && needsDashboardOnboarding(dashboardPreferences.onboarding())
       && onboardingRoute.query['dashboard-preview'] !== '1') {
       const next = encodeURIComponent(onboardingRoute.fullPath || '/')
       navigate(`${DASHBOARD_ONBOARDING_PATH}?next=${next}`, { replace: true, reload: true })

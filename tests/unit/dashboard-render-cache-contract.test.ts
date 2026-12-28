@@ -48,6 +48,7 @@ describe('dashboard rendered route cache', () => {
     expect(dashboardDevSource).toContain("storagePath('framework/runtime/dashboard')")
     // Rewriting an unchanged manifest would move its mtime on every boot,
     // which reads as a change and discards every kept page.
-    expect(dashboardDevSource).toContain('writeFileIfChanged(manifestPath,')
+    expect(dashboardDevSource).toContain('await writeDashboardManifest(')
+    expect(readFileSync(join(process.cwd(), 'storage/framework/core/actions/src/dashboard-manifest.ts'), 'utf8')).toContain('writeFileIfChanged(manifestPath,')
   })
 })

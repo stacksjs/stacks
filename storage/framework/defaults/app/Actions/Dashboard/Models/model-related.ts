@@ -24,7 +24,7 @@ import { recordNames } from './model-options'
 import { belongsToRelations, hasRelations, modelLabelColumn, pluralizeLabel, relatedForeignKey } from './model-relations'
 import type { ModelFieldDisplay } from './model-fields'
 import { modelFormFields } from './model-forms'
-import { humanizeIdentifier, type ModelCreateField, modelColumnDisplay, modelColumnLabel, modelListColumns, modelRowKey, modelSchemaColumns, modelWriteCapabilities, type RowKey } from './model-write'
+import { humanizeIdentifier, type ModelCreateField, modelColumnDisplay, modelColumnLabel, modelListColumns, modelRowKey, modelSchemaColumns, modelSingular, modelWriteCapabilities, type RowKey } from './model-write'
 
 /** How many of a panel's records the page shows before "View all". */
 export const RELATED_PREVIEW = 5
@@ -106,6 +106,7 @@ export function relatedSummaryColumns(Related: DashboardModelLike | null | undef
   // The model's own choice of list columns, when it made one: the panel is
   // that list, less the column every row here shares.
   const chosen = modelListColumns(Related, modelSchemaColumns(Related).filter(column => !hidden.has(column)))
+
   if (chosen.declared) {
     const relations = belongsToRelations(Related)
     const attributes = Object.fromEntries(Object.entries((Related?.attributes ?? {}) as Record<string, any>).map(([name, definition]) => [snakeCase(name), definition]))
@@ -113,11 +114,13 @@ export function relatedSummaryColumns(Related: DashboardModelLike | null | undef
       const relation = relations.find(candidate => candidate.column === column)
       if (relation)
         return reachable.has(relation.model) ? named({ key: column, label: humanizeIdentifier(relation.model), type: 'text', relation: relation.model }) : named({ key: column, label: '', type: 'text' })
+
       const allowed = attributes[column]?.validation?.rule?.allowedValues
       if (Array.isArray(allowed) && allowed.length > 0)
         return named({ key: column, label: '', type: 'badge' })
       if (/_(?:at|on)$/.test(column))
         return named({ key: column, label: '', type: 'datetime' })
+
       return named({ key: column, label: '', type: 'text' })
     })
   }
@@ -130,6 +133,7 @@ export function relatedSummaryColumns(Related: DashboardModelLike | null | undef
   for (const relation of belongsToRelations(Related)) {
     if (relation.column === foreignKey || hidden.has(relation.column) || !reachable.has(relation.model))
       continue
+
     columns.push(named({ key: relation.column, label: humanizeIdentifier(relation.model), type: 'text', relation: relation.model }))
   }
 
@@ -144,6 +148,7 @@ export function relatedSummaryColumns(Related: DashboardModelLike | null | undef
     const allowed = definition?.validation?.rule?.allowedValues
     if (!Array.isArray(allowed) || allowed.length === 0 || hidden.has(column) || columns.some(entry => entry.key === column))
       continue
+
     columns.push(named({ key: column, label: '', type: 'badge' }))
   }
 
@@ -170,10 +175,12 @@ export async function relatedPanel(parentName: string, parentId: RowKey, relatio
 
   // Which of the related model's own relations can be named.
   const reachable = new Set<string>()
+
   for (const other of belongsToRelations(Related)) {
     if (other.column !== foreignKey && await resolveDashboardModel(other.model).catch(() => null))
       reachable.add(other.model)
   }
+
   const columns = relatedSummaryColumns(Related, foreignKey, reachable)
   const hidden = hiddenModelColumns(Related)
 
@@ -188,6 +195,7 @@ export async function relatedPanel(parentName: string, parentId: RowKey, relatio
 
   // The records these rows point at, named in one lookup per model.
   const names = new Map<string, Map<string, string>>()
+
   for (const column of columns) {
     if (column.relation)
       names.set(column.key, await recordNames(column.relation, list.map(row => safeGet(row, column.key, null)).filter(id => id !== null) as Array<number | string>))
@@ -195,6 +203,7 @@ export async function relatedPanel(parentName: string, parentId: RowKey, relatio
 
   const rows = list.map((row) => {
     const shown: Record<string, unknown> = { id: safeGet(row, rowKey, 0) }
+
     for (const column of columns) {
       const stored = safeGet(row, column.key, null)
       if (column.key === rowKey)
@@ -208,10 +217,11 @@ export async function relatedPanel(parentName: string, parentId: RowKey, relatio
       if (currency && !hidden.has(currency) && !(currency in shown))
         shown[currency] = safeGet(row, currency, null) ?? ''
     }
+
     return shown
   })
 
-  const label = humanizeIdentifier(relation.model)
+  const label = modelSingular(Related, relation.model)
   const field = belongsToRelations(Related).find(candidate => candidate.column === foreignKey)?.field ?? null
   const capabilities = modelWriteCapabilities(Related)
   const form = modelFormFields(Related, reachable)
@@ -221,10 +231,12 @@ export async function relatedPanel(parentName: string, parentId: RowKey, relatio
   // record is not what a panel on this one is for.
   const fields = canCreate || capabilities.update ? form.filter(entry => entry.name !== field && snakeCase(entry.name) !== foreignKey) : []
   const values: Record<string, Record<string, unknown>> = {}
+
   if (capabilities.update) {
     for (const row of list)
       values[String(safeGet(row, rowKey, ''))] = Object.fromEntries(fields.map(entry => [snakeCase(entry.name), safeGet(row, snakeCase(entry.name), null)]))
   }
+
   return {
     kind: relation.kind,
     model: relation.model,
@@ -259,12 +271,13 @@ export async function relatedPanelMeta(parentName: string, relation: ModelHasRel
     return null
 
   const reachable = new Set<string>()
+
   for (const other of belongsToRelations(Related)) {
     if (other.column !== foreignKey && await resolveDashboardModel(other.model).catch(() => null))
       reachable.add(other.model)
   }
 
-  const label = humanizeIdentifier(relation.model)
+  const label = modelSingular(Related, relation.model)
   const field = belongsToRelations(Related).find(candidate => candidate.column === foreignKey)?.field ?? null
   const capabilities = modelWriteCapabilities(Related)
   const form = modelFormFields(Related, reachable)

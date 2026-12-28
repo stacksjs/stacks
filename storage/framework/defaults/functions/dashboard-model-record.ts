@@ -68,6 +68,8 @@ export interface ModelRecord {
   primaryKey?: string
   /** The model's table, e.g. `product_categories`. Names the list in the breadcrumb. */
   tableName?: string
+  /** What the model calls its list (`dashboard.label`), when it says. */
+  listLabel?: string
   row: Record<string, unknown>
   columns: ModelColumn[]
   /** The columns an edit may change: fillable attributes and declared keys. */
@@ -89,6 +91,7 @@ interface ModelShowResponse {
   modelName?: string
   primaryKey?: string
   modelLabel?: string
+  listLabel?: string
   tableName?: string
   createFields?: ModelCreateField[]
   rows?: Array<Record<string, unknown>>
@@ -156,6 +159,7 @@ export type ModelFormValues = Record<string, string | boolean>
 export interface ModelCreateForm {
   modelName: string
   tableName?: string
+  listLabel?: string
   fields: ModelCreateField[]
   /** Whether the model's API has a store route at all. */
   canCreate: boolean
@@ -170,6 +174,30 @@ export function modelPath(slug: string): string {
   return `/api/dashboard/models/${encodeURIComponent(slug)}`
 }
 
+/** How many records a listed model holds and its newest ones, for a panel's home page. */
+export interface ModelOverview {
+  total: number
+  latest: Array<{ id: string, title: string, href: string, createdAt: string }>
+}
+
+export async function fetchModelOverview(slug: string): Promise<ModelOverview> {
+  const data = await dashboardApi<ModelShowResponse & { totalCount?: number }>(`${modelPath(slug)}?per_page=5`)
+  if (data.error)
+    throw new Error(data.error)
+
+  const primaryKey = data.primaryKey ?? 'id'
+  const modelName = data.modelLabel || data.modelName || 'Record'
+  return {
+    total: data.totalCount ?? 0,
+    latest: (data.rows ?? []).map(row => ({
+      id: text(row[primaryKey]),
+      title: modelRecordTitle({ modelName, primaryKey, row }),
+      href: modelRecordHref(slug, text(row[primaryKey])),
+      createdAt: text(row.created_at),
+    })),
+  }
+}
+
 /** What the model lets the dashboard do, without loading any rows of note. */
 export async function fetchModelCapabilities(slug: string): Promise<ModelWriteCapabilities> {
   const data = await dashboardApi<ModelShowResponse>(`${modelPath(slug)}?per_page=1`)
@@ -181,10 +209,12 @@ export async function fetchModelCreateForm(slug: string): Promise<ModelCreateFor
   const data = await dashboardApi<ModelShowResponse>(`${modelPath(slug)}?per_page=1`)
   if (data.error)
     throw new Error(data.error)
+
   return {
     // What the pages call the model: "Social Post", not the class name.
     modelName: data.modelLabel || data.modelName || 'Record',
     tableName: data.tableName,
+    listLabel: data.listLabel,
     fields: data.createFields ?? [],
     canCreate: Boolean(data.writeCapabilities?.create),
     canInvite: Boolean(data.writeCapabilities?.invite),
@@ -197,15 +227,18 @@ export async function fetchModelRecord(slug: string, id: string | number): Promi
   const data = await dashboardApi<ModelShowResponse>(`${modelPath(slug)}?${params}`)
   if (data.error)
     throw new Error(data.error)
+
   const primaryKey = data.primaryKey ?? 'id'
   const row = data.rows?.find(candidate => String(candidate[primaryKey]) === String(id))
   if (!row)
     throw new Error(`${data.modelName || 'Record'} ${id} was not found.`)
+
   return {
     // What the pages call the model: "Social Post", not the class name.
     modelName: data.modelLabel || data.modelName || 'Record',
     primaryKey,
     tableName: data.tableName,
+    listLabel: data.listLabel,
     row,
     columns: data.columnMeta ?? [],
     updateColumns: data.updateColumns ?? [],
@@ -271,6 +304,7 @@ function isDate(column: ModelColumn): boolean {
 function emptyText(column: ModelColumn, label: string): string {
   if (isDate(column))
     return 'Not yet'
+
   return `No ${label.split(' ').map(word => word === word.toUpperCase() ? word : word.toLowerCase()).join(' ')}`
 }
 
@@ -288,6 +322,7 @@ function detail(record: ModelRecord, column: ModelColumn, names: ModelRelationNa
   // for a record it points at, "Created" and not "Created At".
   const label = column.label
   const base = { name: column.name, label, yes: false, wide: false }
+
   if (relation && stored !== null && stored !== undefined && stored !== '') {
     return {
       ...base,
@@ -298,36 +333,45 @@ function detail(record: ModelRecord, column: ModelColumn, names: ModelRelationNa
       href: modelRecordHref(relation.slug, stored as number | string),
     }
   }
+
   // The model's own say on how the value reads comes before any guess.
   if (column.format) {
     const shown = modelFormattedValue(stored, column.format, record.row)
     if (!shown)
       return { ...base, value: emptyText(column, label), empty: true, kind: 'text' }
+
     const kind = shown.kind === 'link' ? 'external' : shown.kind
     return { ...base, value: shown.text, empty: false, kind, href: shown.href, ...(shown.tone ? { tone: shown.tone } : {}), wide: shown.kind === 'text' && shown.text.length > 80 }
   }
+
   if (column.type === 'boolean') {
     const yes = stored === true || stored === 1 || stored === '1'
     return { ...base, value: yes ? 'Yes' : 'No', empty: false, kind: 'boolean', yes }
   }
+
   if (stored === null || stored === undefined || stored === '')
     return { ...base, value: emptyText(column, label), empty: true, kind: 'text' }
+
   if (isDate(column)) {
     const date = parseDashboardDate(stored)
     const value = Number.isNaN(date.getTime()) ? String(stored) : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
     return { ...base, value, empty: false, kind: 'text' }
   }
+
   if (typeof stored === 'object') {
     let value = String(stored)
+
     try {
       value = JSON.stringify(stored, null, 2)
     }
     catch {}
     return { ...base, value, empty: false, kind: 'json', wide: true }
   }
+
   const value = String(stored)
   if (BADGE_COLUMNS.has(column.name) && value.length <= 32)
     return { ...base, value: titleCase(value), empty: false, kind: 'badge', tone: modelBadgeTone(value) }
+
   return { ...base, value, empty: false, kind: 'text', wide: value.length > 80 }
 }
 
@@ -338,6 +382,7 @@ function detail(record: ModelRecord, column: ModelColumn, names: ModelRelationNa
  */
 export function modelRecordSections(record: ModelRecord, names: ModelRelationNames = record.relationNames ?? {}): ModelRecordSection[] {
   const groups: Record<ModelRecordSection['id'], ModelRecordDetail[]> = { information: [], details: [], identifiers: [], timestamps: [] }
+
   for (const column of record.columns) {
     const entry = detail(record, column, names)
     if (isIdentifier(column.name))
@@ -349,6 +394,7 @@ export function modelRecordSections(record: ModelRecord, names: ModelRelationNam
     else
       groups.information.push(entry)
   }
+
   const sections: ModelRecordSection[] = [
     { id: 'information', title: `${record.modelName} Information`, columns: 1, details: groups.information },
     { id: 'details', title: `${record.modelName} Details`, columns: 2, details: groups.details },
@@ -359,25 +405,30 @@ export function modelRecordSections(record: ModelRecord, names: ModelRelationNam
 }
 
 /** The list a record belongs to, as the breadcrumb names it: "Users", "Product Categories". */
-export function modelRecordListLabel(record: { tableName?: string } | null, backHref: string): string {
+export function modelRecordListLabel(record: { listLabel?: string, tableName?: string } | null, backHref: string): string {
   const pathOnly = backHref.split('?')[0] ?? backHref
   const last = pathOnly.split('/').filter(Boolean).pop() || ''
   if (pathOnly.startsWith('/data/') && last)
     return titleCase(last)
+
   // Opened from a record's page (a panel's "Add"): the way back is that
   // record, and calling it by this model's list would name the wrong place.
   const opener = /^\/models\/([\w-]+)\/([^/?#]+)$/.exec(pathOnly)
+
   if (opener && opener[2] !== 'create') {
     let labelId = opener[2]!
+
     try {
       labelId = decodeURIComponent(labelId)
     }
     catch {
       // Keep raw segment if percent-encoding is malformed.
     }
+
     return `${titleCase(opener[1]!)} ${labelId}`
   }
-  return record?.tableName ? titleCase(record.tableName) : 'Records'
+
+  return record?.listLabel || (record?.tableName ? titleCase(record.tableName) : 'Records')
 }
 
 /**
@@ -391,13 +442,18 @@ export function modelNameFromSlug(slug: string): string {
   return titleCase(slug.trim()) || 'Record'
 }
 
-/** What to call a record in a heading: its name, title or email, else its id. */
-export function modelRecordTitle(record: ModelRecord): string {
+/** What to call a record in a heading: a person's first and last name, its name, title or email, else its id. */
+export function modelRecordTitle(record: Pick<ModelRecord, 'modelName' | 'primaryKey' | 'row'>): string {
+  const person = [record.row.first_name, record.row.last_name].map(part => text(part).trim()).filter(Boolean).join(' ')
+  if (person)
+    return person
+
   for (const key of ['name', 'title', 'email', 'subject']) {
     const value = record.row[key]
     if (typeof value === 'string' && value.trim())
       return value
   }
+
   return `${record.modelName} ${text(record.row[record.primaryKey ?? 'id'])}`
 }
 
@@ -439,6 +495,7 @@ export function modelRecordEditHref(slug: string, id: string | number, options: 
 export function modelRecordBackHref(slug: string, from: string | null | undefined): string {
   if (!from)
     return `/models/${encodeURIComponent(slug)}`
+
   const [pathname, ...queryParts] = from.split('?')
   const safePath = /^\/(?!\/)[\w\-/]*$/.test(pathname!)
   const safeQuery = queryParts.length === 0 || (queryParts.length === 1 && /^[\w\-.~*%=&+]*$/.test(queryParts[0]!))
@@ -462,6 +519,7 @@ function localMoment(stored: unknown): string {
     : parseDashboardDate(stored)
   if (Number.isNaN(date.getTime()))
     return ''
+
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
@@ -482,14 +540,17 @@ export function modelFieldInputValue(field: ModelCreateField, stored: unknown): 
     return stored === true || stored === 1 || stored === '1' || stored === 'true'
   if (stored === null || stored === undefined || stored === '')
     return ''
+
   if (field.type === 'date') {
     // A calendar day, however the driver returned it. Never through `Date`:
     // midnight UTC is the day before for everyone west of it.
     const day = /^\d{4}-\d{2}-\d{2}/.exec(stored instanceof Date ? stored.toISOString() : String(stored))
     return day ? day[0] : ''
   }
+
   if (field.type === 'datetime')
     return localMoment(stored)
+
   if (field.type === 'json') {
     try {
       return JSON.stringify(typeof stored === 'string' ? JSON.parse(stored) : stored, null, 2)
@@ -498,6 +559,7 @@ export function modelFieldInputValue(field: ModelCreateField, stored: unknown): 
       return String(stored)
     }
   }
+
   return typeof stored === 'object' ? JSON.stringify(stored) : String(stored)
 }
 
@@ -507,27 +569,33 @@ export function modelFieldPayloadValue(field: ModelCreateField, value: string | 
     return value === true
   if (value === undefined || value === '' || value === false || value === true)
     return null
+
   if (field.type === 'number') {
     const trimmed = typeof value === 'string' ? value.trim() : value
     if (trimmed === '')
       return null
+
     const numeric = Number(trimmed)
     return Number.isFinite(numeric) ? numeric : value
   }
+
   if (field.type === 'relation') {
     // The picker holds the id as text; preserve leading-zero string keys as strings.
     const text = String(value)
     if (!/^[1-9]\d*$/.test(text))
       return value
+
     const id = Number(text)
     return Number.isSafeInteger(id) && id > 0 ? id : value
   }
+
   if (field.type === 'datetime') {
     // With its offset, so the moment is the one the visitor picked whatever
     // zone the server runs in.
     const moment = new Date(value)
     return Number.isNaN(moment.getTime()) ? value : moment.toISOString()
   }
+
   return value
 }
 
@@ -553,6 +621,7 @@ export function modelFormFieldsFor(fields: ModelCreateField[], stored: ModelForm
     const only = field.switch?.only
     if (!only || (stored[field.name] === true) === (only === 'off'))
       return field
+
     return { ...field, disabled: true, ...(field.switch?.lockedHelp ? { help: field.switch.lockedHelp } : {}) }
   })
 }
@@ -563,11 +632,14 @@ export function modelFormFieldsFor(fields: ModelCreateField[], stored: ModelForm
  */
 export function modelFormPayload(fields: ModelCreateField[], values: ModelFormValues, initial?: ModelFormValues): Record<string, unknown> {
   const payload: Record<string, unknown> = {}
+
   for (const field of fields) {
     if (initial && (values[field.name] === undefined || values[field.name] === initial[field.name]))
       continue
+
     payload[field.name] = modelFieldPayloadValue(field, values[field.name])
   }
+
   return payload
 }
 
@@ -588,15 +660,18 @@ export function modelWriteFailure(reason: unknown): ModelWriteFailure {
     const errors: Record<string, string[]> = Object.fromEntries(Object.entries(reason.fields ?? {}).map(([field, message]) => [field, [message]]))
     // The shared API client keeps only the first message per field.
     const details = (reason.body as { errors?: unknown } | null)?.errors
+
     if (reason.status === 422 && details && typeof details === 'object' && !Array.isArray(details)) {
       for (const [field, value] of Object.entries(details)) {
         if (!Array.isArray(value))
           continue
+
         const messages = value.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
         if (messages.length)
           errors[field] = messages.map(message => message.trim())
       }
     }
+
     // With field messages to show, the top of the form points at them. The
     // server's own summary for these is "Validation failed", which names
     // nothing the visitor can look for.
@@ -604,6 +679,7 @@ export function modelWriteFailure(reason: unknown): ModelWriteFailure {
     const summary = marked === 1 ? 'Check the field marked below.' : `Check the ${marked} fields marked below.`
     return { ok: false, error: marked > 0 ? summary : reason.message, errors }
   }
+
   return { ok: false, error: reason instanceof Error ? reason.message : String(reason), errors: {} }
 }
 
@@ -625,6 +701,7 @@ export async function updateModelRecord(slug: string, id: string | number, field
     const result = await dashboardApi<{ ok: boolean, error?: string, errors?: Record<string, string[]> }>(`${modelPath(slug)}/${encodeURIComponent(String(id))}`, { method: 'PATCH', body: { fields } })
     if (!result?.ok)
       return { ok: false, error: result?.error || 'The update was rejected.', errors: result?.errors ?? {} }
+
     return { ok: true }
   }
   catch (reason) {
@@ -637,6 +714,7 @@ export async function createModelRecord(slug: string, fields: Record<string, unk
     const result = await dashboardApi<{ ok: boolean, id?: number | string | null, error?: string, errors?: Record<string, string[]> }>(modelPath(slug), { method: 'POST', body: { fields } })
     if (!result?.ok)
       return { ok: false, error: result?.error || 'The record was rejected.', errors: result?.errors ?? {} }
+
     return { ok: true, id: result.id ?? null }
   }
   catch (reason) {
@@ -666,6 +744,7 @@ export async function deleteModelRecord(slug: string, id: string | number): Prom
   const result = await dashboardApi<{ ok: boolean, anonymized?: boolean, error?: string }>(`${modelPath(slug)}/${encodeURIComponent(String(id))}`, { method: 'DELETE' })
   if (!result?.ok)
     throw new Error(result?.error || 'The delete was rejected.')
+
   return result.anonymized ? 'anonymized' : 'deleted'
 }
 
@@ -676,6 +755,7 @@ export async function deleteModelRecord(slug: string, id: string | number): Prom
 export function modelDeleteNotice(name: string, outcome: ModelDeleteOutcome): { title: string, detail?: string } {
   if (outcome === 'anonymized')
     return { title: `${name} anonymized`, detail: 'Other records still refer to this account, so it was kept with its name and email removed. It can no longer sign in.' }
+
   return { title: `${name} deleted` }
 }
 
@@ -726,14 +806,18 @@ export function modelActionAsks(action: ModelCustomAction | null | undefined): b
  */
 export function modelActionInput(fields: ModelCreateField[], values: ModelFormValues): Record<string, unknown> {
   const input: Record<string, unknown> = {}
+
   for (const field of fields) {
     const value = values[field.name]
+
     if (field.type === 'boolean') {
       input[field.name] = value === true
       continue
     }
+
     if (typeof value !== 'string' || value === '')
       continue
+
     if (field.type === 'number') {
       // A rule for a number refuses the digits as text.
       const number = Number(value)
@@ -747,6 +831,7 @@ export function modelActionInput(fields: ModelCreateField[], values: ModelFormVa
       input[field.name] = value
     }
   }
+
   return input
 }
 
@@ -760,6 +845,7 @@ export function modelActionInput(fields: ModelCreateField[], values: ModelFormVa
 function isSafeSameOriginPath(candidate: string): boolean {
   if (!candidate.startsWith('/') || candidate.startsWith('//') || candidate.includes('\\'))
     return false
+
   try {
     return new URL(candidate, 'https://stacks.invalid').origin === 'https://stacks.invalid'
   }
@@ -780,6 +866,7 @@ export async function runModelAction(slug: string, id: string | number, name: st
   catch (reason) {
     if (!(reason instanceof DashboardApiError))
       return { ok: false, error: reason instanceof Error ? reason.message : String(reason), status: 0 }
+
     // The same shape a refused save has: a line for the top of the form, and
     // the action's own message under each field it is about.
     const failure = modelWriteFailure(reason)
@@ -795,6 +882,7 @@ export async function runModelAction(slug: string, id: string | number, name: st
 export function modelActionNotice(action: ModelCustomAction, result: ModelActionResult): { tone: 'success' | 'error', title: string, detail: string } {
   if (result.ok)
     return { tone: 'success', title: action.label, detail: result.message || 'Done.' }
+
   return { tone: 'error', title: `${action.label} did not run`, detail: result.error }
 }
 
@@ -809,6 +897,7 @@ export async function uploadModelFile(slug: string, field: string, file: File): 
   const formData = new FormData()
   formData.set('field', field)
   formData.set('file', file)
+
   try {
     const stored = await dashboardApi<{ url?: string, scan?: string | null }>(`${modelPath(slug)}/uploads`, { method: 'POST', formData })
     return typeof stored?.url === 'string' && stored.url ? { ok: true, url: stored.url, scan: stored.scan ?? null } : { ok: false, error: 'The file was stored, but no address came back for it.' }
@@ -826,6 +915,7 @@ export function modelFileIsImage(address: string): boolean {
 /** The last part of an address: the file's name, for a link to it. */
 export function modelFileName(address: string): string {
   const last = (address.split(/[?#]/)[0] ?? '').split('/').filter(Boolean).pop() ?? address
+
   try {
     return decodeURIComponent(last)
   }
@@ -852,6 +942,7 @@ export async function inviteUser(name: string, email: string): Promise<UserInvit
     const result = await dashboardApi<{ ok: boolean, id?: number | string, email?: string, expiresInDays?: number, error?: string, errors?: Record<string, string[]> }>('/api/dashboard/users/invitations', { method: 'POST', body: { name, email } })
     if (!result?.ok || result.id === undefined)
       return { ok: false, error: result?.error || 'The invitation was rejected.', errors: result?.errors ?? {} }
+
     return { ok: true, id: result.id, email: result.email || email, expiresInDays: result.expiresInDays ?? 7 }
   }
   catch (reason) {
@@ -1028,17 +1119,21 @@ export function modelRelatedCreateHref(panel: ModelRelatedPanel, parentId: strin
 export function modelListFilters(raw: string | null): ModelListFilterValues {
   if (!raw)
     return {}
+
   try {
     const parsed = JSON.parse(raw) as unknown
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
       return {}
+
     const out: ModelListFilterValues = {}
+
     for (const [column, value] of Object.entries(parsed as Record<string, unknown>)) {
       // A yes-or-no is not something an address is trusted to carry as true.
       const read = typeof value === 'boolean' ? null : modelFilterValue(value)
       if (/^[a-z_][a-z0-9_]*$/i.test(column) && read !== null)
         out[column] = read
     }
+
     return out
   }
   catch {
@@ -1053,12 +1148,15 @@ export function modelListFilters(raw: string | null): ModelListFilterValues {
  */
 export function modelFormPrefill(fields: ModelCreateField[], query: (name: string) => string | null): ModelFormValues {
   const values: ModelFormValues = {}
+
   for (const field of fields) {
     if (field.type === 'boolean')
       continue
+
     const given = query(field.name)
     if (given !== null && given !== '')
       values[field.name] = given
   }
+
   return values
 }

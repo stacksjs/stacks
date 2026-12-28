@@ -1,8 +1,9 @@
 import type { DashboardProviderOptions } from '@stacksjs/types'
 import type { ResolvedDashboardToggles } from './toggles'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
+import { dashboardPagePath, listsDashboardPage, matchesListedView, resolveDashboardPages } from './pages'
 import { resolveDashboardToggles } from './toggles'
 
 interface DashboardPageAvailability {
@@ -11,6 +12,8 @@ interface DashboardPageAvailability {
   inbox?: boolean
   remote?: boolean
   providers?: DashboardProviderOptions
+  /** The pages `config/dashboard.ts` lists, or null when it lists none and every built-in page may show. */
+  pages?: readonly string[] | null
 }
 
 interface DashboardPageExclusion {
@@ -64,20 +67,24 @@ const dataPages = {
   allModels: '/models',
 } as const satisfies Record<keyof ResolvedDashboardToggles['data'], string | readonly string[]>
 
-export function unavailableDashboardPages({ sections, schemaModels, inbox, remote, providers }: DashboardPageAvailability): DashboardPageExclusion[] {
+export function unavailableDashboardPages({ sections, schemaModels, inbox, remote, providers, pages }: DashboardPageAvailability): DashboardPageExclusion[] {
   const unavailable = new Map<string, DashboardPageExclusion>()
+
   function exclude(path: string, exact = false): void {
     if (!exact || !unavailable.has(path))
       unavailable.set(path, { path, exact })
   }
 
-  if (sections) {
+  // A listed page is wanted whatever its section says, so with a list only
+  // what a page cannot do without is checked: its models, its mail store.
+  if (sections && !pages) {
     for (const [section, paths] of Object.entries(sectionPages)) {
       if (!sections[section as keyof typeof sectionPages]) {
         for (const path of paths)
           exclude(path)
       }
     }
+
     for (const [row, entry] of Object.entries(dataPages)) {
       if (!sections.data[row as keyof typeof dataPages]) {
         const paths = Array.isArray(entry) ? entry : [entry]
@@ -89,10 +96,12 @@ export function unavailableDashboardPages({ sections, schemaModels, inbox, remot
 
   if (schemaModels) {
     const models = new Set(schemaModels)
+
     for (const [path, required] of Object.entries(modelRequirements)) {
       if (!required.every(model => models.has(model)))
         exclude(path)
     }
+
     if (!models.has('Error') && providers?.errors?.driver !== 'hq')
       exclude('/errors')
     if (!models.has('Log') && providers?.logs?.driver !== 'hq')
@@ -116,17 +125,38 @@ export function unavailableDashboardPages({ sections, schemaModels, inbox, remot
   return [...unavailable.values()]
 }
 
-export function dashboardPageAvailable(path: string, unavailable: readonly DashboardPageExclusion[]): boolean {
-  const pathname = path.split(/[?#]/, 1)[0]?.replace(/\/+$/, '') || '/'
+export function dashboardPageAvailable(path: string, unavailable: readonly DashboardPageExclusion[], pages?: readonly string[] | null): boolean {
+  const pathname = dashboardPagePath(path)
+  if (pages && !listsDashboardPage(pathname, pages))
+    return false
+
   return !unavailable.some(page => pathname === page.path || (!page.exact && pathname.startsWith(`${page.path}/`)))
 }
 
 /** Exclude only framework files, preserving app-owned pages at the same URLs. */
 export function dashboardViewExclusions(root: string, availability: DashboardPageAvailability): string[] {
-  return unavailableDashboardPages(availability).flatMap(({ path, exact }) => {
+  const unavailable = unavailableDashboardPages(availability).flatMap(({ path, exact }) => {
     const view = join(root, path.slice(1))
     return [`${view}.stx`, exact ? join(view, 'index.stx') : view]
   })
+  const { pages } = availability
+  return pages ? [...unavailable, ...unlistedViews(root, pages)] : unavailable
+}
+
+/** Every framework view that answers for none of the listed pages. */
+function unlistedViews(root: string, pages: readonly string[]): string[] {
+  if (!existsSync(root))
+    return []
+
+  return readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.stx'))
+    .map(entry => join(entry.parentPath, entry.name))
+    .filter((file) => {
+      const view = relative(root, file).replaceAll('\\', '/').replace(/\.stx$/, '')
+      // Not pages: the layouts, and the view that answers for a missing one.
+      return !view.startsWith('layouts/') && !view.startsWith('[...')
+        && !matchesListedView(`/${view}`.replace(/\/index$/, '') || '/', pages)
+    })
 }
 
 const AVAILABILITY_SCAN_TTL_MS = 5_000
@@ -154,6 +184,7 @@ export function readDashboardPageAvailability(): Required<DashboardPageAvailabil
     const { listModelSources } = require('@stacksjs/database/model-sources') as typeof import('@stacksjs/database/model-sources')
     const remoteConfig = projectPath('config/remote.ts')
     remote = false
+
     if (existsSync(remoteConfig)) {
       try {
         const resolved = require.resolve(remoteConfig)
@@ -166,9 +197,11 @@ export function readDashboardPageAvailability(): Required<DashboardPageAvailabil
         remote = false
       }
     }
+
     const schemaModels = (listModelSources() ?? []).map(model => model.name)
     cachedFilesystemAvailability = { cwd, at: now, schemaModels, remote }
   }
+
   schemaModels = cachedFilesystemAvailability.schemaModels
 
   const mailServer = config.email?.server
@@ -181,10 +214,12 @@ export function readDashboardPageAvailability(): Required<DashboardPageAvailabil
     inbox: Boolean(mailServer?.enabled && mailServer.mode === 'serverless'),
     remote,
     providers: config.dashboard?.providers ?? {},
+    pages: resolveDashboardPages(config.dashboard)?.map(page => page.href) ?? null,
   }
 }
 
 export function dashboardPageVisibility(): (path: string) => boolean {
-  const unavailable = unavailableDashboardPages(readDashboardPageAvailability())
-  return path => dashboardPageAvailable(path, unavailable)
+  const availability = readDashboardPageAvailability()
+  const unavailable = unavailableDashboardPages(availability)
+  return path => dashboardPageAvailable(path, unavailable, availability.pages)
 }

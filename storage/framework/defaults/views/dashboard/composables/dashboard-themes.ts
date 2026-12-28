@@ -35,9 +35,31 @@ export interface DashboardThemePreferences {
   tint: boolean
 }
 
+/**
+ * The app's own theme (`dashboard.brand.theme`), or undefined.
+ *
+ * Read from a global so that one module serves both sides: the server sets it
+ * from the config, and writes it at the top of the theme script, which runs
+ * before anything else on a page.
+ */
+export function brandDashboardTheme(): DashboardTheme | undefined {
+  const theme = (globalThis as typeof globalThis & { __stacksDashboardTheme?: unknown }).__stacksDashboardTheme
+  if (!theme)
+    return undefined
+  try {
+    return parseDashboardTheme(theme)
+  }
+  catch {
+    // The server refuses a theme that is not one, and says why.
+    return undefined
+  }
+}
+
+const defaultTheme = brandDashboardTheme()?.id ?? ORIGINAL_DASHBOARD_THEME
+
 export const DEFAULT_DASHBOARD_THEMES: DashboardThemePreferences = {
-  light: ORIGINAL_DASHBOARD_THEME,
-  dark: ORIGINAL_DASHBOARD_THEME,
+  light: defaultTheme,
+  dark: defaultTheme,
   installed: [],
   tint: true,
 }
@@ -118,7 +140,7 @@ export const SYSTEM_CLEANER_THEME: DashboardTheme = {
   },
 }
 
-export const BUNDLED_DASHBOARD_THEMES: readonly DashboardTheme[] = [SYSTEM_CLEANER_THEME, ...DASHBOARD_THEME_LIBRARY]
+export const BUNDLED_DASHBOARD_THEMES: readonly DashboardTheme[] = [...[brandDashboardTheme() ?? []].flat(), SYSTEM_CLEANER_THEME, ...DASHBOARD_THEME_LIBRARY]
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -169,7 +191,8 @@ export function parseInstalledDashboardTheme(value: unknown): DashboardTheme {
 }
 
 export function resolveDashboardTheme(id: unknown, installed: readonly DashboardTheme[]): DashboardTheme | undefined {
-  return BUNDLED_DASHBOARD_THEMES.find(theme => theme.id === id) ?? installed.find(theme => theme.id === id)
+  const brand = brandDashboardTheme()
+  return brand?.id === id ? brand : BUNDLED_DASHBOARD_THEMES.find(theme => theme.id === id) ?? installed.find(theme => theme.id === id)
 }
 
 export function readDashboardThemes(storage: Pick<Storage, 'getItem'>): DashboardThemePreferences {
@@ -188,7 +211,7 @@ export function readDashboardThemes(storage: Pick<Storage, 'getItem'>): Dashboar
       }
     }
     const themes = [...installed.values()]
-    const selection = (id: unknown) => resolveDashboardTheme(id, themes)?.id ?? ORIGINAL_DASHBOARD_THEME
+    const selection = (id: unknown) => id === ORIGINAL_DASHBOARD_THEME ? id : resolveDashboardTheme(id, themes)?.id ?? DEFAULT_DASHBOARD_THEMES.light
     return {
       light: selection(saved.light ?? saved.active),
       dark: selection(saved.dark ?? saved.active),
@@ -221,8 +244,8 @@ export function removeDashboardTheme(preferences: DashboardThemePreferences, id:
     return preferences
   return {
     ...preferences,
-    light: preferences.light === id ? ORIGINAL_DASHBOARD_THEME : preferences.light,
-    dark: preferences.dark === id ? ORIGINAL_DASHBOARD_THEME : preferences.dark,
+    light: preferences.light === id ? DEFAULT_DASHBOARD_THEMES.light : preferences.light,
+    dark: preferences.dark === id ? DEFAULT_DASHBOARD_THEMES.dark : preferences.dark,
     installed,
   }
 }

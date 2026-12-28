@@ -12,7 +12,8 @@ import { createIdleExit, projectSwitcherRoutes } from './dashboard-projects'
 import { isAllowedDashboardHost, resolveAllowedDashboardOrigins, shouldDelegateDashboardRequest } from './dashboard-request-routing'
 import { openDashboardNativeWindow } from './dashboard-native'
 import { dashboardHttpsAnswers, dashboardOriginUrl, dashboardPendingHeader, dashboardReadyHeader, dashboardReadyPath, resolveDashboardDomain, startDashboardReverseProxy, stopDashboardReverseProxy } from './dashboard-proxy'
-import { buildManifest, discoverProjectModels, findAvailablePort, modelsWithEnabledFeatures, pruneCsslessRenderCacheEntries, waitForServer, writeFileIfChanged } from './dashboard-utils'
+import { writeDashboardManifest } from '../dashboard-manifest'
+import { discoverProjectModels, findAvailablePort, pruneCsslessRenderCacheEntries, waitForServer } from './dashboard-utils'
 import { dashboardSoftwareUpdateRoutes } from './dashboard-software-updates'
 import { runDashboardSupervisor } from './dashboard-supervisor'
 import { createWorkerHmrRetirement, frontendHmrResponse } from './frontend-hmr'
@@ -104,7 +105,7 @@ const dashboardInstance = (relay && process.env.STACKS_DASHBOARD_INSTANCE) || cr
 const hmrRetirement = relay && createWorkerHmrRetirement('stacks:dashboard-hmr-reconnect')
 let dashboardReady = false
 let dashboardPublished = false
-const { app, config, feature, overridesReady } = await import('@stacksjs/config')
+const { app, config, overridesReady } = await import('@stacksjs/config')
 await overridesReady
 const appUrl = process.env.APP_URL || app.url || ''
 const localhostOnly = process.env.STACKS_DEV_LOCALHOST === '1'
@@ -116,6 +117,7 @@ const dashboardDomain = managedDashboardDomain === undefined
 const originDomain = dashboardDomain?.endsWith('.localhost') ? dashboardDomain : defaultDashboardDomain
 const initialOriginUrl = dashboardOriginUrl(originDomain, dashboardPort)
 let dashboardBrowserUrl = (relay && process.env.STACKS_DASHBOARD_PUBLIC_URL) || initialOriginUrl
+
 function allowedDashboardOrigins(): string[] {
   return resolveAllowedDashboardOrigins({
     port: dashboardPort,
@@ -125,10 +127,12 @@ function allowedDashboardOrigins(): string[] {
     domain: dashboardDomain,
   })
 }
+
 if (relay) {
   process.on('message', (message) => {
     if (!message || typeof message !== 'object' || !('type' in message))
       return
+
     if (message.type === 'stacks:dashboard-url' && 'url' in message && typeof message.url === 'string')
       dashboardBrowserUrl = message.url
   })
@@ -141,6 +145,7 @@ function restoreConsole(): void {
     const msg = args.map(String).join(' ')
     if (msg.includes('[STX] DOM API violation'))
       return
+
     originalConsoleWarn(...args)
   }
 }
@@ -148,7 +153,6 @@ function restoreConsole(): void {
 const { dashboardViewExclusions, readDashboardPageAvailability } = await import(
   defaultsPath('resources/functions/dashboard/page-availability.ts')
 )
-const { resolveDashboardNav } = await import(defaultsPath('resources/functions/dashboard/toggles.ts'))
 const dashboardAvailability = readDashboardPageAvailability()
 
 async function prepareDashboardBootstrap(): Promise<void> {
@@ -188,6 +192,7 @@ async function startStxServer(): Promise<void> {
   }
 
   let serve: typeof import('bun-plugin-stx/serve').serve
+
   if (serveSource.kind === 'override') {
     serve = (await import(serveSource.path)).serve
     console.log(`[Dashboard] bun-plugin-stx from ${serveSource.path}`)
@@ -208,12 +213,14 @@ async function startStxServer(): Promise<void> {
   }
 
   let stxModule: typeof import('@stacksjs/stx') | undefined
+
   if (stxSource.kind === 'override') {
     stxModule = await import(stxSource.path) as typeof import('@stacksjs/stx')
     console.log(`[Dashboard] stx from ${stxSource.path}`)
   }
 
   let configEditor: Promise<ReturnType<typeof import('./dashboard-config')['dashboardConfigRoutes']>> | undefined
+
   function configEditorRoute(path: string) {
     return async (request: Request) => {
       configEditor ??= import('./dashboard-config')
@@ -302,6 +309,7 @@ async function startStxServer(): Promise<void> {
   // root entry, and concurrent first requests can otherwise race `cssLoadAttempted`).
   if (process.env.STX_DIR)
     pruneCsslessRenderCacheEntries(join(process.env.STX_DIR, 'render-cache'))
+
   try {
     const loadedStx = stxModule ?? await import('@stacksjs/stx')
     await loadedStx?.generateCss?.('<div class="hidden"></div>', projectPath())
@@ -452,6 +460,7 @@ async function startStxServer(): Promise<void> {
       const secured = applyViewSecurityHeaders(req, base, viewSecurityRules) ?? base
       const seeded = await seedCsrfPageResponse(req, secured) ?? secured
       const contentType = seeded.headers.get('content-type')?.toLowerCase() ?? ''
+
       if (contentType.startsWith('text/html') && !seeded.headers.has('cache-control')) {
         const headers = new Headers(seeded.headers)
         headers.set('cache-control', 'private, no-store')
@@ -461,6 +470,7 @@ async function startStxServer(): Promise<void> {
           headers,
         })
       }
+
       return seeded
     }),
     auth: false,
@@ -483,6 +493,7 @@ const proxy = relay ? Promise.resolve(false) : startDashboardReverseProxy({
 
 // Phase 1: Bootstrap globals/watchDirs, then start STX server and discover models in parallel
 let allDiscoveredModels: Awaited<ReturnType<typeof discoverProjectModels>>
+
 try {
   // eslint-disable-next-line ts/no-top-level-await
   await prepareDashboardBootstrap()
@@ -499,32 +510,8 @@ catch (error) {
   throw error
 }
 
-const dashboardNav = resolveDashboardNav(config.dashboard)
-const { frameworkModelFeature } = await import('@stacksjs/orm')
-const discoveredModels = modelsWithEnabledFeatures(allDiscoveredModels, frameworkModelFeature, name => feature(name as Parameters<typeof feature>[0]))
-
-// Write manifest. The envelope format includes the section toggles and any
-// app-declared nav sections so the web sidebar (which runs in STX
-// server-script context and can't easily do async config loading) can read
-// them synchronously alongside the model list. Older readers that expect a
-// bare array are handled in the loader.
-// Under `framework/runtime/`, which `.gitignore` already covers, and not in
-// `framework/defaults/` where this used to live. The manifest is generated
-// per app from its own models and `config/dashboard.ts` section toggles, so
-// a tracked copy means every app that runs `buddy dev --dashboard` gets a
-// dirty file in its vendored framework tree - and flipping a section toggle
-// rewrites it. The upgrade sync already treated it as local state it must not
-// clobber; this puts it where local state belongs.
-const manifestDir = storagePath('framework/runtime/dashboard')
-const manifestPath = storagePath('framework/runtime/dashboard/.discovered-models.json')
-mkdirSync(manifestDir, { recursive: true })
-const manifestPayload = {
-  models: buildManifest(discoveredModels),
-  schemaModels: dashboardAvailability.schemaModels,
-  sections: dashboardAvailability.sections,
-  nav: dashboardNav,
-}
-writeFileIfChanged(manifestPath, JSON.stringify(manifestPayload, null, 2))
+// eslint-disable-next-line ts/no-top-level-await
+const discoveredModels = await writeDashboardManifest(allDiscoveredModels)
 
 // Wait for the STX server to finish plugin/route discovery and bind its socket.
 // 500ms (waitForServer's default) is frequently exceeded on cold starts when
@@ -542,6 +529,7 @@ if (!serverReady) {
   console.error('Admin panel server did not start listening.')
   process.exit(1)
 }
+
 dashboardReady = true
 const dashboardHttpsUrl = dashboardDomain ? `https://${dashboardDomain}` : null
 const proxyStarted = dashboardDomain && await proxy && await dashboardHttpsAnswers(dashboardDomain, dashboardInstance)
@@ -584,6 +572,7 @@ else {
   console.log()
   console.log(`  ${bold(cyan('stacks admin panel'))}`)
   console.log()
+
   // Only lead with the pretty URL when something is actually serving it.
   // Under the supervisor relay, the supervisor starts and announces the proxy
   // once verified, so avoid printing a contradictory fallback hint here.
@@ -596,12 +585,15 @@ else {
     if (dashboardHttpsUrl && !relay)
       console.log(`  ${dim('➜')}  ${dim('Pretty')}:  ${dim(`${dashboardHttpsUrl} needs the rpx proxy - run \`buddy setup:ssl\``)}`)
   }
+
   if (process.env.STACKS_NO_NATIVE !== '1')
     console.log(`  ${green('➜')}  ${bold('Window')}:  ${dim('Stacks Admin Panel')} ${dim('1400×900')}`)
   console.log(`  ${green('➜')}  ${bold('Models')}:  ${dim(`${discoveredModels.length} discovered`)}`)
+
   if (preferredPort > 0 && dashboardPort !== preferredPort) {
     console.log(`  ${dim('➜')}  ${dim(`Port ${preferredPort} in use, using ${dashboardPort}`)}`)
   }
+
   console.log()
   console.log(`  ${dim(`ready in ${elapsedMs.toFixed(0)} ms`)}`)
 
@@ -612,6 +604,7 @@ else {
     // count to report here any more. The reference outlived the variable and
     // failed typecheck.
     console.log(`  ${dim('➜')}  ${dim('URL')}:      ${dim(initialUrl)}`)
+
     if (dashboardDomain) {
       console.log(`  ${dim('➜')}  ${dim('SSL')}:      ${dim(`${process.env.HOME}/.stacks/ssl`)}`)
       console.log(`  ${dim('➜')}  ${dim('Proxy')}:    ${dim(`${dashboardAddress} → ${dashboardDomain}`)}`)
@@ -619,11 +612,13 @@ else {
 
     if (bufferedLogs.length > 0) {
       console.log()
+
       for (const line of bufferedLogs) {
         console.log(`  ${dim(line)}`)
       }
     }
   }
+
   console.log()
 }
 /* eslint-enable no-console */
@@ -654,6 +649,7 @@ if (!relay) {
   const shutdownNonRelay = () => {
     if (shuttingDown)
       return
+
     shuttingDown = true
     const app = activeNativeApp
     void Promise.allSettled([
@@ -666,10 +662,13 @@ if (!relay) {
   process.on('SIGINT', shutdownNonRelay)
   process.on('SIGTERM', shutdownNonRelay)
   process.on('SIGHUP', shutdownNonRelay)
+
   try {
     const app = await openDashboardNativeWindow(dashboardLocalUrl, verbose)
+
     if (app) {
       activeNativeApp = app
+
       if (shuttingDown) {
         void terminateNativeApp(app)
       }

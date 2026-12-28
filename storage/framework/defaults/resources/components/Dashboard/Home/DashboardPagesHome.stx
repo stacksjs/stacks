@@ -1,0 +1,189 @@
+<script server>
+import { dashboardBrand } from '@stacksjs/defaults/resources/functions/dashboard/brand'
+import { dashboardPageModel } from '@stacksjs/defaults/resources/functions/dashboard/pages'
+import { buildWebSidebarSections } from '@stacksjs/defaults/resources/functions/dashboard/sidebar'
+
+/**
+ * The home page of a panel made of listed pages (`dashboard.pages`): what is
+ * in each of them. A model shows how many records it has and the newest ones.
+ * Any other page is a link.
+ */
+const rows = buildWebSidebarSections()[0]?.items.slice(1) ?? []
+export const brandName = dashboardBrand().name
+export const homeModels = rows.flatMap((row) => {
+  const slug = dashboardPageModel(row.href ?? '')
+  return slug ? [{ id: row.id, href: row.href!, label: row.label, icon: row.icon, roles: row.roles ?? [], slug }] : []
+})
+export const homeLinks = rows
+  .filter(row => row.href && !dashboardPageModel(row.href))
+  .map(row => ({ id: row.id, href: row.href!, label: row.label, icon: row.icon, description: '', roleOptions: row.roles?.length ? [row.roles] : [] }))
+defineClientPayload({ homeModels })
+</script>
+
+<script client>
+import { parseDashboardDate } from '@stacksjs/defaults/functions/dashboard-dates'
+import type { ModelOverview } from '@stacksjs/defaults/functions/dashboard-model-record'
+import { fetchModelOverview } from '@stacksjs/defaults/functions/dashboard-model-record'
+import { authStore } from '@stacksjs/defaults/views/dashboard/stores/auth'
+
+const models = {{ homeModels }}
+const overviews = state<Record<string, ModelOverview>>({})
+const failures = state<Record<string, string>>({})
+
+const visibleModels = derived(() => {
+  const held = authStore.roles()
+  return models.filter(model => model.roles.length === 0 || authStore.isLocalViewer() || model.roles.some(role => held.includes(role)))
+})
+
+async function load(slug: string): Promise<void> {
+  failures.update(current => ({ ...current, [slug]: '' }))
+  try {
+    const overview = await fetchModelOverview(slug)
+    overviews.update(current => ({ ...current, [slug]: overview }))
+  }
+  catch (error) {
+    failures.update(current => ({ ...current, [slug]: error instanceof Error ? error.message : 'This could not be loaded.' }))
+  }
+}
+
+function day(value: string): string {
+  const date = value ? parseDashboardDate(value) : null
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : ''
+}
+
+onMount(() => {
+  for (const model of models)
+    void load(model.slug)
+})
+</script>
+
+<div
+  class="mx-auto px-4 py-6 sm:px-8 sm:py-8 max-w-5xl"
+  data-dashboard-pages-home
+>
+  <div
+    data-dashboard-hero
+    class="mb-6"
+  >
+    <PageHeader
+      title="{{ brandName }}"
+      description="The latest from your site"
+    />
+  </div>
+
+  <div class="grid gap-4 lg:grid-cols-2">
+    <section
+      :for="model in visibleModels()"
+      :key="model.slug"
+      data-dashboard-card="default"
+      class="p-5 min-w-0 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-800"
+    >
+      <div class="flex gap-3 items-center justify-between">
+        <h2
+          data-dashboard-ink
+          class="flex gap-2 items-center font-semibold text-base text-neutral-900 dark:text-white"
+        >
+          <span
+            aria-hidden="true"
+            class="h-4 w-4"
+            :class="model.icon"
+          ></span>
+          <span :text="model.label"></span>
+        </h2>
+        <a
+          data-stx-link
+          :href="model.href"
+          data-dashboard-muted
+          class="text-neutral-500 text-sm hover:text-neutral-700 dark:hover:text-neutral-300"
+          :aria-label="'View all ' + model.label"
+        >View all</a>
+      </div>
+
+      <div
+        :if="failures()[model.slug]"
+        role="alert"
+        class="mt-4 text-red-700 text-sm dark:text-red-300"
+      >
+        <p :text="failures()[model.slug]"></p>
+        <button
+          type="button"
+          class="mt-2 underline"
+          @click="load(model.slug)"
+        >Try again</button>
+      </div>
+      <div
+        :if="!failures()[model.slug] && !overviews()[model.slug]"
+        role="status"
+        data-dashboard-skeleton
+        class="mt-4 space-y-4"
+      >
+        <span
+          class="sr-only"
+          :text="'Loading ' + model.label"
+        ></span>
+        <span
+          aria-hidden="true"
+          data-dashboard-bone
+          class="block h-8 w-12"
+        ></span>
+        <span
+          aria-hidden="true"
+          data-dashboard-bone
+          class="block h-3.5 w-2/3"
+        ></span>
+        <span
+          aria-hidden="true"
+          data-dashboard-bone
+          class="block h-3.5 w-1/2"
+        ></span>
+        <span
+          aria-hidden="true"
+          data-dashboard-bone
+          class="block h-3.5 w-3/5"
+        ></span>
+      </div>
+      <div :if="!failures()[model.slug] && overviews()[model.slug]">
+        <p
+          data-dashboard-ink
+          class="mt-3 font-semibold text-3xl text-neutral-900 dark:text-white"
+          :text="String(overviews()[model.slug]?.total ?? 0)"
+        ></p>
+        <p
+          :if="overviews()[model.slug]?.latest.length === 0"
+          data-dashboard-muted
+          class="mt-2 text-neutral-500 text-sm"
+        >Nothing here yet.</p>
+        <ul class="mt-3">
+          <li
+            :for="record in overviews()[model.slug]?.latest ?? []"
+            :key="record.id"
+            class="border-neutral-200 border-t dark:border-neutral-800"
+          >
+            <a
+              data-stx-link
+              :href="record.href"
+              class="flex gap-3 items-center justify-between py-2.5 text-sm"
+            >
+              <span
+                data-dashboard-ink
+                class="min-w-0 text-neutral-900 truncate dark:text-white"
+                :text="record.title"
+              ></span>
+              <span
+                data-dashboard-muted
+                class="shrink-0 text-neutral-500 text-xs"
+                :text="day(record.createdAt)"
+              ></span>
+            </a>
+          </li>
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  @if(homeLinks.length > 0)
+    <div class="mt-4">
+      <DashboardNavigationCards :navigationCards="homeLinks" />
+    </div>
+  @endif
+</div>

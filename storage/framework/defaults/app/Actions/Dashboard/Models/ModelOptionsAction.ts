@@ -11,7 +11,7 @@ import { containsPattern } from '../Content/content-list'
 import { dashboardOperationalError } from '../dashboard-response'
 import { optionsFromRows } from './model-options'
 import { modelHintColumn, modelLabelColumn } from './model-relations'
-import { humanizeIdentifier, isValidModelSlug, modelRowKey, slugToPascal } from './model-write'
+import { isValidModelSlug, modelRowKey, modelSingular, slugToPascal } from './model-write'
 
 /** How many records a search offers. A picker is for finding one, not browsing. */
 const OPTION_LIMIT = 20
@@ -28,15 +28,19 @@ function parseIds(raw: unknown, keyedByString = false): Array<number | string> {
   const parts = Array.isArray(raw) ? raw : String(raw ?? '').split(',')
   if (keyedByString)
     return [...new Set(parts.map(part => String(part).trim()).filter(id => id.length > 0 && id.length <= 512))].slice(0, ID_LIMIT)
+
   const parsed: number[] = []
+
   for (const part of parts) {
     const text = String(part).trim()
     if (!/^[1-9]\d*$/.test(text))
       continue
+
     const id = Number(text)
     if (Number.isSafeInteger(id) && id > 0)
       parsed.push(id)
   }
+
   return [...new Set(parsed)].slice(0, ID_LIMIT)
 }
 
@@ -63,12 +67,14 @@ export default new Action({
 
     const modelName = slugToPascal(slug)
     let Model: DashboardModelLike | null
+
     try {
       Model = await resolveDashboardModel(modelName) as DashboardModelLike | null
     }
     catch (error) {
       return dashboardOperationalError(error, `${modelName} could not be loaded.`, 'ModelOptionsAction.resolve')
     }
+
     if (!Model || typeof Model.where !== 'function')
       return response.json({ message: `No ORM model named ${modelName}.` }, 404)
 
@@ -80,7 +86,7 @@ export default new Action({
     const ids = parseIds(input.ids, keyedByString)
     const labelColumn = modelLabelColumn(Model)
     const hintColumn = modelHintColumn(Model)
-    const modelLabel = humanizeIdentifier(modelName)
+    const modelLabel = modelSingular(Model, modelName)
 
     if (hasIdsParam && ids.length === 0)
       return { options: [], modelLabel, labelColumn }
@@ -90,6 +96,7 @@ export default new Action({
       // own query, with raw conditions inside the group.
       const dialect = getDatabaseDialect()
       let query = Model.query!()
+
       if (ids.length > 0) {
         query = query.whereIn(key, ids)
       }
@@ -110,6 +117,7 @@ export default new Action({
         // Nothing to search by name and the term is not an id: no match, not everything.
         if (conditions.length === 0)
           return { options: [], modelLabel, labelColumn }
+
         query = query.whereGroup((group) => {
           for (const [index, [condition, value]] of conditions.entries())
             group = index === 0 ? group.whereRaw(condition, value) : group.orWhereRaw(condition, value)

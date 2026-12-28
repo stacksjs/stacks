@@ -1,9 +1,13 @@
 @import('../UI/Button')
 <script server>
-import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
+import { dashboardPageVisibility, readDashboardPageAvailability } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
 import { buildDashboardSectionHubs } from '@stacksjs/defaults/resources/functions/dashboard/section-navigation'
 import { buildWebSidebarSections } from '@stacksjs/defaults/resources/functions/dashboard/sidebar'
 
+// A panel made of listed pages opens on what is in them, not on the
+// framework's own operations.
+export const listedPages = readDashboardPageAvailability().pages !== null
+defineClientPayload({ listedPages })
 export const homeSectionCards = buildDashboardSectionHubs(buildWebSidebarSections())
   .map(({ id, href, label, icon, description, section, roleOptions }) => ({ id, href, label, icon, description, section, roleOptions }))
 const isDashboardPageAvailable = dashboardPageVisibility()
@@ -112,7 +116,8 @@ async function loadDashboard(): Promise<void> {
 }
 
 onMount(() => {
-  void loadDashboard()
+  if (!listedPages)
+    void loadDashboard()
 })
 </script>
 
@@ -171,6 +176,9 @@ onMount(() => {
   }
 </style>
 
+@if(listedPages)
+<DashboardPagesHome />
+@else
 <div class="mx-auto px-4 py-6 sm:px-8 sm:py-8 max-w-6xl dashboard-overview" data-dashboard-overview-page>
   <div data-dashboard-hero class="flex flex-wrap gap-3 items-start justify-between mb-6">
     <PageHeader title="Dashboard" description="Application activity and service health" />
@@ -244,3 +252,4 @@ onMount(() => {
   @endif
   <div class="mt-5"><QuickLinks title="Resources" :links="resourceLinks" /></div>
 </div>
+@endif

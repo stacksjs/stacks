@@ -38,6 +38,7 @@ interface ResponseShape {
   modelName: string
   primaryKey?: string
   modelLabel?: string
+  listLabel?: string
   tableName: string
   rows: Array<Record<string, unknown>>
   displayColumns: string[]
@@ -82,6 +83,8 @@ const home = useReactiveProp('home', '')
 // Told when a record was deleted or acted on, so a host can read its summary again.
 
 const modelName = state('')
+// What the model calls its list (`dashboard.label`), when it says.
+const listLabel = state('')
 // The class name, for the one message that tells a developer what was looked for.
 const modelClass = state('')
 const tableName = state('')
@@ -181,7 +184,7 @@ const bulkProgressLabel = derived(() => {
 const slug = derived(() => hostedModel() || navigation.urlSegment(-1) || '')
 /** Where this list lives, for the pages it opens to come back to. */
 const listHref = derived(() => home() || `/models/${slug()}`)
-const title = derived(() => heading() || modelName())
+const title = derived(() => heading() || listLabel() || modelName())
 /** "user", "social post": the model in a sentence or on a button. */
 const oneRecord = derived(() => (modelName() || 'record').toLowerCase())
 // The columns erasure empties, for a row that has been anonymized.
@@ -273,7 +276,7 @@ const deleteDescription = derived(() => {
 const bodyClass = derived(() => dashboardReloadingClass(loading(), 'divide-black/5 divide-y dark:divide-white/8'))
 // A hosting page's heading is known from the first paint, so the box does not
 // change its wording when the answer comes.
-const searchPlaceholder = derived(() => `Search ${(heading() || modelName() || 'records').toLowerCase()}`)
+const searchPlaceholder = derived(() => `Search ${(heading() || listLabel() || modelName() || 'records').toLowerCase()}`)
 const loadingLabel = derived(() => `Loading ${(title() || 'records').toLowerCase()}`)
 
 function formatDate(value: unknown): string {
@@ -408,6 +411,7 @@ async function load() {
       return
 
     modelName.set(data.modelLabel ?? data.modelName ?? '')
+    listLabel.set(data.listLabel ?? '')
     modelClass.set(data.modelName ?? '')
     tableName.set(data.tableName ?? '')
     primaryKey.set(data.primaryKey ?? 'id')

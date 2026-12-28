@@ -9,13 +9,13 @@ import { anonymizedRows } from '@stacksjs/orm'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
 import { modelHintColumn, modelLabelColumn } from './model-relations'
-import { humanizeIdentifier, isErasureSubject, modelRowKey } from './model-write'
+import { isErasureSubject, modelRowKey, modelSingular } from './model-write'
 
 /** A model's rows as the options a picker lists: an id, a name, and a line that tells two apart. */
 export async function optionsFromRows(Model: DashboardModelLike | null | undefined, modelName: string, rows: unknown[]): Promise<ModelOption[]> {
   const labelColumn = modelLabelColumn(Model)
   const hintColumn = modelHintColumn(Model)
-  const modelLabel = humanizeIdentifier(modelName)
+  const modelLabel = modelSingular(Model, modelName)
 
   // An erased account is stored as placeholders; it is named for what it is.
   const erased = isErasureSubject(Model)
@@ -28,6 +28,7 @@ export async function optionsFromRows(Model: DashboardModelLike | null | undefin
     const id = safeGet(row, key, 0) as number | string
     if (erased[index] === true)
       return { id, label: `Anonymized ${modelLabel.toLowerCase()}`, hint: `#${id}` }
+
     const named = labelColumn ? String(safeGet(row, labelColumn, '') ?? '').trim() : ''
     const hint = hintColumn ? String(safeGet(row, hintColumn, '') ?? '').trim() : ''
     return { id, label: named || `${modelLabel} #${id}`, hint: named ? (hint || `#${id}`) : hint }
@@ -41,16 +42,19 @@ export async function optionsFromRows(Model: DashboardModelLike | null | undefin
  */
 export async function recordNames(modelName: string, ids: Array<number | string>): Promise<Map<string, string>> {
   const names = new Map<string, string>()
+
   try {
     const Model = await resolveDashboardModel(modelName)
     if (!Model || typeof Model.query !== 'function')
       return names
+
     // Keys as the model has them: numbers, or the strings it declares.
     const wanted = Model.autoIncrement === false
       ? [...new Set(ids.map(id => String(id)).filter(id => id.length > 0 && id.length <= 512))]
       : [...new Set(ids.map(id => Number(id)).filter(id => Number.isSafeInteger(id) && id > 0))]
     if (wanted.length === 0)
       return names
+
     const rows = await Model.query().whereIn(modelRowKey(Model), wanted).get() as unknown[]
     for (const option of await optionsFromRows(Model, modelName, Array.isArray(rows) ? rows : []))
       names.set(String(option.id), option.label)
@@ -58,5 +62,6 @@ export async function recordNames(modelName: string, ids: Array<number | string>
   catch (error) {
     console.warn(`[dashboard/api] could not name ${modelName} records:`, error)
   }
+
   return names
 }

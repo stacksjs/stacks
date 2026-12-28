@@ -2,9 +2,11 @@
 import type { DashboardModelOptions } from '@stacksjs/types'
 import type { ModelSource } from '@stacksjs/database/model-sources'
 import { listModelSources } from '@stacksjs/database/model-sources'
+import { config } from '@stacksjs/config'
 import { isLocalDeployment } from '@stacksjs/env'
 import { getCurrentRequest } from '@stacksjs/router'
 import { loadModelIfExists } from './data'
+import { listsDashboardModel, resolveDashboardPages } from './pages'
 
 /** Omission preserves the existing dashboard exposure. `enabled` only controls navigation. */
 export function hasDashboardModelAccess(Model: { dashboard?: DashboardModelOptions } | null | undefined): boolean {
@@ -15,9 +17,11 @@ export function hasDashboardModelAccess(Model: { dashboard?: DashboardModelOptio
 export async function canAccessDashboardModel(Model: { dashboard?: DashboardModelOptions } | null | undefined): Promise<boolean> {
   if (!Model || !hasDashboardModelAccess(Model))
     return false
+
   const dashboard = Model.dashboard
   if (isLocalDeployment() || dashboard?.enforce === false || !Array.isArray(dashboard?.roles))
     return true
+
   const roles = dashboard.roles.filter(role => typeof role === 'string').map(role => role.trim()).filter(Boolean)
   if (!roles.length)
     return false
@@ -26,6 +30,7 @@ export async function canAccessDashboardModel(Model: { dashboard?: DashboardMode
   const user = await authenticatedUser(getCurrentRequest())
   if (!user)
     return false
+
   const { hasAnyRole } = await import('@stacksjs/auth/rbac')
   return hasAnyRole(user, roles)
 }
@@ -49,13 +54,19 @@ export function dashboardModelSources(): ModelSource[] {
  * model resolved.
  */
 export async function resolveDashboardModelDefinition(name: string, candidate?: any, sources: readonly ModelSource[] = dashboardModelSources()): Promise<any | null> {
+  // A panel made of named pages reads no model but theirs, whoever asks.
+  if (!listsDashboardModel(name, resolveDashboardPages(config.dashboard)))
+    return null
+
   // App-owned definitions retain their native ORM and dashboard access even
   // when a same-named framework feature exports a disabled proxy.
   const source = sources.find(model => model.name === name)
+
   if (source && source.origin !== 'framework') {
     const Model = candidate ?? await loadModelIfExists(name)
     return Model && hasDashboardModelAccess(Model) ? Model : null
   }
+
   const injected = (globalThis as Record<string, any>)[name]
   // A model whose feature is off is still the ORM's export, as a proxy that
   // throws on `.where` (#2928). `in` asks it without the throw, and a feature
@@ -64,6 +75,7 @@ export async function resolveDashboardModelDefinition(name: string, candidate?: 
   // place, like `Request`, still resolves through its model file.
   if (injected && injected === (await import('@stacksjs/orm') as Record<string, unknown>)[name] && !('where' in injected))
     return null
+
   const Model = (injected && typeof injected.where === 'function') ? injected : (candidate ?? await loadModelIfExists(name))
   return Model && hasDashboardModelAccess(Model) ? Model : null
 }

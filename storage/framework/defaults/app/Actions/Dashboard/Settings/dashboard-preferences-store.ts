@@ -5,7 +5,8 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { db, lockRow, readCommittedTransactionOptions } from '@stacksjs/database/runtime'
 import { isLocalDeployment } from '@stacksjs/env'
-import { parseDashboardPreferences, PREFERENCE_GROUPS } from '../../../../views/dashboard/composables/dashboard-preferences'
+import { installBrandTheme } from '../../../../resources/functions/dashboard/brand'
+import { InvalidDashboardPreference, parseDashboardPreferences, PREFERENCE_GROUPS } from '../../../../views/dashboard/composables/dashboard-preferences'
 import { sidebarOrderPath, sidebarOrderScope } from './sidebar-order-store'
 
 export type DashboardPreferenceViewer = 'local' | number
@@ -28,6 +29,8 @@ export function dashboardPreferenceUserId(value: unknown): number | undefined {
 }
 
 export async function dashboardPreferenceViewer(request: RequestInstance): Promise<DashboardPreferenceViewer | undefined> {
+  // The app's own theme is one a person can have saved.
+  installBrandTheme()
   if (isLocalDeployment()) return 'local'
   return dashboardPreferenceUserId((await request.user())?.id)
 }
@@ -80,7 +83,15 @@ function decodeRow(row: Partial<Record<typeof PREFERENCE_GROUPS[number], unknown
     if (value !== undefined && value !== null)
       groups[group] = typeof value === 'string' ? JSON.parse(value) : value
   }
-  return parseDashboardPreferences(groups)
+  try {
+    return parseDashboardPreferences(groups)
+  }
+  catch (error) {
+    // The app may have renamed or dropped the theme this account had picked.
+    if (!(error instanceof InvalidDashboardPreference) || !error.field.startsWith('themes.'))
+      throw error
+    return parseDashboardPreferences({ ...groups, themes: undefined })
+  }
 }
 
 export async function readDashboardPreferences(viewer: DashboardPreferenceViewer, projectRoot?: string): Promise<DashboardPreferencesResponse> {
