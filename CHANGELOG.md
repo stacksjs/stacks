@@ -1,5 +1,27 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.21...v0.76.22)
+
+## ✨ Features
+
+- **router**: show an app's own page in front of a protected environment ([d751b65](https://github.com/stacksjs/stacks/commit/d751b65)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **deploy**: keep a password-protected environment out of the edge cache ([474b9ea](https://github.com/stacksjs/stacks/commit/474b9ea)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **defaults**: type the access form's props ([a892633](https://github.com/stacksjs/stacks/commit/a892633)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: match an allowed file by its name after fingerprinting ([1a3ddca](https://github.com/stacksjs/stacks/commit/1a3ddca)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **defaults**: infer scopedTasks query builder to avoid TS2589 (#3769) ([3472db6](https://github.com/stacksjs/stacks/commit/3472db6)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3769](https://github.com/stacksjs/stacks/issues/3769))
+
+## 📝 Documentation
+
+- **security**: explain a branded page for a protected environment ([68a5b42](https://github.com/stacksjs/stacks/commit/68a5b42)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.20...v0.76.21)
 
 ## ✨ Features
