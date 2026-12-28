@@ -246,17 +246,21 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
     return { ...this.inputData }
   }
 
-  get<V = unknown>(key: string, defaultValue?: V): V {
+  get<K extends keyof TValidated & string>(key: K): TValidated[K] | undefined
+  get<K extends keyof TValidated & string, D>(key: K, defaultValue: D): Exclude<TValidated[K], undefined> | D
+  get<V = unknown>(key: string, defaultValue?: V): V
+  get(key: string, defaultValue?: unknown): unknown {
     return Object.prototype.hasOwnProperty.call(this.inputData, key) && this.inputData[key] !== undefined
-      ? (this.inputData[key] as V)
-      : (defaultValue as V)
+      ? this.inputData[key]
+      : defaultValue
   }
 
-  has(key: string): boolean {
+  // eslint-disable-next-line ts/no-empty-object-type -- `(string & {})` preserves field autocomplete while staying open
+  has(key: (keyof TValidated & string) | (string & {})): boolean {
     return Object.prototype.hasOwnProperty.call(this.inputData, key)
   }
 
-  merge(data: Record<string, unknown>): this {
+  merge(data: Partial<TValidated> & Record<string, unknown>): this {
     this.inputData = { ...this.inputData, ...data }
     return this
   }
@@ -266,17 +270,19 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
     return this
   }
 
-  only(...keys: string[]): Record<string, unknown> {
+  // eslint-disable-next-line ts/no-empty-object-type -- `(string & {})` preserves field autocomplete while staying open
+  only<const K extends (keyof TValidated & string) | (string & {})>(...keys: K[]): Partial<Record<K, unknown>> {
     const out: Record<string, unknown> = {}
     for (const k of keys) {
       if (Object.prototype.hasOwnProperty.call(this.inputData, k))
         out[k] = this.inputData[k]
     }
-    return out
+    return out as Partial<Record<K, unknown>>
   }
 
-  except(...keys: string[]): Record<string, unknown> {
-    const omit = new Set(keys)
+  // eslint-disable-next-line ts/no-empty-object-type -- `(string & {})` preserves field autocomplete while staying open
+  except(...keys: Array<(keyof TValidated & string) | (string & {})>): Record<string, unknown> {
+    const omit = new Set<string>(keys)
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(this.inputData)) {
       if (!omit.has(k))

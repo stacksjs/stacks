@@ -2,6 +2,25 @@ import type { Request, ResponseStatus } from '@stacksjs/router'
 import { log } from '@stacksjs/logging/runtime'
 import { response } from '@stacksjs/router/response'
 
+type InferControllerRuleValue<R> =
+  R extends { test: (value: infer T) => boolean } ? T
+    : R extends { validate: (value: infer T) => unknown } ? T
+      : unknown
+
+type IsControllerRuleRequired<R> = R extends { readonly __isRequired: true } ? true : false
+
+type InferControllerValidationRules<TRules extends Record<string, { rule: { validate: (value: never) => unknown } }>> = {
+  -readonly [K in keyof TRules as IsControllerRuleRequired<TRules[K]['rule']> extends true ? K : never]: InferControllerRuleValue<TRules[K]['rule']>
+} & {
+  -readonly [K in keyof TRules as IsControllerRuleRequired<TRules[K]['rule']> extends true ? never : K]?: InferControllerRuleValue<TRules[K]['rule']>
+}
+
+type ControllerValidationRules = NonNullable<Parameters<NonNullable<Request['validate']>>[0]>
+
+type ValidatableRequest =
+  | Request
+  | { validate?: (rules?: ControllerValidationRules, messages?: Record<string, string>) => Promise<unknown> }
+
 /**
  * Base Controller class providing Laravel-like functionality
  */
@@ -74,12 +93,27 @@ export class Controller {
    * awaited nor returned; and the body caught synchronously and then always
    * resolved, so a validation failure was logged and reported as success.
    */
-  protected async validate(request: Request, rules: Record<string, unknown>): Promise<void> {
+  protected async validate<const TRules extends Record<string, { rule: { validate: (value: never) => unknown } }>>(
+    request: ValidatableRequest,
+    rules: TRules,
+    messages?: Record<string, string>,
+  ): Promise<InferControllerValidationRules<TRules>>
+  protected async validate(
+    request: ValidatableRequest,
+    rules?: ControllerValidationRules,
+    messages?: Record<string, string>,
+  ): Promise<Record<string, unknown>>
+  protected async validate(
+    request: ValidatableRequest,
+    rules?: ControllerValidationRules,
+    messages?: Record<string, string>,
+  ): Promise<Record<string, unknown>> {
     if (typeof request.validate !== 'function')
       throw new TypeError('This request does not carry the validation macro.')
 
-    const result = await request.validate(rules)
+    const result = (await request.validate(rules, messages)) as Record<string, unknown>
 
     log.info('Validation result:', result)
+    return result
   }
 }

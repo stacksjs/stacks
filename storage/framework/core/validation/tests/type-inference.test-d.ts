@@ -117,6 +117,18 @@ export async function typedFormRequests(req: Record<string, unknown>): Promise<v
 
   const quickInstance = new QuickArticleRequest(req)
   const guaranteedDraft: boolean = quickInstance.validated('draft', false)
+  const rawSlug: string | undefined = quickInstance.get('slug')
+  const rawSubset = quickInstance.only('slug', 'draft')
+  const _rawSubsetCheck: Expect<Equal<typeof rawSubset, Partial<Record<'slug' | 'draft', unknown>>>> = true
+
+  // Model-narrowed RequestInstance (interface all(), unknown jsonBody/formBody) is accepted directly
+  const modelReq: import('@stacksjs/types').RequestInstance<'User'> = {} as never
+  const validatedFromModelReq = await validate(modelReq, {
+    email: schema.string().required(),
+  })
+  const modelReqEmail: string = validatedFromModelReq.email
+  const formFromModelReq = await QuickArticleRequest.validate(modelReq)
+  const formModelSlug: string = formFromModelReq.slug
 
   // Rule.unique / Rule.exists narrow columns and values from ModelSchema / DatabaseSchema
   const uniqueEmail = Rule.unique('users', 'email')
@@ -139,5 +151,5 @@ export async function typedFormRequests(req: Record<string, unknown>): Promise<v
   // @ts-expect-error `users` has no `uid` column in ignore()
   Rule.unique('users', 'email').ignore(1, 'uid')
 
-  void [title, views, badTitle, slug, draft, badSlug, reqText, optText, guaranteedDraft, uniqueEmail, existsTeam, customRule]
+  void [title, views, badTitle, slug, draft, badSlug, reqText, optText, guaranteedDraft, rawSlug, _rawSubsetCheck, modelReqEmail, formModelSlug, uniqueEmail, existsTeam, customRule]
 }

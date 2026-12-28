@@ -39,11 +39,11 @@ export type InferValidationRules<TRules extends ValidationRules> =
     >
 
 export interface RequestLike {
-  all?: () => Record<string, unknown> | Promise<Record<string, unknown>>
-  jsonBody?: Record<string, unknown>
-  formBody?: Record<string, unknown>
-  query?: Record<string, unknown>
-  params?: Record<string, unknown>
+  all?: () => object | Promise<object>
+  jsonBody?: unknown
+  formBody?: unknown
+  query?: object
+  params?: object
   url?: string
 }
 
@@ -64,7 +64,7 @@ export async function gatherRequestInput(
   if (options.source !== 'data' && typeof (source as RequestLike).all === 'function') {
     const data = await (source as Required<Pick<RequestLike, 'all'>>).all()
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new HttpError(422, 'Send an input object')
-    return data
+    return data as Record<string, unknown>
   }
   const native = options.source !== 'data' && source instanceof Request
   const adapter = options.source === 'request' || (options.source !== 'data' && (Object.hasOwn(source, 'jsonBody') || Object.hasOwn(source, 'formBody')))
