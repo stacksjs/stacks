@@ -28,7 +28,7 @@ export default new Action({
   async handle(request) {
     const token = readCartCookie(request, CART_COOKIE)
     const cart = token
-      ? await (db as any).selectFrom('carts').where('session_token', '=', token).where('status', '=', 'active').selectAll().executeTakeFirst()
+      ? await db.selectFrom('carts').where('session_token', '=', token).where('status', '=', 'active').selectAll().executeTakeFirst()
       : null
     if (!cart)
       return refuse('Your cart is empty.', { status: 400 })
@@ -37,23 +37,23 @@ export default new Action({
     const code = String(request.get('code') ?? '').trim()
 
     if (remove || code === '') {
-      await (db as any).updateTable('carts').set({ discount_code: null, updated_at: sqlDateTime() }).where('id', '=', cart.id).execute()
+      await db.updateTable('carts').set({ discount_code: null, updated_at: sqlDateTime() }).where('id', '=', cart.id).execute()
       return { ok: true, code: null }
     }
 
     if (code.length > 64)
       return refuse(DISCOUNT_CODE_MESSAGES['not-found'], { field: 'code' })
 
-    const items = await (db as any).selectFrom('cart_items').where('cart_id', '=', cart.id).selectAll().execute()
-    const uniqueSkus = [...new Set(items.map((item: any) => String(item.product_sku ?? '')).filter(Boolean))]
+    const items = await db.selectFrom('cart_items').where('cart_id', '=', cart.id).selectAll().execute()
+    const uniqueSkus = [...new Set(items.map(item => String(item.product_sku ?? '')).filter(Boolean))]
     const productRows = uniqueSkus.length > 0
-      ? await (db as any)
+      ? await db
           .selectFrom('products')
           .where('slug', 'in', uniqueSkus)
           .selectAll()
           .execute()
       : []
-    const productsBySlug = new Map<string, any>()
+    const productsBySlug = new Map<string, (typeof productRows)[number]>()
     for (const row of productRows)
       productsBySlug.set(String(row.slug), row)
 
@@ -90,7 +90,7 @@ export default new Action({
     // Kept as the store spells it, so the cart shows the code it knows.
     const applied = priced.result.applied.find(a => a.code?.toUpperCase() === code.toUpperCase())
     const stored = applied?.code ?? code
-    await (db as any).updateTable('carts').set({ discount_code: stored, updated_at: sqlDateTime() }).where('id', '=', cart.id).execute()
+    await db.updateTable('carts').set({ discount_code: stored, updated_at: sqlDateTime() }).where('id', '=', cart.id).execute()
     return { ok: true, code: stored, discount: priced.discount, total: priced.total }
   },
 })

@@ -15,6 +15,7 @@
 import type { DiscountResult, DiscountRule } from '@stacksjs/commerce/discounts/engine'
 import type { CouponRow, DiscountRow } from '@stacksjs/commerce/discounts/rules'
 import type { TaxRateRow } from '@stacksjs/commerce/sales-tax'
+import type { db as runtimeDb } from '@stacksjs/database/runtime'
 import type { Database } from 'bun:sqlite'
 import { fetchRules } from '@stacksjs/commerce/discounts/index'
 import { applyDiscounts } from '@stacksjs/commerce/discounts/engine'
@@ -92,10 +93,10 @@ function defaultTaxRate(rows: readonly (TaxRateRow & { is_default?: unknown })[]
  * buyer's country, and this checkout does not ask for one; an app that does
  * picks its rates here, with `activeTaxRates()` from `@stacksjs/commerce`.
  */
-export async function storefrontTaxRates(db: any): Promise<TaxRateRow[]> {
+export async function storefrontTaxRates(db: typeof runtimeDb): Promise<TaxRateRow[]> {
   if (!await tableExists('tax_rates', db))
     return configuredTaxRates()
-  return defaultTaxRate(await db.selectFrom('tax_rates').where('status', '=', 'active').selectAll().execute())
+  return defaultTaxRate(await db.selectFrom('tax_rates').where('status', '=', 'active').selectAll().execute() as unknown as TaxRateRow[])
 }
 
 function readTaxRates(db: Database): TaxRateRow[] {
@@ -223,7 +224,7 @@ export function storefrontCartSummary(db: Database, cartId: number, currency: st
  * Dialect-agnostic async version of {@link storefrontCartSummary} powered by
  * `@stacksjs/database/runtime`, working identically on SQLite, PostgreSQL, and MySQL.
  */
-export async function storefrontCartSummaryAsync(db: any, cartId: number, currency: string): Promise<StorefrontPricedSummary | null> {
+export async function storefrontCartSummaryAsync(db: typeof runtimeDb, cartId: number, currency: string): Promise<StorefrontPricedSummary | null> {
   try {
     let codes: string[] = []
     try {
@@ -243,7 +244,7 @@ export async function storefrontCartSummaryAsync(db: any, cartId: number, curren
         .select(['ci.id', 'ci.quantity', 'ci.unit_price', 'p.id as product_id', 'p.category_id as category_id'])
         .where('ci.cart_id', '=', cartId)
         .orderBy('ci.id', 'asc')
-        .execute()
+        .execute() as unknown as CartLineRow[]
     }
     catch {
       lineRows = await db
@@ -252,7 +253,7 @@ export async function storefrontCartSummaryAsync(db: any, cartId: number, curren
         .select(['ci.id', 'ci.quantity', 'ci.unit_price', 'p.id as product_id'])
         .where('ci.cart_id', '=', cartId)
         .orderBy('ci.id', 'asc')
-        .execute()
+        .execute() as unknown as CartLineRow[]
     }
 
     const lines: StorefrontLine[] = lineRows

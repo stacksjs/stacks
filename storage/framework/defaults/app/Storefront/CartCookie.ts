@@ -98,11 +98,18 @@ export function verifyCartCookie(value: string | null | undefined): string | nul
   return timingSafeEqual(expected, presented) ? token : null
 }
 
+interface CartCookieRequest {
+  cookies?: {
+    get?: (name: string) => string | undefined
+    set?: (name: string, value: string, options?: Record<string, unknown>) => void
+  }
+}
+
 /**
  * Pull a verified cart token out of the request, or null if the
  * cookie is missing, unsigned, malformed, or forged.
  */
-export function readCartCookie(request: any, cookieName: string): string | null {
+export function readCartCookie(request: CartCookieRequest, cookieName: string): string | null {
   const raw = request.cookies?.get?.(cookieName)
   if (!raw || typeof raw !== 'string') return null
 
@@ -114,7 +121,7 @@ export function readCartCookie(request: any, cookieName: string): string | null 
  * the existing `request.cookies.set(name, value, opts)` shape.
  */
 export function writeCartCookie(
-  request: any,
+  request: CartCookieRequest,
   cookieName: string,
   token: string,
   opts: Record<string, unknown>,

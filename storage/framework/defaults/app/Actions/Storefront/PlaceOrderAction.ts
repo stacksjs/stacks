@@ -51,7 +51,7 @@ export default new Action({
     if (!token)
       return refuse('Your cart is empty.', { status: 400 })
 
-    const cart = await (db as any)
+    const cart = await db
       .selectFrom('carts')
       .where('session_token', '=', token)
       .selectAll()
@@ -69,7 +69,7 @@ export default new Action({
       return refuse('Your cart is empty.', { status: 400 })
     }
 
-    const items = await (db as any)
+    const items = await db
       .selectFrom('cart_items')
       .where('cart_id', '=', cart.id)
       .selectAll()
@@ -83,21 +83,21 @@ export default new Action({
       return refuse('Checkout details are incomplete. Go back and fill in your email and shipping address.')
 
     // Every cart line has to still be a product we sell — batch-fetched in one query.
-    const uniqueSkus = [...new Set(items.map((item: any) => String(item.product_sku ?? '')).filter(Boolean))]
+    const uniqueSkus = [...new Set(items.map(item => String(item.product_sku ?? '')).filter(Boolean))]
     const productRows = uniqueSkus.length > 0
-      ? await (db as any)
+      ? await db
           .selectFrom('products')
           .where('slug', 'in', uniqueSkus)
           .selectAll()
           .execute()
       : []
-    const products = new Map<string, any>()
+    const products = new Map<string, (typeof productRows)[number]>()
     for (const row of productRows)
       products.set(String(row.slug), row)
 
     for (const item of items) {
       const product = products.get(String(item.product_sku ?? ''))
-      if (!product || product.is_available === 0 || product.is_available === false)
+      if (!product || product.is_available === 0 || (product.is_available as unknown) === false)
         return refuse(`${item.product_name || 'An item in your cart'} is no longer available. Remove it to continue.`)
     }
 
@@ -106,7 +106,7 @@ export default new Action({
     const currency = storefrontCurrency(cart.currency)
     const lines: StorefrontLine[] = []
     for (const item of items) {
-      const product = products.get(item.product_sku)
+      const product = products.get(String(item.product_sku ?? ''))!
       const quantity = Number(item.quantity)
       if (!Number.isInteger(quantity) || quantity <= 0)
         return refuse('Your cart contains an invalid item quantity.', { status: 400 })
@@ -124,11 +124,12 @@ export default new Action({
 
     // Let the shopper review a new catalog price and any change in shipping.
     const changed = lines.flatMap((line, index) => {
-      const original = items[index]
+      const original = items[index]!
       return line.unitPrice === Number(original.unit_price) ? [] : [{ line, original }]
     })
     if (changed.length) {
-      await db.transaction(async (tx: any) => {
+      await db.transaction(async (rawTx) => {
+        const tx = rawTx as unknown as typeof db
         // Match cart edits' lock order and leave converted carts untouched.
         const current = await lockRow(tx, 'carts', { id: cart.id, session_token: token, status: 'active' })
         if (!current)
@@ -166,23 +167,25 @@ export default new Action({
     // was not shown.
     const rejected = priced.result.rejectedCodes[0]
     if (rejected) {
-      await (db as any).updateTable('carts').set({ discount_code: null, updated_at: sqlDateTime() }).where('id', '=', cart.id).execute()
+      await db.updateTable('carts').set({ discount_code: null, updated_at: sqlDateTime() }).where('id', '=', cart.id).execute()
       return refuse(`${DISCOUNT_CODE_MESSAGES[rejected.reason]} We took it off your cart; check the new total and place your order again.`, { status: 409 })
     }
     const discountTitle = priced.result.applied.filter(a => a.class !== 'shipping').map(a => a.title).join(', ')
 
     // One customer per email — repeat shoppers reuse the same row so
     // the dashboard's customer total isn't inflated by checkouts.
-    let customer = await (db as any)
+    const cartEmail = String(cart.email ?? '')
+    const cartShippingName = String(cart.shipping_name ?? '')
+    const existingCustomer = await db
       .selectFrom('customers')
-      .where('email', '=', cart.email)
+      .where('email', '=', cartEmail)
       .selectAll()
       .executeTakeFirst()
 
     // Through commerce's store, which fills what the table requires and the
     // checkout does not ask for, such as the avatar (#3017).
-    if (!customer)
-      customer = await customers.store({ name: cart.shipping_name, email: cart.email, uuid: randomUUIDv7() } as never)
+    const customer = existingCustomer
+      ?? await customers.store({ name: cartShippingName, email: cartEmail, uuid: randomUUIDv7() } as never)
 
     const fullAddress = [
       cart.shipping_address,
@@ -193,9 +196,9 @@ export default new Action({
 
     // Stock is taken only where it is tracked; NULL means "not counted".
     const inventory = items
-      .map((item: any) => ({ product: products.get(item.product_sku), quantity: Number(item.quantity) }))
-      .filter(({ product }: { product: any }) => product.inventory_count != null)
-      .map(({ product, quantity }: { product: any, quantity: number }) => ({ id: Number(product.id), delta: -quantity }))
+      .map(item => ({ product: products.get(String(item.product_sku ?? ''))!, quantity: Number(item.quantity) }))
+      .filter(({ product }) => product.inventory_count != null)
+      .map(({ product, quantity }) => ({ id: Number(product.id), delta: -quantity }))
 
     const placed = await orders.placeOrder({
       order: {
@@ -210,8 +213,8 @@ export default new Action({
         delivery_address: fullAddress,
         tracking_token: trackingToken,
       } as never,
-      items: items.map((item: any) => {
-        const product = products.get(item.product_sku)
+      items: items.map((item) => {
+        const product = products.get(String(item.product_sku ?? ''))!
         return {
           productId: Number(product.id),
           quantity: Number(item.quantity),
@@ -276,7 +279,7 @@ export default new Action({
       throw placed.error instanceof Error ? placed.error : new Error(`Order placement failed: ${placed.reason}`)
     }
 
-    const order = placed.order as Record<string, any>
+    const order = placed.order as Record<string, unknown>
     const key = String(order.tracking_token || trackingToken)
 
     request.cookies?.delete?.(CART_COOKIE, { path: '/' })
@@ -290,15 +293,15 @@ export default new Action({
         return raw.replace(/\/$/, '')
       })()
       sendOrderConfirmation({
-        to: cart.email,
-        orderId: order.id,
-        customerName: cart.shipping_name || customer.name,
-        items: items.map((row: any) => {
-          const product = products.get(row.product_sku)
+        to: cartEmail,
+        orderId: Number(order.id),
+        customerName: cartShippingName || customer.name,
+        items: items.map((row) => {
+          const product = products.get(String(row.product_sku ?? ''))!
           const qty = Number(row.quantity)
           const catalogPrice = Math.round(Number(product.price))
           return {
-            name: row.product_name,
+            name: String(row.product_name ?? ''),
             qty,
             lineTotal: qty * catalogPrice,
           }

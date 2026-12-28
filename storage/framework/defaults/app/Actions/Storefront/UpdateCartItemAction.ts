@@ -21,7 +21,7 @@ export default new Action({
   method: 'POST',
   // A changed quantity shows on the page itself. A line that disappears
   // needs saying.
-  notice: (_result: unknown, request: any) => Number(request.get('quantity') ?? 1) === 0 ? 'Removed from your cart.' : '',
+  notice: (_result: unknown, request: RequestInstance) => Number(request.get('quantity') ?? 1) === 0 ? 'Removed from your cart.' : '',
 
   async handle(request) {
     const itemId = cartInteger(request.get('item_id'))
@@ -37,7 +37,8 @@ export default new Action({
     if (!token)
       return refuse('Your cart is empty.', { status: 400 })
 
-    return db.transaction(async (tx: any) => {
+    return db.transaction(async (rawTx) => {
+      const tx = rawTx as unknown as typeof db
       // Take the same lock as AddToCartAction through the totals update.
       const cart = await lockRow(tx, 'carts', { session_token: token, status: 'active' })
 

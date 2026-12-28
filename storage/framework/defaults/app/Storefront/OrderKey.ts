@@ -10,15 +10,15 @@ import { db } from '@stacksjs/database/runtime'
  * ids are sequential: without the key, anyone could walk them and read names,
  * emails and addresses, or add to someone else's order.
  */
-export async function orderForKey(orderId: unknown, key: unknown): Promise<Record<string, any> | null> {
+export async function orderForKey(orderId: unknown, key: unknown): Promise<Record<string, unknown> | null> {
   const id = Number(orderId)
   const given = String(key ?? '')
   if (!Number.isSafeInteger(id) || id <= 0 || given.length < 16)
     return null
-  const order = await (db as any).selectFrom('orders').where('id', '=', id).selectAll().executeTakeFirst()
+  const order = await db.selectFrom('orders').where('id', '=', id).selectAll().executeTakeFirst()
   if (!order?.tracking_token)
     return null
-  return keysMatch(String(order.tracking_token), given) ? order : null
+  return keysMatch(String(order.tracking_token), given) ? (order as Record<string, unknown>) : null
 }
 
 /** Compare a stored key with a given one in constant time. */

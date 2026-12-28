@@ -67,7 +67,7 @@ export default new Action({
     //   (a) the order's unguessable `tracking_token` (`key` / `tracking_token`)
     //   (b) an authenticated user who owns the order's customer record
     //   (c) the signed cart cookie that placed this exact order + matching email
-    const order = await (db as any)
+    const order = await db
       .selectFrom('orders')
       .where('id', '=', orderId)
       .selectAll()
@@ -76,7 +76,7 @@ export default new Action({
     let ownsOrder = false
     if (order) {
       const customer = order.customer_id
-        ? await (db as any)
+        ? await db
             .selectFrom('customers')
             .where('id', '=', order.customer_id)
             .selectAll()
@@ -113,7 +113,7 @@ export default new Action({
       if (!ownsOrder) {
         const cookieToken = readCartCookie(request, CART_COOKIE)
         if (cookieToken) {
-          const cart = await (db as any)
+          const cart = await db
             .selectFrom('carts')
             .where('session_token', '=', cookieToken)
             .selectAll()
@@ -121,7 +121,7 @@ export default new Action({
           // Checkout places the order under the cart's key, which is kept in
           // `order_idempotency` and not on the order.
           const placed = cart?.status === 'converted' ? await orders.findOrderByIdempotencyKey(`storefront-cart-${cart.id}`) : null
-          if (placed && Number(placed.id) === Number(order.id) && cart.email && String(cart.email).toLowerCase() === email)
+          if (placed && Number(placed.id) === Number(order.id) && cart?.email && String(cart.email).toLowerCase() === email)
             ownsOrder = true
         }
       }
@@ -132,7 +132,7 @@ export default new Action({
     // Resolve the product row by slug. Reviews use `product_id` as a
     // FK; the storefront submits the slug because it's what the URL
     // and cart row already carry.
-    const product = await (db as any)
+    const product = await db
       .selectFrom('products')
       .where('slug', '=', productSlug)
       .selectAll()
@@ -142,7 +142,7 @@ export default new Action({
 
     // Verify the product was actually purchased on this order before
     // recording an `is_verified_purchase: true` review.
-    const purchasedLine = await (db as any)
+    const purchasedLine = await db
       .selectFrom('order_items')
       .where('order_id', '=', orderId)
       .where('product_id', '=', product.id)
@@ -153,7 +153,7 @@ export default new Action({
 
     // Block duplicates per (order, product) pair so a curious shopper
     // can't refresh-spam the form and clobber the moderation queue.
-    const dup = await (db as any)
+    const dup = await db
       .selectFrom('reviews')
       .where('product_id', '=', product.id)
       .where('order_id', '=', orderId)
@@ -162,11 +162,11 @@ export default new Action({
     if (dup)
       return response.json({ success: false, message: 'You already submitted a review for this product on this order.' }, { status: 409 })
 
-    await (db as any)
+    await db
       .insertInto('reviews')
       .values({
         product_id: product.id,
-        customer_id: order.customer_id ?? null,
+        customer_id: order.customer_id ?? undefined,
         order_id: orderId,
         rating,
         title,

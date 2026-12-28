@@ -35,7 +35,7 @@ export default new Action({
   // The field was followed wherever it pointed, so a link could send a
   // shopper to any site after adding to the cart. The router follows only a
   // path of this application, and goes back to the form's page otherwise.
-  next: (_result: unknown, request: any) => String(request.get('redirect') ?? '') || '/cart',
+  next: (_result: unknown, request: RequestInstance) => String(request.get('redirect') ?? '') || '/cart',
 
   async handle(request) {
     const slug = String(request.get('slug') ?? '').trim()
@@ -47,7 +47,7 @@ export default new Action({
     if (!slug)
       return refuse('Choose a product to add.', { field: 'slug' })
 
-    const product = await (db as any)
+    const product = await db
       .selectFrom('products')
       .where('slug', '=', slug)
       // A boolean, not 1: PostgreSQL has no boolean = integer (#3005).
@@ -59,7 +59,8 @@ export default new Action({
       return refuse('That product is no longer available.', { status: 404 })
 
     const token = readCartCookie(request, CART_COOKIE)
-    const result = await db.transaction(async (tx: any) => {
+    const result = await db.transaction(async (rawTx) => {
+      const tx = rawTx as unknown as typeof db
       // Lock the cart before reading its lines, including when the product has no line yet.
       const existingCart = token
         ? await lockRow(tx, 'carts', { session_token: token, status: 'active' })

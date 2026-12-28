@@ -28,7 +28,7 @@ export default new Action({
     if (!token)
       return response.json({ items: [], subtotal: 0, total_items: 0 })
 
-    const cart = await (db as any)
+    const cart = await db
       .selectFrom('carts')
       .where('session_token', '=', token)
       .where('status', '=', 'active')
@@ -38,14 +38,14 @@ export default new Action({
     if (!cart)
       return response.json({ items: [], subtotal: 0, total_items: 0 })
 
-    const rawItems = await (db as any)
+    const rawItems = await db
       .selectFrom('cart_items')
       .where('cart_id', '=', cart.id)
       .selectAll()
       .execute()
 
     const currency = storefrontCurrency(cart.currency)
-    const items = rawItems.map((row: any) => {
+    const items = rawItems.map((row) => {
       const price = Number(row.unit_price)
       const lineTotal = price * Number(row.quantity)
       return {

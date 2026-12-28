@@ -22,10 +22,10 @@ import { db } from '@stacksjs/database/runtime'
  *
  * `shopper` is the signed-in user making the request, when there is one.
  */
-export async function storefrontUpsellCharger(order: Record<string, any>, shopper?: { id?: unknown } | null): Promise<upsells.UpsellCharger> {
-  const payment = await (db as any)
+export async function storefrontUpsellCharger(order: Record<string, unknown>, shopper?: { id?: unknown } | null): Promise<upsells.UpsellCharger> {
+  const payment = await db
     .selectFrom('payments')
-    .where('order_id', '=', order.id)
+    .where('order_id', '=', Number(order.id))
     .where('transaction_id', 'is not', null)
     .where('payment_provider', 'is not', null)
     .orderBy('id', 'asc')
@@ -39,12 +39,12 @@ export async function storefrontUpsellCharger(order: Record<string, any>, shoppe
   // the provider's customer id is on the `users` row. A customer's own id would
   // name some other user, and charge their card.
   const customer = order.customer_id
-    ? await (db as any).selectFrom('customers').where('id', '=', order.customer_id).selectAll().executeTakeFirst()
+    ? await db.selectFrom('customers').where('id', '=', Number(order.customer_id)).selectAll().executeTakeFirst()
     : null
   if (shopper?.id == null || String(customer?.user_id ?? '') !== String(shopper.id))
     return 'collect-later'
   const user = customer?.user_id
-    ? await (db as any).selectFrom('users').where('id', '=', customer.user_id).selectAll().executeTakeFirst()
+    ? await db.selectFrom('users').where('id', '=', Number(customer.user_id)).selectAll().executeTakeFirst()
     : null
   if (!user)
     return 'collect-later'
@@ -53,10 +53,10 @@ export async function storefrontUpsellCharger(order: Record<string, any>, shoppe
   const { upsells: { chargeDefaultMethod } } = await import('@stacksjs/commerce')
   const payer = {
     id: user.id,
-    email: user.email ?? customer.email ?? null,
-    name: user.name ?? customer.name ?? null,
+    email: user.email ?? customer?.email ?? null,
+    name: user.name ?? customer?.name ?? null,
     stripe_id: user.stripe_id ?? null,
-    update: (values: Record<string, unknown>) => (db as any).updateTable('users').set(values).where('id', '=', user.id).execute(),
+    update: (values: Record<string, unknown>) => db.updateTable('users').set(values).where('id', '=', user.id).execute(),
   }
   return chargeDefaultMethod(paymentDriver(String(payment.payment_provider)), payer)
 }

@@ -39,7 +39,7 @@ export default new Action({
     if (!token)
       return refuse('Your cart is empty.', { status: 400 })
 
-    const cart = await (db as any)
+    const cart = await db
       .selectFrom('carts')
       .where('session_token', '=', token)
       .where('status', '=', 'active')
@@ -49,7 +49,7 @@ export default new Action({
     if (!cart)
       return refuse('Your cart is empty.', { status: 400 })
 
-    await (db as any)
+    await db
       .updateTable('carts')
       .set({ email, checkout_step: 'shipping', updated_at: sqlDateTime() })
       .where('id', '=', cart.id)
