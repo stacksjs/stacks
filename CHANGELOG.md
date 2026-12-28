@@ -1,5 +1,119 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.20...v0.76.21)
+
+## ✨ Features
+
+- **validation**: add bundled alias loaders and desktop wiring ([9125a2e](https://github.com/stacksjs/stacks/commit/9125a2e)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **teams**: add default CreateTeamAction on POST /api/teams ([80c4bfc](https://github.com/stacksjs/stacks/commit/80c4bfc)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **defaults**: eliminate remaining any across default functions ([7ba1c5b](https://github.com/stacksjs/stacks/commit/7ba1c5b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: replace untyped Function casts in orm and utils ([0b557c8](https://github.com/stacksjs/stacks/commit/0b557c8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: eliminate remaining any across dashboard actions ([e7827f0](https://github.com/stacksjs/stacks/commit/e7827f0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: eliminate any across marketing and content actions ([67a6e16](https://github.com/stacksjs/stacks/commit/67a6e16)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: eliminate any across commerce dashboard actions ([563f700](https://github.com/stacksjs/stacks/commit/563f700)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: eliminate any across dashboard model actions ([2cbd539](https://github.com/stacksjs/stacks/commit/2cbd539)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **actions**: eliminate any across teams, forms, logs, and utilities ([96d2770](https://github.com/stacksjs/stacks/commit/96d2770)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **storefront**: eliminate any across storefront helpers and actions ([163ca18](https://github.com/stacksjs/stacks/commit/163ca18)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **defaults**: eliminate any across jobs, middleware, and controllers ([7cf1a82](https://github.com/stacksjs/stacks/commit/7cf1a82)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: eliminate remaining any across request, model, and search ([86bdb70](https://github.com/stacksjs/stacks/commit/86bdb70)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: eliminate remaining any across relations and defineModel ([f624f04](https://github.com/stacksjs/stacks/commit/f624f04)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: eliminate any across routes, traits, ownership, and helpers ([8b9783f](https://github.com/stacksjs/stacks/commit/8b9783f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: eliminate remaining any across commands and helpers ([dfdc6e2](https://github.com/stacksjs/stacks/commit/dfdc6e2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: eliminate any across deploy, cloud, and server commands ([f7efd16](https://github.com/stacksjs/stacks/commit/f7efd16)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: eliminate remaining any across catalog and fulfillment ([6d4b0dd](https://github.com/stacksjs/stacks/commit/6d4b0dd)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: eliminate any across orders, upsells, and licensing ([398db03](https://github.com/stacksjs/stacks/commit/398db03)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **actions**: eliminate all any usages across actions and deploy ([4f6b8f7](https://github.com/stacksjs/stacks/commit/4f6b8f7)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: eliminate any across query builder, audits, and drivers ([9838211](https://github.com/stacksjs/stacks/commit/9838211)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: eliminate remaining any across 14 core packages ([6216bb2](https://github.com/stacksjs/stacks/commit/6216bb2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **validation**: eliminate all any usages across schemas and rules ([31c5d0f](https://github.com/stacksjs/stacks/commit/31c5d0f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: eliminate all any usages across worker, claim, and workflow ([59f5026](https://github.com/stacksjs/stacks/commit/59f5026)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: remove any from email, search-engine, ai, and compliance ([ad13d90](https://github.com/stacksjs/stacks/commit/ad13d90)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **events**: eliminate all any usages in emitter and scope ([5c6a1b3](https://github.com/stacksjs/stacks/commit/5c6a1b3)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: narrow core config, request, and validator contracts ([b339471](https://github.com/stacksjs/stacks/commit/b339471)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: remove remaining any from auth modules ([9df5d1b](https://github.com/stacksjs/stacks/commit/9df5d1b)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **search-engine**: remove remaining any from drivers and documents ([dd60fc3](https://github.com/stacksjs/stacks/commit/dd60fc3)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **types**: remove any from strings, newsletter, notifications, cms ([c0d9c4c](https://github.com/stacksjs/stacks/commit/c0d9c4c)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **ai**: remove remaining any from bedrock utils and type model pricing ([5914b4c](https://github.com/stacksjs/stacks/commit/5914b4c)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **storage**: remove remaining any from storage operations ([148db3e](https://github.com/stacksjs/stacks/commit/148db3e)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **types**: remove any from errors, cli, push, utils, and logging ([db6b49a](https://github.com/stacksjs/stacks/commit/db6b49a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: remove any from composables, desktop, and mobile ([f5b685e](https://github.com/stacksjs/stacks/commit/f5b685e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: remove all remaining any from api, http, and browser ([b067722](https://github.com/stacksjs/stacks/commit/b067722)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: eliminate all remaining any in router core ([0bd1388](https://github.com/stacksjs/stacks/commit/0bd1388)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **payments**: remove remaining any from drivers and billable ([de3e15d](https://github.com/stacksjs/stacks/commit/de3e15d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **deploy**: start the scheduler for rated jobs and notifications ([153870d](https://github.com/stacksjs/stacks/commit/153870d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: remove any from testing cdp, factories, and cloud ([3c7ec36](https://github.com/stacksjs/stacks/commit/3c7ec36)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: remove any from server, model-meta, and query-builder ([f2b6d31](https://github.com/stacksjs/stacks/commit/f2b6d31)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: remove any from dns aws driver and whois parser ([d3e5f7c](https://github.com/stacksjs/stacks/commit/d3e5f7c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: remove any from chat gateway, inbound, and socials ([d929adb](https://github.com/stacksjs/stacks/commit/d929adb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **payments**: remove any from debits, terminal, and entitlements ([eb9f7e1](https://github.com/stacksjs/stacks/commit/eb9f7e1)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: remove any from ai streams, mcp, cms, and notifications ([7bf18b7](https://github.com/stacksjs/stacks/commit/7bf18b7)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: remove any from events dispatch and settings schemas ([0614705](https://github.com/stacksjs/stacks/commit/0614705)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **search-engine**: remove any from collection, meili, algolia, zig ([637d22a](https://github.com/stacksjs/stacks/commit/637d22a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: remove remaining any from realtime and security ([99bbaad](https://github.com/stacksjs/stacks/commit/99bbaad)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: remove any from auth, realtime, security, and search types ([4de0ebb](https://github.com/stacksjs/stacks/commit/4de0ebb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: remove any from database runners, dynamo, and email sdk ([f9328c6](https://github.com/stacksjs/stacks/commit/f9328c6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: eliminate any in batches, events, discovery, and redis ([541ab54](https://github.com/stacksjs/stacks/commit/541ab54)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: remove any from guards, policies, and gate helpers ([9ba2ce6](https://github.com/stacksjs/stacks/commit/9ba2ce6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **desktop**: register bundled validators through @stacksjs/router ([0002707](https://github.com/stacksjs/stacks/commit/0002707)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **desktop**: bundle app validators and aliases (#3768) ([c881819](https://github.com/stacksjs/stacks/commit/c881819)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3768](https://github.com/stacksjs/stacks/issues/3768))
+- **desktop**: resolve STX dirs from views.root after chdir (#3767) ([4fc35c8](https://github.com/stacksjs/stacks/commit/4fc35c8)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3767](https://github.com/stacksjs/stacks/issues/3767))
+- **desktop**: skip preload auto-imports for dev-entry (#3766) ([1a87491](https://github.com/stacksjs/stacks/commit/1a87491)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3766](https://github.com/stacksjs/stacks/issues/3766))
+- **types**: restore validator narrowing and align auth refresh ([f2b29c9](https://github.com/stacksjs/stacks/commit/f2b29c9)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **error-handling**: harden served source-map uploads and add stx e2e ([44e85b6](https://github.com/stacksjs/stacks/commit/44e85b6)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **router**: align discovered package routeMiddleware type ([e67f0ce](https://github.com/stacksjs/stacks/commit/e67f0ce)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: narrow discovered package manifest types ([97b401b](https://github.com/stacksjs/stacks/commit/97b401b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **validators**: block credentials and IPv6 special ranges in SafeUrl ([9d16784](https://github.com/stacksjs/stacks/commit/9d16784)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **buddy**: import model-verify via subpath and add bundle test ([32cad64](https://github.com/stacksjs/stacks/commit/32cad64)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **database**: remove model-verify and acorn from root barrel ([32b6fea](https://github.com/stacksjs/stacks/commit/32b6fea)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **types**: restore isolatedDeclarations in datetime and realtime ([976dd80](https://github.com/stacksjs/stacks/commit/976dd80)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **desktop**: let native Mac apps compile their screens ([f8b0a62](https://github.com/stacksjs/stacks/commit/f8b0a62)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: let two test runs clear cached models at once ([61e5ab4](https://github.com/stacksjs/stacks/commit/61e5ab4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: export StacksRequest and DynamoClient, repair contract tests ([d0430cd](https://github.com/stacksjs/stacks/commit/d0430cd)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **server**: wrap a relayed server once, not on every request (#3762) ([9b8035c](https://github.com/stacksjs/stacks/commit/9b8035c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3762](https://github.com/stacksjs/stacks/issues/3762))
+
+## ⚡ Performance Improvements
+
+- **auth**: resolve findUserById in a single primary query ([eea134c](https://github.com/stacksjs/stacks/commit/eea134c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ♻️ Code Refactoring
+
+- **collections**: remove all any from lazy collections and pipes ([f6c9c7e](https://github.com/stacksjs/stacks/commit/f6c9c7e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **utils**: eliminate any in pipeline, debounce, and concurrency ([b42864b](https://github.com/stacksjs/stacks/commit/b42864b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- **teams**: document POST /api/teams and refresh action counts ([4adc5dc](https://github.com/stacksjs/stacks/commit/4adc5dc)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## ✅ Tests
+
+- **unit**: align dashboard and jobs contract tests with typed refactors ([b171d7f](https://github.com/stacksjs/stacks/commit/b171d7f)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **deps**: guard against git-hooks postinstall regressions (#3383) ([0876c1b](https://github.com/stacksjs/stacks/commit/0876c1b)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3383](https://github.com/stacksjs/stacks/issues/3383))
+- **scheduler**: keep the rated jobs tests off the network ([2448bb0](https://github.com/stacksjs/stacks/commit/2448bb0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **testing**: expect the unknowns the CDP types declare ([227b723](https://github.com/stacksjs/stacks/commit/227b723)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🔧 Chores
+
+- **views**: declare client payload in marketing and storefront ([c8d621a](https://github.com/stacksjs/stacks/commit/c8d621a)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **views**: declare client payload in dashboard email and UI cards ([21f00ce](https://github.com/stacksjs/stacks/commit/21f00ce)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **views**: declare client payload in reset and 2FA components ([239c481](https://github.com/stacksjs/stacks/commit/239c481)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **views**: declare client payload in login and register components ([5c74b47](https://github.com/stacksjs/stacks/commit/5c74b47)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **views**: declare client payload in password recovery components ([b72e35a](https://github.com/stacksjs/stacks/commit/b72e35a)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **views**: declare client payload in auth card and token components ([be2688b](https://github.com/stacksjs/stacks/commit/be2688b)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **auto-imports**: refresh action declarations and action counts ([b660a50](https://github.com/stacksjs/stacks/commit/b660a50)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **api**: regenerate OpenAPI and client types for POST /api/teams ([8a5e5e7](https://github.com/stacksjs/stacks/commit/8a5e5e7)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **aliases**: update workspace tsconfig paths for model-verify ([90bc69f](https://github.com/stacksjs/stacks/commit/90bc69f)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- merge main into the default job follow-ups ([ee24deb](https://github.com/stacksjs/stacks/commit/ee24deb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- merge announce-abandoned-carts-once into main ([2eb189c](https://github.com/stacksjs/stacks/commit/2eb189c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- merge deploy-default-job-scheduler into main ([4bae145](https://github.com/stacksjs/stacks/commit/4bae145)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.19...v0.76.20)
 
 ## ✨ Features
