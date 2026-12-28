@@ -12,7 +12,7 @@ export default new Job({
     initialDelay: 5000,
     factor: 3,
   },
-  handle: (payload: any) => {
+  handle: <T>(payload: T): T => {
     return payload
   },
   // action: 'SendWelcomeEmail', // instead of handle, you may target an action or `action: () => {`

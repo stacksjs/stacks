@@ -23,14 +23,24 @@ import { Middleware, parseBearerToken } from '@stacksjs/router'
  * token-authenticated and exempt - and authentication then fell back to the
  * session cookie, a cookie-authenticated request with CSRF skipped.
  */
-function authorizationHeader(request: any): string | null {
+interface AuthMiddlewareRequest {
+  header?: (name: string) => string | null | undefined
+  headers?: Headers
+  cookie?: (name: string) => string | null | undefined
+  _authenticatedUser?: unknown
+  _currentAccessToken?: unknown
+  _responseHeaders?: Record<string, string | string[]>
+  _rotatedRememberCookie?: string
+}
+
+function authorizationHeader(request: AuthMiddlewareRequest): string | null {
   const header
     = (typeof request.header === 'function' && request.header('authorization'))
       || request.headers?.get?.('authorization')
   return typeof header === 'string' ? header : null
 }
 
-async function stampTokenUser(request: any, token: string): Promise<void> {
+async function stampTokenUser(request: AuthMiddlewareRequest, token: string): Promise<void> {
   const user = await Auth.getUserFromToken(token)
   if (!user) {
     // A token automatic logoff ended says so, and why, so the client can tell
@@ -44,9 +54,9 @@ async function stampTokenUser(request: any, token: string): Promise<void> {
   request._currentAccessToken = await Auth.currentAccessToken()
 }
 
-function setResponseCookie(request: any, setCookieHeader: string): void {
+function setResponseCookie(request: AuthMiddlewareRequest, setCookieHeader: string): void {
   const existing = request._responseHeaders && typeof request._responseHeaders === 'object'
-    ? request._responseHeaders as Record<string, string | string[]>
+    ? request._responseHeaders
     : {}
   const prev = existing['Set-Cookie']
   const nextCookies = Array.isArray(prev)
@@ -60,7 +70,7 @@ function setResponseCookie(request: any, setCookieHeader: string): void {
   }
 }
 
-async function authenticateViaRememberMe(request: any): Promise<boolean> {
+async function authenticateViaRememberMe(request: AuthMiddlewareRequest): Promise<boolean> {
   const rawRememberCookie = request.cookie?.(REMEMBER_COOKIE_NAME)
     ?? extractRememberCookie(request as unknown as Request)
   if (!rawRememberCookie)
@@ -78,7 +88,7 @@ async function authenticateViaRememberMe(request: any): Promise<boolean> {
   const lookupId = Number.isSafeInteger(numericId) && String(numericId) === String(verified.userId)
     ? numericId
     : verified.userId
-  const user = await (User as any).find(lookupId)
+  const user = await User.find(lookupId as number)
   if (!user) {
     setResponseCookie(request, clearRememberCookie())
     throw new HttpError(401, 'Unauthorized. Remembered user not found.')
@@ -96,7 +106,7 @@ async function authenticateViaRememberMe(request: any): Promise<boolean> {
 }
 
 /** Stamp the request's user from its bearer token, auth cookie, session or remember-me cookie, or refuse it. */
-async function authenticate(request: any): Promise<void> {
+async function authenticate(request: AuthMiddlewareRequest): Promise<void> {
   const authHeader = authorizationHeader(request)
   if (authHeader && /^\s*bearer\b/i.test(authHeader)) {
     const token = parseBearerToken(authHeader)
@@ -145,9 +155,10 @@ export default new Middleware({
     await authenticate(request)
     // Signed in. An account that must choose a new password gets no further
     // than the routes marked `auth:changing-password`.
-    await refuseUntilPasswordChanged(request as never, (request as any)._authenticatedUser)
+    const authedUser = (request as AuthMiddlewareRequest)._authenticatedUser as Parameters<typeof refuseUntilPasswordChanged>[1]
+    await refuseUntilPasswordChanged(request as never, authedUser)
     // An account that must have a second factor and has none gets
     // no further than the routes marked `auth:enrolling` (stacksjs/stacks#3601).
-    await refuseUntilEnrolled(request as never, (request as any)._authenticatedUser)
+    await refuseUntilEnrolled(request as never, authedUser as Parameters<typeof refuseUntilEnrolled>[1])
   },
 })

@@ -60,7 +60,7 @@ export default new Job({
       if (payload.id == null) {
         throw new Error('[SyncSearchIndex] delete requires payload.id')
       }
-      await engine.deleteDocument(payload.index, payload.id as any)
+      await engine.deleteDocument(payload.index, payload.id as Parameters<typeof engine.deleteDocument>[1])
       log.debug(`[SyncSearchIndex] deleted ${payload.id} from ${payload.index}`)
       return { ok: true, op: 'delete', index: payload.index, id: payload.id }
     }

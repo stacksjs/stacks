@@ -1,10 +1,11 @@
+import type { PrunableOptions } from '@stacksjs/orm'
 import { log } from '@stacksjs/logging'
 
 interface PrunableModelConfig {
   table: string
   olderThanDays?: number
   column?: string
-  query?: (qb: any) => any
+  query?: PrunableOptions['query']
 }
 
 export default class PruneModelsJob {

@@ -10,7 +10,17 @@ const SAFE_TENANT_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/
 const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/
 const IGNORED_SUBDOMAINS = new Set(['www', 'api', 'app', 'admin', 'mail'])
 
-function readHeader(request: any, name: string): string | null {
+export interface TenantMiddlewareRequest {
+  url?: string
+  header?: (name: string) => string | null | undefined
+  headers?: Headers
+  _authenticatedUser?: unknown
+  _trustedTenantHeader?: boolean
+  _middlewareParams?: Record<string, string | undefined>
+  _tenantId?: TenantId
+}
+
+function readHeader(request: TenantMiddlewareRequest | null | undefined, name: string): string | null {
   const value = (typeof request?.header === 'function' && request.header(name))
     || request?.headers?.get?.(name)
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
@@ -36,7 +46,7 @@ function normalizeTenantValue(raw: unknown): TenantId | null {
  * - `acme.localhost:3000` -> `'acme'`
  * - `www.example.com`, `example.com`, `localhost`, `127.0.0.1` -> `null`
  */
-export function extractSubdomainTenant(request: any): string | null {
+export function extractSubdomainTenant(request: TenantMiddlewareRequest | null | undefined): string | null {
   const hostHeader = readHeader(request, 'host')
   let hostname = hostHeader ?? ''
 
@@ -144,7 +154,7 @@ function isPlatformSuperadmin(user: Record<string, unknown>): boolean {
  * active member of. The default `users` table names none, so reading only the
  * row let any signed-in user act in any tenant by its subdomain.
  */
-export async function resolveTenantId(request: any): Promise<TenantId | null> {
+export async function resolveTenantId(request: TenantMiddlewareRequest | null | undefined): Promise<TenantId | null> {
   // Resolve authenticated user first so client-supplied headers/subdomains
   // cannot override tenant isolation.
   let user: Record<string, unknown> | null = null
@@ -153,7 +163,7 @@ export async function resolveTenantId(request: any): Promise<TenantId | null> {
   }
   else {
     try {
-      const resolved = await authenticatedUser(request)
+      const resolved = await authenticatedUser(request as unknown as Parameters<typeof authenticatedUser>[0])
       if (resolved && typeof resolved === 'object')
         user = resolved as unknown as Record<string, unknown>
     }
@@ -206,13 +216,13 @@ export async function resolveTenantId(request: any): Promise<TenantId | null> {
     if (fromUser !== null)
       return fromUser
     if (userId !== null && await tenantNamesForUser(userId))
-      return (await resolveMembershipForUser(userId, request))?.teamId ?? null
+      return (await resolveMembershipForUser(userId, request as unknown as Parameters<typeof resolveMembershipForUser>[1]))?.teamId ?? null
   }
 
   return null
 }
 
-function isTenantRequired(request: any): boolean {
+function isTenantRequired(request: TenantMiddlewareRequest | null | undefined): boolean {
   const param = request?._middlewareParams?.tenant ?? request?._middlewareParams?.ResolveTenant
   if (typeof param !== 'string')
     return false
@@ -223,7 +233,7 @@ function isTenantRequired(request: any): boolean {
  * Execute `fn` within an isolated `Tenancy.run(tenantId, fn)` AsyncLocalStorage
  * context resolved from `request`.
  */
-export async function withTenantContext<T>(request: any, fn: () => T | Promise<T>): Promise<T> {
+export async function withTenantContext<T>(request: TenantMiddlewareRequest, fn: () => T | Promise<T>): Promise<T> {
   const tenantId = await resolveTenantId(request)
   if (tenantId === null) {
     if (isTenantRequired(request))

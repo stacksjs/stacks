@@ -10,9 +10,9 @@ import { sessionUser } from '@stacksjs/auth/session-auth'
 import { HttpError } from '@stacksjs/error-handling/http-error'
 import { applySecurityHeaders, isApiRequest, Middleware, parseBearerToken } from '@stacksjs/router'
 
-function rejectAuthenticated(request: any): never {
+function rejectAuthenticated(request: { method?: string, headers?: Headers, url?: string }): never {
   const method = typeof request?.method === 'string' ? request.method.toUpperCase() : 'GET'
-  if (method === 'GET' && request?.headers && !isApiRequest(request)) {
+  if (method === 'GET' && request?.headers && !isApiRequest(request as Parameters<typeof isApiRequest>[0])) {
     const headers = new Headers({
       'Location': '/',
       'Cache-Control': 'private, no-store',

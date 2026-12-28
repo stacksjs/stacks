@@ -81,7 +81,7 @@ export default new Middleware({
     const user = await authenticatedUser(request)
 
     // Prepare arguments for the gate check
-    const args: any[] = []
+    const args: unknown[] = []
 
     // If a model parameter is specified, resolve it to a MODEL before handing
     // it to the gate. Passing the raw path string — which is what happened

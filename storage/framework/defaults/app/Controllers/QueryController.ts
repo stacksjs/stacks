@@ -190,12 +190,12 @@ export default class QueryController extends Controller {
       // same statement text, so a count projection would clobber the
       // data projection on a shared instance. Route both queries
       // through one filter helper over independent builders instead.
-      const applyFilters = (q: any): any => {
+      const applyFilters = (q: ReturnType<typeof db.selectFrom<'query_logs'>>): ReturnType<typeof db.selectFrom<'query_logs'>> => {
         if (connection !== 'all')
           q = q.where('connection', '=', connection)
 
         if (status !== 'all')
-          q = q.where('status', '=', status as any)
+          q = q.where('status', '=', status as 'completed' | 'failed' | 'slow')
 
         if (type !== 'all')
           q = q.where('tags', 'like', `%"${type}"%`)
@@ -289,7 +289,7 @@ export default class QueryController extends Controller {
 
       // Mutable builder: see getRecentQueries for why count and data
       // queries are independent builders sharing one filter helper.
-      const applyFilters = (q: any): any => {
+      const applyFilters = (q: ReturnType<typeof db.selectFrom<'query_logs'>>): ReturnType<typeof db.selectFrom<'query_logs'>> => {
         q = q.where('duration', '>=', slowThreshold)
 
         if (connection !== 'all')

@@ -306,7 +306,7 @@ export default new Middleware({
       // The limiter stamps its X-RateLimit-* headers onto whatever `next()`
       // answers, so hand it a placeholder and read them back. Passing `null`
       // here meant a request that got through never learned its budget.
-      result = await limiter(request as any, async () => new Response(null, { status: 204 }))
+      result = await limiter(request as unknown as Parameters<typeof limiter>[0], async () => new Response(null, { status: 204 }))
     }
 
     // A 429 short-circuits the request

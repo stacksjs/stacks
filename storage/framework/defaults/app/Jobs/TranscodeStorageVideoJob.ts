@@ -24,19 +24,19 @@ export function assertSafeStorageMediaPath(rawPath: string, jobName: string): st
 }
 
 async function stageStorageFileToDisk(
-  adapter: any,
+  adapter: ReturnType<typeof Storage.disk>,
   storagePath: string,
   destination: string,
   maxBytes: number,
   jobName: string,
 ): Promise<void> {
   if (typeof adapter.read === 'function') {
-    const stream = await adapter.read(storagePath)
-    if (stream && (Symbol.asyncIterator in Object(stream) || typeof (stream as any).getReader === 'function')) {
+    const stream: unknown = await adapter.read(storagePath)
+    if (stream && (Symbol.asyncIterator in Object(stream) || typeof (stream as { getReader?: unknown }).getReader === 'function')) {
       const ws = createWriteStream(destination)
       let total = 0
       try {
-        if (typeof (stream as any).getReader === 'function') {
+        if (typeof (stream as { getReader?: unknown }).getReader === 'function') {
           const reader = (stream as ReadableStream<Uint8Array>).getReader()
           try {
             while (true) {
