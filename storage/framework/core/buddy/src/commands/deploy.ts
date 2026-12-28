@@ -23,7 +23,7 @@ import { path as p } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
 import { getErrorMessage } from '@stacksjs/utils'
 import { withDeployNotification } from '../deploy-notify'
-import { deployedDefaultJobs } from '../deploy-default-jobs'
+import { deployedScheduledJobs, describeScheduledJobs } from '../deploy-default-jobs'
 import { loadDeploymentEnvironment } from '../deploy-environment'
 import { applyAppReleaseMetadata, resolveAppRelease } from '../deploy-app-release'
 import type { DeploymentIdentity } from '../deploy-identity'
@@ -1617,7 +1617,7 @@ export function declaresScheduledWork(schedulerFile: string): boolean {
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/(^|[^:])\/\/.*$/gm, '$1')
 
-  return /\bschedule\s*\.\s*(?:job|action|command|call|exec)\b|\bregisterScheduledWorkflow\s*\(/.test(source)
+  return /\bschedule\s*\.\s*(?:job|action|command|call|exec|notification)\b|\bregisterScheduledWorkflow\s*\(/.test(source)
 }
 
 /** Does any site say for itself whether it runs the scheduler? Then nothing is inferred. */
@@ -1650,7 +1650,7 @@ function choosesScheduler(sites: Record<string, any>): boolean {
  * that wants the scheduler somewhere else has said so, and one that has turned
  * it off has said that too.
  */
-export function applyScheduledWork(sites: Record<string, any>, schedulerFile: string, frameworkSchedulesWork = false, execution: DeploymentExecution = 'application'): Record<string, any> {
+export function applyScheduledWork(sites: Record<string, any>, schedulerFile: string, otherScheduledWork = false, execution: DeploymentExecution = 'application'): Record<string, any> {
   // Preflight already refused effective scheduled work. Keep native inference
   // off throughout preview execution, including if the source file changes.
   if (execution === 'preview')
@@ -1659,11 +1659,11 @@ export function applyScheduledWork(sites: Record<string, any>, schedulerFile: st
   if (choosesScheduler(sites))
     return sites
 
-  // The framework's own scheduled work counts too: a compliance profile's
-  // daily backup and monthly restore test (stacksjs/stacks#3617), and the
-  // default jobs of the features in use, need the scheduler running whether
-  // or not app/Scheduler.ts declares anything.
-  if (!frameworkSchedulesWork && !declaresScheduledWork(schedulerFile))
+  // Work declared elsewhere counts too: jobs in app/Jobs with a `rate`, a
+  // compliance profile's daily backup and monthly restore test
+  // (stacksjs/stacks#3617), and the default jobs of the features in use need
+  // the scheduler running whether or not app/Scheduler.ts declares anything.
+  if (!otherScheduledWork && !declaresScheduledWork(schedulerFile))
     return sites
 
   const appSites = Object.entries(sites).filter(([, site]) => typeof site?.start === 'string')
@@ -3439,9 +3439,10 @@ export async function runSshDeploy(args: {
   const backupsDir = projectDatabaseTarget(slug, 'backups')
   const schedulerFile = p.projectPath('app/Scheduler.ts')
   // Asked only when it can change the answer: it reads the app's config again.
-  const defaultJobs = args.execution === 'preview' || choosesScheduler(sites) || declaresScheduledWork(schedulerFile)
-    ? []
-    : await deployedDefaultJobs(environment, warning => log.warn(warning))
+  const inferredJobs = args.execution === 'preview' || choosesScheduler(sites) || declaresScheduledWork(schedulerFile)
+    ? { app: [], framework: [] }
+    : await deployedScheduledJobs(environment, warning => log.warn(warning))
+  const infersScheduler = inferredJobs.app.length > 0 || inferredJobs.framework.length > 0
   // Persistent-state paths are declared AFTER the env merge: which file (or
   // whether any file) the app opens is decided by the site's resolved
   // DB_CONNECTION/DB_DATABASE_PATH, not by config/cloud.ts. Requires a ts-cloud
@@ -3465,7 +3466,7 @@ export async function runSshDeploy(args: {
           slug,
         ),
         schedulerFile,
-        backupPolicy.schedule || backupPolicy.restoreTest || defaultJobs.length > 0,
+        backupPolicy.schedule || backupPolicy.restoreTest || infersScheduler,
         args.execution,
       ),
       backupsDir,
@@ -3474,8 +3475,8 @@ export async function runSshDeploy(args: {
   )), releaseCommits)
   // A process nobody asked for by name, on a server other apps may share.
   const schedulerSite = Object.keys(releaseSites).find(name => releaseSites[name]?.scheduler === true)
-  if (defaultJobs.length > 0 && schedulerSite)
-    log.info(`Scheduler: '${schedulerSite}' runs one for the framework's default jobs (${defaultJobs.join(', ')}). To run none, set \`scheduler: false\` on it in config/cloud.ts.`)
+  if (infersScheduler && schedulerSite)
+    log.info(`Scheduler: '${schedulerSite}' runs one for ${describeScheduledJobs(inferredJobs)}. To run none, set \`scheduler: false\` on it in config/cloud.ts.`)
 
   // The environment's password, on everything this deploy publishes. A site
   // that cannot ask for it is refused here, before anything is uploaded.
@@ -6539,7 +6540,9 @@ async function runPreviewOnBox(
   // a hardcoded site.env DB identity wins over .env.preview and must be refused.
   const explicitEmail = hasExplicitEmailConfig()
   const previewMailConfig = explicitEmail ? await loadDeploymentMailConfig('preview') : undefined
-  // The framework's default jobs are not a reason to refuse: a preview runs no scheduler.
+  // Only app/Scheduler.ts is a reason to refuse, not a job in app/Jobs with a
+  // `rate` or a default job. A preview runs no scheduler either way, and reading
+  // app/Jobs would run the app's own code before anything has been checked.
   const config = { ...appConfig, sites: applyScheduledWork(mergeSiteDeployEnv(appConfig.sites ?? {}, previewEnv), p.projectPath('app/Scheduler.ts')) }
   const hasDeployHooks = ['.ts', '.js', '.mts', '.mjs', '.cts', '.cjs'].some(extension => existsSync(p.projectPath(`cloud/deploy-script${extension}`)))
   let discoveredHost = ''

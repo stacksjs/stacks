@@ -874,11 +874,16 @@ grep -rn "defaults/app/Scheduler" app config routes
 - To turn a job off, add it at the same path under `app/Jobs` with `enabled: false`. See [Default Jobs](/packages/scheduler#default-jobs).
 - Remove your own schedule for the same work. One named after the job keeps its timing and replaces the framework's.
 
-## Deploys start the scheduler for the default jobs
+## Deploys start the scheduler for default jobs, rated jobs and notifications
 
 ### What changed
 
 `buddy deploy` used to start the scheduler only when `app/Scheduler.ts` scheduled something or scheduled backups were on. An app with commerce or the CMS enabled and an empty `app/Scheduler.ts` ran none of the framework's default jobs in production. The deploy now starts the scheduler for those jobs too.
+
+It also missed two kinds of work your app declares itself, and now starts the scheduler for both:
+
+- Jobs in `app/Jobs` that declare a `rate`.
+- `schedule.notification()` in `app/Scheduler.ts`.
 
 ### Who is affected
 
@@ -888,32 +893,37 @@ Apps deployed to a server (Hetzner, SSH, or AWS in server mode) gain a scheduler
 - `cms.enabled` is `true`, with `pages` or `posts` on, which is the default.
 - `analytics.capturePageviews` is `true`, or `analytics.retentionDays` is set.
 - `database.outbox.relay` is `true`.
-- `app/Scheduler.ts` only registers workflows with `registerScheduledWorkflow()`.
+- `app/Scheduler.ts` only registers workflows with `registerScheduledWorkflow()`, or only schedules notifications with `schedule.notification()`.
+- A job directly in `app/Jobs`, not in a folder below it, declares a `rate` and is not `enabled: false`.
+- A job directly in `app/Jobs` cannot be loaded on the machine you deploy from, for example because it imports something only the server has. The deploy cannot tell whether it declares a `rate`.
+
+A new app is not affected: the job it starts with declares no `rate`.
 
 Check these before you deploy:
 
 - **Memory.** The scheduler is a separate process that stays up and holds about 170 MB while idle. On a server that several apps share, each app that gains one adds that much.
-- **Your own jobs.** Jobs in `app/Jobs` that declare a `rate` start running, because the scheduler reads them as well.
+- **Your own jobs and notifications.** Jobs in `app/Jobs` that declare a `rate` start running, and notifications scheduled in `app/Scheduler.ts` start going out. If they never ran in production, check that they still should.
 - **Nightly prunes.** Expired auth tokens, webhook deliveries older than 30 days and data past a retention you declared start being deleted.
 - **Overdue content.** Pages and posts left on `scheduled` with a time in the past go live. See [the section above](#scheduled-pages-expired-holds-and-other-default-jobs-now-run).
 
-Previews are unaffected, except that one whose `app/Scheduler.ts` registers a workflow is now refused, like any other app with scheduled work, unless its site sets `scheduler: false`.
+Previews are unaffected, except that one whose `app/Scheduler.ts` registers a workflow or schedules a notification is now refused, like any other app with scheduled work, unless its site sets `scheduler: false`.
 
 ### Detect
 
 ```bash
 grep -n "scheduler" config/cloud.ts
 grep -n "enabled\|capturePageviews\|retentionDays\|relay" config/commerce.ts config/cms.ts config/analytics.ts config/database.ts
-grep -rn "rate:" app/Jobs
+grep -n "rate:" app/Jobs/*.ts
+grep -n "schedule.notification" app/Scheduler.ts
 ```
 
-The deploy prints which site runs the scheduler and for which jobs.
+The deploy prints which site runs the scheduler and for which jobs, and names any job it could not load.
 
 ### Remediate
 
 - To refuse it, set `scheduler: false` on a site in `config/cloud.ts`. Doing so later removes the process at the next deploy.
 - To limit its memory, set `scheduler: { memoryHigh: '512M' }` on the site instead.
-- To turn off single jobs, add each at the same path under `app/Jobs` with `enabled: false`. With all of them off, no scheduler is started.
+- To turn off a default job, add it at the same path under `app/Jobs` with `enabled: false`. For a job of your own, set `enabled: false` in it or remove its `rate`. With all of them off, no scheduler is started.
 
 ## Abandoned carts are announced once
 

@@ -66,7 +66,7 @@ export default {
 - **Non-interactive `--prod` requires `--yes`:** without `--yes`, `buddy deploy --prod` refuses rather than hanging on confirmation.
 - **Persistent uploads on Hetzner/SSH:** only the database and `storage/logs` survive across release directories. Add persistent dirs (such as `storage/app`) to `sharedPaths` in `config/cloud.ts` or write to `STORAGE_ROOT`/S3.
 - **Unique `project.slug` and full domain list on shared boxes:** `/etc/rpx/sites.d/<slug>.json` is replaced wholesale on deploy; never collide slugs or bind the same port as a sibling tenant.
-- **A box deploy may add a scheduler process:** it starts one when `app/Scheduler.ts` schedules something, scheduled backups are on, or a feature with default jobs is in use (commerce, CMS, analytics, outbox relay). `scheduler: false` on a site in `config/cloud.ts` refuses it. See `stacks-scheduler`.
+- **A box deploy may add a scheduler process:** it starts one when `app/Scheduler.ts` schedules something, a job directly in `app/Jobs/` has a `rate`, scheduled backups are on, or a feature with default jobs is in use (commerce, CMS, analytics, outbox relay). `scheduler: false` on a site in `config/cloud.ts` refuses it. See `stacks-scheduler`.
 - **Health endpoint is `GET /api/health`**, not `/health`; point `healthCheck` there.
 - **WAF on box deploys:** zig-waf runs in `detection` mode by default from `config/security.ts` `waf` (overridden by `infrastructure.compute.waf`; `waf: false` disables).
 - **`config/cloud.ts` has two exports:** named `tsCloud` (`TsCloudConfig`: provider, infrastructure, environments, sites) and default Stacks wrapper (`deployOnlyEnv`, tenant settings). Never invent flat top-level provider fields.

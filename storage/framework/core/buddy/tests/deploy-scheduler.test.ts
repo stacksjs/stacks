@@ -16,8 +16,9 @@
 import { describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { applyScheduledWork, declaresScheduledWork } from '../src/commands/deploy'
+import { describeScheduledJobs } from '../src/deploy-default-jobs'
 
 /** An `app/Scheduler.ts` holding `body`, at a path no other test shares. */
 function schedulerFile(body: string): string {
@@ -76,6 +77,13 @@ describe('declaresScheduledWork', () => {
 
     expect(declaresScheduledWork(schedulerFile(`${registered}\n registerScheduledWorkflow(orderFollowUp)\n}`))).toBe(true)
     expect(declaresScheduledWork(schedulerFile(`${registered}\n // registerScheduledWorkflow(orderFollowUp)\n}`))).toBe(false)
+  })
+
+  it('counts a scheduled notification', () => {
+    const notification = 'schedule.notification({ email: \'team@example.com\' }, { body: \'Hi\' }).daily()'
+
+    expect(declaresScheduledWork(schedulerFile(`export default () => {\n ${notification}\n}`))).toBe(true)
+    expect(declaresScheduledWork(schedulerFile(`export default () => {\n // ${notification}\n}`))).toBe(false)
   })
 
   it('does not read a protocol-relative URL as a comment', () => {
@@ -180,64 +188,114 @@ describe('applyScheduledWork', () => {
   })
 })
 
-describe('deployedDefaultJobs', () => {
+/** Ask the deploy about an app made of `files`, once per environment, in a process that started as `local`. */
+async function askDeployedApp(files: Record<string, string>, environments: string[]): Promise<Record<string, unknown>> {
+  const checkout = resolve(import.meta.dir, '../../../../..')
+  const root = mkdtempSync(join(tmpdir(), 'stacks-deployed-jobs-'))
+  try {
+    for (const [file, source] of Object.entries({
+      'package.json': '{ "name": "fixture" }',
+      'config/app.ts': 'export default { env: process.env.APP_ENV }',
+      ...files,
+    })) {
+      mkdirSync(dirname(join(root, file)), { recursive: true })
+      writeFileSync(join(root, file), source)
+    }
+    writeFileSync(join(root, 'ask.ts'), `
+      import { applyScheduledWork } from ${JSON.stringify(join(checkout, 'storage/framework/core/buddy/src/commands/deploy.ts'))}
+      import { deployedScheduledJobs } from ${JSON.stringify(join(checkout, 'storage/framework/core/buddy/src/deploy-default-jobs.ts'))}
+      const answers = {}
+      for (const environment of ${JSON.stringify(environments)}) {
+        process.env.APP_ENV = environment
+        const jobs = await deployedScheduledJobs(environment, warning => { throw new Error(warning) })
+        const sites = applyScheduledWork({ main: { start: 'bun serve.js' } }, 'app/Scheduler.ts', jobs.app.length + jobs.framework.length > 0)
+        answers[environment] = { scheduler: sites.main.scheduler === true, ...jobs }
+      }
+      await Bun.write('answers.json', JSON.stringify(answers))
+      process.exit(0)
+    `)
+    const child = Bun.spawn([process.execPath, '--no-env-file', '--tsconfig-override', join(checkout, 'storage/framework/tsconfig.framework.json'), join(root, 'ask.ts')], {
+      cwd: root,
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, APP_ENV: 'local' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: 40_000,
+    })
+    const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+    expect(code, stdout + stderr).toBe(0)
+    return await Bun.file(join(root, 'answers.json')).json()
+  }
+  finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
+describe('deployedScheduledJobs', () => {
   /*
    * One app whose features are each on in an environment of their own, read by
    * a process that started as `local`. Every answer is therefore the deployed
    * environment's, and never the one of the machine deploying.
    */
   it('turns the scheduler on for each feature in use where the app is deployed, and for nothing else', async () => {
-    const checkout = resolve(import.meta.dir, '../../../../..')
-    const root = mkdtempSync(join(tmpdir(), 'stacks-deployed-jobs-'))
-    try {
-      mkdirSync(join(root, 'config'))
-      mkdirSync(join(root, 'app/Jobs/Commerce'), { recursive: true })
-      writeFileSync(join(root, 'package.json'), '{ "name": "fixture" }')
-      writeFileSync(join(root, 'config/app.ts'), 'export default { env: process.env.APP_ENV }')
-      writeFileSync(join(root, 'config/commerce.ts'), `export default { enabled: true, env: ['shop', 'recovery'], cartRecovery: process.env.APP_ENV === 'recovery' }`)
-      writeFileSync(join(root, 'config/cms.ts'), `export default { enabled: true, env: ['pages', 'feeds'], pages: process.env.APP_ENV === 'pages', posts: false }`)
-      writeFileSync(join(root, 'config/analytics.ts'), `export default { capturePageviews: process.env.APP_ENV === 'pageviews', retentionDays: process.env.APP_ENV === 'retention' ? 90 : false }`)
-      writeFileSync(join(root, 'config/database.ts'), `export default { default: 'sqlite', outbox: { relay: process.env.APP_ENV === 'outbox' } }`)
-      writeFileSync(join(root, 'app/Jobs/Commerce/CleanupAbandonedCartsJob.ts'), 'export default { enabled: false }')
-      writeFileSync(join(root, 'ask.ts'), `
-        import { applyScheduledWork } from ${JSON.stringify(join(checkout, 'storage/framework/core/buddy/src/commands/deploy.ts'))}
-        import { deployedDefaultJobs } from ${JSON.stringify(join(checkout, 'storage/framework/core/buddy/src/deploy-default-jobs.ts'))}
-        const answers = {}
-        for (const environment of ['shop', 'recovery', 'pages', 'feeds', 'pageviews', 'retention', 'outbox', 'production']) {
-          process.env.APP_ENV = environment
-          const jobs = await deployedDefaultJobs(environment, warning => { throw new Error(warning) })
-          const sites = applyScheduledWork({ main: { start: 'bun serve.js' } }, 'app/Scheduler.ts', jobs.length > 0)
-          answers[environment] = [sites.main.scheduler === true, ...jobs]
-        }
-        await Bun.write('answers.json', JSON.stringify(answers))
-        process.exit(0)
-      `)
-      const child = Bun.spawn([process.execPath, '--no-env-file', '--tsconfig-override', join(checkout, 'storage/framework/tsconfig.framework.json'), join(root, 'ask.ts')], {
-        cwd: root,
-        env: { PATH: process.env.PATH, HOME: process.env.HOME, APP_ENV: 'local' },
-        stdout: 'pipe',
-        stderr: 'pipe',
-        timeout: 40_000,
-      })
-      const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
-      expect(code, stdout + stderr).toBe(0)
+    const answers = await askDeployedApp({
+      'config/commerce.ts': `export default { enabled: true, env: ['shop', 'recovery'], cartRecovery: process.env.APP_ENV === 'recovery' }`,
+      'config/cms.ts': `export default { enabled: true, env: ['pages', 'feeds'], pages: process.env.APP_ENV === 'pages', posts: false }`,
+      'config/analytics.ts': `export default { capturePageviews: process.env.APP_ENV === 'pageviews', retentionDays: process.env.APP_ENV === 'retention' ? 90 : false }`,
+      'config/database.ts': `export default { default: 'sqlite', outbox: { relay: process.env.APP_ENV === 'outbox' } }`,
+      'app/Jobs/Commerce/CleanupAbandonedCartsJob.ts': 'export default { enabled: false }',
+    }, ['shop', 'recovery', 'pages', 'feeds', 'pageviews', 'retention', 'outbox', 'production'])
 
-      // The carts job is the one this app turned off.
-      const commerce = ['Commerce/ReleaseExpiredHoldsJob', 'Commerce/RetryUnconfirmedRefundsJob', 'Commerce/ReleaseStaleUpsellsJob']
-      expect(await Bun.file(join(root, 'answers.json')).json()).toEqual({
-        shop: [true, ...commerce],
-        recovery: [true, ...commerce, 'Commerce/DispatchAbandonedCartRecoveryJob'],
-        pages: [true, 'PublishScheduledPagesJob'],
-        // The CMS without pages or posts has nothing to publish.
-        feeds: [false],
-        pageviews: [true, 'Analytics/RollupDailyAnalyticsJob'],
-        retention: [true, 'Analytics/RollupDailyAnalyticsJob', 'Analytics/PruneAnalyticsEventsJob'],
-        outbox: [true, 'Database/RelayOutboxJob'],
-        production: [false],
-      })
-    }
-    finally {
-      rmSync(root, { recursive: true, force: true })
-    }
+    // The carts job is the one this app turned off.
+    const commerce = ['Commerce/ReleaseExpiredHoldsJob', 'Commerce/RetryUnconfirmedRefundsJob', 'Commerce/ReleaseStaleUpsellsJob']
+    const running = (...framework: string[]) => ({ scheduler: framework.length > 0, app: [], framework })
+    expect(answers).toEqual({
+      shop: running(...commerce),
+      recovery: running(...commerce, 'Commerce/DispatchAbandonedCartRecoveryJob'),
+      pages: running('PublishScheduledPagesJob'),
+      // The CMS without pages or posts has nothing to publish.
+      feeds: running(),
+      pageviews: running('Analytics/RollupDailyAnalyticsJob'),
+      retention: running('Analytics/RollupDailyAnalyticsJob', 'Analytics/PruneAnalyticsEventsJob'),
+      outbox: running('Database/RelayOutboxJob'),
+      production: running(),
+    })
   }, 45_000)
+
+  it('turns it on for the jobs in app/Jobs that the scheduler would schedule', async () => {
+    const { production } = await askDeployedApp({
+      'config/cms.ts': 'export default { enabled: true, pages: true }',
+      'app/Jobs/Digest.ts': `import { config } from '@stacksjs/config'\nexport default { rate: '0 8 * * *', enabled: config.app.env === 'production' }`,
+      // Only the server has what this one imports.
+      'app/Jobs/Import.ts': `import 'only-on-the-server'\nexport default { rate: '0 9 * * *' }`,
+      // The app's copy of a default job is reported once, as the app's.
+      'app/Jobs/PublishScheduledPagesJob.ts': `export default { rate: '0 * * * *' }`,
+      'app/Jobs/Paused.ts': `export default { rate: '0 8 * * *', enabled: false }`,
+      'app/Jobs/Dispatched.ts': 'export default { handle() {} }',
+    }, ['production'])
+
+    expect(production).toEqual({
+      scheduler: true,
+      app: [{ name: 'Digest', loaded: true }, { name: 'Import', loaded: false }, { name: 'PublishScheduledPagesJob', loaded: true }],
+      framework: [],
+    })
+  }, 45_000)
+
+  it('starts nothing for jobs that the app dispatches, pauses or keeps in a folder', async () => {
+    const { production } = await askDeployedApp({
+      'app/Jobs/Dispatched.ts': 'export default { handle() {} }',
+      'app/Jobs/Paused.ts': `export default { rate: '0 8 * * *', enabled: false }`,
+      'app/Jobs/helpers.ts': 'export const helper = 1',
+      'app/Jobs/Reports/Nested.ts': `export default { rate: '0 8 * * *' }`,
+    }, ['production'])
+
+    expect(production).toEqual({ scheduler: false, app: [], framework: [] })
+  }, 45_000)
+})
+
+describe('describeScheduledJobs', () => {
+  it('names every job, and says which could not be read', () => {
+    expect(describeScheduledJobs({ app: [{ name: 'Digest', loaded: true }, { name: 'Import', loaded: false }], framework: ['PublishScheduledPagesJob'] })).toBe(
+      'the jobs in app/Jobs with a `rate` (Digest) and jobs in app/Jobs that could not be loaded here, so may have a `rate` (Import) and the framework\'s default jobs (PublishScheduledPagesJob)',
+    )
+  })
 })

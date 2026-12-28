@@ -46,7 +46,7 @@ Deep reference for `stacks-scheduler`. Load when checking full timing/configurat
 
 A copy at the same path in `app/Jobs/` replaces a default job (its `rate` and `enabled: false` are honoured). A default job runs on its own only if `FRAMEWORK_JOBS` lists it; nested files in `app/Jobs/` are not scheduled by `rate` otherwise.
 
-`buddy deploy` and `buddy dev` ask `neededFrameworkJobs()` whether those jobs alone are reason to run the scheduler. A deploy starts one (about 170 MB, on the migrating site) for them, for anything `app/Scheduler.ts` schedules or registers, or for scheduled backups. `scheduler` on any site in `config/cloud.ts` overrides that: `false` runs none and removes an existing one, `{ memoryHigh: '512M' }` limits it.
+`buddy deploy` and `buddy dev` ask `neededFrameworkJobs()` whether those jobs alone are reason to run the scheduler. A deploy starts one (about 170 MB, on the migrating site) for them, for a job directly in `app/Jobs/` with a `rate` (`ratedAppJobs()`; one that cannot be imported counts), for anything `app/Scheduler.ts` schedules or registers, or for scheduled backups. `scheduler` on any site in `config/cloud.ts` overrides that: `false` runs none and removes an existing one, `{ memoryHigh: '512M' }` limits it.
 
 ## Catch-up (`runMissed`), notifications, and CLI controls
 

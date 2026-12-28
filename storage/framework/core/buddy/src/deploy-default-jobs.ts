@@ -37,3 +37,38 @@ export async function deployedDefaultJobs(environment: string, warn: (message: s
     return []
   }
 }
+
+/** The jobs that need a scheduler where the app is deployed, though `app/Scheduler.ts` names none of them. */
+export interface DeployedScheduledJobs {
+  /** In `app/Jobs`, with a `rate`. */
+  app: { name: string, loaded: boolean }[]
+  /** The framework's default jobs. */
+  framework: string[]
+}
+
+/**
+ * Every job the scheduler would find by itself in the deployed app.
+ *
+ * `app/Jobs` is read by the scheduler's own `ratedAppJobs`. A job that cannot
+ * be imported on the machine deploying may still load on the server, so it
+ * counts: an idle scheduler costs memory, a missing one costs the work.
+ */
+export async function deployedScheduledJobs(environment: string, warn: (message: string) => void): Promise<DeployedScheduledJobs> {
+  // First, because it moves the config to the deployed environment, and a job may read that for its `rate`.
+  const framework = await deployedDefaultJobs(environment, warn)
+  const { ratedAppJobs } = await import('@stacksjs/scheduler/app-jobs')
+  const app = (await ratedAppJobs()).map(({ name, rate }) => ({ name, loaded: rate !== undefined }))
+  // An app's copy of a default job is the app's.
+  return { app, framework: framework.filter(name => !app.some(job => job.name === name)) }
+}
+
+/** Which jobs a scheduler was started for, as the deploy prints it. */
+export function describeScheduledJobs({ app, framework }: DeployedScheduledJobs): string {
+  const rated = app.filter(job => job.loaded).map(job => job.name)
+  const unread = app.filter(job => !job.loaded).map(job => job.name)
+  return [
+    rated.length > 0 && `the jobs in app/Jobs with a \`rate\` (${rated.join(', ')})`,
+    unread.length > 0 && `jobs in app/Jobs that could not be loaded here, so may have a \`rate\` (${unread.join(', ')})`,
+    framework.length > 0 && `the framework's default jobs (${framework.join(', ')})`,
+  ].filter(Boolean).join(' and ')
+}

@@ -22,27 +22,18 @@ import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const runner = readFileSync(join(import.meta.dir, '../src/run.ts'), 'utf8')
-
 describe('the job name the runner schedules', () => {
-  it('is not transformed on its way to the scheduler', () => {
-    // The specific transform that broke it. Any case-folding here reintroduces
-    // a bug that is invisible on the machine it is written on.
-    expect(runner).toContain('const jobName = getJobName(jobFile)')
-    expect(runner).not.toContain('snakeCase(getJobName')
-  })
-
+  /*
+   * What the runner schedules, name for name, is asserted by running it, in
+   * fixtures/disabled-rate.ts. This guards the one mistake that a developer's
+   * case-insensitive disk hides.
+   */
   it('does not reach for a case-folding helper at all', () => {
-    for (const transform of ['snakeCase', 'kebabCase', 'camelCase', 'toLowerCase()'])
-      expect(runner).not.toContain(transform)
-  })
-
-  it('is the file name, which is what has to be found on disk', () => {
-    // Not the config's `name`: that is a label, and scheduling under it left
-    // a Scheduler.ts entry for the file name unrecognised. `runJob` finds a
-    // job by either.
-    expect(runner).toContain("baseName.replace(/\\.ts$/, '')")
-    expect(runner).not.toContain('if (job.name)\n    return job.name')
+    for (const file of ['app-jobs.ts', 'run.ts']) {
+      const source = readFileSync(join(import.meta.dir, '../src', file), 'utf8')
+      for (const transform of ['snakeCase', 'kebabCase', 'camelCase', 'toLowerCase()'])
+        expect(source).not.toContain(transform)
+    }
   })
 })
 

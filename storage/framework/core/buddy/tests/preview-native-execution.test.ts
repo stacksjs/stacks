@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { publicationEnvironment } from '../../actions/tests/helpers/publication-environment'
 
 // Native orchestration + installed release/gateway generator. Only external
@@ -20,8 +20,10 @@ async function nativeDeploy(execution?: 'preview', defense = false, selection?: 
     // The internal mode is defense in depth: even a separately loaded native
     // email policy must not enter mail reconciliation or credential persistence.
     writeFileSync(join(root, 'config/email.ts'), `export default { domain: 'production.example.test', server: { enabled: ${defense}, generatePasswords: true }, mailboxes: ['support'] }`)
-    for (const [file, source] of Object.entries(app.files ?? {}))
+    for (const [file, source] of Object.entries(app.files ?? {})) {
+      mkdirSync(dirname(join(root, file)), { recursive: true })
       writeFileSync(join(root, file), source)
+    }
     writeFileSync(join(root, 'capture.ts'), `
 import { mock } from 'bun:test'
 import * as processes from 'node:child_process'
@@ -71,7 +73,7 @@ const deploy = async (config) => runSshDeploy({
 })
 const config = { project: { name: 'Fixture', slug: 'fixture' }, cloud: { provider: 'ssh' },
   ...(${defense} ? { infrastructure: { compute: { proxy: { cdn: { provider: 'cloudflare', frontedHosts: ['production.example.test'], purge: true } } } } } : {}),
-  sites: { main: { start: 'bun run start', port: 3340, domain: 'base.example.test', env: { DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: 'database/preview.sqlite' }, ...(${execution ? JSON.stringify(execution) : 'undefined'} === 'preview' ? { scheduler: false } : {}), ...${JSON.stringify(app.site ?? {})} } } }
+  sites: { main: { start: 'bun run start', port: 3340, domain: 'base.example.test', env: { DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: 'database/preview.sqlite' }, ...(${execution === 'preview' && !app.files?.['app/Scheduler.ts']} ? { scheduler: false } : {}), ...${JSON.stringify(app.site ?? {})} } } }
 const selection = ${JSON.stringify(selection) ?? 'undefined'}
 if (selection) {
   config.sites = { assets: { deploy: selection.deploy, port: 3339, ...(selection.deploy === 'bucket' ? { start: 'bun run unused' } : {}), build: 'bun build-marker.ts', scheduler: false }, ...config.sites }
@@ -181,11 +183,43 @@ test.each([
   expect(output).not.toContain('Scheduler:')
 }, 45_000)
 
-test('a preview of an app with default jobs still runs no scheduler', async () => {
-  const { capture, output } = await nativeDeploy('preview', false, undefined, { files: shop })
+// The scheduler schedules these by itself, so app/Scheduler.ts says nothing about them.
+const rated = {
+  'app/Scheduler.ts': shop['app/Scheduler.ts'],
+  'app/Jobs/SendDigest.ts': `export default { rate: '0 8 * * *', handle() {} }`,
+}
+
+test('a deployment installs the scheduler for a job in app/Jobs with a rate, and says so', async () => {
+  const { capture, output } = await nativeDeploy(undefined, false, undefined, { files: rated })
+  expect(capture.error, output).toBeUndefined()
+  expect(JSON.stringify(capture.requests)).toContain('systemctl enable fixture-pr-7-main-scheduler.service')
+  expect(output).toContain('SendDigest')
+}, 45_000)
+
+test('a deployment leaves a job in app/Jobs with a rate unscheduled when the app says scheduler: false', async () => {
+  const { capture, output } = await nativeDeploy(undefined, false, undefined, { files: rated, site: { scheduler: false } })
   expect(capture.error, output).toBeUndefined()
   expect(capture.requests.length).toBeGreaterThan(0)
   expect(JSON.stringify(capture.requests)).not.toContain('systemctl enable fixture-pr-7-main-scheduler.service')
+  expect(output).not.toContain('Scheduler:')
+}, 45_000)
+
+test.each([
+  ['default jobs', shop],
+  ['a job in app/Jobs with a rate', rated],
+])('a preview of an app with %s is not refused, and runs no scheduler', async (_work, files) => {
+  const { capture, output } = await nativeDeploy('preview', false, undefined, { files })
+  expect(capture.error, output).toBeUndefined()
+  expect(capture.requests.length).toBeGreaterThan(0)
+  expect(JSON.stringify(capture.requests)).not.toContain('systemctl enable fixture-pr-7-main-scheduler.service')
+}, 45_000)
+
+test('a preview is refused when app/Scheduler.ts schedules a notification', async () => {
+  const { capture } = await nativeDeploy('preview', false, undefined, {
+    files: { 'app/Scheduler.ts': `export default () => schedule.notification({ email: 'a@example.test' }, { body: 'Hi' }).daily()` },
+  })
+  expect(capture.error).toContain('background workers')
+  expect(capture.requests).toEqual([])
 }, 45_000)
 
 test('native preview execution cannot enter inherited CDN/mail policy or persist production credentials', async () => {

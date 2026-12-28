@@ -356,6 +356,7 @@ To change a job, put your own at the same path under `app/Jobs`. It replaces the
 `buddy deploy` to a server runs one scheduler, on the site that runs your migrations, when any of these is true:
 
 - `app/Scheduler.ts` schedules something, or registers a workflow with `registerScheduledWorkflow()`.
+- A job directly in `app/Jobs` declares a `rate` and is not `enabled: false`. A job that cannot be loaded on the machine you deploy from counts too, because it may still load on the server.
 - Scheduled backups are on.
 - One of the jobs above is in use in the environment you deploy, and your app has not turned it off.
 
@@ -370,11 +371,15 @@ sites: {
 }
 ```
 
-With `scheduler: false`, none of the jobs above run in production, and neither do the framework's nightly prunes. The next deploy also removes a scheduler that an earlier one started.
+With `scheduler: false`, none of this work runs in production, and neither do the framework's nightly prunes. The next deploy also removes a scheduler that an earlier one started.
 
 The scheduler is a process of its own and holds about 170 MB while idle, which counts when several apps share a server. `scheduler: { memoryHigh: '512M' }` runs it with a limit.
 
-`buddy dev` uses the same jobs to decide whether to run the scheduler beside your servers. Preview deployments never run one.
+When your jobs or the framework's are the reason, the deploy prints which site runs the scheduler and for which jobs.
+
+`buddy dev` runs the scheduler beside your servers when one of the default jobs is in use, or your app has an `app/Scheduler.ts` or any job in `app/Jobs`.
+
+Preview deployments never run one. A preview is refused when `app/Scheduler.ts` schedules something, unless a site sets `scheduler: false`. Jobs with a `rate` and the default jobs do not stop a preview, they just do not run in it.
 
 ### Analytics Retention
 

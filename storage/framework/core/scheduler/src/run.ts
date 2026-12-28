@@ -1,5 +1,4 @@
 import type { Result } from '@stacksjs/error-handling'
-import type { JobOptions } from '@stacksjs/types'
 import type { ScheduleInterruptOptions } from './interrupt'
 import type { SchedulableJobName } from './schedule'
 import { existsSync } from 'node:fs'
@@ -9,7 +8,7 @@ import { ok } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import { path } from '@stacksjs/path'
 import { schedule } from '@stacksjs/scheduler'
-import { globSync } from '@stacksjs/storage'
+import { ratedAppJobs } from './app-jobs'
 import { appJobUses, isDeployedEnvironment, scheduleFrameworkJobs, scheduleFrameworkMaintenance } from './maintenance'
 import { emitScheduleHeartbeat } from './observability'
 
@@ -36,8 +35,6 @@ export async function runScheduler(options: RunSchedulerOptions = {}): Promise<R
   })
   await emitScheduleHeartbeat()
 
-  const jobFiles = globSync([path.appPath('Jobs/*.ts')], { absolute: true })
-
   // `app/Scheduler.ts` runs FIRST, before the `rate` fields are read.
   //
   // Both are sources of schedules, and a job that declared `rate: Every.Hour`
@@ -48,45 +45,27 @@ export async function runScheduler(options: RunSchedulerOptions = {}): Promise<R
   // which is exactly the case where the two disagree.
   await runSchedulerInstance()
 
-  // Process job files and initialize schedules if missing
-  for (const jobFile of jobFiles) {
+  for (const { file, name, declaredName, rate, error } of await ratedAppJobs()) {
     try {
-      const jobModule = await import(jobFile)
-      const job = jobModule.default as JobOptions
-      // The name has to survive intact: it is what `runJob` resolves back to a
-      // FILE, `app/Jobs/<name>.ts`. Snake-casing it turned `Inspire` into
-      // `inspire`, which resolves on a developer's case-insensitive macOS disk
-      // and on nothing else — so every rate-scheduled job in every app worked
-      // locally and failed on the server, once an hour, forever, in a log line
-      // nobody was watching. Found in a dispensary's production journal:
-      // `Job inspire not found. Looked in app/Jobs/inspire.ts`, beside
-      // `app/Jobs/Inspire.ts`.
-      //
-      // And it is the FILE name. A job may declare a `name` of its own - the
-      // scaffold's ExampleJob says 'Example Job' - and scheduling under that
-      // left an app/Scheduler.ts entry for `schedule.job('ExampleJob')`
-      // unrecognised, so the job ran twice. The file name is what
-      // `schedule.job()` is typed against; the declared one is checked too.
-      const jobName = getJobName(jobFile)
+      if (!rate)
+        throw error
 
-      if (job.enabled === false || !job.rate)
-        continue
-
-      const scheduledAs = [jobName, job.name].find(name => typeof name === 'string' && schedule.isScheduled(name))
+      // Scheduled under the FILE name, which `schedule.job()` is typed against.
+      // Scheduling a job under the name it declares left an app/Scheduler.ts
+      // entry for `schedule.job('ExampleJob')` unrecognised, so the job ran
+      // twice. The declared one is checked too.
+      const scheduledAs = [name, declaredName].find(known => typeof known === 'string' && schedule.isScheduled(known))
       if (scheduledAs) {
         log.debug(`[scheduler] ${scheduledAs} is declared in app/Scheduler.ts; ignoring its \`rate\` so it is not scheduled twice`)
         continue
       }
 
-      /*
-       * `jobName` comes from reading the jobs directory, so it is a string
-       * here - every name it can hold IS a schedulable one, since the union is
-       * derived from that same directory.
-       */
-      executeJobRate(jobName as SchedulableJobName, job.rate)
+      // The name comes from the jobs directory, which the union of schedulable
+      // names is derived from.
+      executeJobRate(name as SchedulableJobName, rate)
     }
     catch (error) {
-      log.error(`[scheduler] could not schedule ${jobFile}: ${error instanceof Error ? error.message : String(error)}`)
+      log.error(`[scheduler] could not schedule ${file}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
@@ -160,10 +139,4 @@ async function runSchedulerInstance(): Promise<void> {
  */
 function executeJobRate(jobName: SchedulableJobName, rate: string): void {
   schedule.job(jobName).cron(rate)
-}
-
-function getJobName(jobPath: string): string {
-  const baseName = path.basename(jobPath)
-
-  return baseName.replace(/\.ts$/, '')
 }
