@@ -129,14 +129,14 @@ function assertSafeHandlerPath(handlerPath: string): void {
   }
 }
 
-let _moduleImportCache: Map<string, Promise<any>> | undefined
+let _moduleImportCache: Map<string, Promise<Record<string, unknown>>> | undefined
 
-function cachedImport(fullPath: string): Promise<any> {
+function cachedImport(fullPath: string): Promise<Record<string, unknown>> {
   const cache = _moduleImportCache ??= new Map()
   let p = cache.get(fullPath)
 
   if (!p) {
-    p = import(fullPath)
+    p = import(fullPath) as Promise<Record<string, unknown>>
     cache.set(fullPath, p)
   }
 
@@ -527,7 +527,7 @@ export function provideActions(loaders: Record<string, () => Promise<{ default?:
     providedActions.set(name.endsWith('.ts') ? name.slice(0, -3) : name, load)
 }
 
-export async function resolveActionHandler(handlerPath: string): Promise<(request: RequestInstance<any, any>) => Response | Promise<Response>> {
+export async function resolveActionHandler(handlerPath: string): Promise<(request: RequestInstance) => Response | Promise<Response>> {
   if (typeof handlerPath !== 'string' || !/^Actions\/[\w/-]+(?:\.ts)?$/.test(handlerPath) || handlerPath.includes('Controller'))
     throw new Error(`[Router] '${String(handlerPath)}' does not name an action. An action is named by its path under app/, as in 'Actions/Orders/ShipOrderAction'.`)
 
@@ -572,14 +572,15 @@ async function resolveStringHandlerUncached(handlerPath: string): Promise<RouteH
         throw new Error(`Controller ${controllerPath} does not export a default class`)
       }
 
-      // eslint-disable-next-line new-cap
-      const instance = new controller.default()
-      if (typeof instance[methodName] !== 'function') {
+      const ControllerCtor = controller.default as new () => Record<string, (req: EnhancedRequest) => unknown>
+      const instance = new ControllerCtor()
+      const method = instance[methodName]
+      if (typeof method !== 'function') {
         throw new Error(`Method ${methodName} not found in controller ${controllerPath}`)
       }
 
       return async (req: EnhancedRequest) => {
-        const result = await instance[methodName](req)
+        const result = await method.call(instance, req)
         return runtimeHost.formatResult(result, req)
       }
     }
@@ -622,7 +623,7 @@ async function resolveStringHandlerUncached(handlerPath: string): Promise<RouteH
 
   try {
     const actionModule = await cachedImport(fullPath)
-    const action = actionModule.default
+    const action = actionModule.default as RouterAction | undefined
 
     if (!action) {
       throw new Error(`Action '${handlerPath}' has no default export`)
@@ -655,7 +656,7 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
     ? loadActionValidationModule()
     : undefined
   const requestValidationRules = action.validations
-    ?? validationMod?.modelValidationRules(action.modelDefinition ?? action.model)
+    ?? validationMod?.modelValidationRules((action.modelDefinition ?? action.model) as Parameters<typeof validationMod.modelValidationRules>[0])
   const actionValidationEntries: CompiledActionValidationEntries | undefined = action.validations
     ? validationMod!.compileActionValidationEntries(action.validations)
     : undefined

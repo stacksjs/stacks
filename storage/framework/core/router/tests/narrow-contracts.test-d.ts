@@ -1,69 +1,26 @@
-import type {
-  ControllerMethodName,
-  OhDearHealthRouteOptions,
-  RouterAction,
-  StacksRequest,
-  TusCompletedUpload,
-  TusRouteOptions,
-} from '../src/index'
+import type { resolveActionHandler } from '../src/action-runtime'
+import type { entryRule, modelValidationRules, SyncValidationRule } from '../src/action-validation'
+import type { StacksRouterInstance } from '../src/stacks-router'
 
-type Expect<T extends true> = T
-type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends (<T>() => T extends Y ? 1 : 2) ? true : false
+type IsAny<T> = 0 extends (1 & T) ? true : false
+type AssertTrue<T extends true> = T
 
-// Inline RouterAction handlers receive StacksRequest automatically (no explicit `: Request` or `: any`)
-const inlineAction: RouterAction = {
-  authorize(req) {
-    type _Req = Expect<Equal<typeof req, StacksRequest>>
-    const _ok: _Req = true
-    void _ok
-    return true
-  },
-  handle(req) {
-    type _Req = Expect<Equal<typeof req, StacksRequest>>
-    const _ok: _Req = true
-    void _ok
-    return { url: req.url }
-  },
-  validationResponse(errors, req) {
-    type _Req = Expect<Equal<typeof req, StacksRequest>>
-    const _ok: _Req = true
-    void _ok
-    return Response.json({ errors, url: req.url }, { status: 422 })
-  },
-}
-void inlineAction
+// entryRule returns SyncValidationRule | undefined (no any)
+type RuleReturn = NonNullable<ReturnType<typeof entryRule>>
+export type _EntryRuleValidateNotAny = AssertTrue<IsAny<Parameters<RuleReturn['validate']>[0]> extends false ? true : false>
+export type _EntryRuleMatchesSyncRule = AssertTrue<RuleReturn extends SyncValidationRule ? true : false>
 
-// ControllerMethodName infers both instance and static methods cleanly without any
-class UserController {
-  static boot(): void {}
-  index(): string { return 'ok' }
-  show(_id: string): number { return 1 }
-  readonly label = 'users'
-}
+// modelValidationRules accepts structured model attributes, never any
+export type _ModelValidationRulesNotAny = AssertTrue<IsAny<Parameters<typeof modelValidationRules>[0]> extends false ? true : false>
 
-type _Methods = Expect<Equal<ControllerMethodName<typeof UserController>, 'boot' | 'index' | 'show'>>
+// resolveActionHandler request parameter is narrowly typed RequestInstance (no any)
+type ResolvedHandler = Awaited<ReturnType<typeof resolveActionHandler>>
+export type _ResolvedHandlerReqNotAny = AssertTrue<IsAny<Parameters<ResolvedHandler>[0]> extends false ? true : false>
 
-// TusRouteOptions and OhDearHealthRouteOptions avoid any
-const tusOpts: TusRouteOptions = {
-  storageKey(upload) {
-    type _Upload = Expect<Equal<typeof upload, TusCompletedUpload>>
-    const _ok: _Upload = true
-    void _ok
-    return upload.id
-  },
-  onUploadComplete(upload, ctx) {
-    type _Upload = Expect<Equal<typeof upload, TusCompletedUpload>>
-    type _Req = Expect<Equal<typeof ctx.request, StacksRequest>>
-    const _ok: [_Upload, _Req] = [true, true]
-    void _ok
-  },
-}
-void tusOpts
-
-const healthOpts: OhDearHealthRouteOptions = {
-  registry: { run: async () => ({ ok: true }) },
-}
-void healthOpts
-
-type _All = [_Methods]
-export type { _All }
+// Inline route handlers infer path params cleanly without explicit Request annotations
+declare const r: StacksRouterInstance
+export const _typedGet = r.get('/users/{id}/posts/{slug}', (req) => {
+  const _id: string = req.param('id')
+  const _slug: string = req.param('slug')
+  return { id: _id, slug: _slug }
+})

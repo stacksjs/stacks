@@ -33,7 +33,7 @@ export interface ResourceRouterSurface {
   post: (path: string, handler: ActionPath) => ChainableRoute
   put: (path: string, handler: ActionPath) => ChainableRoute
   delete: (path: string, handler: ActionPath) => ChainableRoute
-  match: (methods: string[], path: string, handler: ActionPath) => ChainableRoute
+  match: (methods: readonly ('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD')[], path: string, handler: ActionPath) => ChainableRoute
   group: (options: { middleware?: MiddlewareReference | MiddlewareReference[] }, callback: () => void) => unknown
   register: (routePath: string, options?: { prefix?: string, middleware?: MiddlewareReference | MiddlewareReference[] }) => Promise<unknown>
   loadDiscoveredRoutes: () => Promise<void>

@@ -55,7 +55,13 @@ function assertValidObjectRule(field: string, validation: ActionValidations[stri
   throw new TypeError(`[validation] Invalid rule for "${field}": expected a schema rule or custom validator reference.`)
 }
 
-export function entryRule(validation: ActionValidations[string]): { validate: (value: any) => any } | undefined {
+export interface SyncValidationRule {
+  validate: (value: unknown) => unknown
+  isRequired?: boolean
+  name?: string
+}
+
+export function entryRule(validation: ActionValidations[string]): SyncValidationRule | undefined {
   if (
     validation
     && typeof validation === 'object'
@@ -66,7 +72,7 @@ export function entryRule(validation: ActionValidations[string]): { validate: (v
     if (isCustomValidatorRuleRef(rule))
       return undefined
     return rule && typeof (rule as { validate?: unknown }).validate === 'function'
-      ? rule as { validate: (value: any) => any }
+      ? rule as SyncValidationRule
       : undefined
   }
   return undefined
@@ -365,9 +371,9 @@ export function validateActionInputSync(
     try {
       if ((compiledEntries === undefined || compiledEntries.hasConditionals) && (rule as { __conditionals?: unknown[] }).__conditionals?.length)
         rule = applyConditionalRule(rule, input)
-      result = message && typeof message === 'object'
-        ? validationMessages().validateRule(rule, value) as typeof result
-        : rule.validate(value)
+      result = (message && typeof message === 'object'
+        ? validationMessages().validateRule(rule, value)
+        : rule.validate(value)) as typeof result
     }
     catch {
       result = { valid: false, errors: [{ message: `${field} validation failed` }] }
@@ -415,8 +421,10 @@ function applyConditionalRule<TRule>(
   rule: TRule,
   input: Record<string, unknown>,
 ): TRule {
+  type ConditionalMod = typeof import('@stacksjs/validation/conditional')
   // eslint-disable-next-line ts/no-require-imports
-  return (require('@stacksjs/validation/conditional') as typeof import('@stacksjs/validation/conditional')).applyConditionals(rule as any, input) as TRule
+  const mod = require('@stacksjs/validation/conditional') as ConditionalMod
+  return mod.applyConditionals(rule as unknown as Parameters<ConditionalMod['applyConditionals']>[0], input) as unknown as TRule
 }
 
 function isValidationThrowError(err: unknown): boolean {
@@ -427,7 +435,7 @@ function isValidationThrowError(err: unknown): boolean {
 
 function runSyncRuleCheck(
   field: string,
-  ruleInput: { validate: (value: any) => any },
+  ruleInput: SyncValidationRule,
   value: unknown,
   input: Record<string, unknown>,
   message: string | Record<string, string> | undefined,
@@ -438,9 +446,9 @@ function runSyncRuleCheck(
   try {
     if ((rule as { __conditionals?: unknown[] }).__conditionals?.length)
       rule = applyConditionalRule(rule, input)
-    result = message && typeof message === 'object'
-      ? validationMessages().validateRule(rule, value) as typeof result
-      : rule.validate(value)
+    result = (message && typeof message === 'object'
+      ? validationMessages().validateRule(rule, value)
+      : rule.validate(value)) as typeof result
   }
   catch {
     result = { valid: false, errors: [{ message: `${field} validation failed` }] }
@@ -490,10 +498,10 @@ export interface ActionPayloadValidationResult extends ValidationResult {
 interface ResolvedFieldPlan {
   field: string
   validation: ActionValidations[string]
-  outerRule?: { validate: (value: any) => any, isRequired?: boolean, name?: string }
+  outerRule?: SyncValidationRule
   outerMessage?: string | Record<string, string>
   customCalls: Array<ResolvedCustomValidatorCall & {
-    syncRule?: { validate: (value: any) => any, isRequired?: boolean, name?: string }
+    syncRule?: SyncValidationRule
   }>
 }
 
@@ -513,14 +521,14 @@ async function resolveValidationPlans(
   const plans: ResolvedFieldPlan[] = []
   for (const [field, validation] of entries) {
     assertValidObjectRule(field, validation)
-    const outerRule = entryRule(validation) as { validate: (value: any) => any, isRequired?: boolean, name?: string } | undefined
+    const outerRule = entryRule(validation)
     const outerMessage = entryMessage(validation)
     const rawCalls = resolverMod && entryHasCustomValidators(validation)
       ? await resolverMod.resolveFieldCustomValidators(validation, options?.resolverOptions)
       : []
     const customCalls = rawCalls.map(call => ({
       ...call,
-      syncRule: customMod!.resolveValidatorSyncRule(call.validator),
+      syncRule: customMod!.resolveValidatorSyncRule(call.validator) as SyncValidationRule | undefined,
     }))
     plans.push({ field, validation, outerRule, outerMessage, customCalls })
   }
@@ -782,7 +790,9 @@ export function columnForField(field: string): string | undefined {
   return field.split('.').filter(part => part !== '*' && !/^\d+$/.test(part)).pop()
 }
 
-export function modelValidationRules(model: any): ActionValidations | undefined {
+export function modelValidationRules(
+  model: { attributes?: Record<string, { validation?: ActionValidations[string] } | null | undefined> } | null | undefined,
+): ActionValidations | undefined {
   if (!model?.attributes || typeof model.attributes !== 'object')
     return
 

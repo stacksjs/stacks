@@ -3832,7 +3832,7 @@ export function provideActions(loaders: Record<string, () => Promise<{ default?:
   loadActionRuntimeModule().provideActions(loaders)
 }
 
-export function resolveActionHandler(handlerPath: string): Promise<(request: RequestInstance<any, any>) => Response | Promise<Response>> {
+export function resolveActionHandler(handlerPath: string): Promise<(request: RequestInstance) => Response | Promise<Response>> {
   return loadActionRuntimeModule().resolveActionHandler(handlerPath)
 }
 
@@ -4192,7 +4192,7 @@ function createUploadedFile(file: File): UploadedFile {
 // allocating ~25 fresh closures per request — all per-request state lives on
 // the request object, so each method reads it through `this`. `ThisType`
 // types `this` as the request inside every method.
-const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<EnhancedRequest> = {
+const REQUEST_METHODS: Record<string, (...args: never[]) => unknown> & ThisType<EnhancedRequest> = {
   text() {
     return this._rawBody === undefined
       ? nativeRequestText.call(this)
@@ -4236,12 +4236,12 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
       body: this._rawBody,
     })
   },
-  get(key: string, defaultValue?: any) {
+  get(key: string, defaultValue?: unknown) {
     const input = getAllInputFor(this)
     const value = input[key]
     return value !== undefined ? value : defaultValue
   },
-  input(key: string, defaultValue?: any) {
+  input(key: string, defaultValue?: unknown) {
     const input = getAllInputFor(this)
     const value = input[key]
     return value !== undefined ? value : defaultValue
@@ -4464,8 +4464,8 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
       return { ...(this.jsonBody as Record<string, unknown>) } as T
     return {} as T
   },
-  async validate(rules?: Record<string, any>, messages: Record<string, string> = {}) {
-    const selectedRules = rules ?? (this)._requestValidationRules
+  async validate(rules?: ActionValidations, messages: Record<string, string> = {}) {
+    const selectedRules = rules ?? (this._requestValidationRules as ActionValidations | undefined)
 
     if (!selectedRules || Object.keys(selectedRules).length === 0) {
       const input = getAllInputFor(this)
@@ -4474,7 +4474,7 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     }
 
     const entries = Object.entries(selectedRules)
-    let normalized: Record<string, any> = selectedRules
+    let normalized: ActionValidations = selectedRules
     let hasCustomValidators = false
     let hasRawStringRule = false
     const actionValMod = loadActionValidationModule()
@@ -4509,7 +4509,7 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
         if (message && (typeof definition === 'string' || Array.isArray(definition) || (definition as { __isStacksValidator?: unknown })?.__isStacksValidator === true)) {
           if (normalized === selectedRules)
             normalized = Object.fromEntries(entries.slice(0, index))
-          normalized[field] = { validator: definition, message }
+          normalized[field] = { validator: definition, message } as ActionValidations[string]
           continue
         }
 
@@ -4563,7 +4563,7 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     }
 
     const { validate } = requestValidationModule ??= await import('@stacksjs/validation/request-validator')
-    const validated = await validate(this as unknown as Parameters<typeof validate>[0], normalized)
+    const validated = await validate(this as unknown as Parameters<typeof validate>[0], normalized as unknown as Parameters<typeof validate>[1])
     ;(this)._validatedInput = validated
     return validated
   },
@@ -4576,7 +4576,7 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     const data = (this._validatedInput ?? {}) as Record<string, unknown>
     return {
       all: () => ({ ...data }),
-      get: (key: string, defaultValue?: any) => key in data ? data[key] : defaultValue,
+      get: (key: string, defaultValue?: unknown) => key in data ? data[key] : defaultValue,
       only: (keys: string[]) => Object.fromEntries(keys.filter(key => key in data).map(key => [key, data[key]])),
       except: (keys: string[]) => Object.fromEntries(Object.entries(data).filter(([key]) => !keys.includes(key))),
     }
@@ -6188,49 +6188,49 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     },
 
     // HTTP methods with string handler support
-    get(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+    get<TPath extends string>(path: TPath, handler: StacksHandler | TypedInlineRouteHandler<TPath>) {
       const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('GET', path, handler as StacksHandler)
       if (!withheld && !shadowed)
         mountRouteHandler('GET', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
       return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
-    post(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+    post<TPath extends string>(path: TPath, handler: StacksHandler | TypedInlineRouteHandler<TPath>) {
       const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('POST', path, handler as StacksHandler)
       if (!withheld && !shadowed)
         mountRouteHandler('POST', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
       return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
-    put(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+    put<TPath extends string>(path: TPath, handler: StacksHandler | TypedInlineRouteHandler<TPath>) {
       const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('PUT', path, handler as StacksHandler)
       if (!withheld && !shadowed)
         mountRouteHandler('PUT', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
       return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
-    patch(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+    patch<TPath extends string>(path: TPath, handler: StacksHandler | TypedInlineRouteHandler<TPath>) {
       const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('PATCH', path, handler as StacksHandler)
       if (!withheld && !shadowed)
         mountRouteHandler('PATCH', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
       return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
-    delete(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+    delete<TPath extends string>(path: TPath, handler: StacksHandler | TypedInlineRouteHandler<TPath>) {
       const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('DELETE', path, handler as StacksHandler)
       if (!withheld && !shadowed)
         mountRouteHandler('DELETE', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
       return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
-    options(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+    options<TPath extends string>(path: TPath, handler: StacksHandler | TypedInlineRouteHandler<TPath>) {
       const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('OPTIONS', path, handler as StacksHandler)
       if (!withheld && !shadowed)
         mountRouteHandler('OPTIONS', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
       return createChainableRoute(routeStates, routeKey, shadowed, [], instanceNamedRoutes, currentGroupNamePrefix)
     },
 
-    head(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+    head<TPath extends string>(path: TPath, handler: StacksHandler | TypedInlineRouteHandler<TPath>) {
       const { fullPath, baseKey, routeKey, handler: resolvedHandler, shadowed, withheld, domain } = registerRoute('HEAD', path, handler as StacksHandler)
       if (!withheld && !shadowed)
         mountRouteHandler('HEAD', fullPath, baseKey, routeKey, resolvedHandler as StacksHandler, domain)
@@ -6316,7 +6316,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     },
 
     // Register a route matching all standard HTTP methods
-    any(path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+    any<TPath extends string>(path: TPath, handler: StacksHandler | TypedInlineRouteHandler<TPath>) {
       return stacksRouter.match(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], path, handler as StacksHandler)
     },
 
@@ -6497,19 +6497,19 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
     // Resource route helper - generates standard CRUD routes like Laravel's Route::resource()
     resource(name: string, handler: string, options?: ResourceRouteOptions) {
-      loadRouteDiscoveryModule().mountResourceRoutes(stacksRouter as any, name, handler, options)
+      loadRouteDiscoveryModule().mountResourceRoutes(stacksRouter, name, handler, options)
       return stacksRouter
     },
 
     // API resource route helper (excludes HTML `create` / `edit` form routes, supports PUT & PATCH update)
     apiResource(name: string, handler: string, options?: ResourceRouteOptions) {
-      loadRouteDiscoveryModule().mountApiResourceRoutes(stacksRouter as any, name, handler, options)
+      loadRouteDiscoveryModule().mountApiResourceRoutes(stacksRouter, name, handler, options)
       return stacksRouter
     },
 
     apiResources(map: Record<string, string>, options?: ResourceRouteOptions) {
       for (const [name, handler] of Object.entries(map)) {
-        loadRouteDiscoveryModule().mountApiResourceRoutes(stacksRouter as any, name, handler, options)
+        loadRouteDiscoveryModule().mountApiResourceRoutes(stacksRouter, name, handler, options)
       }
 
       return stacksRouter
@@ -6517,18 +6517,18 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
     // Singleton resource routes (without `{id}`): show, edit, update (+ optional creatable/destroyable)
     singleton(name: string, handler: string, options: SingletonRouteOptions = {}) {
-      loadRouteDiscoveryModule().mountSingletonRoutes(stacksRouter as any, name, handler, options)
+      loadRouteDiscoveryModule().mountSingletonRoutes(stacksRouter, name, handler, options)
       return stacksRouter
     },
 
     // API singleton resource routes (excludes `create` / `edit` HTML routes)
     apiSingleton(name: string, handler: string, options: SingletonRouteOptions = {}) {
-      loadRouteDiscoveryModule().mountApiSingletonRoutes(stacksRouter as any, name, handler, options)
+      loadRouteDiscoveryModule().mountApiSingletonRoutes(stacksRouter, name, handler, options)
       return stacksRouter
     },
 
     // Match multiple HTTP methods for a single route
-    match(methods: readonly string[], path: string, handler: StacksHandler | TypedInlineRouteHandler<any>) {
+    match<TPath extends string>(methods: readonly string[], path: TPath, handler: StacksHandler | TypedInlineRouteHandler<TPath>) {
       log.debug(`[router] Match: [${methods.join(', ')}] ${path} → ${typeof handler === 'string' ? handler : 'function'}`)
       const routeKeys: string[] = []
 
@@ -6548,7 +6548,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     },
 
     // Register a fallback handler invoked whenever no explicit route matches
-    fallback(handler: StacksHandler | TypedInlineRouteHandler<any>) {
+    fallback(handler: StacksHandler | TypedInlineRouteHandler<string>) {
       const fallbackKey = 'FALLBACK:*'
       const state: RouteRuntimeState = {
         csrfMode: CSRF_SKIPPED,
@@ -6764,12 +6764,12 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
     // Import routes from route registry
     async importRoutes(): Promise<void> {
-      await loadRouteDiscoveryModule().runImportRoutes(stacksRouter as any, assertRouteMiddlewareResolvable)
+      await loadRouteDiscoveryModule().runImportRoutes(stacksRouter, assertRouteMiddlewareResolvable)
     },
 
     // Load routes from discovered Stacks packages in pantry
     async loadDiscoveredRoutes(): Promise<void> {
-      await loadRouteDiscoveryModule().runLoadDiscoveredRoutes(stacksRouter as any)
+      await loadRouteDiscoveryModule().runLoadDiscoveredRoutes(stacksRouter)
     },
   }
 
