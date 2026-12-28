@@ -230,14 +230,14 @@ export function createMessenger(options: MessagingOptions): Messenger {
     // The newest message and the unread count of every visible thread, in
     // three queries for the whole inbox (it was two per thread).
     const ids = visible.map(thread => thread.id)
-    const newest = await db.selectFrom('chat_messages').select(['conversation_id']).selectRaw(raw`MAX(id) AS id`).where('conversation_id', 'in', ids).groupBy('conversation_id').execute()
-    const latestIds = newest.map((row: any) => Number(row.id)).filter(id => Number.isSafeInteger(id) && id > 0)
-    const latest = latestIds.length ? await db.selectFrom('chat_messages').selectAll().where('id', 'in', latestIds).execute() : []
-    const latestByThread = new Map(latest.map((row: any) => [String(row.conversation_id), row]))
+    const newest = await db.selectFrom('chat_messages').select(['conversation_id']).selectRaw(raw`MAX(id) AS id`).where('conversation_id', 'in', ids).groupBy('conversation_id').execute() as Array<Record<string, unknown>>
+    const latestIds = newest.map(row => Number(row.id)).filter(id => Number.isSafeInteger(id) && id > 0)
+    const latest = latestIds.length ? await db.selectFrom('chat_messages').selectAll().where('id', 'in', latestIds).execute() as Array<Record<string, unknown>> : []
+    const latestByThread = new Map(latest.map(row => [String(row.conversation_id), row]))
     const recipientOf = new Map(visible.map(thread => [thread.id, thread.recipientId]))
-    const unreadRows = await db.selectFrom('chat_messages').select(['conversation_id', 'sender_id']).selectRaw(raw`COUNT(*) AS unread`).where('conversation_id', 'in', ids).whereNull('read_at').groupBy('conversation_id', 'sender_id').execute()
+    const unreadRows = await db.selectFrom('chat_messages').select(['conversation_id', 'sender_id']).selectRaw(raw`COUNT(*) AS unread`).where('conversation_id', 'in', ids).whereNull('read_at').groupBy('conversation_id', 'sender_id').execute() as Array<Record<string, unknown>>
     const unread = new Map<string, number>()
-    for (const row of unreadRows as any[]) {
+    for (const row of unreadRows) {
       const thread = String(row.conversation_id)
       if (Number(row.sender_id) === recipientOf.get(thread)) unread.set(thread, Number(row.unread))
     }

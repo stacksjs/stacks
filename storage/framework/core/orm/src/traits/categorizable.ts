@@ -20,7 +20,7 @@ export function createCategorizableMethods(tableName: string) {
   }
 
   return {
-    async categories(id: number): Promise<any[]> {
+    async categories(id: number): Promise<Record<string, unknown>[]> {
       const categoryIds = await getCategoryIds(id)
       if (categoryIds.length === 0) return []
 
@@ -37,7 +37,7 @@ export function createCategorizableMethods(tableName: string) {
     },
 
     /** Put a record in a category, creating the category when it is new. */
-    async addCategory(id: number, category: { name: string, description?: string }): Promise<any> {
+    async addCategory(id: number, category: { name: string, description?: string }): Promise<Record<string, unknown>> {
       if (!category || typeof category.name !== 'string' || category.name.trim().length === 0)
         throw new Error('[orm/categorizable] addCategory requires a non-empty category.name')
 
@@ -90,7 +90,7 @@ export function createCategorizableMethods(tableName: string) {
       return categoryRecord
     },
 
-    async activeCategories(id: number): Promise<any[]> {
+    async activeCategories(id: number): Promise<Record<string, unknown>[]> {
       const categoryIds = await getCategoryIds(id)
       if (categoryIds.length === 0) return []
 
@@ -102,7 +102,7 @@ export function createCategorizableMethods(tableName: string) {
         .execute()
     },
 
-    async inactiveCategories(id: number): Promise<any[]> {
+    async inactiveCategories(id: number): Promise<Record<string, unknown>[]> {
       const categoryIds = await getCategoryIds(id)
       if (categoryIds.length === 0) return []
 

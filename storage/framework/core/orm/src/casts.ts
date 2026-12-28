@@ -277,14 +277,14 @@ export function resolveModelCasts(casts: Record<string, CastDefinition>): Resolv
  * Handles built-in casts, enum casts, single-attribute casters, and
  * multi-attribute `CastsAttributes` (expanding returned plain objects on `set`).
  */
-export function castAttributes(
-  row: any,
+export function castAttributes<T extends Record<string, unknown> | null | undefined>(
+  row: T,
   casts: Record<string, CastDefinition>,
   direction: 'get' | 'set',
-  model?: any,
-): any {
+  model?: Record<string, unknown>,
+): T {
   if (!row || typeof row !== 'object') return row
-  const result = { ...row }
+  const result: Record<string, unknown> = { ...row }
   for (const entry of resolveModelCasts(casts)) {
     const { attr, kind, caster } = entry
     if (kind === 'multi') {
@@ -312,7 +312,7 @@ export function castAttributes(
       }
     }
   }
-  return result
+  return result as T
 }
 
 /**
@@ -322,7 +322,7 @@ export function castAttributes(
  */
 export function applyMultiAttributeSet(
   caster: CastsAttributes,
-  model: any,
+  model: Record<string, unknown>,
   key: string,
   value: unknown,
   attributes: Record<string, unknown>,

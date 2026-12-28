@@ -1,3 +1,4 @@
+import type { RegisteredModelDefinition } from '../model-registry'
 import { path } from '@stacksjs/path'
 import { loadEveryModel } from '../model-registry'
 
@@ -11,7 +12,7 @@ import { loadEveryModel } from '../model-registry'
  * One that cannot be loaded stops the request: its rows would be left out of an
  * export, or left behind by an erasure, with nobody told.
  */
-export async function loadGdprModels(): Promise<Record<string, any>> {
+export async function loadGdprModels(): Promise<Record<string, RegisteredModelDefinition>> {
   return loadEveryModel({
     defaultsRoot: path.frameworkPath('defaults/app/Models'),
     userRoot: path.userModelsPath(),

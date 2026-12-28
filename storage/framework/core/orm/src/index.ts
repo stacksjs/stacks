@@ -209,9 +209,9 @@ import type { StacksFeature } from '@stacksjs/config'
  * macrotask lets the in-flight evaluation settle; the module is already cached,
  * so re-reading doesn't re-import. Bounded retries avoid any spin.
  */
-async function importDefault(modulePath: string): Promise<any> {
+async function importDefault(modulePath: string): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
-    const mod = await import(modulePath)
+    const mod = await import(modulePath) as { default?: unknown }
     try {
       return mod.default
     }
@@ -232,7 +232,7 @@ async function importDefault(modulePath: string): Promise<any> {
  */
 let announcedCompiledSkip = false
 
-async function loadUserlandModel(modelName: string, subdirs: string[] = ['']): Promise<any> {
+async function loadUserlandModel(modelName: string, subdirs: string[] = ['']): Promise<unknown> {
   // A compiled binary has no model files to find, and the ones it would find
   // are not its own (stacksjs/stacks#2886).
   //
@@ -322,7 +322,9 @@ async function loadUserlandModel(modelName: string, subdirs: string[] = ['']): P
 // in someone's startup script) should `await ormReady` first.
 // =============================================================================
 
-const _loaded: Record<string, any> = {}
+type LoadedModelEntry = Record<PropertyKey, unknown> | ((...args: unknown[]) => unknown)
+
+const _loaded: Record<string, LoadedModelEntry | undefined> = {}
 
 /**
  * Whether the deferred model load has finished.
@@ -430,7 +432,7 @@ function lazyModel<T>(name: string): T {
           throw unavailableModel(name)
         return undefined
       }
-      const value = (m)[prop]
+      const value = (m as Record<PropertyKey, unknown>)[prop]
       // Bind methods to the underlying model so `this` is correct
       // when the Proxy is the receiver.
       return typeof value === 'function' ? value.bind(m) : value
@@ -439,18 +441,18 @@ function lazyModel<T>(name: string): T {
       const m = _loaded[name]
       if (m == null)
         return false
-      ;(m)[prop] = value
+      ;(m as Record<PropertyKey, unknown>)[prop] = value
       return true
     },
     has(_target, prop) {
       const m = _loaded[name]
-      return m == null ? false : prop in (m)
+      return m == null ? false : prop in (m as object)
     },
     apply(_target, thisArg, args) {
       const m = _loaded[name]
       if (m == null || typeof m !== 'function')
         return undefined
-      return (m as Function).apply(thisArg, args)
+      return Reflect.apply(m, thisArg, args)
     },
   }) as T
 }
@@ -652,13 +654,13 @@ queueMicrotask(async () => {
     // User always loads (gated on 'core' which is implicitly true). Done
     // first because so many framework packages statically import User.
     const userModel = await loadUserlandModel('User')
-    if (userModel) _loaded.User = userModel
+    if (userModel) _loaded.User = userModel as LoadedModelEntry
 
     if (feature('queue')) {
       const job = await loadUserlandModel('Job')
-      if (job) _loaded.Job = job
+      if (job) _loaded.Job = job as LoadedModelEntry
       const failedJob = await loadUserlandModel('FailedJob')
-      if (failedJob) _loaded.FailedJob = failedJob
+      if (failedJob) _loaded.FailedJob = failedJob as LoadedModelEntry
     }
 
     for (const [name, subdirs, featureFlag] of FRAMEWORK_MODEL_MANIFEST) {
@@ -666,7 +668,7 @@ queueMicrotask(async () => {
       if (featureFlag === 'cms' && !cmsModelEnabled(name)) continue
       // eslint-disable-next-line no-await-in-loop
       const M = await loadUserlandModel(name, subdirs)
-      if (M) _loaded[name] = M
+      if (M) _loaded[name] = M as LoadedModelEntry
     }
   }
   catch (err) {
@@ -806,7 +808,7 @@ export const Websocket: typeof import('../../../defaults/app/Models/realtime/Web
 // populates `_loaded`, every method access returns undefined. By the time
 // any stx page render fires (request time), the microtask queue has long
 // drained, so `await Order.all()` resolves transparently.
-const _allExports: Record<string, any> = {
+const _allExports: Record<string, unknown> = {
   User, Job, FailedJob, QueueWorker,
   Activity, AnalyticsEvent, Automation, AutomationRun, Auction, AuctionItem,
   Author, Bid, Board, BoardColumn, Campaign, CampaignSend, CampaignVariant, Card,
@@ -828,9 +830,9 @@ const _allExports: Record<string, any> = {
   UsageEvent,
   WaitlistProduct, WaitlistRestaurant, Websocket,
 }
-const g = globalThis as Record<PropertyKey, any>
+const g = globalThis as Record<PropertyKey, unknown>
 const ormGlobalsSymbol = Symbol.for('stacks.ormModelGlobals')
-const ormAdded: Set<string> = g[ormGlobalsSymbol] instanceof Set ? g[ormGlobalsSymbol] : (g[ormGlobalsSymbol] = new Set<string>())
+const ormAdded: Set<string> = g[ormGlobalsSymbol] instanceof Set ? (g[ormGlobalsSymbol] as Set<string>) : (g[ormGlobalsSymbol] = new Set<string>()) as Set<string>
 for (const [name, M] of Object.entries(_allExports)) {
   if (M && g[name] === undefined) {
     g[name] = M
@@ -856,7 +858,7 @@ export const modelGlobalNames: readonly string[] = Object.keys(_allExports)
 // globalThis too so a page can do `const orders = await safeAll(Order)`
 // or `const name = safeGet(user, 'name')` without an import. Assigned
 // only if absent so a userland module can override them.
-async function _safeAll(M: any): Promise<any[]> {
+async function _safeAll(M: { all?: () => Promise<unknown>, get?: () => Promise<unknown> } | null | undefined): Promise<unknown[]> {
   if (!M) return []
   try {
     if (typeof M.all === 'function') {
@@ -871,7 +873,7 @@ async function _safeAll(M: any): Promise<any[]> {
   catch { /* table missing or schema mismatch — render empty */ }
   return []
 }
-function _safeGet(row: any, key: string, fallback: any = ''): any {
+function _safeGet(row: { get?: (key: string) => unknown, [key: string]: unknown } | null | undefined, key: string, fallback: unknown = ''): unknown {
   if (!row) return fallback
   try {
     if (typeof row.get === 'function') {
@@ -887,21 +889,8 @@ function _safeGet(row: any, key: string, fallback: any = ''): any {
 if (g.safeAll === undefined) g.safeAll = _safeAll
 if (g.safeGet === undefined) g.safeGet = _safeGet
 
-/**
- * A model record seen only through `get(column)`.
- *
- * Normalizers, dashboard aggregators and report builders all take rows from
- * more than one model and read a handful of shared columns by name. Typing
- * that parameter as the model's own record ties the helper to one model;
- * typing it as `{ get: (key: string) => unknown }` is WIDER than what any real
- * record offers, and contravariance then makes every real record unassignable.
- *
- * Four copies of this interface had grown up in the dashboard scaffold - one
- * each for jobs, kanban, analytics and deployments - all with the same
- * hard-won `any`. This is that type, once.
- */
 export interface ReadableRecord {
-  get: (key: any) => unknown
+  get(key: string): unknown
 }
 
 // Re-export type utilities from bun-query-builder so consumers can infer

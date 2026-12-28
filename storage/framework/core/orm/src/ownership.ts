@@ -14,27 +14,43 @@
  * POSTing somebody else's id.
  */
 
+import type { RegisteredModelOwnershipConfig } from './model-registry'
 import { teamOwnershipField, userOwnershipField } from './auto-crud'
 import { loadOptionalPackage } from './utils/optional-import'
+
+export interface OwnershipUser {
+  id?: number | string | null
+}
+
+export interface OwnershipRequest {
+  headers?: { get?: (name: string) => string | null } | null
+}
+
+interface OwnershipQueryModel {
+  definition?: OwnershipModelLike
+  where: (column: string, value: unknown) => {
+    first: () => Promise<{ id?: number | null } | null | undefined>
+    get: () => Promise<Array<{ id?: number | null }>>
+  }
+  whereIn?: (column: string, values: unknown[]) => {
+    get: () => Promise<Array<{ id?: number | null }>>
+  }
+}
+
+export interface OwnershipModelLike {
+  ownership?: ModelOwnership | RegisteredModelOwnershipConfig | false
+  attributes?: Record<string, unknown>
+  belongsTo?: unknown[]
+}
 
 /** Row-ownership resolver shape returned by the built-in ownership helpers. */
 export interface ModelOwnership {
   readonly field: string
-  readonly resolve: (user: any, req: any) => Promise<number | number[] | null>
+  resolve(user: OwnershipUser | null | undefined, req?: OwnershipRequest | null): Promise<number | number[] | null> | number | number[] | null
+  bypass?: (user: OwnershipUser | null | undefined, req?: OwnershipRequest | null) => boolean
 }
 
-// The ownership config actually enforced for a model. An explicit
-// `model.ownership` always wins. Otherwise any model with a `team_id`
-// column is auto-scoped to the caller's active team — tenant tables are
-// row-isolated with zero per-model config, while a public catalog table
-// (no team_id, no ownership) resolves to `null` and stays un-scoped.
-//
-// The team is resolved from the request's REAL credential (bearer token or
-// session cookie) via @stacksjs/auth — never from a client-supplied field —
-// so a caller can't widen their own scope by POSTing or ?team_id=-ing another
-// team's id. Lazy import mirrors authedUserFromRequest: avoids a boot-time
-// cycle through @stacksjs/auth.
-export function effectiveOwnershipConfig(model: any): any | null {
+export function effectiveOwnershipConfig(model: OwnershipModelLike | null | undefined): ModelOwnership | RegisteredModelOwnershipConfig | null {
   // `ownership: false` is a declaration, not an absence: the model is saying it
   // has no per-row owner. It resolves to the same un-scoped behaviour as saying
   // nothing, and `ownershipDeclaredUnscoped` is what tells the two apart.
@@ -45,8 +61,8 @@ export function effectiveOwnershipConfig(model: any): any | null {
   if (teamCol) {
     return {
       field: teamCol,
-      resolve: async (_user: any, req: any) => {
-        const { resolveAuthenticatedTeamId } = await loadOptionalPackage('@stacksjs/auth')
+      resolve: async (_user: OwnershipUser | null | undefined, req?: OwnershipRequest | null) => {
+        const { resolveAuthenticatedTeamId } = await loadOptionalPackage<typeof import('@stacksjs/auth')>('@stacksjs/auth')
         return resolveAuthenticatedTeamId(teamAuthRequest(req))
       },
     }
@@ -59,7 +75,10 @@ export function effectiveOwnershipConfig(model: any): any | null {
   if (userCol) {
     return {
       field: userCol,
-      resolve: async (user: any) => (user?.id ?? null),
+      resolve: async (user: OwnershipUser | null | undefined) => {
+        const id = user?.id
+        return typeof id === 'number' ? id : (id != null && Number.isFinite(Number(id)) ? Number(id) : null)
+      },
     }
   }
 
@@ -74,10 +93,10 @@ export function effectiveOwnershipConfig(model: any): any | null {
  * relying on `req.bearerToken()` being wired, so the credential is surfaced
  * from the header and the cookie header is parsed for the session cookie.
  */
-export function teamAuthRequest(req: any): { bearerToken: () => string | null, cookies: { get: (name: string) => string | null } } {
-  const header = req?.headers?.get?.('authorization') as string | null
+export function teamAuthRequest(req: OwnershipRequest | null | undefined): { bearerToken: () => string | null, cookies: { get: (name: string) => string | null } } {
+  const header = req?.headers?.get?.('authorization') ?? null
   const token = header && /^Bearer\s+/i.test(header) ? header.replace(/^Bearer\s+/i, '').trim() : null
-  const cookieHeader = (req?.headers?.get?.('cookie') as string | null) || ''
+  const cookieHeader = req?.headers?.get?.('cookie') || ''
 
   return {
     bearerToken: () => token,
@@ -114,18 +133,18 @@ export function teamAuthRequest(req: any): { bearerToken: () => string | null, c
  */
 export function customerOwnership(field = 'customer_id'): {
   field: string
-  resolve: (user: any) => Promise<number | null>
+  resolve: (user: OwnershipUser | null | undefined) => Promise<number | null>
 } {
   return {
     field,
-    resolve: async (user: any) => {
+    resolve: async (user: OwnershipUser | null | undefined) => {
       const userId = user?.id
       if (userId == null)
         return null
 
       try {
         const { Customer } = await import('@stacksjs/orm')
-        const customer = await (Customer as any).where('user_id', userId).first()
+        const customer = await (Customer as unknown as OwnershipQueryModel).where('user_id', userId).first()
         return customer?.id ?? null
       }
       catch {
@@ -145,11 +164,14 @@ export function customerOwnership(field = 'customer_id'): {
  */
 export function selfOwnership(field = 'id'): {
   field: string
-  resolve: (user: any) => Promise<number | null>
+  resolve: (user: OwnershipUser | null | undefined) => Promise<number | null>
 } {
   return {
     field,
-    resolve: async (user: any) => user?.id ?? null,
+    resolve: async (user: OwnershipUser | null | undefined) => {
+      const id = user?.id
+      return typeof id === 'number' ? id : (id != null && Number.isFinite(Number(id)) ? Number(id) : null)
+    },
   }
 }
 
@@ -163,14 +185,14 @@ export function selfOwnership(field = 'id'): {
  */
 export function siteOwnership(field = 'site_id'): {
   field: string
-  resolve: (user: any, req: any) => Promise<number[]>
+  resolve: (user: OwnershipUser | null | undefined, req?: OwnershipRequest | null) => Promise<number[]>
 } {
   return {
     field,
-    resolve: async (_user: any, req: any) => {
+    resolve: async (_user: OwnershipUser | null | undefined, req?: OwnershipRequest | null) => {
       try {
         const [{ resolveAuthenticatedTeamId }, { Site }] = await Promise.all([
-          loadOptionalPackage('@stacksjs/auth'),
+          loadOptionalPackage<typeof import('@stacksjs/auth')>('@stacksjs/auth'),
           import('@stacksjs/orm'),
         ])
 
@@ -178,8 +200,8 @@ export function siteOwnership(field = 'site_id'): {
         if (teamId == null)
           return []
 
-        const sites = await (Site as any).where('team_id', teamId).get()
-        return (sites ?? []).map((site: any) => site.id).filter((id: unknown) => id != null)
+        const sites = await (Site as unknown as OwnershipQueryModel).where('team_id', teamId).get()
+        return (sites ?? []).map(site => site.id).filter((id): id is number => typeof id === 'number')
       }
       catch {
         // Owning nothing is the safe answer; owning everything is not.
@@ -199,13 +221,13 @@ export function siteOwnership(field = 'site_id'): {
  */
 export function teamMembershipOwnership(field = 'id'): {
   field: string
-  resolve: (user: any, req: any) => Promise<number | null>
+  resolve: (user: OwnershipUser | null | undefined, req?: OwnershipRequest | null) => Promise<number | null>
 } {
   return {
     field,
-    resolve: async (_user: any, req: any) => {
+    resolve: async (_user: OwnershipUser | null | undefined, req?: OwnershipRequest | null) => {
       try {
-        const { resolveAuthenticatedTeamId } = await loadOptionalPackage('@stacksjs/auth')
+        const { resolveAuthenticatedTeamId } = await loadOptionalPackage<typeof import('@stacksjs/auth')>('@stacksjs/auth')
         return await resolveAuthenticatedTeamId(teamAuthRequest(req))
       }
       catch {
@@ -215,39 +237,17 @@ export function teamMembershipOwnership(field = 'id'): {
   }
 }
 
-/**
- * Rows owned through a parent row's owner.
- *
- * Some models have no owner of their own and never will: a cart item belongs to
- * a cart, a form field to a form, a transaction to an order. The owner is
- * whoever owns the PARENT, so the answer for the child is the set of parent ids
- * the caller owns - and `ownsRow` already accepts a set.
- *
- * The parent's ownership is resolved with the same rules the parent itself is
- * subject to (`effectiveOwnershipConfig`), rather than restated here. That
- * matters: when `Cart` changes how it decides ownership, `CartItem` follows
- * automatically instead of drifting into a second, staler answer.
- *
- * One hop only, deliberately. A chain of chains is a query per level on every
- * write, and nothing in the framework needs two - the models that look like
- * they might (BoardColumn through Board, Receipt through PrintDevice) have a
- * parent that is itself unscoped, so a second hop would resolve to "no owner"
- * anyway. Those stay denied, which is the honest answer: nothing in the schema
- * says who owns them.
- *
- * @param parentModel Model name as registered, e.g. `'Cart'`.
- * @param field The child's foreign key column, e.g. `'cart_id'`.
- */
 export function parentOwnership(parentModel: string, field: string): {
   field: string
-  resolve: (user: any, req: any) => Promise<number[]>
+  resolve: (user: OwnershipUser | null | undefined, req?: OwnershipRequest | null) => Promise<number[]>
 } {
   return {
     field,
-    resolve: async (user: any, req: any) => {
+    resolve: async (user: OwnershipUser | null | undefined, req?: OwnershipRequest | null) => {
       try {
-        const orm: any = await import('@stacksjs/orm')
-        const parent = orm.models?.[parentModel] ?? orm[parentModel]?.definition ?? null
+        const orm = await import('@stacksjs/orm') as unknown as Record<string, unknown> & { models?: Record<string, OwnershipModelLike> }
+        const parentEntry = orm[parentModel] as OwnershipQueryModel | undefined
+        const parent = orm.models?.[parentModel] ?? parentEntry?.definition ?? null
         const parentConfig = effectiveOwnershipConfig(parent)
 
         // An unscoped parent owns nothing in particular, so neither does the
@@ -259,15 +259,15 @@ export function parentOwnership(parentModel: string, field: string): {
         if (ownerValue == null || (Array.isArray(ownerValue) && ownerValue.length === 0))
           return []
 
-        const Parent = orm[parentModel]
+        const Parent = parentEntry
         if (!Parent)
           return []
 
-        const rows = Array.isArray(ownerValue)
+        const rows = Array.isArray(ownerValue) && typeof Parent.whereIn === 'function'
           ? await Parent.whereIn(parentConfig.field, ownerValue).get()
           : await Parent.where(parentConfig.field, ownerValue).get()
 
-        return (rows ?? []).map((row: any) => row.id).filter((id: unknown) => id != null)
+        return (rows ?? []).map(row => row.id).filter((id): id is number => typeof id === 'number')
       }
       catch {
         // Owning nothing is the safe answer; owning everything is not.

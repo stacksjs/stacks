@@ -45,10 +45,88 @@ export function modelFiles(root: string): string[] {
  * Where a registered model came from. An app model that overrides a framework
  * default by name is the app's: it replaced the default, so the app wrote it.
  */
+import type { CastDefinition } from './casts'
+import type { ModelLifecycle } from './define-model'
+
+export interface RegisteredModelAttribute {
+  fillable?: boolean
+  guarded?: boolean
+  hidden?: boolean
+  sensitive?: boolean
+  encrypted?: boolean
+  default?: unknown
+  cast?: string
+  validation?: {
+    rule?: {
+      name?: unknown
+      validate?: (value: unknown) => unknown
+      rules?: Array<{ name?: string, params?: Record<string, unknown> }>
+      [key: string]: unknown
+    }
+    message?: Record<string, string>
+  }
+  [key: string]: unknown
+}
+
+export interface RegisteredModelUseApiConfig {
+  uri?: string
+  prefix?: string
+  routes?: string[]
+  middleware?: unknown
+  sensitiveFields?: string[]
+  allowTrashedQueries?: boolean
+  [key: string]: unknown
+}
+
+export interface RegisteredModelTraits {
+  useApi?: boolean | RegisteredModelUseApiConfig
+  useTimestamps?: boolean
+  timestampable?: boolean
+  useSoftDeletes?: boolean | { cascade?: ReadonlyArray<string> }
+  softDeletable?: boolean
+  useUuid?: boolean
+  useAuth?: unknown
+  useAudit?: unknown
+  useActivityLog?: unknown
+  useSearch?: unknown
+  prunable?: unknown
+  [key: string]: unknown
+}
+
+export interface RegisteredModelOwnershipConfig {
+  field: string
+  resolve: (user: unknown, req: unknown) => unknown | Promise<unknown>
+  bypass?: (user: unknown, req: unknown) => boolean
+}
+
+export interface RegisteredModelDefinition {
+  name: string
+  table?: string
+  primaryKey?: string
+  autoIncrement?: boolean
+  attributes?: Record<string, RegisteredModelAttribute>
+  traits?: RegisteredModelTraits
+  belongsTo?: unknown[]
+  hasMany?: unknown[]
+  hasOne?: unknown[]
+  belongsToMany?: unknown[]
+  casts?: Record<string, CastDefinition>
+  set?: Record<string, (attrs: Record<string, unknown>) => unknown>
+  ownership?: RegisteredModelOwnershipConfig | false
+  authedFill?: {
+    creating?: ((user: unknown, req: unknown) => unknown) | Record<string, unknown>
+    updating?: ((user: unknown, req: unknown) => unknown) | Record<string, unknown>
+  }
+  dashboard?: unknown
+  __lifecycle?: ModelLifecycle
+  _isStacksModel?: boolean
+  [key: string]: unknown
+}
+
 export type ModelOrigin = 'app' | 'default'
 
 export interface LoadedModelRegistry {
-  models: Record<string, any>
+  models: Record<string, RegisteredModelDefinition>
   origins: Record<string, ModelOrigin>
 }
 
@@ -63,10 +141,10 @@ async function loadRoot(
     try {
       const extension = extname(file)
       const specifier = bustCache ? `${file}?t=${Date.now()}` : file
-      const module = await import(specifier)
-      const definition = module.default ?? module
-      const name = definition.name ?? basename(file, extension)
-      registry.models[name] = { ...definition, name }
+      const module = await import(specifier) as { default?: Record<string, unknown>, [key: string]: unknown }
+      const definition = (module.default ?? module) as Record<string, unknown>
+      const name = typeof definition.name === 'string' && definition.name ? definition.name : basename(file, extension)
+      registry.models[name] = { ...definition, name } as RegisteredModelDefinition
       registry.origins[name] = origin
     }
     catch (error) {
@@ -85,7 +163,7 @@ export async function loadModelRegistryWithOrigins(options: ModelRegistryOptions
   return registry
 }
 
-export async function loadModelRegistry(options: ModelRegistryOptions): Promise<Record<string, any>> {
+export async function loadModelRegistry(options: ModelRegistryOptions): Promise<Record<string, RegisteredModelDefinition>> {
   return (await loadModelRegistryWithOrigins(options)).models
 }
 
@@ -94,7 +172,7 @@ export async function loadModelRegistry(options: ModelRegistryOptions): Promise<
  * erasing a person's data, rotating a key, or stating what an app protects.
  * Throws, naming the files, when a definition cannot be loaded.
  */
-export async function loadEveryModel(options: Omit<ModelRegistryOptions, 'onImportError'>): Promise<Record<string, any>> {
+export async function loadEveryModel(options: Omit<ModelRegistryOptions, 'onImportError'>): Promise<Record<string, RegisteredModelDefinition>> {
   const failures: string[] = []
   const models = await loadModelRegistry({
     ...options,
@@ -205,8 +283,8 @@ export function resolveModelApiSelection(configured: unknown, envOverride?: stri
 export function selectApiModels(
   registry: LoadedModelRegistry,
   selection: ResolvedModelApiSelection,
-): { models: Record<string, any>, unmatched: string[] } {
-  const selected: Record<string, any> = {}
+): { models: Record<string, RegisteredModelDefinition>, unmatched: string[] } {
+  const selected: Record<string, RegisteredModelDefinition> = {}
   const matched = new Set<string>()
 
   for (const [name, model] of Object.entries(registry.models)) {

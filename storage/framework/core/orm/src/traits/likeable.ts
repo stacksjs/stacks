@@ -7,7 +7,7 @@ export function createLikeableMethods(tableName: string, options?: { table?: str
   const foreignKey = options?.foreignKey || `${tableName.replace(/s$/, '')}_id`
 
   return {
-    async likes(id: number): Promise<any[]> {
+    async likes(id: number): Promise<Record<string, unknown>[]> {
       return await db
         .selectFrom(likeTable)
         .where(foreignKey, '=', id)
@@ -27,7 +27,7 @@ export function createLikeableMethods(tableName: string, options?: { table?: str
      * Idempotent — duplicate calls just return the existing row instead of
      * crashing on the unique (user_id, <fk>) constraint.
      */
-    async like(id: number, userId: number): Promise<any> {
+    async like(id: number, userId: number): Promise<Record<string, unknown>> {
       if (typeof id !== 'number' || !Number.isFinite(id) || id <= 0) {
         throw new Error(`[orm/likeable] like requires a positive numeric id (received ${String(id)})`)
       }
@@ -83,7 +83,7 @@ export function createLikeableMethods(tableName: string, options?: { table?: str
         .select([foreignKey])
         .where('user_id', '=', userId)
         .execute()
-      return rows.map((r: any) => Number(r[foreignKey])).filter(Boolean)
+      return rows.map((r: Record<string, unknown>) => Number(r[foreignKey])).filter(Boolean)
     },
   }
 }

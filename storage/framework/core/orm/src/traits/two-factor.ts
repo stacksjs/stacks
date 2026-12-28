@@ -5,9 +5,15 @@ import { loadOptionalPackage } from '../utils/optional-import'
 // The replay marker only needs to outlive that window.
 const TWO_FACTOR_CODE_VALIDITY_SECONDS = 90
 
+interface TwoFactorModelLike {
+  id?: number | string
+  get(key: string): unknown
+  update(data: Record<string, unknown>): unknown
+}
+
 export function createTwoFactorMethods() {
   return {
-    async generateTwoFactorForModel(model: any): Promise<void> {
+    async generateTwoFactorForModel(model: TwoFactorModelLike): Promise<void> {
       const { generateTwoFactorSecret, sealTwoFactorSecret } = await loadOptionalPackage<typeof import('@stacksjs/auth')>('@stacksjs/auth')
       // Sealed at rest like every other path that stores one (stacksjs/stacks#3598).
       await model.update({ two_factor_secret: await sealTwoFactorSecret(generateTwoFactorSecret()) })
@@ -34,7 +40,7 @@ export function createTwoFactorMethods() {
      *     open on replay only — the code was already cryptographically valid,
      *     and we don't want a cache outage to lock out legitimate logins.
      */
-    async verifyTwoFactorCode(model: any, code: string): Promise<boolean> {
+    async verifyTwoFactorCode(model: TwoFactorModelLike, code: string): Promise<boolean> {
       const storedTwoFactorSecret = model.get('two_factor_secret')
       if (typeof storedTwoFactorSecret !== 'string')
         return false
@@ -62,8 +68,9 @@ export function createTwoFactorMethods() {
       try {
         const { cache } = await loadOptionalPackage<typeof import('@stacksjs/cache')>('@stacksjs/cache')
         const replayKey = `2fa:used:${identity}:${code}`
-        const claimed = typeof (cache as any).add === 'function'
-          ? await (cache as any).add(replayKey, '1', TWO_FACTOR_CODE_VALIDITY_SECONDS)
+        const cacheWithAdd = cache as typeof cache & { add?: (key: string, value: string, ttl: number) => Promise<boolean> }
+        const claimed = typeof cacheWithAdd.add === 'function'
+          ? await cacheWithAdd.add(replayKey, '1', TWO_FACTOR_CODE_VALIDITY_SECONDS)
           : (!(await cache.has(replayKey)) && (await cache.set(replayKey, '1', TWO_FACTOR_CODE_VALIDITY_SECONDS), true))
         if (!claimed) {
           await RateLimiter.recordFailedAttempt(rlKey)

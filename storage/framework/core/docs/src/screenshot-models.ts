@@ -47,9 +47,9 @@ interface ModelDefinition {
   attributes?: Record<string, AttributeDefinition>
   belongsTo?: unknown[] | Record<string, unknown>
   traits?: {
-    useApi?: { uri?: unknown, routes?: string[], middleware?: unknown[] }
-    useSeeder?: { after?: unknown[], count?: unknown }
-    seedable?: { after?: unknown[], count?: unknown }
+    useApi?: boolean | { uri?: unknown, routes?: string[], middleware?: unknown }
+    useSeeder?: boolean | { after?: unknown[], count?: unknown }
+    seedable?: boolean | { after?: unknown[], count?: unknown }
     useSoftDeletes?: unknown
     softDeletable?: unknown
   }
@@ -62,8 +62,10 @@ export function planScreenshotModels(definitions: Record<string, ModelDefinition
     const belongsTo = model.belongsTo ?? []
     const relationships: unknown[] = Array.isArray(belongsTo) ? belongsTo : Object.values(belongsTo)
     const parents = relationships.map(relation => typeof relation === 'string' ? relation : relation && typeof relation === 'object' ? String((relation as { model?: unknown, name?: unknown }).model ?? (relation as { model?: unknown, name?: unknown }).name ?? '') : '').filter(Boolean)
-    const api = model.traits?.useApi
-    const seeder = model.traits?.useSeeder ?? model.traits?.seedable
+    const rawApi = model.traits?.useApi
+    const api = rawApi && typeof rawApi === 'object' ? rawApi : undefined
+    const rawSeeder = model.traits?.useSeeder ?? model.traits?.seedable
+    const seeder = rawSeeder && typeof rawSeeder === 'object' ? rawSeeder : undefined
     const sensitive = (name: string, attribute: AttributeDefinition): boolean => Boolean(attribute.hidden || attribute.encrypted || attribute.personal || /password|token|secret|api.?key|email|phone|address/i.test(name))
     const requiredWithoutFactory = attributes.filter(([, attribute]) => attribute.required && !attribute.nullable && typeof attribute.factory !== 'function' && !Object.hasOwn(attribute, 'default')).map(([name]) => name)
     return {
@@ -74,7 +76,7 @@ export function planScreenshotModels(definitions: Record<string, ModelDefinition
       defaultFields: attributes.filter(([, attribute]) => Object.hasOwn(attribute, 'default')).map(([name]) => name),
       requiredWithoutFactory,
       sensitiveFields: attributes.filter(([name, attribute]) => sensitive(name, attribute)).map(([name]) => name),
-      suggestedStates: [...new Set(['empty', 'populated', ...(api?.routes?.includes('show') ? ['detail'] : []), ...(api?.middleware?.length ? ['permission-denied'] : []), ...(model.traits?.useSoftDeletes || model.traits?.softDeletable ? ['archived'] : [])])],
+      suggestedStates: [...new Set(['empty', 'populated', ...(api?.routes?.includes('show') ? ['detail'] : []), ...(Array.isArray(api?.middleware) && api.middleware.length ? ['permission-denied'] : []), ...(model.traits?.useSoftDeletes || model.traits?.softDeletable ? ['archived'] : [])])],
     }
   }).sort((a, b) => a.name.localeCompare(b.name))
   const names = new Set(models.map(model => model.name))

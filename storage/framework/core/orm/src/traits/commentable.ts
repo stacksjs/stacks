@@ -53,7 +53,7 @@ const COMMENT_STATUSES_ON_CREATE: readonly string[] = ['pending', 'approved']
 export function createCommentableMethods(tableName: string) {
   const db = _db
   return {
-    async comments(id: number): Promise<any[]> {
+    async comments(id: number): Promise<Record<string, unknown>[]> {
       assertId(id, 'comments')
       return await db
         .selectFrom('commentables')
@@ -84,7 +84,7 @@ export function createCommentableMethods(tableName: string) {
      * form body passed straight through cannot approve its own comment or
      * move it to another record.
      */
-    async addComment(id: number, comment: NewComment, options: AddCommentOptions = {}): Promise<any> {
+    async addComment(id: number, comment: NewComment, options: AddCommentOptions = {}): Promise<Record<string, unknown> | undefined> {
       assertId(id, 'addComment')
       if (!comment || typeof comment.body !== 'string' || comment.body.trim().length === 0) {
         throw new Error('[orm/commentable] addComment requires a non-empty comment.body')
@@ -147,7 +147,7 @@ export function createCommentableMethods(tableName: string) {
         .executeTakeFirst()
     },
 
-    async approvedComments(id: number): Promise<any[]> {
+    async approvedComments(id: number): Promise<Record<string, unknown>[]> {
       return await db
         .selectFrom('commentables')
         .where('commentables_id', '=', id)
@@ -158,7 +158,7 @@ export function createCommentableMethods(tableName: string) {
         .execute()
     },
 
-    async pendingComments(id: number): Promise<any[]> {
+    async pendingComments(id: number): Promise<Record<string, unknown>[]> {
       return await db
         .selectFrom('commentables')
         .where('commentables_id', '=', id)
@@ -169,7 +169,7 @@ export function createCommentableMethods(tableName: string) {
         .execute()
     },
 
-    async rejectedComments(id: number): Promise<any[]> {
+    async rejectedComments(id: number): Promise<Record<string, unknown>[]> {
       return await db
         .selectFrom('commentables')
         .where('commentables_id', '=', id)
@@ -190,7 +190,7 @@ export function createCommentableMethods(tableName: string) {
      * from TRAIT_INSTANCE_METHOD_BINDINGS, whose 'id' mode would inject the
      * wrong id.
      */
-    async upvoteComment(commentId: number, userId: number): Promise<any> {
+    async upvoteComment(commentId: number, userId: number): Promise<Record<string, unknown> | undefined> {
       assertId(commentId, 'upvoteComment')
       assertId(userId, 'upvoteComment')
 

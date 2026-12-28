@@ -31,9 +31,21 @@ import { mutationCount, sqlDateTime } from '@stacksjs/database/runtime'
 import { resolveRegisteredModel } from '../relations-runtime'
 import { log } from '@stacksjs/logging'
 
+export interface SoftDeleteQueryLike {
+  where: (...args: unknown[]) => SoftDeleteQueryLike
+  whereNotNull?: (column: string) => SoftDeleteQueryLike
+  withTrashed?: () => SoftDeleteQueryLike
+  onlyTrashed?: () => SoftDeleteQueryLike
+  update?: (data: Record<string, unknown>) => Promise<unknown>
+  forceDelete?: () => Promise<unknown>
+  delete?: () => Promise<unknown>
+  get?: () => Promise<unknown[]>
+  first: () => Promise<unknown>
+}
+
 interface SoftDeleteCapableModel {
-  where: (...args: unknown[]) => any
-  query?: () => any
+  where: (...args: unknown[]) => SoftDeleteQueryLike
+  query?: () => SoftDeleteQueryLike
   delete?: (...args: unknown[]) => unknown
 }
 
@@ -70,9 +82,9 @@ export interface SoftDeleteHelpers {
   /** Issue a real DELETE, bypassing the soft-delete trait. */
   forceDelete: (id: number | string) => Promise<boolean>
   /** Query builder including soft-deleted rows. */
-  withTrashed: () => any
+  withTrashed: () => SoftDeleteQueryLike
   /** Query builder restricted to soft-deleted rows. */
-  onlyTrashed: () => any
+  onlyTrashed: () => SoftDeleteQueryLike
 }
 
 /**
@@ -88,14 +100,14 @@ export interface SoftDeleteHelpers {
 export function createSoftDeleteMethods(model: SoftDeleteCapableModel, primaryKey: string = 'id'): SoftDeleteHelpers {
   return {
     async softDelete(id, at = sqlDateTime()) {
-      const q: any = (model).where(primaryKey, id)
+      const q = model.where(primaryKey, id)
       if (typeof q?.update === 'function')
         return mutationCount(await q.update({ [DELETED_AT_COLUMN]: at })) > 0
       return false
     },
 
     async restore(id) {
-      const q: any = (model).where(primaryKey, id).onlyTrashed()
+      const q = model.where(primaryKey, id).onlyTrashed?.()
       if (typeof q?.update === 'function')
         return mutationCount(await q.update({ [DELETED_AT_COLUMN]: null })) > 0
       return false
@@ -114,8 +126,8 @@ export function createSoftDeleteMethods(model: SoftDeleteCapableModel, primaryKe
       // 0.3.0 its query `delete()` honours soft deletes, so on this model it
       // MARKS the row: calling it here turned every force delete into a soft
       // one, with `deleted_at` stamped and the row still in the table.
-      const q: any = (model).where(primaryKey, id)
-      const scoped: any = typeof q?.withTrashed === 'function' ? q.withTrashed() : q
+      const q = model.where(primaryKey, id)
+      const scoped = typeof q?.withTrashed === 'function' ? q.withTrashed() : q
       if (typeof scoped?.forceDelete === 'function')
         return mutationCount(await scoped.forceDelete()) > 0
       return false
@@ -125,14 +137,14 @@ export function createSoftDeleteMethods(model: SoftDeleteCapableModel, primaryKe
       // Through the builder's own `withTrashed()`. A plain `query()` on a
       // soft-delete model already adds `deleted_at IS NULL`, so returning it
       // as it was hid exactly the rows this is for.
-      const q: any = typeof model.query === 'function' ? model.query() : (model)
+      const q = typeof model.query === 'function' ? model.query() : (model as unknown as SoftDeleteQueryLike)
       return typeof q?.withTrashed === 'function' ? q.withTrashed() : q
     },
 
     onlyTrashed() {
       // The builder's own `onlyTrashed()` replaces that default scope. A
       // `deleted_at IS NOT NULL` added on top of it matched no row at all.
-      const q: any = typeof model.query === 'function' ? model.query() : (model)
+      const q = typeof model.query === 'function' ? model.query() : (model as unknown as SoftDeleteQueryLike)
       if (typeof q?.onlyTrashed === 'function') return q.onlyTrashed()
       if (typeof q?.whereNotNull === 'function') return q.whereNotNull(DELETED_AT_COLUMN)
       // Fallback for builders that don't expose whereNotNull
@@ -253,7 +265,7 @@ async function cascadeChildren(
 ): Promise<void> {
   try {
     // eslint-disable-next-line pickier/no-unused-vars
-    const where = childModel.where as ((...a: unknown[]) => any) | undefined
+    const where = childModel.where as ((...a: unknown[]) => SoftDeleteQueryLike) | undefined
     if (typeof where !== 'function') {
       log.warn(`[orm] cascade ${action}: child model has no .where()`)
       return
@@ -305,9 +317,9 @@ async function cascadeChildren(
       }
       // Only the trashed ones: restoring a row that was never deleted would
       // fire its restore hooks for nothing.
-      const onlyTrashed = childModel.onlyTrashed as (() => any) | undefined
-      const baseQ = typeof onlyTrashed === 'function' ? onlyTrashed.call(childModel) : childModel
-      const q = (baseQ as { where?: (...a: unknown[]) => any }).where?.(foreignKey, parentId)
+      const onlyTrashed = childModel.onlyTrashed as (() => SoftDeleteQueryLike) | undefined
+      const baseQ = typeof onlyTrashed === 'function' ? onlyTrashed.call(childModel) : (childModel as unknown as SoftDeleteQueryLike)
+      const q = baseQ.where?.(foreignKey, parentId)
       const rows: unknown[] = typeof q?.get === 'function' ? await q.get() : []
       const childPk = (childModel as { primaryKey?: string }).primaryKey || 'id'
       const ids = rows

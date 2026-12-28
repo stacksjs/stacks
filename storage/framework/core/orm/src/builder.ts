@@ -156,7 +156,7 @@ export interface QueryBuilder<T, M, R = unknown, Rel extends string = string> {
    * @param callback - A callback function to build the subquery
    * @returns The model instance for chaining
    */
-  whereExists: (callback: (qb: any) => any) => M
+  whereExists: (callback: (qb: SubqueryBuilder<string>) => unknown) => M
 
   /**
    * Adds a conditional clause to the query.
@@ -332,7 +332,7 @@ export interface QueryBuilder<T, M, R = unknown, Rel extends string = string> {
    * @param conditions - Array of column-value pairs
    * @returns The model instance for chaining
    */
-  orWhere: (...conditions: [string, any][]) => M
+  orWhere: (...conditions: [string, unknown][]) => M
 
   /**
    * Filter query by the existence of a relationship.

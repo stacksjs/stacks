@@ -80,9 +80,9 @@ export class ModelEventCancelledError extends Error {
   }
 }
 
-function getObserverStore(): Map<string, ModelObserver<any>[]> {
-  const host = globalThis as unknown as Record<symbol, Map<string, ModelObserver<any>[]> | undefined>
-  return host[OBSERVER_STORE_KEY] ??= new Map<string, ModelObserver<any>[]>()
+function getObserverStore(): Map<string, ModelObserver<Record<string, unknown>>[]> {
+  const host = globalThis as unknown as Record<symbol, Map<string, ModelObserver<Record<string, unknown>>[]> | undefined>
+  return host[OBSERVER_STORE_KEY] ??= new Map<string, ModelObserver<Record<string, unknown>>[]>()
 }
 
 function resolveObserverKey(modelOrDef: unknown): string | null {
@@ -135,7 +135,7 @@ export function observe<T = Record<string, unknown>>(
   if (!key)
     throw new Error('[ORM] observe() requires a defined Stacks model or model name')
 
-  const instance = instantiateObserver(observerOrClass)
+  const instance = instantiateObserver(observerOrClass) as ModelObserver<Record<string, unknown>>
   const store = getObserverStore()
   let list = store.get(key)
   if (!list) {
@@ -180,7 +180,7 @@ export function clearObservers(model?: unknown): void {
 export function runObserverHook(
   modelOrDef: unknown,
   hook: ObserverHookName,
-  instance: any,
+  instance: unknown,
   isSuppressed?: () => boolean,
 ): boolean | Promise<boolean> {
   if (isSuppressed?.()) return true
@@ -194,7 +194,7 @@ export function runObserverHook(
     for (const observer of snapshot) {
       const fn = observer[hook]
       if (typeof fn !== 'function') continue
-      const result = yield* wait((fn as (m: any) => unknown).call(observer, instance))
+      const result = yield* wait((fn as (m: unknown) => unknown).call(observer, instance))
       if (isBefore && result === false)
         return false
     }

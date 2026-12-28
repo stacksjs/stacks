@@ -39,13 +39,16 @@ export interface ExportRecordsOptions<TRow = Record<string, unknown>> {
   onProgress?: (progress: { exported: number }) => void | Promise<void>
 }
 
-export interface ExportModelOptions<TRow = Record<string, unknown>> extends ExportRecordsOptions<TRow> {
+export interface ExportModelOptions<
+  TRow = Record<string, unknown>,
+  TQuery = { lazyById?: (chunkSize?: number, column?: string) => AsyncIterable<TRow>, [key: string]: unknown },
+> extends ExportRecordsOptions<TRow> {
   /** Number of rows fetched per `lazyById()` chunk. Defaults to `500`. */
   chunkSize?: number
   /** Primary/cursor column passed to `lazyById()`. Defaults to `'id'`. */
   idColumn?: string
   /** Optional query customization hook (e.g. `q => q.where('active', true)`). */
-  query?: (qb: any) => any
+  query?: (qb: TQuery) => unknown
 }
 
 export interface ImportProgress {
@@ -243,7 +246,7 @@ function toAsyncIterator<T>(source: AsyncIterable<T> | Iterable<T>): AsyncIterat
   const syncIter = (source as Iterable<T>)[Symbol.iterator]()
   return {
     next: async () => syncIter.next(),
-    return: async (val?: any) => (syncIter.return ? syncIter.return(val) : { value: undefined, done: true }),
+    return: async (val?: unknown) => (syncIter.return ? syncIter.return(val as never) : { value: undefined, done: true }),
   }
 }
 
@@ -363,20 +366,23 @@ export function exportRecordsStream<TRow = Record<string, unknown>>(
  * Stream rows directly from a Stacks Model (or query builder) using `lazyById()`
  * with constant memory, ready to pass into `new Response(stream)` or `Storage.putStream(...)`.
  */
-export function exportModelStream<TRow = Record<string, unknown>>(
+export function exportModelStream<
+  TRow = Record<string, unknown>,
+  TQuery = { lazyById?: (chunkSize?: number, column?: string) => AsyncIterable<TRow>, [key: string]: unknown },
+>(
   modelOrQuery: {
     lazyById?: (chunkSize?: number, column?: string) => AsyncIterable<TRow>
-    query?: () => any
+    query?: () => TQuery
   },
-  options: ExportModelOptions<TRow> = {},
+  options: ExportModelOptions<TRow, TQuery> = {},
 ): ReadableStream<Uint8Array> {
   const chunkSize = options.chunkSize ?? 500
   const idColumn = options.idColumn
 
-  let target: any = modelOrQuery
+  let target: { lazyById?: (chunkSize?: number, column?: string) => AsyncIterable<TRow> } = modelOrQuery
   if (options.query) {
-    const qb = typeof modelOrQuery.query === 'function' ? modelOrQuery.query() : modelOrQuery
-    target = options.query(qb)
+    const qb = (typeof modelOrQuery.query === 'function' ? modelOrQuery.query() : modelOrQuery) as TQuery
+    target = options.query(qb) as { lazyById?: (chunkSize?: number, column?: string) => AsyncIterable<TRow> }
   }
 
   if (!target || typeof target.lazyById !== 'function') {

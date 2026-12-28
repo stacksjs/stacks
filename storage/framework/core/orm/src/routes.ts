@@ -20,7 +20,7 @@
 import process from 'node:process'
 import type { DbWriteResult } from '@stacksjs/database/runtime'
 import { db, dialectCapabilities, ensureQueryBuilderBootstrapped, mutationCount, sqlDateTime } from '@stacksjs/database/runtime'
-import type { EnhancedRequest } from '@stacksjs/router'
+import type { EnhancedRequest, MiddlewareReference } from '@stacksjs/router'
 import { parseBearerToken, route } from '@stacksjs/router'
 import { projectPath, storagePath } from '@stacksjs/path'
 import type { QueryBuilderOptions } from '@stacksjs/query-builder'
@@ -29,9 +29,11 @@ import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging/runtime'
 import { API_ABILITIES, apiBasePath, applyCasts, applySorting, belongsToEntries, buildIndexPaginator, buildReadColumnMap, dashboardRoleMiddleware, describeContradictoryRoleGates, describeUnrestrictedAuthWrites, describeUnscopedMutatingModels, describeUnscopedReadModels, dropHiddenInputs, filterFillable, getWritableFields, hasRoleOrAuthorizationMiddleware, hiddenFieldsForModel, indexRouteShapes, mapWriteError, modelUsesSoftDeletes, ownershipDeclaredUnscoped, policyDecision, resolveAbilityMiddleware, resolveIndexPageArgs, resolveRowScopingPolicy, routeShapeKey, shouldSkipUnscopedReadRoute, stampOwnership, stripHidden, toSnakeCase, toSnakeCaseKeys, validateWriteBody } from './auto-crud'
 import type { PolicyGate, RegisteredRouteLike } from './auto-crud'
+import type { RegisteredModelDefinition } from './model-registry'
 import { loadModelRegistryWithOrigins, resolveModelApiSelection, selectApiModels } from './model-registry'
 import { sensitiveAttributes } from './sensitive-attributes'
 import { resolveOptimisticLockingConfig } from './optimistic-lock'
+import type { OwnershipUser } from './ownership'
 import { effectiveOwnershipConfig } from './ownership'
 import { connectionConflictWarning, splitProjectQueryBuilderConfig } from './project-query-builder-config'
 import { ModelEventCancelledError, ObserverCancelledError } from './observers'
@@ -157,7 +159,7 @@ function serverErrorResponse(message: string, err: unknown): Response {
   return jsonResponse(body, 500)
 }
 
-function encryptedKeysForModel(model: any): string[] {
+function encryptedKeysForModel(model: RegisteredModelDefinition): string[] {
   const attrs = collectEncryptedAttributes(model)
   if (!attrs.length)
     return []
@@ -286,7 +288,7 @@ function routeClaimed(method: string, path: string): boolean {
 }
 
 // Helper: get hidden attribute names from a model (including framework-managed auth secrets)
-function getHiddenFields(model: any): string[] {
+function getHiddenFields(model: RegisteredModelDefinition): string[] {
   return hiddenFieldsForModel(model)
 }
 
@@ -338,20 +340,20 @@ async function writeReadAudits(audits: Map<string, unknown[]>, operation: 'index
 }
 
 async function applyIncludes(
-  rows: any[],
-  model: any,
+  rows: Array<Record<string, unknown>>,
+  model: RegisteredModelDefinition,
   includeParam: string,
-  modelsRegistry: Record<string, any>,
+  modelsRegistry: Record<string, RegisteredModelDefinition>,
   req: EnhancedRequest,
   audits: Map<string, unknown[]>,
-): Promise<any[]> {
+): Promise<Array<Record<string, unknown>>> {
   if (!rows.length) return rows
   const requested = includeParam.split(',').map(s => s.trim()).filter(Boolean)
   if (!requested.length) return rows
 
   const belongsTo = belongsToEntries(model.belongsTo)
-  const hasMany: string[] = Array.isArray(model.hasMany) ? model.hasMany : []
-  const hasOne: string[] = Array.isArray(model.hasOne) ? model.hasOne : []
+  const hasMany: string[] = Array.isArray(model.hasMany) ? model.hasMany.filter((m): m is string => typeof m === 'string') : []
+  const hasOne: string[] = Array.isArray(model.hasOne) ? model.hasOne.filter((m): m is string => typeof m === 'string') : []
 
   // Build a lookup: snake_case include key → { kind, modelName }
   const allowed = new Map<string, { kind: 'belongsTo' | 'hasOne' | 'hasMany', modelName: string, foreignKey?: string }>()
@@ -359,7 +361,7 @@ async function applyIncludes(
   for (const m of hasOne) allowed.set(toSnakeCase(m), { kind: 'hasOne', modelName: m })
   for (const m of hasMany) allowed.set(pluralize(toSnakeCase(m)), { kind: 'hasMany', modelName: m })
 
-  let cachedAuthedUser: any | undefined
+  let cachedAuthedUser: OwnershipUser | null | undefined
   const getAuthedUser = async () => {
     if (cachedAuthedUser === undefined)
       cachedAuthedUser = await authedUserFromRequest(req)
@@ -394,7 +396,7 @@ async function applyIncludes(
     const relatedEncrypted = encryptedKeysForModel(related)
     const auditRelated = auditsModelReads(related)
     const relatedKey = toSnakeCase(related.primaryKey ?? 'id')
-    const relatedAttrs = async (row: any) => {
+    const relatedAttrs = async (row: Record<string, unknown>): Promise<Record<string, unknown>> => {
       if (auditRelated) addAuditedRows(audits, meta.modelName, [row[relatedKey]])
       const decrypted = relatedEncrypted.length ? await decryptRowForRead(row, relatedEncrypted, { model: meta.modelName, table: relatedTable }) : row
       return stripHidden(applyReadCasts(decrypted, related), relatedHidden)
@@ -416,7 +418,7 @@ async function applyIncludes(
           : relQuery.where(relOwn.field, '=', relOwn.value)
       }
       const childRows = await relQuery.get()
-      const byId = new Map<string, any>()
+      const byId = new Map<string, Record<string, unknown>>()
       for (const cr of childRows ?? []) byId.set(String(cr.id), await relatedAttrs(cr))
       for (const r of rows) r[include] = byId.get(String(r[fkOnParent])) ?? null
     }
@@ -438,7 +440,7 @@ async function applyIncludes(
           : relQuery.where(relOwn.field, '=', relOwn.value)
       }
       const childRows = await relQuery.get()
-      const byParent = new Map<string, any>()
+      const byParent = new Map<string, Record<string, unknown>>()
       for (const cr of childRows ?? []) {
         const key = String(cr[fkOnChild])
         if (!byParent.has(key))
@@ -464,7 +466,7 @@ async function applyIncludes(
           : relQuery.where(relOwn.field, '=', relOwn.value)
       }
       const childRows = await relQuery.get()
-      const grouped = new Map<string, any[]>()
+      const grouped = new Map<string, Array<Record<string, unknown>>>()
       for (const cr of childRows ?? []) {
         const key = String(cr[fkOnChild])
         const arr = grouped.get(key) ?? []
@@ -481,10 +483,10 @@ async function applyIncludes(
 // raw DB writes so the auto-CRUD store/update endpoints don't end up storing
 // plaintext where the model declared a transformation. Errors MUST propagate:
 // swallowing a failing password-hash setter would silently persist plaintext.
-async function applyDefinedSetters(data: Record<string, any>, model: any): Promise<Record<string, any>> {
-  const setters: Record<string, (attrs: Record<string, unknown>) => unknown> | undefined = model?.set
+async function applyDefinedSetters(data: Record<string, unknown>, model: RegisteredModelDefinition): Promise<Record<string, unknown>> {
+  const setters = model?.set
   if (!setters || typeof setters !== 'object') return data
-  const out: Record<string, any> = { ...data }
+  const out: Record<string, unknown> = { ...data }
   for (const [key, fn] of Object.entries(setters)) {
     if (typeof fn !== 'function') continue
     const snakeKey = toSnakeCase(key)
@@ -498,20 +500,20 @@ async function applyDefinedSetters(data: Record<string, any>, model: any): Promi
 // Apply set-side casts (input → DB shape) so PATCH /api/cars/{id} with
 // `{ instant_book: true }` writes `1`, matching what model.create() does.
 // applyCasts handles BOTH key spellings (attribute name + snake column).
-function applySetCasts(data: Record<string, any>, model: any): Record<string, any> {
-  return applyCasts(data, model?.casts, 'set')
+function applySetCasts(data: Record<string, unknown>, model: RegisteredModelDefinition): Record<string, unknown> {
+  return applyCasts(data, model?.casts as Parameters<typeof applyCasts>[1], 'set')
 }
 
 // Apply read-side casts (DB shape → JS-typed values) so the auto-CRUD
 // returns `instant_book: true` instead of the raw SQLite text `"1"`.
 // DB rows come back keyed by snake_case columns while casts are declared
 // by attribute name — applyCasts matches either spelling.
-function applyReadCasts(row: any, model: any): any {
-  return applyCasts(row, model?.casts, 'get')
+function applyReadCasts<T extends Record<string, unknown> | null | undefined>(row: T, model: RegisteredModelDefinition): T {
+  return applyCasts(row, model?.casts as Parameters<typeof applyCasts>[1], 'get')
 }
 
 // Helper: create JSON response
-function jsonResponse(data: any, status = 200): Response {
+function jsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: { 'Content-Type': 'application/json' },
@@ -522,7 +524,7 @@ function jsonResponse(data: any, status = 200): Response {
 // envelopes. Pairs with the X-Request-ID response header so SPAs + RUM
 // tooling can correlate a user-facing error to a specific log line
 // without relying on header capture.
-function errorResponse(req: any, body: Record<string, any>, status = 400): Response {
+function errorResponse(req: (EnhancedRequest & { _requestId?: unknown }) | null | undefined, body: Record<string, unknown>, status = 400): Response {
   const reqId = req?._requestId
   const enriched = reqId ? { ...body, request_id: reqId } : body
   return new Response(JSON.stringify(enriched), {
@@ -531,18 +533,9 @@ function errorResponse(req: any, body: Record<string, any>, status = 400): Respo
   })
 }
 
-// Helper: get request body (uses pre-parsed body from stacks-router middleware, falls back to clone).
-// Throws an HttpError on malformed JSON so the route handler can return 400 rather than silently
-// treating a corrupted payload as `{}` (which previously surfaced as "No fillable fields" 422s
-// and made debugging client bugs impossible).
-// Cap any single request body at this many bytes. 1 MB is generous for
-// JSON CRUD payloads (a 6-photo car listing is ~5 KB) but tight enough
-// that a hostile client can't park a 50 MB body and tie up the parser.
-// File uploads have their own multipart pipeline upstream and don't
-// route through this helper.
 const MAX_BODY_BYTES = 1_048_576
 
-async function getRequestBody(req: EnhancedRequest): Promise<Record<string, any>> {
+async function getRequestBody(req: EnhancedRequest): Promise<Record<string, unknown>> {
   // Body-size check runs FIRST so even pre-parsed bodies (jsonBody attached
   // by upstream middleware) can't slip past the cap. We trust the
   // advertised content-length header here — clients that lie about it
@@ -552,10 +545,10 @@ async function getRequestBody(req: EnhancedRequest): Promise<Record<string, any>
     throw new HttpError(413, `Request body exceeds ${MAX_BODY_BYTES}-byte limit`)
 
   if (req.jsonBody && typeof req.jsonBody === 'object') {
-    return req.jsonBody
+    return req.jsonBody as Record<string, unknown>
   }
   if (req.formBody && typeof req.formBody === 'object') {
-    return req.formBody
+    return req.formBody as Record<string, unknown>
   }
 
   try {
@@ -605,7 +598,7 @@ function bearerOf(req: EnhancedRequest): string | null {
 // Helper: resolve the authed user via the @stacksjs/auth façade — used by the
 // `authedFill` model option to derive ownership-stamping fields like
 // `host_profile_id` from the requesting user. Returns null when unauthed.
-async function authedUserFromRequest(req: EnhancedRequest): Promise<any | null> {
+async function authedUserFromRequest(req: EnhancedRequest): Promise<OwnershipUser | null> {
   const stored = req._authenticatedUser
   if (stored) return stored
   const token = bearerOf(req)
@@ -726,8 +719,8 @@ function ownsRow(rowField: unknown, ownerValue: unknown): boolean {
 // Authorization header directly via bearerOf), so surface the credential
 // from the header and parse the Cookie header for the session/token cookie.
 async function resolveOwnership(
-  model: any,
-  user: any,
+  model: RegisteredModelDefinition,
+  user: OwnershipUser | null | undefined,
   req: EnhancedRequest,
 ): Promise<{ enforced: boolean, value: unknown, field: string, bypass: boolean }> {
   const cfg = effectiveOwnershipConfig(model)
@@ -743,10 +736,10 @@ async function resolveOwnership(
 }
 
 async function verifyBelongsToOwnership(
-  model: any,
-  data: Record<string, any>,
-  allModels: Record<string, any>,
-  user: any,
+  model: RegisteredModelDefinition,
+  data: Record<string, unknown>,
+  allModels: Record<string, RegisteredModelDefinition>,
+  user: OwnershipUser | null | undefined,
   req: EnhancedRequest,
 ): Promise<Response | null> {
   const relations = belongsToEntries(model.belongsTo)
@@ -790,27 +783,27 @@ async function verifyBelongsToOwnership(
 // Helper: apply a model's `authedFill` config for the given lifecycle hook.
 // Returns a partial object to merge into the insert/update payload.
 async function resolveAuthedFill(
-  model: any,
+  model: RegisteredModelDefinition,
   hook: 'creating' | 'updating',
-  user: any,
+  user: OwnershipUser | null | undefined,
   req: EnhancedRequest,
-): Promise<Record<string, any>> {
+): Promise<Record<string, unknown>> {
   const cfg = model?.authedFill?.[hook]
   if (!cfg) return {}
   if (typeof cfg === 'function') {
     try {
       const result = await cfg(user, req)
-      return result && typeof result === 'object' ? result : {}
+      return result && typeof result === 'object' ? result as Record<string, unknown> : {}
     }
     catch {
       return {}
     }
   }
   if (typeof cfg === 'object') {
-    const out: Record<string, any> = {}
+    const out: Record<string, unknown> = {}
     for (const [field, getter] of Object.entries(cfg)) {
       try {
-        out[field] = typeof getter === 'function' ? await (getter)(user, req) : getter
+        out[field] = typeof getter === 'function' ? await (getter as (u: OwnershipUser | null | undefined, r: EnhancedRequest) => unknown)(user, req) : getter
       }
       catch { /* ignore individual getter errors */ }
     }
@@ -1030,10 +1023,10 @@ for (const [modelName, model] of Object.entries(apiModels)) {
   // `names` is required rather than defaulted: every call site names the
   // ability it is registering, so narrowing one route cannot leave another
   // quietly on the read side's list (stacksjs/stacks#2883).
-  const applyMiddleware = (chain: any, names: string[]): any => {
+  const applyMiddleware = <T extends { middleware?(name: MiddlewareReference): T }>(chain: T, names: string[]): T => {
     let r = chain
     for (const name of names) {
-      if (r && typeof r.middleware === 'function') r = r.middleware(name)
+      if (r && typeof r.middleware === 'function') r = r.middleware(name as MiddlewareReference)
     }
     return r
   }
@@ -1194,9 +1187,9 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const hasMore = rawResults.length > perPage
         const pageRows = hasMore ? rawResults.slice(0, perPage) : rawResults
         const audits = new Map<string, unknown[]>()
-        if (auditReads) addAuditedRows(audits, modelName, pageRows.map((row: any) => row[auditKey]))
+        if (auditReads) addAuditedRows(audits, modelName, pageRows.map(row => row[auditKey]))
         const modelEncryptedKeys = encryptedKeysForModel(model)
-        let records = await Promise.all(pageRows.map(async (r: any) => {
+        let records = await Promise.all(pageRows.map(async (r) => {
           // Keep the audit-only column out of the casts, includes, and payload.
           const visible = stripHidden(r, hiddenSensitive)
           const projected = auditOnlyColumn ? { ...visible } : visible
@@ -1352,14 +1345,14 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const responseHiddenFields = hiddenFields.filter(name => !exposedSensitive.has(toSnakeCase(name)))
         const visible = stripHidden(result, sensitiveNames.filter(name => !exposedSensitive.has(toSnakeCase(name))))
         const decryptedResult = modelEncryptedKeys.length ? await decryptRowForRead(visible, modelEncryptedKeys, { model: modelName, table }) : visible
-        let payload: any = stripHidden(applyReadCasts(decryptedResult, model), responseHiddenFields)
+        let payload: Record<string, unknown> = stripHidden(applyReadCasts(decryptedResult, model), responseHiddenFields)
 
         // ?include=user,host_profile,car_photos hydrates declared relations.
         // Hidden fields are recursively stripped from each loaded relation.
         const includeParam = url.searchParams.get('include')
         if (includeParam) {
           const [withRel] = await applyIncludes([payload], model, includeParam, models, req, audits)
-          payload = withRel
+          if (withRel) payload = withRel
         }
 
         const isPublicShow = configuredSensitive.size === 0 && audits.size === 0 && showMiddleware.length === 0 && !rowScoped && !(await hasPolicyFor(modelName))
@@ -1698,7 +1691,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         }
 
         // Return the full updated record
-        let updated: any = { ...existing, ...written }
+        let updated: Record<string, unknown> = { ...existing, ...written }
         try {
           const fetched = await dynamicDb().selectFrom(table).where({ id }).executeTakeFirst()
           if (fetched) updated = fetched
@@ -1892,7 +1885,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
             return jsonResponse({ error: `Cannot delete ${modelName} this policy refuses`, ids: refusedRows }, 403)
         }
 
-        const applyDelete = async (conn: any, now: string) => {
+        const applyDelete = async (conn: DynamicDb, now: string) => {
           let mut = usesSoftDeletes
             ? conn.updateTable(table).set({ deleted_at: now, updated_at: now }).where('id', 'in', validIds)
             : conn.deleteFrom(table).where('id', 'in', validIds)

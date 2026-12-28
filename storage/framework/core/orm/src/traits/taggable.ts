@@ -16,7 +16,7 @@ function assertId(id: unknown, method: string): asserts id is number {
 export function createTaggableMethods(tableName: string) {
   const db = _db
   return {
-    async tags(id: number): Promise<any[]> {
+    async tags(id: number): Promise<Record<string, unknown>[]> {
       assertId(id, 'tags')
       return await db
         .selectFrom('taggables')
@@ -39,7 +39,7 @@ export function createTaggableMethods(tableName: string) {
     },
 
     /** Add a tag to a record. Adding one it already has returns that tag. */
-    async addTag(id: number, tag: { name: string, description?: string }): Promise<any> {
+    async addTag(id: number, tag: { name: string, description?: string }): Promise<Record<string, unknown>> {
       assertId(id, 'addTag')
       if (!tag || typeof tag.name !== 'string' || tag.name.trim().length === 0) {
         throw new Error('[orm/taggable] addTag requires a non-empty tag.name')
@@ -76,7 +76,7 @@ export function createTaggableMethods(tableName: string) {
       throw new Error(`[orm/taggable] Could not add the tag "${tag.name}" to ${tableName} ${id}`)
     },
 
-    async activeTags(id: number): Promise<any[]> {
+    async activeTags(id: number): Promise<Record<string, unknown>[]> {
       return await db
         .selectFrom('taggables')
         .where('taggable_id', '=', id)
@@ -86,7 +86,7 @@ export function createTaggableMethods(tableName: string) {
         .execute()
     },
 
-    async inactiveTags(id: number): Promise<any[]> {
+    async inactiveTags(id: number): Promise<Record<string, unknown>[]> {
       return await db
         .selectFrom('taggables')
         .where('taggable_id', '=', id)

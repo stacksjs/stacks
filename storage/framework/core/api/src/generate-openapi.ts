@@ -343,8 +343,8 @@ export interface OpenApiModelAttribute {
 export interface OpenApiModelDefinition {
   traits?: {
     useUuid?: boolean
-    useTimestamps?: boolean
-    useSoftDeletes?: boolean
+    useTimestamps?: boolean | object
+    useSoftDeletes?: boolean | { cascade?: readonly string[] }
     useApi?: boolean | { uri?: string, prefix?: string, [key: string]: unknown }
     [key: string]: unknown
   }

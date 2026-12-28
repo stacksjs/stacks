@@ -659,30 +659,47 @@ export type WriteValidationResult =
   | { valid: true }
   | { valid: false, errors: Record<string, string[]> }
 
+interface WriteAttributeDefinition {
+  default?: unknown
+  validation?: {
+    rule?: unknown
+    message?: Record<string, string>
+  }
+}
+
+interface WriteModelLike {
+  attributes?: Record<string, WriteAttributeDefinition | undefined>
+  traits?: {
+    useTimestamps?: unknown
+    timestampable?: unknown
+    useSoftDeletes?: unknown
+    softDeletable?: unknown
+  }
+}
+
 interface WriteValidatorDefinition {
-  definition: Record<string, any>
+  definition: WriteAttributeDefinition
   field: string
   hasDefault: boolean
-  rule: { name?: unknown, validate: (value: unknown) => any }
+  rule: Parameters<typeof validateRule>[0] & { name?: unknown, validate: (value: unknown) => unknown }
 }
 
 const writeValidatorsByAttributes = new WeakMap<object, WriteValidatorDefinition[]>()
 
-function resolveWriteValidators(attributes: Record<string, any>): WriteValidatorDefinition[] {
+function resolveWriteValidators(attributes: Record<string, WriteAttributeDefinition | undefined>): WriteValidatorDefinition[] {
   const cached = writeValidatorsByAttributes.get(attributes)
   if (cached) return cached
 
   const validators: WriteValidatorDefinition[] = []
   for (const [field, definition] of Object.entries(attributes)) {
-    const rule = definition?.validation?.rule
-    if (!rule || typeof rule.validate !== 'function') continue
+    const rule = definition?.validation?.rule as { name?: unknown, validate?: unknown } | undefined
+    if (!definition || !rule || typeof rule.validate !== 'function') continue
     validators.push({
       definition,
       field,
-      hasDefault: definition !== null
-        && typeof definition === 'object'
+      hasDefault: typeof definition === 'object'
         && Object.prototype.hasOwnProperty.call(definition, 'default'),
-      rule,
+      rule: rule as WriteValidatorDefinition['rule'],
     })
   }
 
@@ -702,17 +719,18 @@ function resolveWriteValidators(attributes: Record<string, any>): WriteValidator
  * the raw input. Both spellings of the key are converted, since a write may
  * arrive in the attribute's own camelCase or as the column's snake_case.
  */
-export function normalizeTimestampWrites<T>(data: T, model: any): T {
+export function normalizeTimestampWrites<T>(data: T, model: WriteModelLike | null | undefined): T {
   if (!data || typeof data !== 'object' || Array.isArray(data))
     return data
-  let result = data as Record<string, any>
+  const record = data as Record<string, unknown>
+  let result = record
   for (const key of dateTimeWriteKeys(model)) {
-    if (!Object.prototype.hasOwnProperty.call(data, key))
+    if (!Object.prototype.hasOwnProperty.call(record, key))
       continue
-    const converted = sqlDateTimeInput((data as Record<string, any>)[key])
-    if (converted !== (data as Record<string, any>)[key]) {
-      if (result === data)
-        result = { ...(data as Record<string, any>) }
+    const converted = sqlDateTimeInput(record[key])
+    if (converted !== record[key]) {
+      if (result === record)
+        result = { ...record }
       result[key] = converted
     }
   }
@@ -728,7 +746,7 @@ export function normalizeTimestampWrites<T>(data: T, model: any): T {
  * to them is ordinary (stacksjs/stacks#3014). A model that does declare one of
  * those columns itself owns it, and its own rule decides.
  */
-export function dateTimeWriteKeys(model: any): Set<string> {
+export function dateTimeWriteKeys(model: WriteModelLike | null | undefined): Set<string> {
   const keys = new Set<string>()
   const attributes = model?.attributes ?? {}
   const declared = new Set(Object.keys(attributes).map(toSnakeCase))
@@ -751,12 +769,12 @@ export function dateTimeWriteKeys(model: any): Set<string> {
   return keys
 }
 
-export function hasWriteValidators(model: any): boolean {
+export function hasWriteValidators(model: WriteModelLike | null | undefined): boolean {
   const attributes = model?.attributes
   if (!attributes || typeof attributes !== 'object') return false
 
   for (const definition of Object.values(attributes)) {
-    const rule = (definition as Record<string, any>)?.validation?.rule
+    const rule = definition?.validation?.rule as { validate?: unknown } | undefined
     if (rule && typeof rule.validate === 'function') return true
   }
 
@@ -764,8 +782,8 @@ export function hasWriteValidators(model: any): boolean {
 }
 
 export function validateWriteBody(
-  data: Record<string, any>,
-  model: any,
+  data: Record<string, unknown>,
+  model: WriteModelLike | null | undefined,
   hook: 'creating' | 'updating',
 ): WriteValidationResult {
   const attributes = model?.attributes
@@ -776,11 +794,11 @@ export function validateWriteBody(
 
   const errors: Record<string, string[]> = Object.create(null)
   const context: Record<string, unknown> = Object.assign(Object.create(null), data)
-  for (const [field, definition] of Object.entries(attributes) as Array<[string, Record<string, any>]>) {
+  for (const [field, definition] of Object.entries(attributes)) {
     const column = toSnakeCase(field)
     const key = Object.hasOwn(data, field) ? field : column
     if (Object.hasOwn(data, key) || hook === 'creating' && definition && Object.hasOwn(definition, 'default'))
-      context[field] = context[column] = Object.hasOwn(data, key) ? data[key] : definition.default
+      context[field] = context[column] = Object.hasOwn(data, key) ? data[key] : definition?.default
   }
   let hasErrors = false
   for (const validator of validators) {
@@ -1142,13 +1160,13 @@ export interface PolicyVerdict {
  * which an `unknown` parameter is not assignable to. `authedUserFromRequest`
  * already hands the user across the same boundary the same way.
  */
-export interface PolicyGate {
+export interface PolicyGate<TUser = unknown> {
   hasPolicy: (model: string) => boolean
-  inspectFor: (model: string, ability: string, user: any, ...args: any[]) => Promise<{ isAllowed: boolean, message?: string } | null>
+  inspectFor(model: string, ability: string, user: TUser, ...args: unknown[]): Promise<{ isAllowed: boolean, message?: string } | null>
 }
 
 /** The two things a policy check needs from the outside world. */
-export interface PolicyGateDeps {
+export interface PolicyGateDeps<TUser = unknown> {
   /**
    * The Gate, or null when `@stacksjs/auth` cannot be loaded at all.
    *
@@ -1157,37 +1175,18 @@ export interface PolicyGateDeps {
    * is nothing to enforce. `authedUserFromRequest` treats the same failure the
    * same way.
    */
-  gate: () => Promise<PolicyGate | null>
+  gate: () => Promise<PolicyGate<TUser> | null>
   /** The caller. Resolved only once a policy is known to exist, since it costs a token lookup and a query. */
-  user: () => Promise<any>
+  user: () => Promise<TUser>
 }
 
-/**
- * Consult a model's policy for one ability (stacksjs/stacks#2883).
- *
- * `policy.ts` declared Nova's vocabulary and nothing consulted it, because
- * nothing could: resolution keyed on `args[0].constructor.name` and the
- * generated handlers hold rows the query builder returned, whose constructor is
- * `Object`. `Gate.inspectFor` resolves by model name, and this turns its
- * three-state answer into the one thing a handler needs.
- *
- * Returns null to mean "nothing about this request changes", for both of the
- * cases where that is right: no policy registered (the state all 107 framework
- * models and every existing app are in, which is what keeps this from being a
- * breaking change) and a policy that allowed it.
- *
- * Dependency-injected rather than importing the Gate itself, so the three
- * decisions here - skip when unpoliced, fail open when the module is missing,
- * fail closed when a policy throws - are testable without an auth module, a
- * database or an HTTP request. The handlers are not.
- */
-export async function policyDecision(
+export async function policyDecision<TUser = unknown>(
   modelName: string,
   ability: 'viewAny' | 'view' | 'create' | 'update' | 'delete',
-  deps: PolicyGateDeps,
+  deps: PolicyGateDeps<TUser>,
   subject?: unknown,
 ): Promise<PolicyVerdict | null> {
-  let gate: PolicyGate | null
+  let gate: PolicyGate<TUser> | null
   try {
     gate = await deps.gate()
   }
