@@ -14,7 +14,7 @@ export interface SingletonPromiseReturn<T> {
  */
 export interface ControlledPromise<T = void> extends Promise<T> {
   resolve: (value: T | PromiseLike<T>) => void
-  reject: (reason?: any) => void
+  reject: (reason?: unknown) => void
 }
 
 /**
@@ -77,7 +77,7 @@ export function createSingletonPromise<T>(fn: () => Promise<T>): SingletonPromis
  */
 export function createPromiseLock() {
   let currentPromise = Promise.resolve()
-  const queue: Promise<any>[] = []
+  const queue: Promise<void>[] = []
 
   return {
     async run<T = void>(fn: () => Promise<T>): Promise<T> {
@@ -134,8 +134,8 @@ export function createPromiseLock() {
  * ```
  */
 export function createControlledPromise<T>(): ControlledPromise<T> {
-  let resolve: any
-  let reject: any
+  let resolve!: (value: T | PromiseLike<T>) => void
+  let reject!: (reason?: unknown) => void
 
   const promise = new Promise<T>((_resolve, _reject) => {
     resolve = _resolve

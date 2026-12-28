@@ -93,8 +93,8 @@ function autoInit(): void {
     },
 
     // Transform Stacks API response format { data: ... }
-    transformResponse: (data: any) => {
-      return data?.data ?? data
+    transformResponse: <T>(data: unknown): T => {
+      return (data && typeof data === 'object' && 'data' in data ? (data as { data?: unknown }).data ?? data : data) as T
     },
   })
 

@@ -76,9 +76,9 @@ export function initApi(options?: {
         }
       }
     }),
-    transformResponse: (data: any) => {
+    transformResponse: <T>(data: unknown): T => {
       // Handle Stacks API response format { data: ... }
-      return data?.data ?? data
+      return (data && typeof data === 'object' && 'data' in data ? (data as { data?: unknown }).data ?? data : data) as T
     },
   })
 }

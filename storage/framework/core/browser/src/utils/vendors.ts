@@ -48,11 +48,11 @@ export type {
  * works, and it has the side benefit of not caring when the runtime loads.
  */
 interface StxRuntime {
-  useHead?: (...args: any[]) => any
-  renderHead?: (...args: any[]) => string
+  useHead?: (...args: unknown[]) => unknown
+  renderHead?: (...args: unknown[]) => string
 }
 
-function stxRuntime(name: keyof StxRuntime): (...args: any[]) => any {
+function stxRuntime(name: keyof StxRuntime): (...args: unknown[]) => unknown {
   const runtime = (globalThis as { stx?: StxRuntime }).stx
   const fn = runtime?.[name]
 
@@ -68,18 +68,18 @@ function stxRuntime(name: keyof StxRuntime): (...args: any[]) => any {
 }
 
 /** `useHead` from the stx runtime. */
-export function createHead(...args: any[]): any {
+export function createHead(...args: unknown[]): unknown {
   return stxRuntime('useHead')(...args)
 }
 
 /** `useHead` from the stx runtime, under the name older call sites use. */
-export function Head(...args: any[]): any {
+export function Head(...args: unknown[]): unknown {
   return stxRuntime('useHead')(...args)
 }
 
 /** `renderHead` from the stx runtime. */
-export function renderHeadToString(...args: any[]): string {
-  return stxRuntime('renderHead')(...args)
+export function renderHeadToString(...args: unknown[]): string {
+  return stxRuntime('renderHead')(...args) as string
 }
 
 export interface ReadableSizeOptions {

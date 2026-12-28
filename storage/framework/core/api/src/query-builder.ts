@@ -432,11 +432,27 @@ function coerceScalarValue(raw: string): string | number | boolean {
   return raw
 }
 
-function resolveInitialQuery(subject: any): any {
-  if (subject && typeof subject === 'object' && typeof subject.query === 'function')
-    return subject.query()
-  if (typeof subject === 'function' && typeof subject.query === 'function')
-    return subject.query()
+interface ApiQuerySubjectLike {
+  query?: () => unknown
+  scope?: (name: string, ...args: unknown[]) => unknown
+  where?: (column: string, operator: string, value: unknown) => unknown
+  whereIn?: (column: string, values: unknown[]) => unknown
+  whereNotIn?: (column: string, values: unknown[]) => unknown
+  orderBy?: (column: string, direction: 'asc' | 'desc') => unknown
+  with?: (relations: string[]) => unknown
+  select?: (columns: string[]) => unknown
+  get?: () => Promise<unknown[]>
+  execute?: () => Promise<unknown[]>
+  first?: () => Promise<unknown>
+  paginate?: (options: { limit: number, page: number, perPage: number }) => Promise<unknown>
+  cursorPaginate?: (options: Record<string, unknown>) => Promise<unknown>
+  [key: string]: unknown
+}
+
+function resolveInitialQuery<TQuery>(subject: TQuery): TQuery {
+  const candidate = subject as ApiQuerySubjectLike | null | undefined
+  if ((subject && (typeof subject === 'object' || typeof subject === 'function')) && typeof candidate?.query === 'function')
+    return candidate.query() as TQuery
   return subject
 }
 
@@ -573,17 +589,17 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
 
   /** Apply all validated filters, sorts, includes, and fields to the underlying query builder. */
   toQuery(): TQuery {
-    let q: any = this.subject
+    let q = this.subject as unknown as ApiQuerySubjectLike
 
     q = this.applyFilters(q)
     q = this.applySorts(q)
     q = this.applyIncludes(q)
     q = this.applyFields(q)
 
-    return q as TQuery
+    return q as unknown as TQuery
   }
 
-  private applyFilters(q: any): any {
+  private applyFilters(q: ApiQuerySubjectLike): ApiQuerySubjectLike {
     const requested = Object.keys(this.parsed.filters)
     if (requested.length === 0)
       return q
@@ -603,10 +619,10 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
     return q
   }
 
-  private applySingleFilter(q: any, def: AllowedFilterDefinition<TQuery>, rawVal: unknown): any {
+  private applySingleFilter(q: ApiQuerySubjectLike, def: AllowedFilterDefinition<TQuery>, rawVal: unknown): ApiQuerySubjectLike {
     if (def.kind === 'callback') {
-      const next = def.callback(q, rawVal, def.name)
-      return next ?? q
+      const next = def.callback(q as unknown as TQuery, rawVal, def.name)
+      return (next ?? q) as unknown as ApiQuerySubjectLike
     }
 
     if (def.kind === 'scope') {
@@ -617,10 +633,11 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
           ? splitDelimited(rawVal).map(coerceScalarValue)
           : [typeof rawVal === 'string' ? coerceScalarValue(rawVal) : rawVal]
 
-      if (typeof q?.[scopeName] === 'function')
-        return q[scopeName](...args) ?? q
+      const namedScope = q?.[scopeName]
+      if (typeof namedScope === 'function')
+        return ((namedScope as (...a: unknown[]) => unknown).call(q, ...args) ?? q) as ApiQuerySubjectLike
       if (typeof q?.scope === 'function')
-        return q.scope(scopeName, ...args) ?? q
+        return (q.scope(scopeName, ...args) ?? q) as ApiQuerySubjectLike
       return q
     }
 
@@ -628,7 +645,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
       const strVal = Array.isArray(rawVal) ? String(rawVal[0] ?? '') : String(rawVal ?? '')
       const escaped = escapeSqlLikePattern(strVal)
       if (typeof q?.where === 'function')
-        return q.where(def.column, 'like', `%${escaped}%`) ?? q
+        return (q.where(def.column, 'like', `%${escaped}%`) ?? q) as ApiQuerySubjectLike
       return q
     }
 
@@ -662,65 +679,65 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
     if (parts.length > 1) {
       const values = parts.map(coerceScalarValue)
       if (typeof q?.whereIn === 'function')
-        return q.whereIn(def.column, values) ?? q
+        return (q.whereIn(def.column, values) ?? q) as ApiQuerySubjectLike
       if (typeof q?.where === 'function')
-        return q.where(def.column, 'in', values) ?? q
+        return (q.where(def.column, 'in', values) ?? q) as ApiQuerySubjectLike
     }
     else if (parts.length === 1) {
       const value = coerceScalarValue(parts[0]!)
       if (typeof q?.where === 'function')
-        return q.where(def.column, '=', value) ?? q
+        return (q.where(def.column, '=', value) ?? q) as ApiQuerySubjectLike
     }
     return q
   }
 
   private applyOperatorCondition(
-    q: any,
+    q: ApiQuerySubjectLike,
     column: string,
     op: FilterOperator,
     rawVal: unknown,
     delimiter: string,
-  ): any {
+  ): ApiQuerySubjectLike {
     if (op === 'in') {
       const values = splitDelimited(rawVal, delimiter).slice(0, this._maxInValues).map(coerceScalarValue)
       if (typeof q?.whereIn === 'function')
-        return q.whereIn(column, values) ?? q
+        return (q.whereIn(column, values) ?? q) as ApiQuerySubjectLike
       if (typeof q?.where === 'function')
-        return q.where(column, 'in', values) ?? q
+        return (q.where(column, 'in', values) ?? q) as ApiQuerySubjectLike
       return q
     }
     if (op === 'nin') {
       const values = splitDelimited(rawVal, delimiter).slice(0, this._maxInValues).map(coerceScalarValue)
       if (typeof q?.whereNotIn === 'function')
-        return q.whereNotIn(column, values) ?? q
+        return (q.whereNotIn(column, values) ?? q) as ApiQuerySubjectLike
       if (typeof q?.where === 'function')
-        return q.where(column, 'not in', values) ?? q
+        return (q.where(column, 'not in', values) ?? q) as ApiQuerySubjectLike
       return q
     }
     if (op === 'like') {
       const pattern = String(Array.isArray(rawVal) ? rawVal[0] ?? '' : rawVal ?? '')
       const escaped = escapeSqlLikePattern(pattern)
       if (typeof q?.where === 'function')
-        return q.where(column, 'like', `%${escaped}%`) ?? q
+        return (q.where(column, 'like', `%${escaped}%`) ?? q) as ApiQuerySubjectLike
       return q
     }
     const sqlOp = OPERATOR_TO_SQL[op]
     const scalar = coerceScalarValue(String(Array.isArray(rawVal) ? rawVal[0] ?? '' : rawVal ?? ''))
     if (typeof q?.where === 'function')
-      return q.where(column, sqlOp, scalar) ?? q
+      return (q.where(column, sqlOp, scalar) ?? q) as ApiQuerySubjectLike
     return q
   }
 
-  private applySorts(q: any): any {
+  private applySorts(q: ApiQuerySubjectLike): ApiQuerySubjectLike {
     const requested = this.parsed.sorts
     if (requested.length === 0) {
       for (const s of this.defaultSorts) {
         const def = this.sortsMap.get(s.field)
         if (def?.kind === 'callback' && def.callback) {
-          q = def.callback(q, s.direction === 'desc', def.name) ?? q
+          q = (def.callback(q as unknown as TQuery, s.direction === 'desc', def.name) ?? q) as unknown as ApiQuerySubjectLike
         }
         else if (typeof q?.orderBy === 'function') {
-          q = q.orderBy(def?.column ?? s.field, s.direction) ?? q
+          q = (q.orderBy(def?.column ?? s.field, s.direction) ?? q) as ApiQuerySubjectLike
         }
       }
       return q
@@ -736,16 +753,16 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
       if (!def)
         continue
       if (def.kind === 'callback' && def.callback) {
-        q = def.callback(q, s.direction === 'desc', def.name) ?? q
+        q = (def.callback(q as unknown as TQuery, s.direction === 'desc', def.name) ?? q) as unknown as ApiQuerySubjectLike
       }
       else if (typeof q?.orderBy === 'function') {
-        q = q.orderBy(def.column, s.direction) ?? q
+        q = (q.orderBy(def.column, s.direction) ?? q) as ApiQuerySubjectLike
       }
     }
     return q
   }
 
-  private applyIncludes(q: any): any {
+  private applyIncludes(q: ApiQuerySubjectLike): ApiQuerySubjectLike {
     const requested = this.parsed.includes
     if (requested.length === 0)
       return q
@@ -761,7 +778,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
       if (!def)
         continue
       if (def.kind === 'callback' && def.callback) {
-        q = def.callback(q, def.name) ?? q
+        q = (def.callback(q as unknown as TQuery, def.name) ?? q) as unknown as ApiQuerySubjectLike
       }
       else {
         relationsToLoad.push(def.relation)
@@ -769,12 +786,12 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
     }
 
     if (relationsToLoad.length > 0 && typeof q?.with === 'function') {
-      q = q.with(relationsToLoad) ?? q
+      q = (q.with(relationsToLoad) ?? q) as ApiQuerySubjectLike
     }
     return q
   }
 
-  private applyFields(q: any): any {
+  private applyFields(q: ApiQuerySubjectLike): ApiQuerySubjectLike {
     const requestedEntries = Object.entries(this.parsed.fields)
     if (requestedEntries.length === 0)
       return q
@@ -826,33 +843,33 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
     }
 
     if (allowedCols.length > 0 && typeof q?.select === 'function') {
-      q = q.select(allowedCols) ?? q
+      q = (q.select(allowedCols) ?? q) as ApiQuerySubjectLike
     }
     return q
   }
 
   /** Execute the built query and return all matching records. */
   async get(): Promise<TResult[]> {
-    const q: any = this.toQuery()
+    const q = this.toQuery() as unknown as ApiQuerySubjectLike
     if (typeof q?.get === 'function')
-      return await q.get()
+      return await q.get() as TResult[]
     if (typeof q?.execute === 'function')
-      return await q.execute()
+      return await q.execute() as TResult[]
     throw new Error('[ApiQueryBuilder] Underlying query builder does not implement get() or execute().')
   }
 
   /** Execute the built query and return the first matching record (or `null`). */
   async first(): Promise<TResult | null> {
-    const q: any = this.toQuery()
+    const q = this.toQuery() as unknown as ApiQuerySubjectLike
     if (typeof q?.first === 'function')
-      return await q.first()
+      return await q.first() as TResult | null
     const rows = await this.get()
     return rows[0] ?? null
   }
 
   /** Execute the built query using offset pagination (`?page=1&per_page=15`). */
   async paginate(perPage?: number, page?: number): Promise<Paginator<TResult>> {
-    const q: any = this.toQuery()
+    const q = this.toQuery() as unknown as ApiQuerySubjectLike
     const rawPerPage = perPage ?? this.parsed.perPage ?? 15
     const resolvedPerPage = Math.max(1, Math.min(this._maxPerPage, Math.floor(rawPerPage)))
     const resolvedPage = Math.max(1, Math.floor(page ?? this.parsed.page ?? 1))
@@ -863,7 +880,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
 
   /** Execute the built query using cursor pagination (`?cursor=...&per_page=15`). */
   async cursorPaginate(perPage?: number, cursor?: string, options?: Record<string, unknown>): Promise<CursorPaginator<TResult>> {
-    const q: any = this.toQuery()
+    const q = this.toQuery() as unknown as ApiQuerySubjectLike
     const rawPerPage = perPage ?? this.parsed.perPage ?? 15
     const resolvedPerPage = Math.max(1, Math.min(this._maxPerPage, Math.floor(rawPerPage)))
     const resolvedCursor = cursor ?? this.parsed.cursor

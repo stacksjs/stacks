@@ -533,8 +533,8 @@ export class HttpRequest {
   private readonly _method: HttpMethod
   private readonly _headers: Record<string, string>
   private readonly _body?: string | Uint8Array | FormData
-  private readonly _data: Record<string, any>
-  private _parsedData?: Record<string, any>
+  private readonly _data: Record<string, unknown>
+  private _parsedData?: Record<string, unknown>
   private readonly _attachments: HttpAttachment[]
 
   constructor(options: {
@@ -542,7 +542,7 @@ export class HttpRequest {
     method: HttpMethod
     headers: Headers | Record<string, string>
     body?: string | Uint8Array | FormData
-    data?: Record<string, any>
+    data?: Record<string, unknown>
     attachments?: HttpAttachment[]
   }) {
     this._url = options.url
@@ -553,8 +553,8 @@ export class HttpRequest {
     this._data = options.data ?? {}
   }
 
-  private extractData(): Record<string, any> {
-    const result: Record<string, any> = {}
+  private extractData(): Record<string, unknown> {
+    const result: Record<string, unknown> = {}
 
     try {
       const parsed = /^[a-z][a-z\d+\-.]*:\/\//i.test(this._url)
@@ -623,7 +623,7 @@ export class HttpRequest {
     return this._body
   }
 
-  data(): Record<string, any> {
+  data(): Record<string, unknown> {
     // Parse only when a hook or assertion needs the fields. Explicit builder
     // values retain their original types over the encoded wire representation.
     this._parsedData ??= { ...this.extractData(), ...this._data }
@@ -1426,10 +1426,10 @@ export class PendingRequest {
     method: string,
     body: unknown,
     headers: Record<string, string>,
-  ): { serialized?: string | Uint8Array | FormData, data: Record<string, any> } {
+  ): { serialized?: string | Uint8Array | FormData, data: Record<string, unknown> } {
     const upper = method.toUpperCase()
     const canHaveBody = upper !== 'GET' && upper !== 'HEAD'
-    const data: Record<string, any> = {}
+    const data: Record<string, unknown> = {}
 
     if (!canHaveBody)
       return { serialized: undefined, data }
@@ -1722,7 +1722,7 @@ export class PendingRequest {
     const { serialized, data } = this.buildBody(ctx.method, ctx.body, ctx.headers)
 
     // Merge query params into request data alongside body fields
-    const combinedData: Record<string, any> = { ...ctx.query, ...data }
+    const combinedData: Record<string, unknown> = { ...ctx.query, ...data }
 
     const httpRequest = new HttpRequest({
       url: finalUrl,

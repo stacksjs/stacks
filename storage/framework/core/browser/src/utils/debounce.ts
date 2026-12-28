@@ -3,13 +3,13 @@ export interface DebounceOptions {
   trailing?: boolean
 }
 
-export type DebouncedFunction<T extends (..._args: any[]) => any> = {
+export type DebouncedFunction<T extends (..._args: never[]) => unknown> = {
   (this: ThisParameterType<T>, ...args: Parameters<T>): Promise<Awaited<ReturnType<T>> | undefined>
   cancel: () => void
   flush: () => Promise<Awaited<ReturnType<T>> | undefined>
 }
 
-export function debounce<T extends (..._args: any[]) => any>(
+export function debounce<T extends (..._args: never[]) => unknown>(
   fn: T,
   wait: number = 0,
   options: DebounceOptions = {},

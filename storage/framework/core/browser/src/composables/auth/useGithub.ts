@@ -76,8 +76,8 @@ export function useGitHubOAuth(): GitHubOAuthReturn {
       const data = await res.json() as GitHubTokenResponse
       accessToken.value = data.access_token
     }
-    catch (err: any) {
-      error.value = err.message || 'Unknown error'
+    catch (err: unknown) {
+      error.value = err instanceof Error ? err.message : 'Unknown error'
     }
     finally {
       isLoading.value = false

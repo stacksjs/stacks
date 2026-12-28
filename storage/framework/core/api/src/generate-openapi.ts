@@ -333,8 +333,28 @@ function snakeCase(value: string): string {
   return value.replace(/([a-z\d])([A-Z])/g, '$1_$2').replace(/([A-Z])([A-Z][a-z])/g, '$1_$2').toLowerCase()
 }
 
+export interface OpenApiModelAttribute {
+  hidden?: boolean
+  required?: boolean
+  validation?: { rule?: unknown }
+  [key: string]: unknown
+}
+
+export interface OpenApiModelDefinition {
+  traits?: {
+    useUuid?: boolean
+    useTimestamps?: boolean
+    useSoftDeletes?: boolean
+    useApi?: boolean | { uri?: string, prefix?: string, [key: string]: unknown }
+    [key: string]: unknown
+  }
+  attributes?: Record<string, OpenApiModelAttribute>
+  belongsTo?: readonly unknown[]
+  [key: string]: unknown
+}
+
 /** Convert a defineModel() definition into its public response schema. */
-export function modelDefinitionToSchema(model: Record<string, any>): SchemaObject {
+export function modelDefinitionToSchema(model: OpenApiModelDefinition): SchemaObject {
   const properties: Record<string, SchemaObject> = {
     id: { type: 'integer' },
   }
@@ -345,7 +365,7 @@ export function modelDefinitionToSchema(model: Record<string, any>): SchemaObjec
     required.push('uuid')
   }
 
-  for (const [name, attribute] of Object.entries(model.attributes ?? {}) as Array<[string, Record<string, any>]>) {
+  for (const [name, attribute] of Object.entries(model.attributes ?? {})) {
     if (attribute.hidden === true) continue
     const key = snakeCase(name)
     properties[key] = ruleToSchema(attribute.validation?.rule) as SchemaObject
@@ -662,7 +682,7 @@ export function buildRequestBody(validations: Record<string, unknown>): NonNulla
   }
 }
 
-function modelApiPath(model: Record<string, any>): string | null {
+function modelApiPath(model: OpenApiModelDefinition): string | null {
   const api = model.traits?.useApi
   if (!api || typeof api !== 'object' || !api.uri) return null
   const prefix = String(api.prefix || '').replace(/^\/+|\/+$/g, '')
@@ -918,7 +938,7 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
   // The models whose APIs were generated, chosen exactly as `orm/routes` chose
   // them (`security.api.models`, `STACKS_MODEL_APIS`), so the spec documents no
   // schema for a model whose routes the app switched off. stacksjs/stacks#2866.
-  let modelRegistry: Record<string, any> = {}
+  let modelRegistry: Record<string, OpenApiModelDefinition> = {}
   let openapiSecurity: OpenApiSecurityConfig = {}
   try {
     const registryPackage = '@stacksjs/orm/model-registry'

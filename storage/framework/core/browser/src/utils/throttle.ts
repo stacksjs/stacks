@@ -1,4 +1,4 @@
-export interface ThrottledFunction<T extends (...args: any[]) => any> {
+export interface ThrottledFunction<T extends (...args: never[]) => unknown> {
   (this: unknown, ...args: Parameters<T>): void
   cancel: () => void
 }
@@ -26,7 +26,7 @@ export interface ThrottledFunction<T extends (...args: any[]) => any> {
  * )
  * ```
  */
-export function throttle<T extends (...args: any[]) => any>(fn: T, wait = 300): ThrottledFunction<T> {
+export function throttle<T extends (...args: never[]) => unknown>(fn: T, wait = 300): ThrottledFunction<T> {
   let inThrottle = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let pendingArgs: Parameters<T> | undefined

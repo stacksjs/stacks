@@ -212,7 +212,7 @@ async function request(
     const response = await fetch(finalUrl, init)
     if (!response.ok) {
       const errorBody = await parseBody(response).catch(() => null)
-      const error: any = new Error(`Request failed with status ${response.status}`)
+      const error: Error & { status?: number, data?: unknown } = new Error(`Request failed with status ${response.status}`)
       error.status = response.status
       error.data = errorBody
       throw error
