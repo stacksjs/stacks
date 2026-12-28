@@ -8,6 +8,16 @@ import type {
 } from '@stacksjs/ts-cloud/aws'
 import { bedrockRegion } from './client-bedrock-runtime'
 
+interface BedrockClientLike {
+  createModelCustomizationJob: (param: CreateModelCustomizationJobCommandInput) => Promise<CreateModelCustomizationJobCommandOutput>
+  getModelCustomizationJob: (params: GetModelCustomizationJobCommandInput) => Promise<GetModelCustomizationJobCommandOutput>
+  listFoundationModels: (params: ListFoundationModelsCommandInput) => Promise<ListFoundationModelsCommandOutput>
+}
+
+interface BedrockAwsModule {
+  BedrockClient?: new (region: string) => BedrockClientLike
+}
+
 // Lazy-load the runtime BedrockClient. `@stacksjs/ts-cloud/aws` ships the
 // type declarations but the JS bundle for that subpath isn't always
 // present (we hit this on `bun install` from a registry where the package
@@ -15,11 +25,11 @@ import { bedrockRegion } from './client-bedrock-runtime'
 // `import { BedrockClient } from ...` crashes the entire API server at
 // boot. With this shim, modules that don't actually call the helpers
 // below load fine, and callers who do use Bedrock get a clear error.
-let _client: any | null = null
-async function getClient(): Promise<any> {
+let _client: BedrockClientLike | null = null
+async function getClient(): Promise<BedrockClientLike> {
   if (_client)
     return _client
-  const mod: any = await import('@stacksjs/ts-cloud/aws')
+  const mod = await import('@stacksjs/ts-cloud/aws') as BedrockAwsModule
   if (!mod?.BedrockClient) {
     throw new Error(
       '@stacksjs/ts-cloud/aws does not export BedrockClient - rebuild ts-cloud or remove the AI dependency.',

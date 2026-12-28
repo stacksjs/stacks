@@ -52,7 +52,37 @@ export interface ModelPricingRate {
  *
  * From https://platform.claude.com/docs/en/about-claude/pricing, 2026-12-22.
  */
-export const ANTHROPIC_MODEL_PRICING = {
+export type KnownAnthropicModel =
+  | 'claude-fable-5-2'
+  | 'claude-mythos-5-2'
+  | 'claude-fable-5-1'
+  | 'claude-mythos-5-1'
+  | 'claude-fable-5'
+  | 'claude-mythos-5'
+  | 'claude-opus-5-6'
+  | 'claude-opus-5-5'
+  | 'claude-opus-5'
+  | 'claude-opus-4-8'
+  | 'claude-opus-4-7'
+  | 'claude-opus-4-6'
+  | 'claude-opus-4-5'
+  | 'claude-opus-4-1'
+  | 'claude-opus-4'
+  | 'claude-sonnet-5-6'
+  | 'claude-sonnet-5-5'
+  | 'claude-sonnet-5'
+  | 'claude-sonnet-4-6'
+  | 'claude-sonnet-4-5'
+  | 'claude-sonnet-4'
+  | 'claude-haiku-5-5'
+  | 'claude-haiku-4-5'
+  | 'claude-3-7-sonnet'
+  | 'claude-3-5-sonnet'
+  | 'claude-3-5-haiku'
+  | 'claude-3-opus'
+  | 'claude-3-haiku'
+
+export const ANTHROPIC_MODEL_PRICING: Readonly<Record<KnownAnthropicModel, ModelPricingRate>> = {
   'claude-fable-5-2': { inputPerMillion: 8, outputPerMillion: 40 },
   'claude-mythos-5-2': { inputPerMillion: 8, outputPerMillion: 40 },
   'claude-fable-5-1': { inputPerMillion: 10, outputPerMillion: 50 },
@@ -85,9 +115,7 @@ export const ANTHROPIC_MODEL_PRICING = {
   'claude-3-5-haiku': { inputPerMillion: 0.8, outputPerMillion: 4 },
   'claude-3-opus': { inputPerMillion: 15, outputPerMillion: 75 },
   'claude-3-haiku': { inputPerMillion: 0.25, outputPerMillion: 1.25 },
-} as const satisfies Record<string, ModelPricingRate>
-
-export type KnownAnthropicModel = keyof typeof ANTHROPIC_MODEL_PRICING
+}
 
 export type KnownOpenAIModel =
   | 'gpt-5'

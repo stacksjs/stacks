@@ -1,9 +1,17 @@
 import { ai } from '@stacksjs/config'
 import { bedrockRegion } from './client-bedrock-runtime'
 
-// Lazy-load ts-cloud/aws — see client-bedrock.ts for context.
-async function getBedrockClient(region: string): Promise<any> {
-  const mod: any = await import('@stacksjs/ts-cloud/aws')
+interface BedrockModelAccessClientLike {
+  requestModelAccess: (params: { modelId: string }) => Promise<{ status: 'available' | 'requested' }>
+}
+
+interface BedrockAwsModule {
+  BedrockClient?: new (region: string) => BedrockModelAccessClientLike
+}
+
+// Lazy-load ts-cloud/aws - see client-bedrock.ts for context.
+async function getBedrockClient(region: string): Promise<BedrockModelAccessClientLike> {
+  const mod = await import('@stacksjs/ts-cloud/aws') as BedrockAwsModule
   if (!mod?.BedrockClient) {
     throw new Error(
       '@stacksjs/ts-cloud/aws does not export BedrockClient - rebuild ts-cloud or remove the AI dependency.',
@@ -57,7 +65,7 @@ export async function requestModelAccess(
       results.push({ modelId, status })
     }
     catch (error) {
-      results.push({ modelId, status: 'failed', error: (error as Error).message })
+      results.push({ modelId, status: 'failed', error: error instanceof Error ? error.message : String(error) })
     }
   }
 

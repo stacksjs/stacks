@@ -20,17 +20,28 @@ export function bedrockRegion(region?: string): string {
   return region || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1'
 }
 
-// Lazy-load the runtime BedrockRuntimeClient — see client-bedrock.ts
+interface BedrockRuntimeClientLike {
+  converse: (params: ConverseCommandInput) => Promise<ConverseCommandOutput>
+  converseStream?: (params: ConverseCommandInput) => Promise<ConverseStreamCommandOutput>
+  invokeModel: (params: InvokeModelCommandInput) => Promise<InvokeModelCommandOutput>
+  invokeModelWithResponseStream: (params: InvokeModelWithResponseStreamCommandInput) => Promise<InvokeModelWithResponseStreamCommandOutput>
+}
+
+interface BedrockRuntimeAwsModule {
+  BedrockRuntimeClient?: new (region: string) => BedrockRuntimeClientLike
+}
+
+// Lazy-load the runtime BedrockRuntimeClient - see client-bedrock.ts
 // for the rationale (ts-cloud's /aws subpath ships types but not always
 // the JS bundle, and an eager top-level import takes the whole API
 // server down at boot). One client per region.
-const clients = new Map<string, any>()
-async function getClient(region?: string): Promise<any> {
+const clients = new Map<string, BedrockRuntimeClientLike>()
+async function getClient(region?: string): Promise<BedrockRuntimeClientLike> {
   const resolved = bedrockRegion(region)
   const cached = clients.get(resolved)
   if (cached)
     return cached
-  const mod: any = await import('@stacksjs/ts-cloud/aws')
+  const mod = await import('@stacksjs/ts-cloud/aws') as BedrockRuntimeAwsModule
   if (!mod?.BedrockRuntimeClient) {
     throw new Error(
       '@stacksjs/ts-cloud/aws does not export BedrockRuntimeClient - rebuild ts-cloud or remove the AI dependency.',
