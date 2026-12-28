@@ -328,7 +328,7 @@ export interface RunWebviewAppOptions {
    * `fetch`; a path no route matches goes on to the views
    * (stacksjs/stacks#3368).
    */
-  app?: Pick<StacksAgentHandlerOptions, 'routes' | 'actions' | 'middleware'>
+  app?: Pick<StacksAgentHandlerOptions, 'routes' | 'actions' | 'middleware' | 'validators' | 'validatorAliases'>
   /**
    * The app's own SQLite database in its data directory, brought up
    * to date before the agent module loads (`agent.database`). `migrate` is
@@ -694,7 +694,12 @@ export function renderWebviewEntry(options: {
   configFiles?: Record<string, string>
 } & AgentBundleFiles): string {
   const launcher = options.launcherModule ?? fileURLToPath(import.meta.url)
-  const bundled = options.routes?.length ? agentBundleSource(options) : undefined
+  const hasBundle = Boolean(
+    options.routes?.length
+    || (options.validators && Object.keys(options.validators).length)
+    || options.validatorAliases?.length,
+  )
+  const bundled = hasBundle ? agentBundleSource(options) : undefined
   const files = Object.entries(options.viewFiles ?? {})
   const imports = files.map(([, file], index) => `import view${index} from ${JSON.stringify(file)} with { type: 'file' }`)
   const migrations = options.migrations ? Object.entries(options.migrations) : undefined
@@ -738,7 +743,7 @@ ${imports.join('\n')}
 process.exit(await runWebviewApp({
   manifest: ${JSON.stringify(options.manifest, null, 2).replace(/\n/g, '\n  ')},
   views: ${views},
-  module: ${options.agentEntry ? `() => import(${JSON.stringify(options.agentEntry)})` : 'undefined'},${options.embeddedRuntime ? '\n  embeddedRuntime,' : ''}${bundled ? `\n  app: {\n    routes: ${bundled.routes.replace(/\n/g, '\n  ')},\n    actions: ${bundled.actions.replace(/\n/g, '\n  ')},\n    middleware: ${bundled.middleware.replace(/\n/g, '\n  ')},\n  },` : ''}${prepare}${database}${config}
+  module: ${options.agentEntry ? `() => import(${JSON.stringify(options.agentEntry)})` : 'undefined'},${options.embeddedRuntime ? '\n  embeddedRuntime,' : ''}${bundled ? `\n  app: {\n    routes: ${bundled.routes.replace(/\n/g, '\n  ')},\n    actions: ${bundled.actions.replace(/\n/g, '\n  ')},\n    middleware: ${bundled.middleware.replace(/\n/g, '\n  ')},\n    validators: ${bundled.validators.replace(/\n/g, '\n  ')},\n    validatorAliases: ${bundled.validatorAliases.replace(/\n/g, '\n  ')},\n  },` : ''}${prepare}${database}${config}
 }))
 `
 }

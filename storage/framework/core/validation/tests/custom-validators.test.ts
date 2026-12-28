@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  clearProvidedValidators,
   clearRegisteredValidators,
   clearValidatorResolverCache,
   defineValidator,
@@ -11,6 +12,8 @@ import {
   isCustomValidator,
   lookupCustomValidator,
   parseValidatorSpecString,
+  provideValidatorAliases,
+  provideValidators,
   registerValidator,
   resolveFieldCustomValidators,
   resolveValidatorRef,
@@ -33,6 +36,7 @@ function makeTempWorkspace(prefix: string): { projectRoot: string, defaultsRoot:
 
 afterEach(() => {
   Rule.useDatabaseRunner(null)
+  clearProvidedValidators()
   clearRegisteredValidators()
   clearValidatorResolverCache()
   while (tempDirs.length > 0) {
@@ -335,5 +339,64 @@ describe('built-in Unique, Exists, and UniqueEmail validators', () => {
     const [tupleCall] = await resolveFieldCustomValidators({ rule: ['Unique', 'users', 'email'], message: 'Taken' })
     expect(tupleCall?.validator.name).toBe('Unique')
     expect(tupleCall?.args).toEqual(['users', 'email'])
+  })
+
+  it('resolves bundled validators, basename suffixes, ambiguity errors, and provided alias registries without disk files (stacksjs/stacks#3768)', async () => {
+    const { projectRoot, defaultsRoot } = makeTempWorkspace('stacks-val-provided-')
+    const opts = { projectRoot, defaultsRoot }
+
+    const isoDate = defineValidator<string>({
+      name: 'IsoDate',
+      parameterized: true,
+      validate: (value, ctx) => (value === '' && ctx.args.includes('allow-empty')) || /^\d{4}-\d{2}-\d{2}$/.test(value) || 'Invalid ISO date.',
+    })
+    const channelHandle = defineValidator<string>({
+      name: 'ChannelHandle',
+      validate: value => /^@[a-z0-9_]+$/.test(value) || 'Invalid handle.',
+    })
+    const adminSlug = defineValidator<string>({
+      name: 'AdminSlug',
+      validate: value => /^[a-z-]+$/.test(value) || 'Invalid admin slug.',
+    })
+    const blogSlug = defineValidator<string>({
+      name: 'BlogSlug',
+      validate: value => /^[a-z0-9-]+$/.test(value) || 'Invalid blog slug.',
+    })
+
+    provideValidators({
+      'IsoDate': async () => ({ default: isoDate }),
+      'Postline/ChannelHandle.ts': async () => ({ default: channelHandle }),
+      'Admin/Slug': async () => ({ default: adminSlug }),
+      'Blog/Slug': async () => ({ default: blogSlug }),
+    })
+
+    // Default aliases first, user aliases second (later overrides earlier), plus static maps.
+    provideValidatorAliases([
+      async () => ({ default: { 'iso-date': 'IsoDate', 'handle': 'Admin/Slug' } }),
+      async () => ({ default: { 'handle': 'Postline/ChannelHandle' } }),
+      { 'custom-date': 'IsoDate' },
+    ])
+
+    const [isoCall] = await resolveValidatorRef('iso-date:allow-empty', opts)
+    expect(isoCall!.validator).toBe(isoDate)
+    expect(isoCall!.args).toEqual(['allow-empty'])
+    expect(await isoCall!.validator.validate('', { field: 'scheduled_at', data: {}, args: isoCall!.args })).toBe(true)
+
+    const [customDateCall] = await resolveValidatorRef('custom-date:allow-empty', opts)
+    expect(customDateCall!.validator).toBe(isoDate)
+    expect(customDateCall!.args).toEqual(['allow-empty'])
+
+    // User alias overrides default alias.
+    const [handleCall] = await resolveValidatorRef('handle', opts)
+    expect(handleCall!.validator).toBe(channelHandle)
+
+    // Unique basename lookup across provided loaders when no `/` is present.
+    const foundByBasename = await lookupCustomValidator('ChannelHandle', opts)
+    expect(foundByBasename).toBe(channelHandle)
+
+    // Qualified path disambiguates colliding basenames; unqualified basename throws ambiguity error.
+    expect(await lookupCustomValidator('Admin/Slug', opts)).toBe(adminSlug)
+    expect(await lookupCustomValidator('Blog/Slug', opts)).toBe(blogSlug)
+    await expect(lookupCustomValidator('Slug', opts)).rejects.toThrow("Validator 'Slug' is ambiguous (Admin/Slug.ts, Blog/Slug.ts); use its qualified path.")
   })
 })

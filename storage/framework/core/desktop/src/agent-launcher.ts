@@ -238,6 +238,18 @@ export interface StacksAgentHandlerOptions {
    * app unless its middleware travels inside it.
    */
   middleware?: Record<string, () => Promise<{ default?: unknown }>>
+  /**
+   * Custom validator modules by name (`'IsoDate'`, `'Postline/ChannelHandle'`),
+   * imported statically so `Action.validations` resolves them without reading
+   * `app/Validators/` from disk (stacksjs/stacks#3768).
+   */
+  validators?: Record<string, () => Promise<{ default?: unknown }>>
+  /**
+   * Validator alias registry modules (`Validators.ts`, defaults then user),
+   * imported statically so short aliases resolve in compiled binaries
+   * (stacksjs/stacks#3768).
+   */
+  validatorAliases?: Array<() => Promise<{ default?: Record<string, unknown> }>>
 }
 
 /**
@@ -270,6 +282,13 @@ export async function stacksAgentHandler(options: StacksAgentHandlerOptions): Pr
   const { provideActions, provideMiddleware, route, serverResponse } = await import('@stacksjs/router')
   if (options.actions) provideActions(options.actions)
   if (options.middleware) provideMiddleware(options.middleware)
+  const hasValidators = Boolean(options.validators && Object.keys(options.validators).length)
+  const hasValidatorAliases = Boolean(options.validatorAliases?.length)
+  if (hasValidators || hasValidatorAliases) {
+    const { provideValidatorAliases, provideValidators } = await import('@stacksjs/validation/validator-resolver')
+    if (hasValidators) provideValidators(options.validators!)
+    if (hasValidatorAliases) provideValidatorAliases(options.validatorAliases!)
+  }
 
   const module = options.entry ? await options.entry() as { default?: unknown } : undefined
   if (typeof module?.default === 'function') return module.default as AgentHandler
@@ -299,11 +318,13 @@ export async function stacksAgentHandler(options: StacksAgentHandlerOptions): Pr
  * route module by absolute path so the bundler can follow it: whatever that
  * module imports is inside the built app.
  */
-/** The app's route files, the actions they name and its middleware, as files on the build machine. */
+/** The app's route files, actions, middleware, validators and validator alias registries, as files on the build machine. */
 export interface AgentBundleFiles {
   routes?: Array<{ file: string, prefix?: string, middleware?: string[] }>
   actions?: Record<string, string>
   middleware?: Record<string, string>
+  validators?: Record<string, string>
+  validatorAliases?: string[]
 }
 
 /**
@@ -311,20 +332,35 @@ export interface AgentBundleFiles {
  * static `import()` the bundler follows, so it is inside the executable.
  * Shared by the macOS agent entry and the webview one (stacksjs/stacks#3368).
  */
-export function agentBundleSource(files: AgentBundleFiles): { routes: string, actions: string, middleware: string } {
+export function agentBundleSource(files: AgentBundleFiles): {
+  routes: string
+  actions: string
+  middleware: string
+  validators: string
+  validatorAliases: string
+} {
   const routes = files.routes?.length
     ? `[\n${files.routes.map(file => `    { load: () => import(${JSON.stringify(file.file)})${file.prefix ? `, prefix: ${JSON.stringify(file.prefix)}` : ''}${file.middleware?.length ? `, middleware: ${JSON.stringify(file.middleware)}` : ''} },`).join('\n')}\n  ]`
     : '[]'
   const loaders = (entries: Array<[string, string]>): string => entries.length
     ? `{\n${entries.map(([name, file]) => `    ${JSON.stringify(name)}: () => import(${JSON.stringify(file)}),`).join('\n')}\n  }`
     : '{}'
-  return { routes, actions: loaders(Object.entries(files.actions ?? {})), middleware: loaders(Object.entries(files.middleware ?? {})) }
+  const validatorAliases = files.validatorAliases?.length
+    ? `[\n${files.validatorAliases.map(file => `    () => import(${JSON.stringify(file)}),`).join('\n')}\n  ]`
+    : '[]'
+  return {
+    routes,
+    actions: loaders(Object.entries(files.actions ?? {})),
+    middleware: loaders(Object.entries(files.middleware ?? {})),
+    validators: loaders(Object.entries(files.validators ?? {})),
+    validatorAliases,
+  }
 }
 
 export function renderAgentEntry(options: { agentEntry?: string, launcherModule?: string } & AgentBundleFiles = {}): string {
   const launcher = options.launcherModule ?? fileURLToPath(import.meta.url)
   const entry = options.agentEntry ? `() => import(${JSON.stringify(options.agentEntry)})` : 'undefined'
-  const { routes, actions, middleware } = agentBundleSource(options)
+  const { routes, actions, middleware, validators, validatorAliases } = agentBundleSource(options)
   return `// Written by buddy build:desktop and buddy dev:desktop (macos.agent). Do not edit.
 import process from 'node:process'
 import { findAgentManifest, readAgentManifest, runDesktopAgentApp, stacksAgentHandler } from ${JSON.stringify(launcher)}
@@ -337,7 +373,7 @@ if (!file) {
 const manifest = readAgentManifest(file)
 process.exit(await runDesktopAgentApp({
   manifest,
-  handler: () => stacksAgentHandler({ entry: ${entry}, appRoutes: manifest.appRoutes, routes: ${routes}, actions: ${actions}, middleware: ${middleware} }),
+  handler: () => stacksAgentHandler({ entry: ${entry}, appRoutes: manifest.appRoutes, routes: ${routes}, actions: ${actions}, middleware: ${middleware}, validators: ${validators}, validatorAliases: ${validatorAliases} }),
 }))
 `
 }

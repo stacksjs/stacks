@@ -17,8 +17,13 @@ export interface ValidatorResolveOptions {
   defaultsRoot?: string
 }
 
+export type ValidatorAliasSource =
+  | Record<string, string>
+  | (() => Promise<{ default?: Record<string, unknown> } | Record<string, unknown>>)
+
 const registeredValidators = new Map<string, StacksValidator<unknown, boolean>>()
 const providedValidatorLoaders = new Map<string, () => Promise<{ default?: unknown }>>()
+const providedAliasSources: ValidatorAliasSource[] = []
 
 let cachedAliasesPromise: Promise<Record<string, string>> | null = null
 let cachedRegistryPromise: Promise<Record<string, string> | null> | null = null
@@ -58,9 +63,30 @@ export function clearRegisteredValidators(): void {
  */
 export function provideValidators(loaders: Record<string, () => Promise<{ default?: unknown }>>): void {
   for (const [name, load] of Object.entries(loaders)) {
-    const normalized = name.endsWith('.ts') ? name.slice(0, -3) : name
+    const normalized = name.replace(/\\/g, '/').replace(/\.ts$/, '')
     providedValidatorLoaders.set(normalized, load)
   }
+  cachedLoadedValidators.clear()
+}
+
+/**
+ * Supply build-time validator alias registries (static maps or lazy module
+ * loaders for default and user `Validators.ts`) so compiled standalone binaries
+ * resolve short aliases without reading the source tree from disk.
+ * Later entries override earlier ones, matching `defaults` then `app`.
+ */
+export function provideValidatorAliases(sources: ValidatorAliasSource | readonly ValidatorAliasSource[]): void {
+  const list = Array.isArray(sources) ? sources : [sources]
+  providedAliasSources.push(...list)
+  cachedAliasesPromise = null
+  cachedLoadedValidators.clear()
+}
+
+/** Clear all build-provided validator loaders and alias registries (used by tests). */
+export function clearProvidedValidators(): void {
+  providedValidatorLoaders.clear()
+  providedAliasSources.length = 0
+  cachedAliasesPromise = null
   cachedLoadedValidators.clear()
 }
 
@@ -117,23 +143,45 @@ function resolveDirs(options?: ValidatorResolveOptions): {
   }
 }
 
-async function loadAliasesForDirs(defaultAliasFile: string, userAliasFile: string): Promise<Record<string, string>> {
+function extractAliasRecord(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    return null
+  const record = raw as Record<string, unknown>
+  if ('default' in record && record.default && typeof record.default === 'object' && !Array.isArray(record.default))
+    return record.default as Record<string, unknown>
+  return record
+}
+
+function mergeAliasRecord(merged: Record<string, string>, raw: unknown): void {
+  const map = extractAliasRecord(raw)
+  if (!map)
+    return
+  for (const [alias, target] of Object.entries(map)) {
+    if (typeof target === 'string' && target.trim())
+      merged[alias] = target.trim()
+  }
+}
+
+async function loadResolvedAliases(defaultAliasFile: string, userAliasFile: string): Promise<Record<string, string>> {
   const merged: Record<string, string> = Object.create(null)
   for (const filePath of [defaultAliasFile, userAliasFile]) {
     if (!existsSync(filePath))
       continue
     try {
       const mod = await import(filePath) as { default?: Record<string, unknown> }
-      const map = mod.default
-      if (map && typeof map === 'object') {
-        for (const [alias, target] of Object.entries(map)) {
-          if (typeof target === 'string' && target.trim())
-            merged[alias] = target.trim()
-        }
-      }
+      mergeAliasRecord(merged, mod.default)
     }
     catch (error) {
       throw new Error(`[validation] Failed to load validator alias registry at ${filePath}: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
+    }
+  }
+  for (const source of providedAliasSources) {
+    try {
+      const loaded = typeof source === 'function' ? await source() : source
+      mergeAliasRecord(merged, loaded)
+    }
+    catch (error) {
+      throw new Error(`[validation] Failed to load provided validator alias registry: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
     }
   }
   return merged
@@ -142,10 +190,10 @@ async function loadAliasesForDirs(defaultAliasFile: string, userAliasFile: strin
 async function getValidatorAliases(options?: ValidatorResolveOptions): Promise<Record<string, string>> {
   const dirs = resolveDirs(options)
   if (!dirs.useGlobalCache)
-    return loadAliasesForDirs(dirs.defaultAliasFile, dirs.userAliasFile)
+    return loadResolvedAliases(dirs.defaultAliasFile, dirs.userAliasFile)
 
   if (!cachedAliasesPromise)
-    cachedAliasesPromise = loadAliasesForDirs(dirs.defaultAliasFile, dirs.userAliasFile)
+    cachedAliasesPromise = loadResolvedAliases(dirs.defaultAliasFile, dirs.userAliasFile)
   return cachedAliasesPromise
 }
 
@@ -229,7 +277,21 @@ export async function lookupCustomValidator(
     return cachedLoadedValidators.get(targetName) ?? null
 
   // 2. Build-provided loaders (standalone compiled binaries)
-  const provided = providedValidatorLoaders.get(targetName) ?? providedValidatorLoaders.get(rawName)
+  let provided = providedValidatorLoaders.get(targetName) ?? providedValidatorLoaders.get(rawName)
+  if (!provided && !targetName.includes('/')) {
+    const suffix = `/${targetName}`
+    const matches: Array<[string, () => Promise<{ default?: unknown }>]> = []
+    for (const [key, loader] of providedValidatorLoaders) {
+      if (key === targetName || key.endsWith(suffix))
+        matches.push([key, loader])
+    }
+    if (matches.length > 1) {
+      const display = matches.map(([key]) => `${key}.ts`).join(', ')
+      throw new Error(`[validation] Validator '${rawName}' is ambiguous (${display}); use its qualified path.`)
+    }
+    if (matches.length === 1)
+      provided = matches[0]![1]
+  }
   if (provided) {
     const mod = await provided()
     if (!isCustomValidator(mod.default))
