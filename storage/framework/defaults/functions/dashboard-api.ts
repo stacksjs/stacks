@@ -238,7 +238,7 @@ export async function dashboardApi<T = unknown>(path: string, options: ApiReques
     let { res, sentToken } = await dashboardResponse(path, requestOptions, 'application/json')
 
     let text = await res.text()
-    let payload: any = null
+    let payload: unknown = null
     let parseFailed = false
     try {
       payload = text ? JSON.parse(text) : null

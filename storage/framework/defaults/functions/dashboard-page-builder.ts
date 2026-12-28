@@ -498,13 +498,13 @@ export function compileClientStxPreview(doc: ClientBuilderDocument): string {
     const p = block.props || {}
     switch (block.type) {
       case 'navbar': {
-        const links = Array.isArray(p.links) ? p.links : []
+        const links = (Array.isArray(p.links) ? p.links : []) as Array<{ href?: unknown, label?: unknown } | null | undefined>
         return [
           `  <header data-builder-block="${escapeStxText(block.id)}" class="sticky top-0 z-30 backdrop-blur-md border-b ${theme.border}">`,
           '    <div class="flex flex-wrap gap-4 items-center justify-between mx-auto px-6 py-4 max-w-6xl">',
           `      <a href="/" class="font-bold text-lg tracking-tight ${theme.heading}">${escapeStxText(p.brand || 'Stacks')}</a>`,
           '      <nav aria-label="Page navigation" class="flex flex-wrap gap-6 items-center">',
-          ...links.map((lnk: any) => `        <a href="${safeStxHref(lnk?.href, '#')}" class="text-sm opacity-80 hover:opacity-100">${escapeStxText(lnk?.label || 'Link')}</a>`),
+          ...links.map(lnk => `        <a href="${safeStxHref(lnk?.href, '#')}" class="text-sm opacity-80 hover:opacity-100">${escapeStxText(lnk?.label || 'Link')}</a>`),
           p.ctaLabel ? `        <a href="${safeStxHref(p.ctaHref, '#cta')}" class="px-4 py-2 font-medium text-sm rounded-lg ${theme.accentBg}">${escapeStxText(p.ctaLabel)}</a>` : '',
           '      </nav>',
           '    </div>',
@@ -542,7 +542,7 @@ export function compileClientStxPreview(doc: ClientBuilderDocument): string {
           p.eyebrow ? `        <span class="font-semibold text-xs tracking-wider uppercase ${theme.accentText}">${escapeStxText(p.eyebrow)}</span>` : '',
           `        <h2 class="mt-2 font-bold text-3xl ${theme.heading}">${escapeStxText(p.heading || '')}</h2>`,
           p.body ? `        <p class="mt-4 text-base leading-relaxed ${theme.body}">${escapeStxText(p.body)}</p>` : '',
-          bullets.length > 0 ? `        <ul class="mt-6 space-y-2 text-sm">\n${bullets.map((b: any) => `          <li>${escapeStxText(b)}</li>`).join('\n')}\n        </ul>` : '',
+          bullets.length > 0 ? `        <ul class="mt-6 space-y-2 text-sm">\n${bullets.map((b: unknown) => `          <li>${escapeStxText(b)}</li>`).join('\n')}\n        </ul>` : '',
           '      </div>',
           hasImg
             ? `      <div class="overflow-hidden rounded-2xl ${theme.surface}"><img src="${escapeStxText(safeStxHref(p.imageUrl, ''))}" alt="${escapeStxText(p.heading || '')}" class="object-cover h-full w-full"></div>`
@@ -552,40 +552,40 @@ export function compileClientStxPreview(doc: ClientBuilderDocument): string {
         ].filter(Boolean).join('\n')
       }
       case 'features': {
-        const items = Array.isArray(p.items) ? p.items : []
+        const items = (Array.isArray(p.items) ? p.items : []) as Array<{ title?: unknown, description?: unknown } | null | undefined>
         const cols = Number(p.columns) === 2 ? 'md:grid-cols-2' : Number(p.columns) === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3'
         return [
           `  <section id="features" data-builder-block="${escapeStxText(block.id)}" class="px-6 py-20">`,
           '    <div class="mx-auto max-w-6xl">',
           `      <h2 class="font-bold text-3xl text-center ${theme.heading}">${escapeStxText(p.heading || '')}</h2>`,
           `      <div class="grid gap-6 grid-cols-1 ${cols} mt-12">`,
-          ...items.map((it: any) => `        <article class="p-6 rounded-2xl ${theme.surface}">\n          <h3 class="font-semibold text-lg ${theme.heading}">${escapeStxText(it?.title || '')}</h3>\n          <p class="mt-2 text-sm ${theme.body}">${escapeStxText(it?.description || '')}</p>\n        </article>`),
+          ...items.map(it => `        <article class="p-6 rounded-2xl ${theme.surface}">\n          <h3 class="font-semibold text-lg ${theme.heading}">${escapeStxText(it?.title || '')}</h3>\n          <p class="mt-2 text-sm ${theme.body}">${escapeStxText(it?.description || '')}</p>\n        </article>`),
           '      </div>',
           '    </div>',
           '  </section>',
         ].join('\n')
       }
       case 'pricing': {
-        const tiers = Array.isArray(p.tiers) ? p.tiers : []
+        const tiers = (Array.isArray(p.tiers) ? p.tiers : []) as Array<{ name?: unknown, price?: unknown, period?: unknown } | null | undefined>
         return [
           `  <section id="pricing" data-builder-block="${escapeStxText(block.id)}" class="px-6 py-20">`,
           '    <div class="mx-auto max-w-6xl">',
           `      <h2 class="font-bold text-3xl text-center ${theme.heading}">${escapeStxText(p.heading || '')}</h2>`,
           '      <div class="grid gap-6 grid-cols-1 lg:grid-cols-3 mt-12">',
-          ...tiers.map((tier: any) => `        <article class="p-7 rounded-2xl ${theme.surface}">\n          <h3 class="font-semibold text-lg ${theme.heading}">${escapeStxText(tier?.name || '')}</h3>\n          <p class="mt-3 font-bold text-4xl ${theme.heading}">${escapeStxText(tier?.price || '$0')}<span class="font-normal text-sm ${theme.body}">${escapeStxText(tier?.period || '')}</span></p>\n        </article>`),
+          ...tiers.map(tier => `        <article class="p-7 rounded-2xl ${theme.surface}">\n          <h3 class="font-semibold text-lg ${theme.heading}">${escapeStxText(tier?.name || '')}</h3>\n          <p class="mt-3 font-bold text-4xl ${theme.heading}">${escapeStxText(tier?.price || '$0')}<span class="font-normal text-sm ${theme.body}">${escapeStxText(tier?.period || '')}</span></p>\n        </article>`),
           '      </div>',
           '    </div>',
           '  </section>',
         ].join('\n')
       }
       case 'faq': {
-        const items = Array.isArray(p.items) ? p.items : []
+        const items = (Array.isArray(p.items) ? p.items : []) as Array<{ question?: unknown, answer?: unknown } | null | undefined>
         return [
           `  <section id="faq" data-builder-block="${escapeStxText(block.id)}" class="px-6 py-20">`,
           '    <div class="mx-auto max-w-3xl">',
           `      <h2 class="font-bold text-3xl text-center ${theme.heading}">${escapeStxText(p.heading || '')}</h2>`,
           '      <div class="mt-10 space-y-3">',
-          ...items.map((it: any) => `        <details class="p-5 rounded-xl ${theme.surface}">\n          <summary class="font-semibold cursor-pointer ${theme.heading}">${escapeStxText(it?.question || '')}</summary>\n          <p class="mt-3 text-sm ${theme.body}">${escapeStxText(it?.answer || '')}</p>\n        </details>`),
+          ...items.map(it => `        <details class="p-5 rounded-xl ${theme.surface}">\n          <summary class="font-semibold cursor-pointer ${theme.heading}">${escapeStxText(it?.question || '')}</summary>\n          <p class="mt-3 text-sm ${theme.body}">${escapeStxText(it?.answer || '')}</p>\n        </details>`),
           '      </div>',
           '    </div>',
           '  </section>',

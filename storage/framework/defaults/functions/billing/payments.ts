@@ -65,7 +65,7 @@ export function useBillable() {
     return isCreated
   }
 
-  async function handleAddPaymentMethod(clientSecret: string, elements: any) {
+  async function handleAddPaymentMethod(clientSecret: string, elements: Parameters<typeof confirmCardSetup>[1]) {
     try {
       const { error, setupIntent } = await confirmCardSetup(clientSecret, elements)
 
@@ -86,7 +86,7 @@ export function useBillable() {
     }
   }
 
-  async function handlePayment(elements: any) {
+  async function handlePayment(elements: Parameters<typeof confirmPayment>[0]) {
     try {
       await confirmPayment(elements)
     }
@@ -96,7 +96,7 @@ export function useBillable() {
     }
   }
 
-  function isEmpty(object: any) {
+  function isEmpty(object: unknown): boolean {
     return !object // Checks for null or undefined
       || (typeof object === 'object'
         && Object.keys(object).length === 0)
