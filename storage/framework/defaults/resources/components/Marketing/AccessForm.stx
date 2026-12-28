@@ -27,12 +27,12 @@
  */
 const props = defineProps()
 
-const messages = {
+const messages: Record<string, string> = {
   wrong: props.wrongText || 'That password is not right.',
   wait: props.waitText || 'Too many wrong passwords. Wait a few minutes and try again.',
   expired: props.expiredText || 'That link has expired. Enter the password instead.',
 }
-const text = value => typeof value === 'string' ? value : ''
+const text = (value: unknown): string => typeof value === 'string' ? value : ''
 const outcome = text(props.outcome)
 const error = Object.hasOwn(messages, outcome) ? messages[outcome] : ''
 const to = text(props.to)
