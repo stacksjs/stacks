@@ -37,7 +37,7 @@ import process from 'node:process'
 import { RedisClient } from 'bun'
 import { enqueueAfterCommit, enqueueAfterTransaction, isInTransaction } from '@stacksjs/database/runtime'
 import { log } from '@stacksjs/logging'
-import type { Job } from './action'
+import type { Job, JobPayloadArgs } from './action'
 import { resolveQueueDriver } from './driver'
 import { ExpiringRegistry } from './expiring-registry'
 import { isMissingTableError } from './missing-table'
@@ -79,9 +79,15 @@ export type BatchEntry = Job<never> | StoredBatchJob
  * One batch entry whose payload is type-checked against its job:
  * `Batch.create(countries.map(c => batchable(BuildCountryJob, { country: c })))`.
  */
-export function batchable<T>(job: Job<T>, payload: T): BatchableJob<T> {
-  return { job, payload }
+export function batchable<T>(job: Job<T>, ...payload: JobPayloadArgs<T>): BatchableJob<T> {
+  return payload.length > 0 ? { job, payload: payload[0] } : { job }
 }
+
+type BatchJobPayloadField<T> = unknown extends T
+  ? { payload?: T }
+  : undefined extends T
+    ? { payload?: T }
+    : { payload: T }
 
 /**
  * Persistent batch handler shape (stacksjs/stacks#1883).
@@ -108,7 +114,7 @@ export function batchable<T>(job: Job<T>, payload: T): BatchableJob<T> {
  * persistent handler if one was registered.
  */
 export type PersistentBatchHandler =
-  | { [N in JobName]: { kind: 'job', name: N, payload?: JobPayload<N> } }[JobName]
+  | { [N in JobName]: { kind: 'job', name: N } & BatchJobPayloadField<JobPayload<N>> }[JobName]
   | { kind: 'module', module: string, export: string, payload?: unknown }
 
 /**

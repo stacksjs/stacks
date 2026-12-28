@@ -9,7 +9,7 @@
  */
 
 import type { ContextSnapshot } from '@stacksjs/utils'
-import type { Job } from './action'
+import type { Job, JobPayloadArgs } from './action'
 import type { QueueDriver } from './driver'
 import type { ChainEnvelopeState, JobEnvelope, SerializableChainStep } from './envelope'
 import type { QueueConnectionName } from './index'
@@ -44,12 +44,17 @@ export interface ChainStepOptions extends BackoffSettings {
   connection?: QueueConnectionName
 }
 
+type RequiredOrOptionalPayload<T> = unknown extends T
+  ? { payload?: T }
+  : undefined extends T
+    ? { payload?: T }
+    : { payload: T }
+
 type NamedChainJobStep = {
   [K in JobName]: {
     job: K
-    payload?: JobPayload<K>
     options?: ChainStepOptions
-  }
+  } & RequiredOrOptionalPayload<JobPayload<K>>
 }[JobName]
 
 /**
@@ -67,6 +72,22 @@ export type ChainableJob =
   | {
     toChainStep: () => NormalizedChainInput
   }
+
+/**
+ * One chain step whose payload is type-checked against its job instance:
+ * `Bus.chain([chainable(SendWelcomeEmail, { email: 'a@example.com' })])`.
+ */
+export function chainable<T>(
+  job: Job<T>,
+  ...args: unknown extends T
+    ? [payload?: T, options?: ChainStepOptions]
+    : undefined extends T
+      ? [payload?: T, options?: ChainStepOptions]
+      : [payload: T, options?: ChainStepOptions]
+): { job: Job<T>, payload?: T, options?: ChainStepOptions } {
+  const [payload, options] = args
+  return options !== undefined ? { job, payload, options } : { job, payload }
+}
 
 export interface NormalizedChainInput {
   jobName: string
@@ -476,8 +497,8 @@ export class ChainBuilder {
   /**
    * Register a persistent job name to dispatch if the chain fails across worker restarts.
    */
-  catchJob(jobName: string, payload?: unknown): this {
-    this.persistentCatchJob = { jobName, payload }
+  catchJob<const N extends JobName>(jobName: N, ...payload: JobPayloadArgs<JobPayload<N>>): this {
+    this.persistentCatchJob = { jobName, payload: payload[0] }
     return this
   }
 

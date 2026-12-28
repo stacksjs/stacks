@@ -11,7 +11,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { basename, isAbsolute, resolve, sep } from 'node:path'
 import { appPath, frameworkPath } from '@stacksjs/path'
 import { enqueueAfterCommit, isInTransaction } from '@stacksjs/database/runtime'
-import type { Job } from './action'
+import type { Job, JobPayloadArgs } from './action'
 import type { JobBackoffConfig } from './backoff'
 import { backoffSettings } from './backoff'
 import type { NormalizedChainInput } from './chain'
@@ -812,8 +812,8 @@ export type JobPayload<N extends JobName> = N extends keyof Jobs
 
 type PayloadOf<J> = J extends Job<infer P> ? P : unknown
 
-export function job<const N extends JobName>(name: N, payload?: JobPayload<N>): JobBuilder {
-  return new JobBuilder(name, payload)
+export function job<const N extends JobName>(name: N, ...payload: JobPayloadArgs<JobPayload<N>>): JobBuilder {
+  return new JobBuilder(name, payload[0])
 }
 
 /**
@@ -844,33 +844,33 @@ export function job<const N extends JobName>(name: N, payload?: JobPayload<N>): 
  */
 export const Jobs = {
   /** Construct a builder without dispatching — for chained option calls. */
-  make<const N extends JobName>(name: N, payload?: JobPayload<N>): JobBuilder {
-    return new JobBuilder(name, payload)
+  make<const N extends JobName>(name: N, ...payload: JobPayloadArgs<JobPayload<N>>): JobBuilder {
+    return new JobBuilder(name, payload[0])
   },
 
   /** Dispatch a job in one call. Equivalent to `job(name, payload).dispatch()`. */
-  async dispatch<const N extends JobName>(name: N, payload?: JobPayload<N>): Promise<void> {
-    await new JobBuilder(name, payload).dispatch()
+  async dispatch<const N extends JobName>(name: N, ...payload: JobPayloadArgs<JobPayload<N>>): Promise<void> {
+    await new JobBuilder(name, payload[0]).dispatch()
   },
 
   /** Dispatch only if `condition` is truthy. */
-  async dispatchIf<const N extends JobName>(condition: boolean, name: N, payload?: JobPayload<N>): Promise<void> {
-    if (condition) await new JobBuilder(name, payload).dispatch()
+  async dispatchIf<const N extends JobName>(condition: boolean, name: N, ...payload: JobPayloadArgs<JobPayload<N>>): Promise<void> {
+    if (condition) await new JobBuilder(name, payload[0]).dispatch()
   },
 
   /** Dispatch unless `condition` is truthy. */
-  async dispatchUnless<const N extends JobName>(condition: boolean, name: N, payload?: JobPayload<N>): Promise<void> {
-    if (!condition) await new JobBuilder(name, payload).dispatch()
+  async dispatchUnless<const N extends JobName>(condition: boolean, name: N, ...payload: JobPayloadArgs<JobPayload<N>>): Promise<void> {
+    if (!condition) await new JobBuilder(name, payload[0]).dispatch()
   },
 
   /** Run the job synchronously, bypassing the queue. */
-  async dispatchNow<const N extends JobName>(name: N, payload?: JobPayload<N>): Promise<void> {
-    await new JobBuilder(name, payload).dispatchNow()
+  async dispatchNow<const N extends JobName>(name: N, ...payload: JobPayloadArgs<JobPayload<N>>): Promise<void> {
+    await new JobBuilder(name, payload[0]).dispatchNow()
   },
 
   /** Schedule the job to run after `seconds` of delay. */
-  dispatchAfter<const N extends JobName>(seconds: number, name: N, payload?: JobPayload<N>): JobBuilder {
-    return new JobBuilder(name, payload).delay(seconds)
+  dispatchAfter<const N extends JobName>(seconds: number, name: N, ...payload: JobPayloadArgs<JobPayload<N>>): JobBuilder {
+    return new JobBuilder(name, payload[0]).delay(seconds)
   },
 
   /**
@@ -878,8 +878,8 @@ export const Jobs = {
    * (stacksjs/stacks#1872 Q-8). Equivalent to
    * `Jobs.make(name, payload).withIdempotencyKey(key).dispatch()`.
    */
-  async dispatchOnce<const N extends JobName>(key: string, name: N, payload?: JobPayload<N>): Promise<void> {
-    await new JobBuilder(name, payload).withIdempotencyKey(key).dispatch()
+  async dispatchOnce<const N extends JobName>(key: string, name: N, ...payload: JobPayloadArgs<JobPayload<N>>): Promise<void> {
+    await new JobBuilder(name, payload[0]).withIdempotencyKey(key).dispatch()
   },
 
   /**
@@ -890,8 +890,8 @@ export const Jobs = {
    * helper exists for callers that want the intent visible at the
    * call site for readability.
    */
-  async dispatchAfterCommit<const N extends JobName>(name: N, payload?: JobPayload<N>): Promise<void> {
-    await new JobBuilder(name, payload).afterCommit().dispatch()
+  async dispatchAfterCommit<const N extends JobName>(name: N, ...payload: JobPayloadArgs<JobPayload<N>>): Promise<void> {
+    await new JobBuilder(name, payload[0]).afterCommit().dispatch()
   },
 }
 

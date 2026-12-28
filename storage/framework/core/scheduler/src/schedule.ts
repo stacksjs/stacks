@@ -1986,7 +1986,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       try {
         if (queue !== null) {
           log.info(`Dispatching job: ${name} to queue ${queue}`)
-          const pending = queuedJob(name as never).onQueue(queue)
+          const pending = queuedJob(name as never, undefined as never).onQueue(queue)
           await (context === undefined ? pending : pending.withContext(context)).dispatch()
           return
         }

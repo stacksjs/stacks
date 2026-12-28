@@ -49,7 +49,11 @@ export interface JobConstructorOptions<T = unknown> extends JobOptions<T> {
  * nothing (`T` left as `unknown`) may still be dispatched bare, which is what
  * a job like `Inspire` does.
  */
-export type JobPayloadArgs<T> = unknown extends T ? [payload?: T] : [payload: T]
+export type JobPayloadArgs<T> = unknown extends T
+  ? [payload?: T]
+  : undefined extends T
+    ? [payload?: T]
+    : [payload: T]
 
 export class Job<T = unknown> {
   name: JobOptions['name']

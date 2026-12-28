@@ -704,12 +704,12 @@ queue exports: JOB_ENVELOPE_VERSION, Job, JobPermanentFailError, JobReleasedErro
 queue exports: QueueEvents, QueueMetrics, QueueSupervisor, QueueTester, RateLimited, RateLimitedMiddlewareImpl, Skip, SkipMiddlewareImpl, SqsError, SqsQueue
 queue exports: ThrottlesExceptions, ThrottlesExceptionsMiddlewareImpl, WithoutOverlapping, WithoutOverlappingMiddlewareImpl, WorkerTracker, Workflow
 queue exports: WorkflowCancelledError, WorkflowTimeoutError, acquireUniqueLock, advanceJobChain, aggregateWorkerMetrics, assertEnvelopeSerializable, batchable
-queue exports: cancelJob, captureContextSnapshot, captureProcessLeaseOwner, checkQueueHealth, claimDispatchKey, clearEnvelopeWarnings, clearInlineJobs
-queue exports: clearJobState, clearQueueRestartSignal, computeBalancedProcesses, configureFailedJobNotifications, createEnvelope, createHealthCheckHandler
-queue exports: createQueueSupervisor, createQueueTester, createSqsQueue, decryptEnvelopePayload, defaultQueueRestartFilePath, defineWorkflow
-queue exports: describeReservation, discoverJobs, drainMemoryQueue, emitQueueEvent, encryptEnvelopePayload, executeFailedJobs, executeJob, expectJobToFail
-queue exports: failJobChain, failedJobCutoff, fake, forgetFailedJob, getActionRunner, getActiveJobCount, getAllJobs, getBatchCallbacks, getConfiguredSqsQueue
-queue exports: getFailedJobNotifier, getFakeQueue, getGlobalMetrics, getInlineJob, getJob, getJobProgress, getMemoryQueue, getQueueEvents
+queue exports: cancelJob, captureContextSnapshot, captureProcessLeaseOwner, chainable, checkQueueHealth, claimDispatchKey, clearEnvelopeWarnings
+queue exports: clearInlineJobs, clearJobState, clearQueueRestartSignal, computeBalancedProcesses, configureFailedJobNotifications, createEnvelope
+queue exports: createHealthCheckHandler, createQueueSupervisor, createQueueTester, createSqsQueue, decryptEnvelopePayload, defaultQueueRestartFilePath
+queue exports: defineWorkflow, describeReservation, discoverJobs, drainMemoryQueue, emitQueueEvent, encryptEnvelopePayload, executeFailedJobs, executeJob
+queue exports: expectJobToFail, failJobChain, failedJobCutoff, fake, forgetFailedJob, getActionRunner, getActiveJobCount, getAllJobs, getBatchCallbacks
+queue exports: getConfiguredSqsQueue, getFailedJobNotifier, getFakeQueue, getGlobalMetrics, getInlineJob, getJob, getJobProgress, getMemoryQueue, getQueueEvents
 queue exports: getQueueRestartTimestamp, getRedisQueue, getRegisteredJobs, getReservationTtlSec, getScheduledJobs, getSchedulerStatus, getWorkerTracker
 queue exports: hasDispatchedKey, hasQueueEventListeners, hashPayload, heartbeat, isBatchCancelled, isCircuitOpen, isFaked, isJobCancelled, isMissingTable
 queue exports: isQuarantined, isQueueHealthy, isSchedulerRunning, isWorkerRunning, job, jobBatch, jobChain, jobRegistry, listCircuitState, listDeadLetterJobs

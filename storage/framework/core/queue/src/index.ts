@@ -60,6 +60,7 @@ export type { DispatchResult, JobDispatchOptions, RunJobOptions } from './job'
 export {
   advanceJobChain,
   Bus,
+  chainable,
   ChainBuilder,
   failJobChain,
   jobChain,

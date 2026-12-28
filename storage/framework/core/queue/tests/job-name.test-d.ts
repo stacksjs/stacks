@@ -13,7 +13,9 @@
  */
 
 import type { EmailMessage } from '@stacksjs/types'
-import { Bus } from '../src/chain'
+import { Batch } from '../src/batch'
+import { Bus, chainable } from '../src/chain'
+import { Job } from '../src/action'
 import { onQueueEvent } from '../src/events'
 import { job, Jobs } from '../src/job'
 
@@ -24,11 +26,26 @@ export const suffixless = (): void => {
   job('SendEmail', { message })
   job('SendEmailJob', { message })
   void Jobs.dispatch('SendEmail', { message })
+  void Jobs.make('SendEmail', { message })
+  void Jobs.dispatchIf(true, 'SendEmail', { message })
+  void Jobs.dispatchUnless(false, 'SendEmail', { message })
+  void Jobs.dispatchNow('SendEmail', { message })
+  void Jobs.dispatchAfter(60, 'SendEmail', { message })
+  void Jobs.dispatchOnce('dedup-1', 'SendEmail', { message })
+  void Jobs.dispatchAfterCommit('SendEmail', { message })
 }
 
 export const suffixlessPayloadIsChecked = (): void => {
   // @ts-expect-error - 'mesage' is not a member of SendEmailJob's payload.
   job('SendEmail', { mesage: message })
+  // @ts-expect-error - SendEmailJob declares a required payload, so omitting it is rejected.
+  job('SendEmail')
+  // @ts-expect-error - Jobs.dispatch enforces the same required payload.
+  void Jobs.dispatch('SendEmail')
+  // @ts-expect-error - Jobs.make enforces the same required payload.
+  Jobs.make('SendEmail')
+  // @ts-expect-error - Jobs.dispatchAfter enforces the same required payload.
+  Jobs.dispatchAfter(30, 'SendEmail')
 }
 
 export const stillRejectsUnknownNames = (): void => {
@@ -39,16 +56,55 @@ export const stillRejectsUnknownNames = (): void => {
 }
 
 export const chainAndEvents = (): void => {
+  const typedStep = new Job({
+    name: 'TypedStep',
+    async handle(payload: { id: number }) {
+      return payload.id
+    },
+  })
+  const optionalStep = new Job({
+    name: 'OptionalStep',
+    async handle(payload?: { dryRun?: boolean }) {
+      return payload?.dryRun
+    },
+  })
+
   Bus.chain([
     'SendEmail',
     { job: 'SendEmail', payload: { message } },
-  ])
+    chainable(typedStep, { id: 42 }),
+    chainable(typedStep, { id: 42 }, { queue: 'high' }),
+    chainable(optionalStep),
+    chainable(optionalStep, { dryRun: true }),
+  ]).catchJob('SendEmail', { message })
 
   // @ts-expect-error - unknown job name rejected in Bus.chain
   Bus.chain(['SendEmial'])
 
   // @ts-expect-error - wrong payload shape for SendEmail in Bus.chain
   Bus.chain([{ job: 'SendEmail', payload: { mesage: message } }])
+
+  // @ts-expect-error - omitting required payload on named chain step is rejected
+  Bus.chain([{ job: 'SendEmail' }])
+
+  // @ts-expect-error - wrong payload shape rejected by chainable()
+  chainable(typedStep, { id: 'wrong' })
+
+  // @ts-expect-error - missing required payload rejected by chainable()
+  chainable(typedStep)
+
+  // @ts-expect-error - catchJob rejects unknown job names
+  Bus.chain([]).catchJob('SendEmial')
+
+  // @ts-expect-error - catchJob enforces required payload for registered jobs
+  Bus.chain([]).catchJob('SendEmail')
+
+  // @ts-expect-error - catchJob checks payload shape for registered jobs
+  Bus.chain([]).catchJob('SendEmail', { mesage: message })
+
+  Batch.create([]).thenHandler({ kind: 'job', name: 'SendEmail', payload: { message } })
+  // @ts-expect-error - persistent batch job handler enforces required payload
+  Batch.create([]).thenHandler({ kind: 'job', name: 'SendEmail' })
 
   onQueueEvent('job:failed', (payload) => {
     const err: Error | undefined = payload.error
