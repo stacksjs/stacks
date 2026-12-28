@@ -1,0 +1,20 @@
+<script server>
+import { dashboardBrand } from '@stacksjs/defaults/resources/functions/dashboard/brand'
+
+/** The app's own mark on the signed-out pages. It stands in for the card's, which is hidden. */
+export const custom = dashboardBrand().custom
+</script>
+
+@if(custom)
+<header data-dashboard-guest-brand><DashboardBrand /></header>
+<style>
+[data-dashboard-guest-brand] {
+  position: absolute;
+  inset-inline: 0;
+  top: clamp(1.5rem, 7vh, 4.5rem);
+}
+main:has([data-dashboard-guest-brand]) [data-auth-mark] {
+  display: none;
+}
+</style>
+@endif
