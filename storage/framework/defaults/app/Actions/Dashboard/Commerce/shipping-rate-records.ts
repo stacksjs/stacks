@@ -43,7 +43,7 @@ function numericIdentifier(input: unknown, source: string, field = 'id'): number
   return id
 }
 
-export function indexShippingRateMethods(records: any[]): Map<number, ShippingRateMethod> {
+export function indexShippingRateMethods(records: readonly unknown[]): Map<number, ShippingRateMethod> {
   const result = new Map<number, ShippingRateMethod>()
   for (const record of records) {
     const id = numericIdentifier(commerceValue(record, 'id'), 'ShippingMethod')
@@ -59,7 +59,7 @@ export function indexShippingRateMethods(records: any[]): Map<number, ShippingRa
   return result
 }
 
-export function indexShippingRateZones(records: any[]): Map<number, ShippingRateZone> {
+export function indexShippingRateZones(records: readonly unknown[]): Map<number, ShippingRateZone> {
   const result = new Map<number, ShippingRateZone>()
   for (const record of records) {
     const id = numericIdentifier(commerceValue(record, 'id'), 'ShippingZone')
@@ -81,7 +81,7 @@ export function indexShippingRateZones(records: any[]): Map<number, ShippingRate
 }
 
 export function normalizeShippingRateRecord(
-  record: any,
+  record: unknown,
   methods: ReadonlyMap<number, ShippingRateMethod>,
   zones: ReadonlyMap<number, ShippingRateZone>,
 ): ShippingRateRecord {

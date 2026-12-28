@@ -49,7 +49,7 @@ export interface CouponSummary {
 }
 
 export function normalizeCouponRecord(
-  record: any,
+  record: unknown,
   productIds = new Set<string>(),
 ): CouponRecord {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'Coupon')

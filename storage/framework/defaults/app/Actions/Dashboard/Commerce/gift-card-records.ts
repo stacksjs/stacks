@@ -40,7 +40,7 @@ export interface GiftCardSummary {
 }
 
 export function normalizeGiftCardRecord(
-  record: any,
+  record: unknown,
   customerIds = new Set<string>(),
 ): GiftCardRecord {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'GiftCard')

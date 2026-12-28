@@ -51,7 +51,7 @@ function optionalNumericIdentifier(input: unknown, source: string, field: string
   return value ? numericIdentifier(value, source, field) : null
 }
 
-export function normalizeLicenseKeyCustomer(record: any): LicenseKeyRelatedSummary {
+export function normalizeLicenseKeyCustomer(record: unknown): LicenseKeyRelatedSummary {
   const id = numericIdentifier(commerceValue(record, 'id'), 'Customer')
   const source = `Customer ${id}`
   return {
@@ -61,7 +61,7 @@ export function normalizeLicenseKeyCustomer(record: any): LicenseKeyRelatedSumma
   }
 }
 
-export function normalizeLicenseKeyProduct(record: any): LicenseKeyRelatedSummary {
+export function normalizeLicenseKeyProduct(record: unknown): LicenseKeyRelatedSummary {
   const id = numericIdentifier(commerceValue(record, 'id'), 'Product')
   return {
     id,
@@ -69,7 +69,7 @@ export function normalizeLicenseKeyProduct(record: any): LicenseKeyRelatedSummar
   }
 }
 
-export function normalizeLicenseKeyOrder(record: any): LicenseKeyRelatedSummary {
+export function normalizeLicenseKeyOrder(record: unknown): LicenseKeyRelatedSummary {
   const id = numericIdentifier(commerceValue(record, 'id'), 'Order')
   return {
     id,
@@ -79,7 +79,7 @@ export function normalizeLicenseKeyOrder(record: any): LicenseKeyRelatedSummary 
 }
 
 export function normalizeLicenseKeyRecord(
-  record: any,
+  record: unknown,
   customers: ReadonlyMap<number, LicenseKeyRelatedSummary>,
   products: ReadonlyMap<number, LicenseKeyRelatedSummary>,
   orders: ReadonlyMap<number, LicenseKeyRelatedSummary>,

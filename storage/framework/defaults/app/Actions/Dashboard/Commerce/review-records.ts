@@ -45,7 +45,7 @@ export interface ReviewProductOption {
 }
 
 export function normalizeReviewRecord(
-  review: any,
+  review: unknown,
   products: Map<string, { name: string }>,
   customers: Map<string, { name: string, email: string }>,
 ): ReviewRecord {
@@ -113,7 +113,7 @@ export function normalizeReviewRecord(
   }
 }
 
-export function normalizeReviewProductOption(product: any): ReviewProductOption {
+export function normalizeReviewProductOption(product: unknown): ReviewProductOption {
   const id = commerceIdentifier(commerceValue(product, 'id', 'uuid'), 'Product')
   return {
     id,
@@ -121,7 +121,7 @@ export function normalizeReviewProductOption(product: any): ReviewProductOption 
   }
 }
 
-export function normalizeReviewCustomerContext(customer: any): {
+export function normalizeReviewCustomerContext(customer: unknown): {
   id: string
   context: { name: string, email: string }
 } {

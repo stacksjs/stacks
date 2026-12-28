@@ -95,10 +95,10 @@ export interface DeliveryCourierCounts {
  * the database (readDeliveryOverview), and otherwise `courierRows` are counted.
  */
 export function buildDeliveryOverview(
-  methodRows: any[],
-  routeRows: any[],
-  zoneRows: any[],
-  courierRows: any[],
+  methodRows: readonly unknown[],
+  routeRows: readonly unknown[],
+  zoneRows: readonly unknown[],
+  courierRows: readonly unknown[],
   currency = 'USD',
   now = new Date(),
   courierCounts?: DeliveryCourierCounts,

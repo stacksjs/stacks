@@ -29,7 +29,7 @@ export interface ProductUnitSummary {
 }
 
 export function normalizeProductUnitRecord(
-  record: any,
+  record: unknown,
   products = new Map<string, string>(),
 ): ProductUnitRecord {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'ProductUnit')

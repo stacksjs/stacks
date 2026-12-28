@@ -38,7 +38,7 @@ function numericIdentifier(input: unknown, source: string, field = 'id'): number
 }
 
 export function groupShippingMethodZones(
-  records: any[],
+  records: readonly unknown[],
   methodIds: ReadonlySet<number>,
 ): Map<number, ShippingZoneSummary[]> {
   const result = new Map<number, ShippingZoneSummary[]>()
@@ -67,7 +67,7 @@ export function groupShippingMethodZones(
 }
 
 export function normalizeShippingMethodRecord(
-  record: any,
+  record: unknown,
   zonesByMethodId: ReadonlyMap<number, ShippingZoneSummary[]>,
 ): ShippingMethodRecord {
   const id = numericIdentifier(commerceValue(record, 'id'), 'ShippingMethod')
@@ -94,7 +94,7 @@ export function normalizeShippingMethodRecord(
   }
 }
 
-export function shippingMethodIds(records: any[]): Set<number> {
+export function shippingMethodIds(records: readonly unknown[]): Set<number> {
   const result = new Set<number>()
   for (const record of records) {
     const id = numericIdentifier(commerceValue(record, 'id'), 'ShippingMethod')

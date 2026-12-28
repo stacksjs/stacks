@@ -33,7 +33,7 @@ export function parseVariantOptions(input: unknown): string[] {
 }
 
 export function normalizeProductVariantRecord(
-  record: any,
+  record: unknown,
   productNames = new Map<string, string>(),
 ): ProductVariantRecord {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'ProductVariant')

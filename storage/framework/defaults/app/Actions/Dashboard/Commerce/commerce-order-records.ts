@@ -53,7 +53,7 @@ export interface OrderCustomerContext {
 }
 
 export function normalizeCommerceOrderRecord(
-  order: any,
+  order: unknown,
   customers: Map<string, OrderCustomerContext>,
   itemCounts: Map<string, number>,
   couponIds = new Set<string>(),
@@ -148,7 +148,7 @@ export function normalizeCommerceOrderRecord(
   }
 }
 
-export function normalizeOrderCustomerOption(customer: any): OrderCustomerOption {
+export function normalizeOrderCustomerOption(customer: unknown): OrderCustomerOption {
   const id = commerceIdentifier(commerceValue(customer, 'id', 'uuid'), 'Customer')
   const source = `Customer ${id}`
   return {
@@ -157,7 +157,7 @@ export function normalizeOrderCustomerOption(customer: any): OrderCustomerOption
   }
 }
 
-export function normalizeOrderCustomerContext(customer: any): { id: string, context: OrderCustomerContext } {
+export function normalizeOrderCustomerContext(customer: unknown): { id: string, context: OrderCustomerContext } {
   const id = commerceIdentifier(commerceValue(customer, 'id', 'uuid'), 'Customer')
   const source = `Customer ${id}`
   return {
@@ -169,12 +169,12 @@ export function normalizeOrderCustomerContext(customer: any): { id: string, cont
   }
 }
 
-export function normalizeOrderCouponId(coupon: any): string {
+export function normalizeOrderCouponId(coupon: unknown): string {
   return commerceIdentifier(commerceValue(coupon, 'id', 'uuid'), 'Coupon')
 }
 
 export function addOrderItemQuantity(
-  item: any,
+  item: unknown,
   orderIds: Set<string>,
   itemCounts: Map<string, number>,
 ): void {

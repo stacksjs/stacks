@@ -61,7 +61,7 @@ export interface ProductWaitlistWritePayload {
  * one for a customer outside `customerIds`.
  */
 export function normalizeProductWaitlistRecord(
-  record: any,
+  record: unknown,
   products?: Map<string, string>,
   customerIds?: Set<string>,
 ): ProductWaitlistRecord {

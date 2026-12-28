@@ -20,10 +20,11 @@ export default new Action({
       const rates = await ShippingRate.orderBy('weight_from', 'asc').limit(1000).get()
       const methodIds = [...new Set(rates.map(rate => rate.get('shipping_method_id')).filter(Boolean))]
       const zoneIds = [...new Set(rates.map(rate => rate.get('shipping_zone_id')).filter(Boolean))]
-      const loadChunked = async (Model: any, ids: unknown[]) => {
-        const out = []
-        for (let i = 0; i < ids.length; i += 500)
-          out.push(...await Model.whereIn('id', ids.slice(i, i + 500)).get())
+      const loadChunked = async <T>(Model: { whereIn: (col: 'id', ids: number[]) => { get: () => Promise<T[]> | T[] } }, ids: unknown[]): Promise<T[]> => {
+        const numericIds = ids.map(Number).filter(Number.isFinite)
+        const out: T[] = []
+        for (let i = 0; i < numericIds.length; i += 500)
+          out.push(...await Model.whereIn('id', numericIds.slice(i, i + 500)).get())
         return out
       }
       const [methods, zones] = await Promise.all([

@@ -137,9 +137,12 @@ export function productWritePayload(form: ProductFormFields, currency: string): 
   }
 }
 
-function value(record: any, ...keys: string[]): unknown {
+function value(record: unknown, ...keys: string[]): unknown {
+  if (!record || typeof record !== 'object')
+    return undefined
+  const rec = record as Record<string, unknown> & { get?: (key: string) => unknown }
   for (const key of keys) {
-    const result = typeof record?.get === 'function' ? record.get(key) : record?.[key]
+    const result = typeof rec.get === 'function' ? rec.get(key) : rec[key]
     if (result !== null && result !== undefined)
       return result
   }
@@ -249,7 +252,7 @@ function stringRecord(input: unknown, source: string, field: string): Record<str
   return Object.fromEntries(entries.map(([key, result]) => [key, result === null ? '' : String(result)]))
 }
 
-export function commerceRecordIdentifier(record: any, source: string, ...keys: string[]): string {
+export function commerceRecordIdentifier(record: unknown, source: string, ...keys: string[]): string {
   return identifier(value(record, ...(keys.length ? keys : ['id'])), source, keys[0] || 'id')
 }
 
@@ -260,7 +263,7 @@ export function normalizeCommerceCurrency(input: unknown): string {
   return currency
 }
 
-export function countProductRelations(records: any[]): Map<string, number> {
+export function countProductRelations(records: readonly unknown[]): Map<string, number> {
   const counts = new Map<string, number>()
   for (const [index, record] of records.entries()) {
     const productId = identifier(value(record, 'product_id', 'productId'), `Product relation ${index + 1}`, 'product_id')
@@ -270,7 +273,7 @@ export function countProductRelations(records: any[]): Map<string, number> {
 }
 
 export function normalizeCommerceProductRecord(
-  product: any,
+  product: unknown,
   categories: Map<string, string>,
   manufacturers: Map<string, string>,
   variantCounts: Map<string, number>,
@@ -318,17 +321,17 @@ export function normalizeCommerceProductRecord(
   }
 }
 
-export function normalizeProductOption(record: any): ProductOption {
+export function normalizeProductOption(record: unknown): ProductOption {
   const id = identifier(value(record, 'id'), 'Category')
   return { id, label: requiredText(value(record, 'name'), `Category ${id}`, 'name') }
 }
 
-export function normalizeManufacturerOption(record: any): ProductOption {
+export function normalizeManufacturerOption(record: unknown): ProductOption {
   const id = identifier(value(record, 'id'), 'Manufacturer')
   return { id, label: requiredText(value(record, 'manufacturer'), `Manufacturer ${id}`, 'manufacturer') }
 }
 
-export function normalizeProductVariantDetail(record: any): ProductVariantDetail {
+export function normalizeProductVariantDetail(record: unknown): ProductVariantDetail {
   const id = identifier(value(record, 'id'), 'ProductVariant')
   const source = `ProductVariant ${id}`
   return {
@@ -341,7 +344,7 @@ export function normalizeProductVariantDetail(record: any): ProductVariantDetail
   }
 }
 
-export function normalizeProductUnitDetail(record: any): ProductUnitDetail {
+export function normalizeProductUnitDetail(record: unknown): ProductUnitDetail {
   const id = identifier(value(record, 'id'), 'ProductUnit')
   const source = `ProductUnit ${id}`
   return {
@@ -369,7 +372,7 @@ export function summarizeCommerceProducts(records: CommerceProductRecord[]): Com
   }
 }
 
-export function summarizeProductReviews(records: any[]): ProductReviewSummary {
+export function summarizeProductReviews(records: readonly unknown[]): ProductReviewSummary {
   // A review can be words without stars; it counts toward the total, not the
   // average.
   const ratings = records.flatMap((record, index) => {

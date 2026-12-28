@@ -16,9 +16,12 @@ import {
 import { readPosProducts, readPosTaxRate } from './commerce-pos-catalog'
 import { normalizeCommerceCurrency } from './commerce-product-records'
 
-function field(record: any, ...names: string[]): unknown {
+function field(record: unknown, ...names: string[]): unknown {
+  if (!record || typeof record !== 'object')
+    return undefined
+  const rec = record as Record<string, unknown> & { get?: (name: string) => unknown }
   for (const name of names) {
-    const value = typeof record?.get === 'function' ? record.get(name) : record?.[name]
+    const value = typeof rec.get === 'function' ? rec.get(name) : rec[name]
     if (value !== null && value !== undefined)
       return value
   }
@@ -89,7 +92,7 @@ function receiptTimestamp(input: unknown, source: string, fieldName: string): st
   return date.toISOString()
 }
 
-async function existingReceipt(order: any) {
+async function existingReceipt(order: unknown) {
   const orderId = receiptId(field(order, 'id'), 'Order')
   const source = `Order ${orderId}`
   const itemRows = await OrderItem.where('order_id', orderId).get()
@@ -292,7 +295,7 @@ export default new Action({
           tip_amount: 0,
           order_type: orderType,
           special_instructions: specialInstructions || null,
-        } as any,
+        } as never,
         items: sale.lines.map(line => ({
           productId: line.productId,
           quantity: line.quantity,
@@ -309,7 +312,7 @@ export default new Action({
           transaction_id: transactionId,
           payment_provider: 'pos',
           notes: specialInstructions || null,
-        } as any,
+        } as never,
         inventory: sale.lines.map(line => ({ id: line.productId, delta: -line.quantity })),
       })
     }
@@ -333,7 +336,7 @@ export default new Action({
       return response.json({ message }, status)
     }
 
-    const order = result.order as any
+    const order: unknown = result.order
     let persistedOrderId: number
     let persistedCreatedAt: string
     try {

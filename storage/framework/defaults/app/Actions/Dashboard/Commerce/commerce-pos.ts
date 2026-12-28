@@ -67,9 +67,12 @@ function roundedTax(subtotal: number, rate: number): number {
   return Number((numerator + denominator / 2n) / denominator)
 }
 
-function value(record: any, ...keys: string[]): unknown {
+function value(record: unknown, ...keys: string[]): unknown {
+  if (!record || typeof record !== 'object')
+    return undefined
+  const rec = record as Record<string, unknown> & { get?: (key: string) => unknown }
   for (const key of keys) {
-    const result = typeof record?.get === 'function' ? record.get(key) : record?.[key]
+    const result = typeof rec.get === 'function' ? rec.get(key) : rec[key]
     if (result !== null && result !== undefined)
       return result
   }
@@ -235,7 +238,7 @@ export function calculateCommercePosSale(
   }
 }
 
-export function selectCommercePosTaxRate(records: any[]): number {
+export function selectCommercePosTaxRate(records: readonly unknown[]): number {
   const normalized = records.map((record) => {
     const id = identifier(value(record, 'id'), 'TaxRate')
     const source = `TaxRate ${id}`

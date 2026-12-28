@@ -40,7 +40,7 @@ function numericIdentifier(input: unknown, source: string, field = 'id'): number
   return id
 }
 
-export function indexDeliveryRouteCouriers(records: any[]): Map<number, DeliveryRouteCourier> {
+export function indexDeliveryRouteCouriers(records: readonly unknown[]): Map<number, DeliveryRouteCourier> {
   const result = new Map<number, DeliveryRouteCourier>()
   for (const record of records) {
     const id = numericIdentifier(commerceValue(record, 'id'), 'Courier')
@@ -62,7 +62,7 @@ export function indexDeliveryRouteCouriers(records: any[]): Map<number, Delivery
 }
 
 export function normalizeDeliveryRouteRecord(
-  record: any,
+  record: unknown,
   couriers: ReadonlyMap<number, DeliveryRouteCourier>,
 ): DeliveryRouteRecord {
   const id = numericIdentifier(commerceValue(record, 'id'), 'DeliveryRoute')

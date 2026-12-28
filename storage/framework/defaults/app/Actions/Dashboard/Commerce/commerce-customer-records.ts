@@ -34,7 +34,7 @@ export interface CommerceCustomerSummary {
   averageSpent: number
 }
 
-export function normalizeCommerceCustomerRecord(record: any): CommerceCustomerRecord {
+export function normalizeCommerceCustomerRecord(record: unknown): CommerceCustomerRecord {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'Customer')
   const source = `Customer ${id}`
   return {

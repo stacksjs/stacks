@@ -26,7 +26,7 @@ export interface ManufacturerSummary {
 }
 
 export function normalizeManufacturerRecord(
-  record: any,
+  record: unknown,
   productCounts = new Map<string, number>(),
 ): ManufacturerRecord {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'Manufacturer')

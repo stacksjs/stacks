@@ -80,7 +80,7 @@ export function restaurantWaitlistDateTimeLocal(value: string): string {
 }
 
 export function normalizeRestaurantWaitlistRecord(
-  record: any,
+  record: unknown,
   customerIds?: Set<string>,
 ): RestaurantWaitlistRecord {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'WaitlistRestaurant')

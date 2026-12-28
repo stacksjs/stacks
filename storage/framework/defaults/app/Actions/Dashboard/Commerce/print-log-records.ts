@@ -42,7 +42,7 @@ export function printLogTimestamp(input: unknown): number {
 }
 
 export function normalizePrintLogRecord(
-  record: any,
+  record: unknown,
   printDeviceIds = new Set<string>(),
 ): PrintLogRecord {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'Receipt')

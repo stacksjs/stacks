@@ -4,9 +4,12 @@ export interface CommerceNumberOptions {
   integer?: boolean
 }
 
-export function commerceValue(record: any, ...keys: string[]): unknown {
+export function commerceValue(record: unknown, ...keys: string[]): unknown {
+  if (!record || typeof record !== 'object')
+    return undefined
+  const rec = record as Record<string, unknown> & { get?: (key: string) => unknown }
   for (const key of keys) {
-    const result = typeof record?.get === 'function' ? record.get(key) : record?.[key]
+    const result = typeof rec.get === 'function' ? rec.get(key) : rec[key]
     if (result !== null && result !== undefined)
       return result
   }

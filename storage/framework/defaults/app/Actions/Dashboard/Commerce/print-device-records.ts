@@ -35,7 +35,7 @@ function printDeviceTimestamp(input: unknown, source: string): number {
   return new Date(commerceTimestamp(input, source, 'last_ping')).getTime()
 }
 
-export function normalizePrintDeviceRecord(record: any): PrintDeviceRecord {
+export function normalizePrintDeviceRecord(record: unknown): PrintDeviceRecord {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'PrintDevice')
   const source = `PrintDevice ${id}`
   return {

@@ -27,7 +27,7 @@ export interface CommerceCategorySummary {
   children: number
 }
 
-export function normalizeCommerceCategoryRecord(record: any): CommerceCategoryRecord {
+export function normalizeCommerceCategoryRecord(record: unknown): CommerceCategoryRecord {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'Category')
   const source = `Category ${id}`
   const parentValue = commerceValue(record, 'parent_category_id', 'parentCategoryId')

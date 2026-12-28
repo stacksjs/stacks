@@ -34,7 +34,7 @@ export interface TaxRateSummary {
   defaultConflicts: number
 }
 
-export function normalizeTaxRateRecord(record: any): TaxRateRecord {
+export function normalizeTaxRateRecord(record: unknown): TaxRateRecord {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'TaxRate')
   const source = `TaxRate ${id}`
   return {

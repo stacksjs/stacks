@@ -89,7 +89,7 @@ interface Bucket {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-export function normalizeCommerceDashboardOrder(record: any): CommerceDashboardOrderRow {
+export function normalizeCommerceDashboardOrder(record: unknown): CommerceDashboardOrderRow {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'Order')
   const source = `Order ${id}`
   return {
@@ -111,7 +111,7 @@ export function normalizeCommerceDashboardOrder(record: any): CommerceDashboardO
   }
 }
 
-export function normalizeCommerceDashboardOrderItem(record: any): CommerceDashboardOrderItemRow {
+export function normalizeCommerceDashboardOrderItem(record: unknown): CommerceDashboardOrderItemRow {
   const id = commerceIdentifier(commerceValue(record, 'id'), 'OrderItem')
   const source = `OrderItem ${id}`
   return {
@@ -133,7 +133,7 @@ export function normalizeCommerceDashboardOrderItem(record: any): CommerceDashbo
   }
 }
 
-export function normalizeCommerceDashboardProduct(record: any): CommerceDashboardProductRow {
+export function normalizeCommerceDashboardProduct(record: unknown): CommerceDashboardProductRow {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'Product')
   return {
     id,
@@ -141,7 +141,7 @@ export function normalizeCommerceDashboardProduct(record: any): CommerceDashboar
   }
 }
 
-export function normalizeCommerceDashboardCustomer(record: any): CommerceDashboardCustomerRow {
+export function normalizeCommerceDashboardCustomer(record: unknown): CommerceDashboardCustomerRow {
   const id = commerceIdentifier(commerceValue(record, 'id', 'uuid'), 'Customer')
   return {
     id,

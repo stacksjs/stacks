@@ -27,7 +27,7 @@ export interface DigitalDeliveryRecord {
   uuid: string
 }
 
-export function normalizeDigitalDeliveryRecord(record: any): DigitalDeliveryRecord {
+export function normalizeDigitalDeliveryRecord(record: unknown): DigitalDeliveryRecord {
   const id = commerceNumber(commerceValue(record, 'id'), 'DigitalDelivery', 'id', {
     integer: true,
     min: 1,

@@ -245,7 +245,7 @@ export type UpsellSaveResult =
   | { ok: false, status: 404 | 409 | 422, message: string, errors?: Record<string, string> }
 
 /** Create (id null) or change an offer, checking every product it names exists. */
-export async function saveUpsellOffer(id: number | null, payload: UpsellWritePayload, run: any = db, dialect: QueryBuilderDialect = getDatabaseDialect()): Promise<UpsellSaveResult> {
+export async function saveUpsellOffer(id: number | null, payload: UpsellWritePayload, run: typeof db = db, dialect: QueryBuilderDialect = getDatabaseDialect()): Promise<UpsellSaveResult> {
   const checked = upsellWriteData(payload)
   if (!checked.ok)
     return { ok: false, status: 422, message: 'The offer could not be saved.', errors: checked.errors }
@@ -285,15 +285,16 @@ export async function saveUpsellOffer(id: number | null, payload: UpsellWritePay
  * responses are the record of what was added to them, so the offer is
  * switched off instead and the refusal says so.
  */
-export async function deleteUpsellOffer(id: number, run: any = db): Promise<{ ok: true } | { ok: false, status: 404 | 409, message: string }> {
-  const exec = async (tx: any): Promise<{ ok: true } | { ok: false, status: 404 | 409, message: string }> => {
+export async function deleteUpsellOffer(id: number, run: typeof db = db): Promise<{ ok: true } | { ok: false, status: 404 | 409, message: string }> {
+  const exec = async (tx: typeof db): Promise<{ ok: true } | { ok: false, status: 404 | 409, message: string }> => {
     const answered = await tx.selectFrom('post_purchase_offer_responses').where('post_purchase_offer_id', '=', id).select(['id']).limit(1).executeTakeFirst()
     if (answered)
       return { ok: false, status: 409, message: 'Orders have already responded to this offer, and those records are kept. Switch it off instead.' }
     const result = await tx.deleteFrom('post_purchase_offers').where('id', '=', id).executeTakeFirst()
     return mutationCount(result) > 0 ? { ok: true } : { ok: false, status: 404, message: `Offer ${id} does not exist.` }
   }
-  if (typeof run?.transaction === 'function')
-    return run.transaction().execute((tx: any) => exec(tx))
+  const txHost = run as unknown as { transaction?: () => { execute: <T>(fn: (tx: typeof db) => Promise<T>) => Promise<T> } }
+  if (typeof txHost?.transaction === 'function')
+    return txHost.transaction().execute(tx => exec(tx))
   return exec(run)
 }
