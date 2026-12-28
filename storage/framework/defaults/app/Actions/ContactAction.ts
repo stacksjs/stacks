@@ -43,7 +43,7 @@ export default new Action({
     const fromAddress = config.email.from?.address || 'hello@stacksjs.com'
     // The team inbox: prefer a configured `support` address, fall
     // back to the same `from` address (safe — real apps will set both).
-    const toAddress = (config.email as any)?.support?.address || fromAddress
+    const toAddress = (config.email as { support?: { address?: string } } | undefined)?.support?.address || fromAddress
 
     // Plain-text body so it lands cleanly in any inbox client. Reply-To
     // is the visitor's address so a reply goes straight back to them

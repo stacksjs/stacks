@@ -18,17 +18,17 @@ export default new Action({
 
     try {
       const { db } = await import('@stacksjs/database/runtime')
-      const dbAny = db as any
       const now = Math.floor(Date.now() / 1000)
 
-      const retried = await dbAny.transaction(async (trx: any) => {
-        const failed = await trx.selectFrom('failed_jobs').selectAll().where('id', '=', rawId).executeTakeFirst()
+      const retried = await db.transaction(async (rawTrx) => {
+        const trx = rawTrx as unknown as typeof db
+        const failed = await trx.selectFrom('failed_jobs').selectAll().where('id', '=', Number(rawId)).executeTakeFirst()
         if (!failed)
           return false
 
         // Delete first (or atomically inside the transaction) so concurrent
         // retry clicks cannot duplicate the failed job into `jobs`.
-        const deleted = await trx.deleteFrom('failed_jobs').where('id', '=', rawId).executeTakeFirst()
+        const deleted = await trx.deleteFrom('failed_jobs').where('id', '=', Number(rawId)).executeTakeFirst() as { numDeletedRows?: number | bigint, changes?: number } | undefined
         const deletedCount = Number(deleted?.numDeletedRows ?? deleted?.changes ?? 1)
         if (deletedCount === 0)
           return false

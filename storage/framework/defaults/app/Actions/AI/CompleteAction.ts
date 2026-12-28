@@ -37,7 +37,7 @@ export default new Action({
     const result = await handleCompleteRequest({
       body,
       config: aiConfig,
-      authenticate: () => resolveAuthenticatedUser(request as any),
+      authenticate: () => resolveAuthenticatedUser(request as unknown as Parameters<typeof resolveAuthenticatedUser>[0]),
       limit: userId => rateLimit('ai-complete', COMPLETE_RATE_PER_MINUTE, { identity: `user:${userId}` }).per('minute'),
       available: cfg => completionStatus(cfg).available,
       complete: input => complete(input, { config: aiConfig }),

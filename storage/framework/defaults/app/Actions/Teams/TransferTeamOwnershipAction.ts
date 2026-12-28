@@ -61,8 +61,8 @@ export default new Action({
       result = await db.transaction(async (rawTrx) => {
         const trx = rawTrx as unknown as typeof db
         const [requester, target] = await Promise.all([
-          (trx as any).selectFrom('team_members').where('team_id', '=', teamId).where('user_id', '=', requesterId).where('status', '=', 'active').select(['id', 'role']).executeTakeFirst(),
-          (trx as any).selectFrom('team_members').where('team_id', '=', teamId).where('user_id', '=', targetUserId).where('status', '=', 'active').select(['id', 'role']).executeTakeFirst(),
+          trx.selectFrom('team_members').where('team_id', '=', teamId).where('user_id', '=', requesterId).where('status', '=', 'active').select(['id', 'role']).executeTakeFirst(),
+          trx.selectFrom('team_members').where('team_id', '=', teamId).where('user_id', '=', targetUserId).where('status', '=', 'active').select(['id', 'role']).executeTakeFirst(),
         ])
         if (requester?.role !== TEAM_OWNER_ROLE)
           return response.json({ message: 'Only the team owner can transfer it.' }, 403)
@@ -78,14 +78,14 @@ export default new Action({
           return response.json({ message: 'Choose a member with a configured non-owner role.' }, 422)
 
         const now = sqlTimestamp()
-        const promoted = await (trx as any)
+        const promoted = await trx
           .updateTable('team_members')
           .set({ role: TEAM_OWNER_ROLE, updated_at: now })
           .where('id', '=', Number(target.id))
           .where('status', '=', 'active')
           .where('role', '=', String(target.role))
           .executeTakeFirst()
-        const demoted = await (trx as any)
+        const demoted = await trx
           .updateTable('team_members')
           .set({ role: previousOwnerRole, updated_at: now })
           .where('id', '=', Number(requester.id))

@@ -39,7 +39,7 @@ export async function resolveTeamEventActorId(request: RequestInstance<object>):
     raw = undefined
   }
   if (raw === undefined || raw === null)
-    raw = (request as any)?._authenticatedUser?.id
+    raw = (request as { _authenticatedUser?: { id?: unknown } } | null | undefined)?._authenticatedUser?.id
   if (raw === undefined || raw === null)
     return null
   const id = Number(raw)

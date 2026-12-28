@@ -16,14 +16,14 @@ export default new Action({
     stacktrace: { rule: schema.string().max(50_000) },
     file: { rule: schema.string().max(1000) },
   },
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = Number(request.getParam('id'))
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.json({ error: 'Invalid log ID' }, 400)
 
     const model = await Log.findOrFail(id)
     const data = request.only(['timestamp', 'type', 'source', 'message', 'project', 'stacktrace', 'file'])
-    const result = await model?.update(data as any)
+    const result = await model?.update(data)
 
     return response.json(result)
   },

@@ -38,13 +38,23 @@ function safeEquals(a: string, b: string): boolean {
   return timingSafeEqual(bufA, bufB)
 }
 
-function readHeader(request: any, name: string): string | null {
+interface WebhookRequestLike {
+  header?: (name: string) => string | null | undefined
+  headers?: Headers
+  _rawBody?: string
+  body?: unknown
+  text?: () => Promise<string>
+  json?: () => Promise<unknown>
+  all?: () => unknown
+}
+
+function readHeader(request: WebhookRequestLike | null | undefined, name: string): string | null {
   const value = (typeof request?.header === 'function' && request.header(name))
     || request?.headers?.get?.(name)
   return typeof value === 'string' ? value : null
 }
 
-async function readRawAndParsedBody(request: any): Promise<{ rawBody: string, payload: unknown }> {
+async function readRawAndParsedBody(request: WebhookRequestLike | null | undefined): Promise<{ rawBody: string, payload: unknown }> {
   if (typeof request?._rawBody === 'string') {
     const rawBody = request._rawBody
     return { rawBody, payload: rawBody ? JSON.parse(rawBody) : {} }
@@ -77,7 +87,7 @@ async function readRawAndParsedBody(request: any): Promise<{ rawBody: string, pa
 
 async function verifyProviderNativeSignature(
   provider: NewsletterWebhookProvider,
-  request: any,
+  request: WebhookRequestLike | null | undefined,
   rawBody: string,
   payload: unknown,
 ): Promise<{ configured: boolean, ok: boolean, reason?: string }> {

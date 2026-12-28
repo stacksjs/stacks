@@ -21,11 +21,24 @@ export default new Action({
     // Prefer a SQL GROUP BY bucket aggregation so large 24h log volumes never
     // materialize full log rows into JS heap memory.
     try {
-      const rows = await (db as any)
-        .selectFrom('logs')
+      const rawFn = (db as unknown as { raw: (sql: string) => unknown }).raw
+      const rows = await (db
+        .selectFrom('logs') as unknown as {
+          select: (cols: unknown[]) => {
+            where: (col: string, op: string, val: number) => {
+              where: (col: string, op: string, val: number) => {
+                groupBy: (col: string) => {
+                  orderBy: (col: string, dir: 'asc' | 'desc') => {
+                    execute: () => Promise<Array<{ hour_bucket?: number | string, count?: number | string }>>
+                  }
+                }
+              }
+            }
+          }
+        })
         .select([
-          (db as any).raw('CAST(timestamp / 3600000 AS INTEGER) AS hour_bucket'),
-          (db as any).raw('COUNT(*) AS count'),
+          rawFn('CAST(timestamp / 3600000 AS INTEGER) AS hour_bucket'),
+          rawFn('COUNT(*) AS count'),
         ])
         .where('timestamp', '>=', twentyFourHoursAgo)
         .where('timestamp', '<=', now)

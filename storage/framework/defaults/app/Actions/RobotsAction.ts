@@ -25,7 +25,7 @@ export default new Action({
     // because the dev proxy bolts on https:// at runtime, but a
     // robots.txt `Sitemap: …` entry needs an explicit absolute URL or
     // search engines won't discover the sitemap.
-    let siteUrl = ((config as any).app?.url || 'http://localhost:3000').trim().replace(/\/$/, '')
+    let siteUrl = (config.app?.url || 'http://localhost:3000').trim().replace(/\/$/, '')
     if (!/^https?:\/\//i.test(siteUrl))
       siteUrl = `https://${siteUrl}`
 

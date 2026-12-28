@@ -20,7 +20,7 @@ export default new Action({
     const testScope = request.get('scope') as string | undefined
     const testScopes = request.get('scopes') as string | undefined
 
-    const result: any = {
+    const result: Record<string, unknown> = {
       user: {
         id: user.id,
         email: user.email,

@@ -5,17 +5,26 @@ import { response } from '@stacksjs/router'
 const SAFE_TEST_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf', 'txt', 'csv'])
 const MAX_UPLOAD_TEST_BYTES = 10 * 1024 * 1024
 
-interface Request {
-  file: (key: string) => any
+interface UploadTestFile {
+  name?: string
+  mimeType?: string
+  extension?: string
+  getSize: () => number
+  isImage: () => boolean
+  storePublicly: (dir: string) => Promise<string>
+}
+
+interface UploadTestRequest {
+  file: (key: string) => UploadTestFile | null | undefined
   hasFile: (key: string) => boolean
-  get: (key: string, defaultValue?: any) => any
+  get: <T = unknown>(key: string, defaultValue?: T) => T
 }
 
 export default new Action({
   name: 'Upload Test',
   description: 'Test file upload to public directory (local development only)',
 
-  async handle(request?: Request) {
+  async handle(request?: UploadTestRequest) {
     if (!isLocalDeployment()) {
       return response.json({ success: false, message: 'Upload test endpoint is only available in local development.' }, 404)
     }

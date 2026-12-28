@@ -11,7 +11,7 @@ import { response } from '@stacksjs/router'
  * the license belongs to, and by nobody else, key or no key.
  */
 export async function seatLicense(request: RequestInstance): Promise<{ license: License, error?: undefined } | { error: Response, license?: undefined }> {
-  const user = await resolveAuthenticatedUser(request as any)
+  const user = await resolveAuthenticatedUser(request as unknown as Parameters<typeof resolveAuthenticatedUser>[0])
   if (!user?.id)
     return { error: response.json({ ok: false, reason: 'unauthenticated', message: 'Sign in to manage seats.' }, 401) }
 

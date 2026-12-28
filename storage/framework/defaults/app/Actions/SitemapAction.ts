@@ -154,12 +154,12 @@ async function discoverProducts(): Promise<SitemapEntry[]> {
   const dialect = (process.env.DB_CONNECTION || config.database?.default || 'sqlite').toLowerCase()
   const availableValue = dialect === 'postgres' || dialect === 'postgresql' ? true : 1
   try {
-    const rows: Array<{ slug: string, updated_at?: string }> = await (db as any)
+    const rows = await db
       .selectFrom('products')
-      .where('is_available', '=', availableValue)
+      .where('is_available', '=', availableValue as number)
       .select(['slug', 'updated_at'])
       .limit(50_000)
-      .execute()
+      .execute() as Array<{ slug: string, updated_at?: string }>
     return rows
       .filter(r => r.slug)
       .map((r) => {
@@ -298,7 +298,7 @@ export default new Action({
   method: 'GET',
 
   async handle() {
-    const siteUrl = (config as any).app?.url || 'http://localhost:3000'
+    const siteUrl = config.app?.url || 'http://localhost:3000'
     const all: SitemapEntry[] = [
       ...(await staticEntries()),
       // A table left behind by an uninstalled commerce bundle is not a

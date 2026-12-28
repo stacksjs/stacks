@@ -4,7 +4,18 @@ import { response } from '@stacksjs/router'
 import { requestHost, resolveSiteByHost, sitesOptions } from '@stacksjs/sites'
 import { getFormDraftStore } from './draft-store'
 
-async function siteIdForRequest(request: any): Promise<number | null | undefined> {
+interface DraftResumeRequest {
+  headers?: Headers | Record<string, string>
+  params?: Record<string, string | undefined>
+  param?: (name: string) => string | undefined
+  get?: (name: string) => unknown
+  input?: (name: string) => unknown
+  url?: string
+  body?: unknown
+  json?: () => Promise<unknown>
+}
+
+async function siteIdForRequest(request: DraftResumeRequest): Promise<number | null | undefined> {
   const options = sitesOptions()
   if (!options.enabled)
     return null
@@ -16,7 +27,7 @@ async function siteIdForRequest(request: any): Promise<number | null | undefined
   return site?.id
 }
 
-async function readResumeToken(request: any): Promise<string> {
+async function readResumeToken(request: DraftResumeRequest | null | undefined): Promise<string> {
   const fromParam = request?.params?.token ?? request?.param?.('token')
   if (typeof fromParam === 'string' && fromParam.trim())
     return fromParam.trim()

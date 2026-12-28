@@ -20,9 +20,19 @@ export default new Action({
 
     try {
       const { db } = await import('@stacksjs/database/runtime')
-      const dbAny = db as any
-
-      const rows = await dbAny
+      const rows = await (db as unknown as {
+        selectFrom: (table: string) => {
+          selectAll: () => {
+            orderBy: (col: string, dir: 'asc' | 'desc') => {
+              limit: (n: number) => {
+                offset: (n: number) => {
+                  execute: () => Promise<Array<Record<string, unknown>>>
+                }
+              }
+            }
+          }
+        }
+      })
         .selectFrom('scheduled_jobs')
         .selectAll()
         .orderBy('next_run_at', 'asc')

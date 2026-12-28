@@ -16,9 +16,9 @@ export default new Action({
     stacktrace: { rule: schema.string().max(50_000) },
     file: { rule: schema.string().max(1000) },
   },
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const data = request.only(['timestamp', 'type', 'source', 'message', 'project', 'stacktrace', 'file'])
-    const model = await Log.create(data as any)
+    const model = await Log.create(data)
 
     return response.json(model, 201)
   },

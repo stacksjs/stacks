@@ -61,7 +61,7 @@ export default new Action({
       data.status = status === 'trash' ? 'rejected' : status
     }
 
-    const model = await comments.update(id, data as any)
+    const model = await comments.update(id, data as Parameters<typeof comments.update>[1])
 
     return response.json(model)
   },
