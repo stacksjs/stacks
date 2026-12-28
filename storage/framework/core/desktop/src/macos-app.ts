@@ -505,8 +505,10 @@ export function renderMacosEntitlements(config: ResolvedMacosDesktop, distributi
   if (permissions.camera) entitlements['com.apple.security.device.camera'] = true
   if (permissions.microphone) entitlements['com.apple.security.device.audio-input'] = true
   if (permissions.location) entitlements['com.apple.security.personal-information.location'] = true
+  // The host runs the screens in JavaScriptCore, which the hardened runtime
+  // leaves interpreting every line, about three times slower, without this.
+  entitlements['com.apple.security.cs.allow-jit'] = true
   if (config.agent) {
-    entitlements['com.apple.security.cs.allow-jit'] = true
     entitlements['com.apple.security.cs.allow-unsigned-executable-memory'] = true
     entitlements['com.apple.security.cs.disable-library-validation'] = true
   }
@@ -534,6 +536,7 @@ export function renderMacosHostEntitlements(config: ResolvedMacosDesktop, distri
   if (permissions.camera) entitlements['com.apple.security.device.camera'] = true
   if (permissions.microphone) entitlements['com.apple.security.device.audio-input'] = true
   if (permissions.location) entitlements['com.apple.security.personal-information.location'] = true
+  entitlements['com.apple.security.cs.allow-jit'] = true
   return renderEntitlementsPlist(entitlements)
 }
 

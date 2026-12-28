@@ -94,6 +94,15 @@ describe('macos.agent', () => {
     expect(renderMacosEntitlements(resolveMacosDesktop({ ...browser, sandbox: false }, '1.0.0'), 'development')).not.toContain('network.server')
   })
 
+  test('lets the host compile its screens, with an agent or without one', () => {
+    const allowed = '<key>com.apple.security.cs.allow-jit</key><true/>'
+    const { agent: _agent, ...standalone } = browser as typeof browser & { agent?: unknown }
+    for (const distribution of ['development', 'developer-id'] as const)
+      expect(renderMacosEntitlements(resolveMacosDesktop({ ...standalone, apiUrl: 'https://x.example' }, '1.0.0'), distribution)).toContain(allowed)
+    expect(renderMacosHostEntitlements(resolveMacosDesktop({ ...browser, sandbox: false }, '1.0.0'))).toContain(allowed)
+    expect(renderMacosEntitlements(resolveMacosDesktop({ ...standalone, apiUrl: 'https://x.example', entitlements: { 'com.apple.security.cs.allow-jit': false } }, '1.0.0'), 'development')).not.toContain(allowed)
+  })
+
   test('the host it spawns inherits the sandbox and holds nothing else', () => {
     const xml = renderMacosHostEntitlements(resolveMacosDesktop({ ...browser, permissions: { camera: true } }, '1.0.0'))
     lint(xml)
