@@ -230,7 +230,7 @@ async function activeMemberships(userId: number | string): Promise<Array<{ team_
     .execute()
   // Preserve a genuinely null role as null (don't coerce it to the string
   // "null", which is truthy and would pass a bare `if (role)` check).
-  return rows.map((m: any) => ({ team_id: Number(m.team_id), role: m.role == null ? null : String(m.role) }))
+  return rows.map((m: Record<string, unknown>) => ({ team_id: Number(m.team_id), role: m.role == null ? null : String(m.role) }))
 }
 
 /**
@@ -267,13 +267,13 @@ export async function resolveTeamContext(
   const allowAny = opts.allowAnyTeam ? !!opts.allowAnyTeam(user) : false
   const activeTeamId = getActiveTeamPreference(request)
   const picked = selectActiveTeam({
-    memberships: memberships.map((m: any) => ({ team_id: Number(m.team_id), role: m.role == null ? null : String(m.role) })),
+    memberships: memberships.map((m: Record<string, unknown>) => ({ team_id: Number(m.team_id), role: m.role == null ? null : String(m.role) })),
     activeTeamId,
     allowAnyTeam: allowAny,
   })
 
   // Switchable teams: the user's own teams, or every team for an operator.
-  const roleByTeam = new Map<number, string | null>(memberships.map((m: any) => [Number(m.team_id), m.role == null ? null : String(m.role)]))
+  const roleByTeam = new Map<number, string | null>(memberships.map((m: Record<string, unknown>) => [Number(m.team_id), m.role == null ? null : String(m.role)]))
   /*
    * `Record<string, unknown>` rows, because the framework has no application
    * schema at its own build time: `teams` is a table an app declares. The two

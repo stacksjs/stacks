@@ -77,8 +77,12 @@ function validTokenExpiry(value: unknown): boolean {
  * refresh token by default, so leaving this one on a parsed Date kept the
  * failure in stacksjs/stacks#2902 reachable after the access token was fixed.
  */
+export interface UnsafeSqlExecutor {
+  unsafe: (sql: string, params?: unknown[]) => unknown
+}
+
 async function verifyRefreshTokenInsert(
-  trx: { unsafe: (sql: string, params?: any[]) => any },
+  trx: UnsafeSqlExecutor,
   hash: string,
   accessTokenId: number,
   expiresAt: Date,
@@ -241,7 +245,7 @@ function automaticLogoff(row: Pick<AccessTokenRow, 'session_started_at' | 'acces
  * issued without a refresh token, which is not a session. The lookup is by
  * hash, so nobody learns anything about a token they do not hold.
  */
-async function automaticLogoffOf(run: { unsafe: (sql: string, params?: any[]) => any }, by: 'refresh' | 'access', hashed: string): Promise<SessionEnd | null> {
+async function automaticLogoffOf(run: UnsafeSqlExecutor, by: 'refresh' | 'access', hashed: string): Promise<SessionEnd | null> {
   const { boolFalse, param } = tokenSql()
   const rows = await run.unsafe(`
     SELECT r.session_started_at, t.updated_at AS access_last_used_at, t.created_at AS access_created_at
@@ -259,7 +263,7 @@ async function automaticLogoffOf(run: { unsafe: (sql: string, params?: any[]) =>
  * `SessionEndedError` saying why when automatic logoff ended its session,
  * and the generic answer it always was for anything else.
  */
-async function refusal(trx: { unsafe: (sql: string, params?: any[]) => any }, hashedRefreshToken: string): Promise<HttpError> {
+async function refusal(trx: UnsafeSqlExecutor, hashedRefreshToken: string): Promise<HttpError> {
   const ended = await automaticLogoffOf(trx, 'refresh', hashedRefreshToken)
   return ended ? new SessionEndedError(ended) : new HttpError(401, 'Invalid or expired refresh token')
 }
@@ -455,7 +459,7 @@ function delegatedContext(row: AccessTokenRow): Pick<AccessToken, 'grantId' | 'r
 
 export async function getTokenOwnerCredentialState(
   ownerId: unknown,
-  q: { unsafe: (sql: string, params?: any[]) => any } = db,
+  q: UnsafeSqlExecutor = db,
   ownerType: string = DEFAULT_TOKENABLE_TYPE,
 ): Promise<TokenOwnerCredentialState> {
   const { isMysql, isPostgres, param } = tokenSql()
@@ -552,7 +556,7 @@ export async function getTokenOwnerCredentialState(
 
 export async function getPasswordChangedAt(
   ownerId: unknown,
-  q: { unsafe: (sql: string, params?: any[]) => any } = db,
+  q: UnsafeSqlExecutor = db,
   ownerType: string = DEFAULT_TOKENABLE_TYPE,
 ): Promise<Date | null> {
   return (await getTokenOwnerCredentialState(ownerId, q, ownerType)).passwordChangedAt
@@ -1086,7 +1090,7 @@ export async function refreshToken(
     // The transaction callback receives bun-query-builder's raw
     // QueryBuilder<DB>; `unsafe` is present and returns an awaitable
     // directly (same call shape as the top-level db proxy used above).
-    const trx = rawTrx as unknown as { unsafe: (sql: string, params?: any[]) => any }
+    const trx = rawTrx as unknown as UnsafeSqlExecutor
 
     // Resolve the hash without range locks, then claim its primary key below.
     // MySQL's non-unique hash index otherwise locks the preceding hash gap;

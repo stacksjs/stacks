@@ -136,9 +136,10 @@ export async function sendMagicLink(email: string, options: SendMagicLinkOptions
         } as never)
         .execute()
     }
-    catch (err: any) {
-      const code = String(err?.code ?? err?.errno ?? '')
-      const msg = String(err?.message ?? '')
+    catch (err) {
+      const errObj = err && typeof err === 'object' ? err as { code?: unknown, errno?: unknown, message?: unknown } : null
+      const code = String(errObj?.code ?? errObj?.errno ?? '')
+      const msg = String(errObj?.message ?? (err instanceof Error ? err.message : ''))
       const isUniqueViolation = code === '23505'
         || code === 'ER_DUP_ENTRY'
         || code === 'SQLITE_CONSTRAINT_UNIQUE'

@@ -32,6 +32,17 @@ function timestampMs(value: unknown): number {
   return parseSqlDateTime(value)?.getTime() ?? Number.NaN
 }
 
+interface TeamSeatSelectBuilder {
+  where: (column: string, op: string, value: unknown) => TeamSeatSelectBuilder
+  select: (columns: string[]) => TeamSeatSelectBuilder
+  execute: () => Promise<Array<Record<string, unknown>>>
+  executeTakeFirst: () => Promise<Record<string, unknown> | undefined>
+}
+
+interface TeamSeatQueryConnection {
+  selectFrom: (table: string) => TeamSeatSelectBuilder
+}
+
 /**
  * How many of a team's seats are taken, and its limit.
  *
@@ -39,19 +50,20 @@ function timestampMs(value: unknown): number {
  * being accepted, whose seat becomes the new member's.
  */
 export async function teamSeatUsage(teamId: number, connection: typeof db = db, options: { excludeInvitationId?: number } = {}): Promise<TeamSeatUsage> {
+  const conn = connection as unknown as TeamSeatQueryConnection
   const [members, invitations] = await Promise.all([
-    (connection as any)
+    conn
       .selectFrom('team_members')
       .where('team_id', '=', teamId)
       .where('status', '=', 'active')
       .select(['id'])
-      .execute() as Promise<unknown[]>,
-    (connection as any)
+      .execute(),
+    conn
       .selectFrom('team_invitations')
       .where('team_id', '=', teamId)
       .where('status', '=', 'pending')
       .select(['id', 'expires_at'])
-      .execute() as Promise<Array<{ id: unknown, expires_at: unknown }>>,
+      .execute(),
   ])
   const now = Date.now()
   const pending = invitations.filter(invitation =>
@@ -92,11 +104,11 @@ export async function confirmUserPassword(userId: number | string, password: unk
   if (await RateLimiter.isRateLimited(rlKey))
     return false
 
-  const row = await (db.primary as any)
+  const row = await (db.primary as unknown as TeamSeatQueryConnection)
     .selectFrom('users')
     .where('id', '=', userId)
     .select(['password'])
-    .executeTakeFirst() as { password?: unknown } | undefined
+    .executeTakeFirst()
   const hash = typeof row?.password === 'string' ? row.password : ''
   const ok = hash ? await verifyHash(password, hash) : false
   if (!ok) {

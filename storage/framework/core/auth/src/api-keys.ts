@@ -271,12 +271,44 @@ function userOwned(ownerType: string): boolean {
   return ownerType.toLowerCase() === 'user'
 }
 
+interface ApiKeySelectBuilder {
+  where: (column: string, op: string, value: unknown) => ApiKeySelectBuilder
+  whereNull: (column: string) => ApiKeySelectBuilder
+  orderBy: (column: string, direction: 'asc' | 'desc') => ApiKeySelectBuilder
+  select: (columns: string[]) => ApiKeySelectBuilder
+  selectAll: () => ApiKeySelectBuilder
+  lockForUpdate?: () => ApiKeySelectBuilder
+  execute: () => Promise<Array<Record<string, unknown>>>
+  executeTakeFirst: () => Promise<Record<string, unknown> | undefined>
+}
+
+interface ApiKeyInsertBuilder {
+  values: (row: Record<string, unknown>) => ApiKeyInsertBuilder
+  execute: () => Promise<unknown>
+}
+
+interface ApiKeyUpdateBuilder {
+  set: (values: Record<string, unknown>) => ApiKeyUpdateBuilder
+  where: (column: string, op: string, value: unknown) => ApiKeyUpdateBuilder
+  execute: () => Promise<unknown>
+}
+
+interface ApiKeyQueryExecutor {
+  selectFrom: (table: string) => ApiKeySelectBuilder
+  insertInto: (table: string) => ApiKeyInsertBuilder
+  updateTable: (table: string) => ApiKeyUpdateBuilder
+}
+
+function asApiKeyExecutor(conn: unknown): ApiKeyQueryExecutor {
+  return conn as ApiKeyQueryExecutor
+}
+
 /**
  * Whether the user a key belongs to is disabled. Every column is read, so a
  * schema without `users.disabled_at` reads as enabled rather than failing.
  * An owner id that is not a number names no `users` row.
  */
-async function ownerAccountDisabled(executor: any, ownerId: number | string): Promise<boolean> {
+async function ownerAccountDisabled(executor: ApiKeyQueryExecutor, ownerId: number | string): Promise<boolean> {
   const id = String(ownerId)
   if (!/^\d+$/.test(id))
     return false
@@ -294,7 +326,7 @@ async function ownerAccountDisabled(executor: any, ownerId: number | string): Pr
   }
 }
 
-async function createApiKeyWithExecutor(executor: any, options: CreateApiKeyOptions, audit: boolean): Promise<CreatedApiKey> {
+async function createApiKeyWithExecutor(executor: ApiKeyQueryExecutor, options: CreateApiKeyOptions, audit: boolean): Promise<CreatedApiKey> {
   const kind = options.kind ?? 'secret'
   if (!options.name?.trim())
     throw new Error('[api-keys] A key needs a name.')
@@ -348,18 +380,18 @@ async function createApiKeyWithExecutor(executor: any, options: CreateApiKeyOpti
 /** Create a key. The plaintext is in the result and nowhere else: store only what `key` holds. */
 export async function createApiKey(options: CreateApiKeyOptions): Promise<CreatedApiKey> {
   await assertFrameworkApiKeysTable()
-  return withIdentityAudit(audit => createApiKeyWithExecutor(db as any, options, audit))
+  return withIdentityAudit(audit => createApiKeyWithExecutor(asApiKeyExecutor(db), options, audit))
 }
 
 /** Keys an owner holds, newest first. Revoked keys included; their `revokedAt` says so. */
 export async function listApiKeys(owner: { type: string, id: number | string }): Promise<ApiKeyRecord[]> {
   await assertFrameworkApiKeysTable()
-  const rows = await (db as any).selectFrom(TABLE)
+  const rows = await asApiKeyExecutor(db).selectFrom(TABLE)
     .where('owner_type', '=', owner.type)
     .where('owner_id', '=', String(owner.id))
     .orderBy('id', 'desc')
     .selectAll()
-    .execute() as Array<Record<string, unknown>>
+    .execute()
   return rows.map(decode)
 }
 
@@ -374,13 +406,13 @@ export async function revokeApiKey(id: number): Promise<boolean> {
   return withIdentityAudit(async (audit) => {
     const row = audit
       ? await lockRow(db, TABLE, { id })
-      : await (db as any).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'revoked_at', 'name', 'owner_type', 'owner_id']).executeTakeFirst()
+      : await asApiKeyExecutor(db).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'revoked_at', 'name', 'owner_type', 'owner_id']).executeTakeFirst()
     if (!row)
       return false
     if (!row.revoked_at) {
       const now = sqlDateTime()
       const changes = { revoked_at: now, updated_at: now }
-      await (db as any).updateTable(TABLE).set(changes).where('id', '=', id).execute()
+      await asApiKeyExecutor(db).updateTable(TABLE).set(changes).where('id', '=', id).execute()
       if (audit)
         await recordModelAudit('ApiKey', id, row, { ...row, ...changes })
       announceSecurityEvent('api-key:revoked', { keyId: id, name: String(row.name), owner: { type: String(row.owner_type), id: String(row.owner_id) } })
@@ -407,18 +439,18 @@ export async function revokeOwnerApiKeys(owner: { type: string, id: number | str
   const wanted = owner.type.toLowerCase()
   const audit = identityAuditEnabled()
   const revoked = await db.transaction(async () => {
-    let query = (db as any).selectFrom(TABLE)
+    let query = asApiKeyExecutor(db).selectFrom(TABLE)
       .where('owner_id', '=', String(owner.id))
       .whereNull('revoked_at')
       .select(['id', 'key_hash', 'name', 'owner_type', 'owner_id', 'revoked_at', 'updated_at'])
     if (getDatabaseDialect() !== 'sqlite' && typeof query.lockForUpdate === 'function')
       query = query.lockForUpdate()
-    const rows = await query.execute() as Array<Record<string, unknown>>
+    const rows = await query.execute()
     const live = rows.filter(row => String(row.owner_type).toLowerCase() === wanted)
     if (!live.length)
       return []
     const now = sqlDateTime()
-    await (db as any).updateTable(TABLE).set({ revoked_at: now, updated_at: now }).where('id', 'in', live.map(row => Number(row.id))).execute()
+    await asApiKeyExecutor(db).updateTable(TABLE).set({ revoked_at: now, updated_at: now }).where('id', 'in', live.map(row => Number(row.id))).execute()
     for (const row of live) {
       if (audit)
         await recordModelAudit('ApiKey', Number(row.id), row, { ...row, revoked_at: now, updated_at: now })
@@ -458,13 +490,13 @@ async function setSuspended(id: number, suspended: boolean): Promise<boolean> {
   return withIdentityAudit(async (audit) => {
     const row = audit
       ? await lockRow(db, TABLE, { id })
-      : await (db as any).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'suspended_at']).executeTakeFirst()
+      : await asApiKeyExecutor(db).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'suspended_at']).executeTakeFirst()
     if (!row)
       return false
     if (Boolean(row.suspended_at) !== suspended) {
       const now = sqlDateTime()
       const changes = { suspended_at: suspended ? now : null, updated_at: now }
-      await (db as any).updateTable(TABLE).set(changes).where('id', '=', id).execute()
+      await asApiKeyExecutor(db).updateTable(TABLE).set(changes).where('id', '=', id).execute()
       if (audit)
         await recordModelAudit('ApiKey', id, row, { ...row, ...changes })
     }
@@ -497,7 +529,7 @@ export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Pr
   return withIdentityAudit(async (audit) => {
     const row = audit
       ? await lockRow(db, TABLE, { id })
-      : await (db as any).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
+      : await asApiKeyExecutor(db).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
     if (!row)
       return null
     const set: Record<string, unknown> = { updated_at: sqlDateTime() }
@@ -526,8 +558,8 @@ export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Pr
         throw new ApiKeyLifetimeError(maxLifetime, `this one cannot expire after ${limit.toISOString()}. Rotate it for a key with a lifetime of its own.`)
       set.expires_at = changes.expiresAt ? sqlDateTime(changes.expiresAt) : null
     }
-    await (db as any).updateTable(TABLE).set(set).where('id', '=', id).execute()
-    const updated = await (db as any).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
+    await asApiKeyExecutor(db).updateTable(TABLE).set(set).where('id', '=', id).execute()
+    const updated = await asApiKeyExecutor(db).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
     if (audit && updated)
       await recordModelAudit('ApiKey', id, row, updated)
     forgetCachedAfterCommit(String(row.key_hash))
@@ -552,7 +584,7 @@ export async function rotateApiKey(id: number, options: { overlapSeconds?: numbe
   let oldKeyHash: string | null = null
   const audit = identityAuditEnabled()
   const created = await db.transaction(async (rawTrx) => {
-    const trx = rawTrx as any
+    const trx = asApiKeyExecutor(rawTrx)
     let query = trx.selectFrom(TABLE).where('id', '=', id).selectAll()
     if (getDatabaseDialect() !== 'sqlite' && typeof query.lockForUpdate === 'function') {
       query = query.lockForUpdate()
@@ -629,10 +661,10 @@ export async function apiKeysInUse(now: Date = new Date()): Promise<ApiKeysInUse
   if (!await tableExists(TABLE))
     return { live: 0, withoutExpiry: 0, lifetimesMs: [] }
   await assertFrameworkApiKeysTable()
-  const rows = await (db as any).selectFrom(TABLE)
+  const rows = await asApiKeyExecutor(db).selectFrom(TABLE)
     .whereNull('revoked_at')
     .select(['created_at', 'expires_at'])
-    .execute() as Array<Record<string, unknown>>
+    .execute()
 
   const inUse: ApiKeysInUse = { live: 0, withoutExpiry: 0, lifetimesMs: [] }
   for (const row of rows) {
@@ -704,13 +736,13 @@ async function lookup(hash: string): Promise<FoundKey | null> {
 
   await assertFrameworkApiKeysTable()
   const generation = cacheGeneration
-  const row = await (db.primary as any).selectFrom(TABLE).where('key_hash', '=', hash).selectAll().executeTakeFirst()
+  const row = await asApiKeyExecutor(db.primary).selectFrom(TABLE).where('key_hash', '=', hash).selectAll().executeTakeFirst()
   const key = row ? decode(row) : null
   // A key that outlived its owner's disable (made while the disable ran, or
   // inserted by hand) is refused like a revoked one. Only a live key costs
   // the extra read.
   const ownerDisabled = key !== null && !key.revokedAt && userOwned(key.ownerType)
-    && await ownerAccountDisabled(db.primary, key.ownerId)
+    && await ownerAccountDisabled(asApiKeyExecutor(db.primary), key.ownerId)
   if (generation !== cacheGeneration)
     return key ? { key, ownerDisabled } : null
   const { cacheTtlSeconds, negativeCacheTtlSeconds } = settings()
@@ -916,7 +948,7 @@ export async function flushApiKeyUsage(): Promise<number> {
   for (let i = 0; i < batch.length; i += CHUNK) {
     await Promise.all(
       batch.slice(i, i + CHUNK).map(([id, usedAt]) =>
-        (db as any).updateTable(TABLE).set({ last_used_at: usedAt }).where('id', '=', id).execute(),
+        asApiKeyExecutor(db).updateTable(TABLE).set({ last_used_at: usedAt }).where('id', '=', id).execute(),
       ),
     )
   }
