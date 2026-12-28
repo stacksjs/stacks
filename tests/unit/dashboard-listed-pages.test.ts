@@ -89,11 +89,12 @@ describe('dashboard.brand.theme', () => {
   it('is the look until a person picks another, and one they can go back to', async () => {
     const script = installBrandTheme({ brand: { theme } })
     expect(script).toStartWith('globalThis.__stacksDashboardTheme={')
-    const themes = await import(`../../storage/framework/defaults/views/dashboard/composables/dashboard-themes?brand=${Date.now()}`)
+    // Already loaded, as in a page, where this module comes before the script.
+    const themes = await import('../../storage/framework/defaults/views/dashboard/composables/dashboard-themes')
     const saved = (value: unknown) => themes.readDashboardThemes({ getItem: () => value ? JSON.stringify(value) : null })
     expect(saved(null)).toMatchObject({ light: 'acme', dark: 'acme' })
     expect(saved({ light: 'original', dark: 'acme' })).toMatchObject({ light: 'original', dark: 'acme' })
-    expect(themes.BUNDLED_DASHBOARD_THEMES[0].id).toBe('acme')
+    expect(themes.bundledDashboardThemes()[0].id).toBe('acme')
     expect(installBrandTheme({})).toBe('')
     expect(themes.brandDashboardTheme()).toBeUndefined()
   })
@@ -110,6 +111,7 @@ describe('dashboard.brand', () => {
     const page = '<title>Login - Stacks Admin Panel</title><p>Stacks Admin Panel</p>'
     expect(await brandDashboardTitle(new Response(page), 'A & B $&').text()).toBe('<title>Login - A &amp; B $&amp;</title><p>Stacks Admin Panel</p>')
     expect(await brandDashboardTitle(new Response(page), 'Stacks Admin Panel').text()).toBe(page)
+    expect(await brandDashboardTitle(new Response(page), 'Acme', 'Inquiries').text()).toBe('<title>Inquiries - Acme</title><p>Stacks Admin Panel</p>')
   })
   it('falls back to the app name and to the one logo given', () => {
     expect(dashboardBrand({ brand: {} }, 'Acme').name).toBe('Acme')

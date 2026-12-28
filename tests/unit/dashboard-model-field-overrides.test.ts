@@ -285,6 +285,10 @@ describe('how a stored value reads', () => {
     expect(modelFormattedValue('in_review', { format: 'badge' })).toEqual({ kind: 'badge', text: 'In Review', tone: 'neutral' })
     expect(modelFormattedValue('active', { format: 'badge' })).toEqual({ kind: 'badge', text: 'Active', tone: 'positive' })
     // A column the server derives names its own words' colours, and they are shown as written.
+    const labels = { 'estate-planning': 'Estate planning', 'failed': 'Not sent' }
+    expect(modelFormattedValue('estate-planning', { format: 'text', labels })).toEqual({ kind: 'text', text: 'Estate planning' })
+    expect(modelFormattedValue('failed', { format: 'badge', labels })).toEqual({ kind: 'badge', text: 'Not sent', tone: 'negative' })
+    expect(modelFormattedValue('toString', { format: 'text', labels })).toEqual({ kind: 'text', text: 'toString' })
     const tones = { 'Authenticator App': 'positive', 'Required, Not Set Up': 'negative' } as const
     expect(modelFormattedValue('Required, Not Set Up', { format: 'badge', tones })).toEqual({ kind: 'badge', text: 'Required, Not Set Up', tone: 'negative' })
     expect(modelFormattedValue('active', { format: 'badge', tones })).toEqual({ kind: 'badge', text: 'Active', tone: 'positive' })

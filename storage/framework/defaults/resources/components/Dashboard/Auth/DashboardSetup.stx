@@ -1,9 +1,16 @@
 @import('../UI/Input', '../UI/Button')
 
+<script server>
+import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
+
+/** The tour, or the home page of a panel that leaves the tour out. */
+export const firstPage = dashboardPageVisibility()('/onboarding') ? '/onboarding' : '/'
+defineClientPayload({ firstPage })
+</script>
+
 <script client>
 import { afterSignIn } from '../../../../functions/auth'
 import { dashboardApi } from '../../../../functions/dashboard-api'
-import { DASHBOARD_ONBOARDING_PATH } from '../../../../views/dashboard/composables/dashboard-onboarding'
 
 const setupToken = new URLSearchParams(useRoute().hash.replace(/^#/, '')).get('token')
 const status = state<'checking' | 'ready' | 'invalid'>(setupToken ? 'checking' : 'invalid')
@@ -59,7 +66,7 @@ async function submit(): Promise<void> {
         password_confirmation: confirmation(),
       },
     })
-    navigate(afterSignIn(result, DASHBOARD_ONBOARDING_PATH), { replace: true, reload: true })
+    navigate(afterSignIn(result, firstPage), { replace: true, reload: true })
   }
   catch (failure) {
     error.set(message(failure, 'Could not create the administrator account.'))

@@ -37,7 +37,7 @@ describe('a page hosts the model\'s list', () => {
     expect(list).toContain('const hostedModel = useReactiveProp(\'model\', \'\')')
     expect(list).toContain('const slug = derived(() => hostedModel() || navigation.urlSegment(-1) || \'\')')
     expect(list).toContain('const title = derived(() => heading() || listLabel() || modelName())')
-    expect(list).toContain('return description() || `${recordLabel()} in the ${tableName()} table`')
+    expect(list).toContain('return description() || (forDevelopers ? `${recordLabel()} in the ${tableName()} table` : recordLabel())')
     expect(hosted).toContain(':model="recordsPage().model"')
     expect(hosted).toContain(':heading="recordsPage().title"')
     expect(hosted).toContain(':description="recordsPage().description"')
@@ -46,7 +46,7 @@ describe('a page hosts the model\'s list', () => {
   it('it loads once it is mounted: a prop is not bound while it is being set up', () => {
     // Loading sooner asked for a model named by the last part of the host's
     // own address: "No ORM model named Users".
-    const script = list.slice(0, list.indexOf('</script>'))
+    const script = list.slice(0, list.lastIndexOf('</script>'))
     // In onMount, after saying which list this is (dashboard-model-regions.test.ts).
     expect(script).toMatch(/onMount\(\(\) => \{\n(?: {2}[^\n]*\n)*? {2}void load\(\)\n\}\)\n/)
     // And nowhere at the top level of the script, where the prop is still empty.
@@ -108,8 +108,8 @@ describe('a page hosts the model\'s list', () => {
 describe('while a page is being asked for', () => {
   const models = `${components}/Models`
   const list = read(`${models}/ModelRecordsDashboard.stx`)
-  const script = list.slice(0, list.indexOf('</script>'))
-  const template = list.slice(list.indexOf('</script>'))
+  const script = list.slice(0, list.lastIndexOf('</script>'))
+  const template = list.slice(list.lastIndexOf('</script>'))
   const hosted = read(`${components}/Data/DataModelRecords.stx`)
   const pages = ['ModelRecordsDashboard', 'ModelRecordDetail', 'ModelRecordEdit', 'ModelRecordCreate', 'ModelsOverview']
 

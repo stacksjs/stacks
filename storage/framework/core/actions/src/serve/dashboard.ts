@@ -132,10 +132,26 @@ const viewSecurityRules = resolveViewSecurityRules(config.server?.security, conf
 
 installRequestScope()
 const dashboardLocale = await prepareDashboardLocale(config.dashboard?.i18n)
-const { brandDashboardTitle } = await import(join(defaultsRoot, 'resources/functions/dashboard/brand.ts'))
+const { brandDashboardTitle, installBrandTheme } = await import(join(defaultsRoot, 'resources/functions/dashboard/brand.ts'))
+// Before any view loads the theme code, and before the port opens: a theme with
+// a mistake in it stops the deploy instead of coming up in the wrong colors.
+installBrandTheme()
 const { dashboardViewExclusions, readDashboardPageAvailability } = await import(
   join(defaultsRoot, 'resources/functions/dashboard/page-availability.ts')
 )
+
+const { dashboardPagePath } = await import(join(defaultsRoot, 'resources/functions/dashboard/pages.ts'))
+const { buildWebSidebarSections } = await import(join(defaultsRoot, 'resources/functions/dashboard/sidebar.ts'))
+
+/** What the sidebar calls a listed page, for its title. Undefined in a panel that lists none. */
+function listedPageLabel(pathname: string): string | undefined {
+  const path = dashboardPagePath(pathname)
+  if (path === '/' || readDashboardPageAvailability().pages === null)
+    return undefined
+
+  const rows = buildWebSidebarSections()[0]?.items as Array<{ href?: string, label: string }> | undefined
+  return rows?.find(row => row.href && row.href !== '/' && (path === row.href || path.startsWith(`${row.href}/`)))?.label
+}
 
 try {
   await writeDashboardManifest()
@@ -352,7 +368,7 @@ const server = await serve({
         status: seeded.status,
         statusText: seeded.statusText,
         headers,
-      }))
+      }), undefined, seeded.ok ? listedPageLabel(new URL(req.url).pathname) : undefined)
     }
 
     return seeded

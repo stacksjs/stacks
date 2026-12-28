@@ -27,7 +27,7 @@ const SPOTLIGHT_PATHS = [
   '/onboarding',
 ]
 
-export const availableSpotlightPaths = SPOTLIGHT_PATHS.filter(path => path === '/' || path === '/docs/api' || path === '/onboarding' || isPageAvailable(path))
+export const availableSpotlightPaths = SPOTLIGHT_PATHS.filter(path => path === '/' || path === '/docs/api' || isPageAvailable(path))
 
 defineClientPayload({ availableSpotlightPaths, applicationSections })
 </script>

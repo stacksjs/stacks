@@ -1,4 +1,11 @@
 @import('../UI/Button', '../UI/Select')
+<script server>
+import { readDashboardPageAvailability } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
+
+/** A panel made of listed pages is read by the people who run the business, not by its developer. */
+export const forDevelopers = readDashboardPageAvailability().pages === null
+defineClientPayload({ forDevelopers })
+</script>
 <script client>
 // The page every model gets for free (stacksjs/stacks#1838): a browsable,
 // sortable, filterable table over any model the app defines, with no
@@ -260,7 +267,7 @@ const subtitle = derived(() => {
     return description()
   if (!migrated())
     return `The ${tableName()} table has not been created yet`
-  return description() || `${recordLabel()} in the ${tableName()} table`
+  return description() || (forDevelopers ? `${recordLabel()} in the ${tableName()} table` : recordLabel())
 })
 
 const deleteDescription = derived(() => {
@@ -788,7 +795,7 @@ onDestroy(() => {
         <span>Export CSV</span>
       </Button>
       <Button
-        :if="migrated() && totalCount() > 0"
+        :if="forDevelopers && migrated() && totalCount() > 0"
         variant="secondary"
         size="sm"
         :loading="exportingFormat() === 'ndjson'"

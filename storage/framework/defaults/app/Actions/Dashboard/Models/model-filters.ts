@@ -24,7 +24,7 @@
 import type { DashboardModelAttributeDef, DashboardModelLike } from './model-types'
 import { db, sqlDateTime } from '@stacksjs/database/runtime'
 import { belongsToRelations } from './model-relations'
-import { humanizeIdentifier, isModelDate, modelColumnLabel, modelFieldType } from './model-write'
+import { humanizeIdentifier, isModelDate, modelColumnLabel, modelFieldType, modelValueLabel } from './model-write'
 
 /** How a filter is asked for. `text` is an exact value: only for a field the model named. */
 export type ModelFilterKind = 'choice' | 'boolean' | 'relation' | 'date' | 'datetime' | 'number' | 'text'
@@ -105,7 +105,7 @@ export function modelFilters(Model: DashboardModelLike | null | undefined, allow
     const kind = modelFieldType(attribute.name, attribute.definition)
     if (kind === 'enum') {
       const values: readonly unknown[] = attribute.definition?.validation?.rule?.allowedValues ?? []
-      return { name: column, label, kind: 'choice', options: values.map(value => ({ value: String(value), label: humanizeIdentifier(String(value)) })) }
+      return { name: column, label, kind: 'choice', options: values.map(value => ({ value: String(value), label: modelValueLabel(Model, column, value) })) }
     }
     if (kind === 'boolean')
       return { name: column, label, kind: 'boolean' }
@@ -221,6 +221,7 @@ export async function withStoredChoices(
   filters: ModelFilter[],
   read: (table: string, column: string, limit: number) => Promise<unknown[]> = distinctValues,
   now: number = Date.now(),
+  Model?: DashboardModelLike | null,
 ): Promise<ModelFilter[]> {
   const out: ModelFilter[] = []
   for (const filter of filters) {
@@ -246,7 +247,7 @@ export async function withStoredChoices(
       storedChoices.set(key, known)
     }
     out.push(known.values
-      ? { ...filter, kind: 'choice', open: true, options: known.values.map(value => ({ value, label: humanizeIdentifier(value) })) }
+      ? { ...filter, kind: 'choice', open: true, options: known.values.map(value => ({ value, label: modelValueLabel(Model, filter.name, value) })) }
       : filter)
   }
   return out

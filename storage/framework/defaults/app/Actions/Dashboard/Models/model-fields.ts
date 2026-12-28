@@ -34,6 +34,8 @@ export interface ModelFieldDisplay {
   currencyColumn?: string
   /** For `duration`: what the stored number counts. Milliseconds unless said. */
   unit?: 'ms' | 's'
+  /** What the model calls each stored value (`dashboard.fields.<name>.values`). */
+  labels?: Record<string, string>
   /**
    * For `badge`: the colour of each of a column's words, shown as written.
    * Set by the list action for a column it derives (the two-factor status
@@ -163,6 +165,16 @@ export function modelFieldOverrides(Model: DashboardModelLike | null | undefined
         override.display = { format: settings.format }
       else
         problems.push(`${called} asks for a format the dashboard does not have: '${String(settings.format)}' (it has ${list(MODEL_FIELD_FORMATS)})`)
+    }
+
+    if (settings.values !== undefined) {
+      const named = settings.values && typeof settings.values === 'object' && !Array.isArray(settings.values) ? Object.entries(settings.values) : []
+      if (!named.length || named.some(([, words]) => typeof words !== 'string' || !words.trim()))
+        problems.push(`${called} has values that are not an object of words by stored value`)
+      else if (override.display && !['badge', 'text'].includes(override.display.format))
+        problems.push(`${called} names its values, which only \`format: 'badge'\` and \`format: 'text'\` read`)
+      else
+        override.display = { ...(override.display ?? { format: 'badge' }), labels: settings.values }
     }
 
     const display = override.display

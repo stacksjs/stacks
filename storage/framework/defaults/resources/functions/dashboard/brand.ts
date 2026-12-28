@@ -39,22 +39,26 @@ export function installBrandTheme(settings: { brand?: unknown } | undefined = co
 }
 
 /**
- * A page with the app's name where the framework's own stands in its title:
- * "Login - Acme" for "Login - Stacks Admin Panel". Done to the answer, because
- * a route view holds no script and cannot read the config itself.
+ * A page with the app's name in its title, in place of the framework's.
+ *
+ * `page` is what a listed page is called in the sidebar, and then the whole
+ * title is that and the name: the view behind `/models/inquiry` is every
+ * model's, so its own title cannot say which.
  */
-export function brandDashboardTitle(response: Response, name: string = dashboardBrand().name): Response {
-  if (name === PANEL_NAME)
+export function brandDashboardTitle(response: Response, name: string = dashboardBrand().name, page?: string): Response {
+  if (name === PANEL_NAME && !page)
     return response
 
   let title = ''
   return new HTMLRewriter().on('title', {
     text(chunk) {
       title += chunk.text
-      if (chunk.lastInTextNode)
-        chunk.replace(title.replace(PANEL_NAME, () => name), { html: false })
-      else
+      if (!chunk.lastInTextNode)
         chunk.remove()
+      else if (page)
+        chunk.replace(`${page} - ${name}`, { html: false })
+      else
+        chunk.replace(title.replace(PANEL_NAME, () => name), { html: false })
     },
   }).transform(response)
 }

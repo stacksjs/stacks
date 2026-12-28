@@ -194,6 +194,13 @@ export function modelColumnDisplay(Model: DashboardModelLike | null | undefined,
   return modelFieldOverrides(Model).fields[snakeCase(name)]?.display
 }
 
+/** What one of a column's few stored values is called: the model's own words for it, else the value in words. */
+export function modelValueLabel(Model: DashboardModelLike | null | undefined, name: string, value: unknown): string {
+  const labels = modelColumnDisplay(Model, name)?.labels
+  const stored = String(value)
+  return labels && Object.hasOwn(labels, stored) ? labels[stored]! : humanizeIdentifier(stored)
+}
+
 /**
  * Derive the physical columns declared by a model when its table has no rows
  * to inspect. This mirrors model-driven migrations closely enough for the

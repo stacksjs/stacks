@@ -55,11 +55,10 @@ export function brandDashboardTheme(): DashboardTheme | undefined {
   }
 }
 
-const defaultTheme = brandDashboardTheme()?.id ?? ORIGINAL_DASHBOARD_THEME
-
+/** Looked up when read: a page loads this module before the script that names the app's theme. */
 export const DEFAULT_DASHBOARD_THEMES: DashboardThemePreferences = {
-  light: defaultTheme,
-  dark: defaultTheme,
+  get light() { return brandDashboardTheme()?.id ?? ORIGINAL_DASHBOARD_THEME },
+  get dark() { return brandDashboardTheme()?.id ?? ORIGINAL_DASHBOARD_THEME },
   installed: [],
   tint: true,
 }
@@ -140,7 +139,13 @@ export const SYSTEM_CLEANER_THEME: DashboardTheme = {
   },
 }
 
-export const BUNDLED_DASHBOARD_THEMES: readonly DashboardTheme[] = [...[brandDashboardTheme() ?? []].flat(), SYSTEM_CLEANER_THEME, ...DASHBOARD_THEME_LIBRARY]
+export const BUNDLED_DASHBOARD_THEMES: readonly DashboardTheme[] = [SYSTEM_CLEANER_THEME, ...DASHBOARD_THEME_LIBRARY]
+
+/** The themes a person can pick without installing one: the app's own first. */
+export function bundledDashboardThemes(): readonly DashboardTheme[] {
+  const brand = brandDashboardTheme()
+  return brand ? [brand, ...BUNDLED_DASHBOARD_THEMES] : BUNDLED_DASHBOARD_THEMES
+}
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -185,14 +190,13 @@ export function parseDashboardTheme(value: unknown): DashboardTheme {
 
 export function parseInstalledDashboardTheme(value: unknown): DashboardTheme {
   const theme = parseDashboardTheme(value)
-  if (theme.id === ORIGINAL_DASHBOARD_THEME || BUNDLED_DASHBOARD_THEMES.some(bundled => bundled.id === theme.id))
+  if (theme.id === ORIGINAL_DASHBOARD_THEME || bundledDashboardThemes().some(bundled => bundled.id === theme.id))
     throw new Error('Choose a new ID. That ID belongs to a bundled theme.')
   return theme
 }
 
 export function resolveDashboardTheme(id: unknown, installed: readonly DashboardTheme[]): DashboardTheme | undefined {
-  const brand = brandDashboardTheme()
-  return brand?.id === id ? brand : BUNDLED_DASHBOARD_THEMES.find(theme => theme.id === id) ?? installed.find(theme => theme.id === id)
+  return bundledDashboardThemes().find(theme => theme.id === id) ?? installed.find(theme => theme.id === id)
 }
 
 export function readDashboardThemes(storage: Pick<Storage, 'getItem'>): DashboardThemePreferences {

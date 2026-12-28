@@ -4,6 +4,7 @@
 // layout uses, so the list can never drift from what the sidebar renders -
 // including sections a project has switched off in config/dashboard.ts, which
 // simply are not here to toggle.
+import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
 import { buildWebSidebarSections } from '@stacksjs/defaults/resources/functions/dashboard/sidebar'
 
 export const navSections = buildWebSidebarSections()
@@ -13,6 +14,8 @@ export const navSections = buildWebSidebarSections()
     label: section.label,
     count: section.items.length,
   }))
+
+export const tourAvailable = dashboardPageVisibility()('/onboarding')
 
 // Declared so the client block below gets `navSections` typed rather than
 // inferred off the implicit bridge.
@@ -116,9 +119,11 @@ function confirmResetAll() {
   </SettingsGroup>
 
   <SettingsGroup>
+    @if(tourAvailable)
     <SettingsRow label="Onboarding" description="Revisit the dashboard welcome and shortcuts." setting="show-onboarding">
       <Button variant="secondary" size="sm" @click="navigate('/onboarding', { reload: true })">Show onboarding</Button>
     </SettingsRow>
+    @endif
     <SettingsRow label="Restore defaults" description="Reset dashboard appearance and sidebar preferences in this browser." setting="reset-appearance">
       <Button variant="secondary" size="sm" @click="resetAll()">Reset to defaults</Button>
     </SettingsRow>

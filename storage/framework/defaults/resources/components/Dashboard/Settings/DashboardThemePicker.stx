@@ -8,7 +8,7 @@ defineClientPayload({ compactThemePicker })
 import type { ColorMode } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
 import type { DashboardTheme, DashboardThemeSide } from '@stacksjs/defaults/views/dashboard/composables/dashboard-themes'
 import {
-  BUNDLED_DASHBOARD_THEMES,
+  bundledDashboardThemes,
   ORIGINAL_DASHBOARD_PALETTE,
   resolveDashboardTheme,
   ORIGINAL_DASHBOARD_THEME,
@@ -35,7 +35,7 @@ const bundled: readonly ThemeOption[] = [
     name: 'The Original',
     description: 'The classic Stacks Admin Panel with your choice of sidebar style.',
   },
-  ...BUNDLED_DASHBOARD_THEMES,
+  ...bundledDashboardThemes(),
 ]
 const showSearch = derived(() => expanded() && bundled.length + installed().length > 12)
 const groups = derived(() => [

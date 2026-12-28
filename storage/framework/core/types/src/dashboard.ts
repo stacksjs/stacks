@@ -120,7 +120,7 @@ export interface DashboardDeployOptions {
   port: number
   /** The port of the API process that serves the panel, on loopback only. */
   apiPort: number
-  /** Memory limits of the panel's process. Default `256M` and `512M`. */
+  /** Memory limits of the panel's process. Default `384M` and `640M`. */
   memoryHigh?: string
   memoryMax?: string
   /** Memory limits of its API process. Default `192M` and `384M`. */
@@ -525,6 +525,15 @@ export interface DashboardModelField {
    * `status` is a badge.
    */
   format?: 'badge' | 'bytes' | 'code' | 'date' | 'datetime' | 'duration' | 'image' | 'link' | 'money' | 'number' | 'percent' | 'text'
+
+  /**
+   * What each stored value is called where it is shown, for a field that
+   * holds one of a few: `{ 'estate-planning': 'Estate planning' }`. In a
+   * list, on the record's page, in a panel and in the list's filters. A value
+   * not named here reads as it would have. Drawn as a badge, or in plain words
+   * with `format: 'text'`.
+   */
+  values?: Record<string, string>
 
   /** For `money`: the ISO code every amount is in (`'EUR'`). USD when neither this nor `currencyField` is given. */
   currency?: string

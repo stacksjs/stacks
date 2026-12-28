@@ -3,7 +3,7 @@
 import type { DashboardTheme } from '@stacksjs/defaults/views/dashboard/composables/dashboard-themes'
 import { readDashboardThemeJson } from '@stacksjs/defaults/views/dashboard/composables/dashboard-theme-editor'
 import {
-  BUNDLED_DASHBOARD_THEMES,
+  bundledDashboardThemes,
   MAX_THEME_FILE_SIZE,
   ORIGINAL_DASHBOARD_THEME,
   resolveDashboardTheme,
@@ -25,7 +25,7 @@ const editing = derived(() => Boolean(themes.editor()))
 
 const options = derived(() => [
   { id: ORIGINAL_DASHBOARD_THEME, name: 'The Original' },
-  ...BUNDLED_DASHBOARD_THEMES,
+  ...bundledDashboardThemes(),
   ...themes.installed(),
 ])
 const selectedId = derived(() => {

@@ -134,8 +134,8 @@ export function withDashboardSites<Config extends PanelCloudConfig>(config: Conf
         path: '/',
         start: 'bun --smol node_modules/@stacksjs/actions/dist/serve/dashboard.js',
         port: deploy.port,
-        memoryHigh: deploy.memoryHigh ?? '256M',
-        memoryMax: deploy.memoryMax ?? '512M',
+        memoryHigh: deploy.memoryHigh ?? '384M',
+        memoryMax: deploy.memoryMax ?? '640M',
         env,
       },
       [DASHBOARD_API_SITE]: {

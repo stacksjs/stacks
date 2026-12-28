@@ -16,7 +16,7 @@ export const homeModels = rows.flatMap((row) => {
 })
 export const homeLinks = rows
   .filter(row => row.href && !dashboardPageModel(row.href))
-  .map(row => ({ id: row.id, href: row.href!, label: row.label, icon: row.icon, description: '', roleOptions: row.roles?.length ? [row.roles] : [] }))
+  .map(row => ({ id: row.id, href: row.href!, label: row.label, icon: row.icon, description: '', section: '', roleOptions: [row.roles?.length ? [row.roles] : []] }))
 defineClientPayload({ homeModels })
 </script>
 

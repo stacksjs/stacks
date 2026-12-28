@@ -355,7 +355,7 @@ export default new Action({
       // field (a range of days on a name) is refused, not sent to the database.
       const offered = modelFilters(Model, response.columns)
       if (!record)
-        offered.filters = await withStoredChoices(response.tableName, offered.filters)
+        offered.filters = await withStoredChoices(response.tableName, offered.filters, undefined, undefined, Model)
       response.filterable = offered.filters
       response.sortable = sortableColumns
 

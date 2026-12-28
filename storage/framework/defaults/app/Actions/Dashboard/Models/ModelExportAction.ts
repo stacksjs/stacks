@@ -158,7 +158,7 @@ export default new Action({
       const searchColumns = searchColumnsFor(allowed, first, Model)
 
       const offered = modelFilters(Model, columns)
-      offered.filters = await withStoredChoices(tableName, offered.filters)
+      offered.filters = await withStoredChoices(tableName, offered.filters, undefined, undefined, Model)
       const called = (column: string) => modelColumnLabel(Model, column)
       const narrowed = applyModelFilters(Model.query!(), filters, offered.filters, called)
       if (narrowed.error)
