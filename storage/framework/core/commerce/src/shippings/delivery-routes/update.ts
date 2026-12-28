@@ -105,7 +105,11 @@ export async function updateMetrics(
   total_distance?: number,
 ): Promise<DeliveryRouteJsonResponse> {
   try {
-    const updateData: Record<string, any> = {
+    const updateData: {
+      updated_at: string
+      delivery_time?: number
+      total_distance?: number
+    } = {
       updated_at: formatDate(new Date()),
     }
 

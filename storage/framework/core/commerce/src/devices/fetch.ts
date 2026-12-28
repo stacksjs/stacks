@@ -128,8 +128,8 @@ export async function getPrinterStatusCounts(): Promise<Record<string, number>> 
     .execute() as { status: string, count: number }[]
 
   // Convert array to object with status as key and count as value
-  return result.reduce((acc: any, curr: any) => {
-    acc[curr.status as string] = Number(curr.count || 0)
+  return result.reduce<Record<string, number>>((acc, curr) => {
+    acc[curr.status] = Number(curr.count || 0)
     return acc
-  }, {} as Record<string, number>)
+  }, {})
 }

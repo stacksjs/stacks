@@ -1,4 +1,5 @@
 import type { Coupon, ModelRow, UpdateModelData } from '@stacksjs/orm'
+import type { CommerceDb } from '../utils/db'
 import { db, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
 import { HttpError } from '@stacksjs/error-handling'
@@ -85,7 +86,7 @@ export async function update(id: number, data: Omit<CouponUpdate, 'id'>): Promis
  * // Use result.coupon — it reflects the post-redemption state.
  * ```
  */
-export async function redeem(id: number, conn: any = db): Promise<CouponRedemptionResult> {
+export async function redeem(id: number, conn: CommerceDb = db): Promise<CouponRedemptionResult> {
   const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
   const p = dialect.param
   const nowDate = new Date()

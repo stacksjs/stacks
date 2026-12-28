@@ -48,7 +48,7 @@ export async function closeItem(item: AuctionItemRow, now: Date = new Date(), op
   if (item.status === 'sold' || item.status === 'passed')
     return null
 
-  const outcome = await db.transaction(async (trx: any): Promise<ItemOutcome | null> => {
+  const outcome = await db.transaction(async (trx): Promise<ItemOutcome | null> => {
     // Lock the lot row and read fresh lot + bids INSIDE the same transaction
     // so a concurrent late bid cannot race closeItem() and get marked 'lost'.
     await lockRow(trx, 'auction_items', { id: item.id })

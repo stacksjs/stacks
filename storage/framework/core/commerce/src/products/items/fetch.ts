@@ -53,8 +53,8 @@ export async function fetchAll(limit?: number, offset?: number): Promise<Product
 
   // Get deduplicated IDs of manufacturers and categories; skip queries when empty
   // to avoid full-table scans on manufacturers/categories.
-  const manufacturerIds = [...new Set(models.map((model: any) => model.manufacturer_id).filter((id: any) => id !== null && id !== undefined))]
-  const categoryIds = [...new Set(models.map((model: any) => model.category_id).filter((id: any) => id !== null && id !== undefined))]
+  const manufacturerIds = [...new Set(models.map(model => model.manufacturer_id).filter((id): id is number => id !== null && id !== undefined))]
+  const categoryIds = [...new Set(models.map(model => model.category_id).filter((id): id is number => id !== null && id !== undefined))]
 
   const allManufacturers = manufacturerIds.length > 0
     ? await db.selectFrom('manufacturers').where('id', 'in', manufacturerIds).selectAll().execute()
@@ -64,22 +64,22 @@ export async function fetchAll(limit?: number, offset?: number): Promise<Product
     : []
 
   // Group manufacturers and categories by ID
-  const manufacturersById = allManufacturers.reduce((acc: any, manufacturer: any) => {
-    acc[manufacturer.id] = manufacturer
+  const manufacturersById = allManufacturers.reduce<Record<number, typeof allManufacturers[number]>>((acc, manufacturer) => {
+    acc[Number(manufacturer.id)] = manufacturer
     return acc
-  }, {} as Record<number, typeof allManufacturers[0]>)
+  }, {})
 
-  const categoriesById = allCategories.reduce((acc: any, category: any) => {
-    acc[category.id] = category
+  const categoriesById = allCategories.reduce<Record<number, typeof allCategories[number]>>((acc, category) => {
+    acc[Number(category.id)] = category
     return acc
-  }, {} as Record<number, typeof allCategories[0]>)
+  }, {})
 
   // Attach manufacturers and categories to each product
-  return models.map((model: any) => ({
+  return models.map(model => ({
     ...model,
-    manufacturer: model.manufacturer_id ? manufacturersById[model.manufacturer_id] : null,
-    category: model.category_id ? categoriesById[model.category_id] : null,
-  }))
+    manufacturer: model.manufacturer_id ? manufacturersById[Number(model.manufacturer_id)] : null,
+    category: model.category_id ? categoriesById[Number(model.category_id)] : null,
+  })) as unknown as ProductJsonResponse[]
 }
 
 /**
@@ -173,7 +173,7 @@ export async function formatProductOptions(): Promise<{ id: number, name: string
       .execute()
 
     // Filter out any results with undefined/null values to match the return type
-    return results.filter((result: any) =>
+    return results.filter(result =>
       result.name !== null
       && result.name !== undefined
       && result.uuid !== null
@@ -266,7 +266,7 @@ export async function fetchTopProducts(limit: number = 5): Promise<TopProductRow
       .limit(limit)
       .execute()
 
-    return rows.map((r: any) => ({
+    return (rows as Array<Record<string, unknown>>).map(r => ({
       id: Number(r.id),
       name: String(r.name ?? 'Unnamed product'),
       units_sold: Number(r.units_sold ?? 0),

@@ -53,8 +53,8 @@ export async function fetchAll(): Promise<ShippingRateJsonResponse[]> {
     return []
 
   // Get the IDs of all shipping zones and methods
-  const shippingZoneIds = [...new Set(models.map((model: any) => model.shipping_zone_id).filter((id: any) => id !== null && id !== undefined))]
-  const shippingMethodIds = [...new Set(models.map((model: any) => model.shipping_method_id).filter((id: any) => id !== null && id !== undefined))]
+  const shippingZoneIds = [...new Set(models.map(model => model.shipping_zone_id).filter((id): id is number => id !== null && id !== undefined))]
+  const shippingMethodIds = [...new Set(models.map(model => model.shipping_method_id).filter((id): id is number => id !== null && id !== undefined))]
 
   // Fetch only zones and methods referenced by these rates.
   const [allShippingZones, allShippingMethods] = await Promise.all([
@@ -67,22 +67,22 @@ export async function fetchAll(): Promise<ShippingRateJsonResponse[]> {
   ])
 
   // Group shipping zones and methods by ID
-  const shippingZonesById = allShippingZones.reduce((acc: any, zone: any) => {
-    acc[zone.id] = zone
+  const shippingZonesById = allShippingZones.reduce<Record<number, typeof allShippingZones[number]>>((acc, zone) => {
+    acc[Number(zone.id)] = zone
     return acc
-  }, {} as Record<number, typeof allShippingZones[0]>)
+  }, {})
 
-  const shippingMethodsById = allShippingMethods.reduce((acc: any, method: any) => {
-    acc[method.id] = method
+  const shippingMethodsById = allShippingMethods.reduce<Record<number, typeof allShippingMethods[number]>>((acc, method) => {
+    acc[Number(method.id)] = method
     return acc
-  }, {} as Record<number, typeof allShippingMethods[0]>)
+  }, {})
 
   // Attach shipping zones and methods to each shipping rate
-  return models.map((model: any) => ({
+  return models.map(model => ({
     ...model,
-    shipping_zone: model.shipping_zone_id ? shippingZonesById[model.shipping_zone_id] : [],
-    shipping_method: model.shipping_method_id ? shippingMethodsById[model.shipping_method_id] : [],
-  }))
+    shipping_zone: model.shipping_zone_id ? shippingZonesById[Number(model.shipping_zone_id)] : [],
+    shipping_method: model.shipping_method_id ? shippingMethodsById[Number(model.shipping_method_id)] : [],
+  })) as unknown as ShippingRateJsonResponse[]
 }
 
 /**
@@ -289,7 +289,7 @@ export async function formatShippingRateOptions(): Promise<{ id: number, shippin
       .execute()
 
     // Filter out any results with undefined/null values to match the return type
-    return results.filter((result: any) =>
+    return results.filter(result =>
       result.shipping_method_id !== null
       && result.shipping_method_id !== undefined
       && result.shipping_zone_id !== null

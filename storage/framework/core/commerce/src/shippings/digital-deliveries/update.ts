@@ -58,7 +58,7 @@ export async function updateStatus(
     const result = await db
       .updateTable('digital_deliveries')
       .set({
-        status: status as any,
+        status: status as never,
         updated_at: formatDate(new Date()),
       })
       .where('id', '=', id)
@@ -97,7 +97,13 @@ export async function updateDeliverySettings(
   automatic_delivery?: boolean,
 ): Promise<DigitalDeliveryJsonResponse> {
   try {
-    const updateData: Record<string, any> = {
+    const updateData: {
+      updated_at: string
+      download_limit?: number
+      expiry_days?: number
+      requires_login?: boolean
+      automatic_delivery?: boolean
+    } = {
       updated_at: formatDate(new Date()),
     }
 

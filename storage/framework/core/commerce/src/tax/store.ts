@@ -15,7 +15,7 @@ import type { TaxRateWriteData } from './types'
 export async function store(data: TaxRateWriteData): Promise<TaxRateJsonResponse> {
   data = parseTaxRateWriteData(data)
   try {
-    return await db.transaction(async (trx: any) => {
+    return await db.transaction(async (trx) => {
       const taxData = {
         ...data,
         uuid: randomUUIDv7(),
@@ -30,7 +30,7 @@ export async function store(data: TaxRateWriteData): Promise<TaxRateJsonResponse
 
       const result = await trx
         .insertInto('tax_rates')
-        .values(taxData)
+        .values(taxData as never)
         .returningAll()
         .executeTakeFirst()
 
@@ -61,7 +61,7 @@ export async function bulkStore(data: TaxRateWriteData[]): Promise<number> {
     return 0
 
   try {
-    return await db.transaction(async (trx: any) => {
+    return await db.transaction(async (trx) => {
       let createdCount = 0
       for (const item of data) {
         const taxData = {
@@ -78,7 +78,7 @@ export async function bulkStore(data: TaxRateWriteData[]): Promise<number> {
 
         const result = await trx
           .insertInto('tax_rates')
-          .values(taxData)
+          .values(taxData as never)
           .executeTakeFirst()
 
         if (result)

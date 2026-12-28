@@ -237,7 +237,7 @@ export async function fetchPrintsPerHour(
     count: 0,
   }))
 
-  receipts.forEach((receipt: any) => {
+  receipts.forEach((receipt) => {
     const date = receiptDate(receipt.timestamp)
     if (!date)
       return

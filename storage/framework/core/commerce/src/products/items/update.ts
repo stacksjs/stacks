@@ -207,7 +207,7 @@ export async function adjustInventoryMany(
   if (updates.length === 0) return { ok: true, products: [] }
 
   try {
-    const products = await db.transaction(async (trx: any) => {
+    const products = await db.transaction(async (trx) => {
       // Opposite cart item orders must acquire their shared stock locks in the same order.
       await lockRows(trx, 'products', updates.map(update => update.id))
       const out: ProductJsonResponse[] = []
@@ -236,20 +236,21 @@ export async function adjustInventoryMany(
         }
 
         const refreshed = await trx.selectFrom('products').where('id', '=', id).selectAll().executeTakeFirst()
-        if (refreshed) out.push(refreshed as ProductJsonResponse)
+        if (refreshed) out.push(asModelRow<ProductJsonResponse>(refreshed))
       }
 
       return out
     })
     return { ok: true, products }
   }
-  catch (err: any) {
-    if (err?.__batchFail) {
+  catch (err: unknown) {
+    const batchErr = err as { __batchFail?: boolean, failedAt?: number, productId?: number, reason?: 'out-of-stock' | 'not-found' } | null
+    if (batchErr?.__batchFail) {
       return {
         ok: false,
-        failedAt: err.failedAt as number,
-        productId: err.productId as number,
-        reason: err.reason as 'out-of-stock' | 'not-found',
+        failedAt: batchErr.failedAt as number,
+        productId: batchErr.productId as number,
+        reason: batchErr.reason as 'out-of-stock' | 'not-found',
       }
     }
 

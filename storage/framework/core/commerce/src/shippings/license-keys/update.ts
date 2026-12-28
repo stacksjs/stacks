@@ -73,7 +73,7 @@ export async function updateStatus(
     const result = await db
       .updateTable('license_keys')
       .set({
-        status: status as any,
+        status: status as never,
         updated_at: formatDate(new Date()),
       })
       .where('id', '=', id)
@@ -106,7 +106,10 @@ export async function updateExpiration(
   expiryDate?: string | Date,
 ): Promise<LicenseKeyJsonResponse> {
   try {
-    const updateData: Record<string, any> = {
+    const updateData: {
+      updated_at: string
+      expiry_date?: string | Date
+    } = {
       updated_at: formatDate(new Date()),
     }
 

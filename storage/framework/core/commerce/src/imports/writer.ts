@@ -1,5 +1,6 @@
 import type { CatalogAdapter, CatalogFetchOptions, CatalogProduct, CatalogVariant, CatalogWarning } from './types'
 import { randomUUIDv7 } from 'bun'
+import type { CommerceDb } from '../utils/db'
 import { db } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
 import { uniqueSlug } from '@stacksjs/slug'
@@ -539,9 +540,9 @@ export async function importCatalog(options: ImportCatalogOptions): Promise<Impo
  * Inserts are read back by `uuid`, which works on every dialect: Postgres
  * reports no insert id without `RETURNING`, and a row count is never an id.
  */
-export function createDatabaseRepository(connection: any = db): CatalogRepository {
+export function createDatabaseRepository(connection: CommerceDb = db): CatalogRepository {
   async function idByUuid(table: string, uuid: string): Promise<number> {
-    const row = await connection.selectFrom(table).where('uuid', '=', uuid).select('id').executeTakeFirst()
+    const row = await connection.selectFrom(table).where('uuid', '=', uuid).select('id').executeTakeFirst() as { id?: unknown } | undefined
     if (!row)
       throw new Error(`Inserted a row into ${table} but could not read it back (uuid ${uuid})`)
     return Number(row.id)
@@ -558,8 +559,8 @@ export function createDatabaseRepository(connection: any = db): CatalogRepositor
     return found
   }
 
-  async function first(query: any): Promise<number | undefined> {
-    const row = await query.select('id').executeTakeFirst()
+  async function first(query: { select: (_col: 'id') => { executeTakeFirst: () => Promise<unknown> | unknown } }): Promise<number | undefined> {
+    const row = await query.select('id').executeTakeFirst() as { id?: unknown } | undefined
     return row ? Number(row.id) : undefined
   }
 
@@ -569,14 +570,14 @@ export function createDatabaseRepository(connection: any = db): CatalogRepositor
         ?? await first(connection.selectFrom('categories').where('name', '=', name))
     },
     async createCategory(row) {
-      await connection.insertInto('categories').values(row).execute()
+      await connection.insertInto('categories').values(row as never).execute()
       return idByUuid('categories', row.uuid)
     },
     async findManufacturer(name) {
       return first(connection.selectFrom('manufacturers').where('manufacturer', '=', name))
     },
     async createManufacturer(row) {
-      await connection.insertInto('manufacturers').values(row).execute()
+      await connection.insertInto('manufacturers').values(row as never).execute()
       return idByUuid('manufacturers', row.uuid)
     },
     async findProducts(uuids) {
@@ -586,26 +587,26 @@ export function createDatabaseRepository(connection: any = db): CatalogRepositor
       // Checked on this connection, so a product written earlier in the same
       // import counts as taken.
       const slug = await uniqueSlug(row.slug || row.name, { table: 'products', column: 'slug', connection })
-      await connection.insertInto('products').values({ ...row, slug }).execute()
+      await connection.insertInto('products').values({ ...row, slug } as never).execute()
       return idByUuid('products', row.uuid)
     },
     async updateProduct(id, row) {
-      await connection.updateTable('products').set(row).where('id', '=', id).execute()
+      await connection.updateTable('products').set(row as never).where('id', '=', id).execute()
     },
     async findVariants(uuids) {
       return idsByUuid('product_variants', uuids)
     },
     async createVariant(row) {
-      await connection.insertInto('product_variants').values(row).execute()
+      await connection.insertInto('product_variants').values(row as never).execute()
       return idByUuid('product_variants', row.uuid)
     },
     async updateVariant(id, row) {
-      await connection.updateTable('product_variants').set(row).where('id', '=', id).execute()
+      await connection.updateTable('product_variants').set(row as never).where('id', '=', id).execute()
     },
     async releaseVariantSkus(productId, skus) {
       for (let start = 0; start < skus.length; start += 500) {
         await connection.updateTable('product_variants')
-          .set({ sku: null })
+          .set({ sku: null } as never)
           .where('product_id', '=', productId)
           .where('sku', 'in', skus.slice(start, start + 500))
           .execute()
@@ -614,7 +615,7 @@ export function createDatabaseRepository(connection: any = db): CatalogRepositor
   }
 
   if (connection === db) {
-    repository.transaction = work => db.transaction((trx: any) => work(createDatabaseRepository(trx)))
+    repository.transaction = work => db.transaction(trx => work(createDatabaseRepository(trx)))
   }
 
   return repository
@@ -624,8 +625,8 @@ export function createDatabaseRepository(connection: any = db): CatalogRepositor
  * A repository that keeps rows in memory. Backs the importer's own tests and
  * a `--dry-run` with no database to compare against.
  */
-export function createMemoryRepository(): CatalogRepository & { tables: Record<string, Array<Record<string, any>>> } {
-  const tables: Record<string, Array<Record<string, any>>> = {
+export function createMemoryRepository(): CatalogRepository & { tables: Record<string, Array<Record<string, unknown>>> } {
+  const tables: Record<string, Array<Record<string, unknown>>> = {
     categories: [],
     manufacturers: [],
     products: [],
@@ -644,8 +645,8 @@ export function createMemoryRepository(): CatalogRepository & { tables: Record<s
       Object.assign(target, row)
   }
 
-  const byUuid = (table: string, uuids: string[]) => new Map(tables[table]!.filter(row => uuids.includes(row.uuid)).map(row => [row.uuid as string, row.id as number]))
-  const find = (table: string, match: (row: Record<string, any>) => boolean) => tables[table]!.find(match)?.id as number | undefined
+  const byUuid = (table: string, uuids: string[]) => new Map(tables[table]!.filter(row => typeof row.uuid === 'string' && uuids.includes(row.uuid)).map(row => [row.uuid as string, row.id as number]))
+  const find = (table: string, match: (row: Record<string, unknown>) => boolean) => tables[table]!.find(match)?.id as number | undefined
 
   return {
     tables,
@@ -661,7 +662,7 @@ export function createMemoryRepository(): CatalogRepository & { tables: Record<s
     updateVariant: async (id, row) => update('product_variants', id, row),
     releaseVariantSkus: async (productId, skus) => {
       for (const row of tables.product_variants!) {
-        if (row.product_id === productId && skus.includes(row.sku))
+        if (row.product_id === productId && typeof row.sku === 'string' && skus.includes(row.sku))
           row.sku = null
       }
     },

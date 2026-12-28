@@ -99,7 +99,12 @@ export async function updatePrintJob(
   duration?: number,
 ): Promise<ReceiptJsonResponse> {
   try {
-    const updateData: Record<string, any> = {
+    const updateData: {
+      updated_at: string
+      size?: number
+      pages?: number
+      duration?: number
+    } = {
       updated_at: formatDate(new Date()),
     }
 

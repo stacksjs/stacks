@@ -161,7 +161,7 @@ export async function fetchStats(): Promise<CategoryStats> {
     child_categories: Number(totalCategories?.count || 0) - Number(rootCategories?.count || 0),
     with_images: Number(categoriesWithImages?.count || 0),
     recently_added: recentlyAddedCategories,
-    top_parent_categories: categoriesByParent.map((item: any) => ({
+    top_parent_categories: categoriesByParent.map(item => ({
       id: String(item.parent_category_id || ''),
       name: String(item.parent_name || ''),
       child_count: Number(item.child_count),

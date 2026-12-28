@@ -57,7 +57,7 @@ export async function updateStatus(
     const result = await db
       .updateTable('shipping_methods')
       .set({
-        status: status as any,
+        status: status as never,
         updated_at: formatDate(new Date()),
       })
       .where('id', '=', id)
@@ -92,7 +92,11 @@ export async function updatePricing(
   free_shipping?: number,
 ): Promise<ShippingMethodJsonResponse> {
   try {
-    const updateData: Record<string, any> = {
+    const updateData: {
+      updated_at: string
+      base_rate?: number
+      free_shipping?: number
+    } = {
       updated_at: formatDate(new Date()),
     }
 

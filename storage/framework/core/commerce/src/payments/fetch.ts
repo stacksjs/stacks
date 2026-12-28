@@ -207,7 +207,7 @@ export async function fetchPaymentStatsByMethod(_daysRange: number = 30): Promis
     percentage_of_total: number
   }> = {}
 
-  methodStats.forEach((item: any) => {
+  methodStats.forEach((item) => {
     const count = Number(item.count || 0)
     const revenue = Number(item.revenue || 0)
     const percentageOfTotal = totalCount > 0 ? (count / totalCount) * 100 : 0

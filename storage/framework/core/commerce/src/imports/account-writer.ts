@@ -1,6 +1,7 @@
 import type { AccountAdapter, AccountCustomer, AccountFetchOptions, AccountOrder, AccountOrderLine } from './account-types'
 import type { CatalogWarning } from './types'
 import type { ImportAction, ImportCounts } from './writer'
+import type { CommerceDb } from '../utils/db'
 import { db, sqlHelpers } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
 import { formatDate } from '@stacksjs/orm'
@@ -676,9 +677,9 @@ export async function importOrders(options: ImportOrdersOptions): Promise<OrderI
  * compared with `LOWER()` on both sides, because rows created by checkout or
  * the dashboard keep whatever case the shopper typed.
  */
-export function createDatabaseAccountRepository(connection: any = db): AccountRepository {
+export function createDatabaseAccountRepository(connection: CommerceDb = db): AccountRepository {
   async function idByUuid(table: string, uuid: string): Promise<number> {
-    const row = await connection.selectFrom(table).where('uuid', '=', uuid).select('id').executeTakeFirst()
+    const row = await connection.selectFrom(table).where('uuid', '=', uuid).select('id').executeTakeFirst() as { id?: unknown } | undefined
     if (!row)
       throw new Error(`Inserted a row into ${table} but could not read it back (uuid ${uuid})`)
     return Number(row.id)
@@ -693,21 +694,21 @@ export function createDatabaseAccountRepository(connection: any = db): AccountRe
 
   const repository: AccountRepository = {
     async findCustomers({ uuids, emails }) {
-      const byUuid = await chunked(uuids, chunk => connection.selectFrom('customers').where('uuid', 'in', chunk).select(['id', 'uuid', 'email']).execute())
+      const byUuid = await chunked(uuids, async chunk => await connection.selectFrom('customers').where('uuid', 'in', chunk).select(['id', 'uuid', 'email']).execute() as Array<{ id: unknown, uuid?: string | null, email: unknown }>)
       const param = sqlHelpers(env.DB_CONNECTION || 'sqlite').param
       const byEmail = await chunked(emails.map(email => email.trim().toLowerCase()), async (chunk) => {
         const placeholders = chunk.map((_, index) => param(index + 1)).join(', ')
         const rows = await connection.unsafe(`SELECT id, uuid, email FROM customers WHERE LOWER(email) IN (${placeholders})`, chunk)
-        return Array.isArray(rows) ? rows : []
+        return Array.isArray(rows) ? rows as Array<{ id: unknown, uuid?: string | null, email: unknown }> : []
       })
-      return [...byUuid, ...byEmail].map((row: any) => ({ id: Number(row.id), uuid: row.uuid ?? null, email: String(row.email) }))
+      return [...byUuid, ...byEmail].map(row => ({ id: Number(row.id), uuid: row.uuid ?? null, email: String(row.email) }))
     },
     async createCustomer(row) {
-      await connection.insertInto('customers').values(row).execute()
+      await connection.insertInto('customers').values(row as never).execute()
       return idByUuid('customers', row.uuid!)
     },
     async updateCustomer(id, row) {
-      await connection.updateTable('customers').set(row).where('id', '=', id).execute()
+      await connection.updateTable('customers').set(row as never).where('id', '=', id).execute()
     },
     async advanceLastOrder(id, at) {
       // `formatDate` stamps (YYYY-MM-DD HH:MM:SS) compare correctly as text.
@@ -715,33 +716,33 @@ export function createDatabaseAccountRepository(connection: any = db): AccountRe
       await connection.unsafe(`UPDATE customers SET last_order = ${param(1)} WHERE id = ${param(2)} AND (last_order IS NULL OR last_order < ${param(3)})`, [at, id, at])
     },
     async findOrders(uuids) {
-      const rows = await chunked(uuids, chunk => connection.selectFrom('orders').where('uuid', 'in', chunk).select(['id', 'uuid']).execute())
-      return new Map(rows.map((row: any) => [String(row.uuid), Number(row.id)]))
+      const rows = await chunked(uuids, async chunk => await connection.selectFrom('orders').where('uuid', 'in', chunk).select(['id', 'uuid']).execute() as Array<{ id: unknown, uuid: unknown }>)
+      return new Map(rows.map(row => [String(row.uuid), Number(row.id)]))
     },
     async createOrder(row) {
-      await connection.insertInto('orders').values(row).execute()
+      await connection.insertInto('orders').values(row as never).execute()
       return idByUuid('orders', row.uuid)
     },
     async updateOrder(id, row) {
-      await connection.updateTable('orders').set(row).where('id', '=', id).execute()
+      await connection.updateTable('orders').set(row as never).where('id', '=', id).execute()
     },
     async replaceOrderItems(orderId, rows) {
       await connection.deleteFrom('order_items').where('order_id', '=', orderId).execute()
       if (rows.length > 0)
-        await connection.insertInto('order_items').values(rows).execute()
+        await connection.insertInto('order_items').values(rows as never).execute()
     },
     async findProducts(uuids) {
-      const rows = await chunked(uuids, chunk => connection.selectFrom('products').where('uuid', 'in', chunk).select(['id', 'uuid']).execute())
-      return new Map(rows.map((row: any) => [String(row.uuid), Number(row.id)]))
+      const rows = await chunked(uuids, async chunk => await connection.selectFrom('products').where('uuid', 'in', chunk).select(['id', 'uuid']).execute() as Array<{ id: unknown, uuid: unknown }>)
+      return new Map(rows.map(row => [String(row.uuid), Number(row.id)]))
     },
     async findVariantProducts(uuids) {
-      const rows = await chunked(uuids, chunk => connection.selectFrom('product_variants').where('uuid', 'in', chunk).select(['uuid', 'product_id']).execute())
-      return new Map(rows.filter((row: any) => row.product_id !== null && row.product_id !== undefined).map((row: any) => [String(row.uuid), Number(row.product_id)]))
+      const rows = await chunked(uuids, async chunk => await connection.selectFrom('product_variants').where('uuid', 'in', chunk).select(['uuid', 'product_id']).execute() as Array<{ uuid: unknown, product_id: unknown }>)
+      return new Map(rows.filter(row => row.product_id !== null && row.product_id !== undefined).map(row => [String(row.uuid), Number(row.product_id)]))
     },
   }
 
   if (connection === db)
-    repository.transaction = work => db.transaction((trx: any) => work(createDatabaseAccountRepository(trx)))
+    repository.transaction = work => db.transaction(trx => work(createDatabaseAccountRepository(trx)))
 
   return repository
 }
@@ -751,7 +752,7 @@ export function createDatabaseAccountRepository(connection: any = db): AccountRe
  * repository's `tables` to share its products and variants, as a real
  * database would.
  */
-export function createMemoryAccountRepository(shared: { tables: Record<string, Array<Record<string, any>>> } = { tables: {} }): AccountRepository & { tables: Record<string, Array<Record<string, any>>> } {
+export function createMemoryAccountRepository(shared: { tables: Record<string, Array<Record<string, unknown>>> } = { tables: {} }): AccountRepository & { tables: Record<string, Array<Record<string, unknown>>> } {
   const tables = shared.tables
   for (const table of ['customers', 'orders', 'order_items', 'products', 'product_variants'])
     tables[table] ??= []
@@ -769,13 +770,13 @@ export function createMemoryAccountRepository(shared: { tables: Record<string, A
       Object.assign(target, row)
   }
 
-  const byUuid = (table: string, uuids: string[]) => new Map(tables[table]!.filter(row => uuids.includes(row.uuid)).map(row => [row.uuid as string, row.id as number]))
+  const byUuid = (table: string, uuids: string[]) => new Map(tables[table]!.filter(row => typeof row.uuid === 'string' && uuids.includes(row.uuid)).map(row => [row.uuid as string, row.id as number]))
 
   return {
     tables,
     findCustomers: async ({ uuids, emails }) => tables.customers!
-      .filter(row => uuids.includes(row.uuid) || emails.includes(String(row.email).trim().toLowerCase()))
-      .map(row => ({ id: row.id, uuid: row.uuid ?? null, email: row.email })),
+      .filter(row => (typeof row.uuid === 'string' && uuids.includes(row.uuid)) || emails.includes(String(row.email).trim().toLowerCase()))
+      .map(row => ({ id: Number(row.id), uuid: typeof row.uuid === 'string' ? row.uuid : null, email: String(row.email) })),
     createCustomer: async (row) => {
       if (tables.customers!.some(existing => existing.email === row.email))
         throw new Error(`UNIQUE constraint failed: customers.email (${row.email})`)
@@ -796,7 +797,7 @@ export function createMemoryAccountRepository(shared: { tables: Record<string, A
         insert('order_items', row)
     },
     findProducts: async uuids => byUuid('products', uuids),
-    findVariantProducts: async uuids => new Map(tables.product_variants!.filter(row => uuids.includes(row.uuid)).map(row => [row.uuid as string, row.product_id as number])),
+    findVariantProducts: async uuids => new Map(tables.product_variants!.filter(row => typeof row.uuid === 'string' && uuids.includes(row.uuid)).map(row => [row.uuid as string, Number(row.product_id)])),
   }
 }
 

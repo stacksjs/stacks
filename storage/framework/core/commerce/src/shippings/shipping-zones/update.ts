@@ -57,7 +57,7 @@ export async function updateStatus(
     const result = await db
       .updateTable('shipping_zones')
       .set({
-        status: status as any,
+        status: status as never,
         updated_at: formatDate(new Date()),
       })
       .where('id', '=', id)
@@ -128,7 +128,11 @@ export async function updateRegionsAndPostalCodes(
   postal_codes?: string,
 ): Promise<ShippingZoneJsonResponse> {
   try {
-    const updateData: Record<string, any> = {
+    const updateData: {
+      updated_at: string
+      regions?: string
+      postal_codes?: string
+    } = {
       updated_at: formatDate(new Date()),
     }
 

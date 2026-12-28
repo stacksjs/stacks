@@ -84,7 +84,7 @@ export async function recordRefund(id: number, amount: number, options: RecordRe
   const idempotencyKey = handRecordedKey(givenKey || undefined)
   const support = await refundLedgerSupport()
 
-  const refundedOrderId = await db.transaction(async (trx: any): Promise<number | null> => {
+  const refundedOrderId = await db.transaction(async (trx): Promise<number | null> => {
     const found = await trx.selectFrom('payments').where('id', '=', id).select(['order_id']).executeTakeFirst() as { order_id?: number | null } | undefined
     if (!found)
       throw new Error(`Payment with ID ${id} not found`)

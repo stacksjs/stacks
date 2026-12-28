@@ -20,7 +20,7 @@ export async function update(id: number, data: TaxRateWriteData): Promise<TaxRat
     if (!id)
       throw new Error('Tax rate ID is required for update')
 
-    return await db.transaction(async (trx: any) => {
+    return await db.transaction(async (trx) => {
       const current = await trx
         .selectFrom('tax_rates')
         .select('is_default')
@@ -45,7 +45,7 @@ export async function update(id: number, data: TaxRateWriteData): Promise<TaxRat
         .set({
           ...data,
           updated_at: updatedAt,
-        })
+        } as never)
         .where('id', '=', id)
         .returningAll()
         .executeTakeFirst()
@@ -149,7 +149,7 @@ export async function updateRate(
 export async function updateDefaultStatus(id: number, isDefault: boolean): Promise<boolean> {
   isDefault = parseTaxRateWriteData({ is_default: isDefault }).is_default!
   try {
-    return await db.transaction(async (trx: any) => {
+    return await db.transaction(async (trx) => {
       const existing = await trx
         .selectFrom('tax_rates')
         .select('id')

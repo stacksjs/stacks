@@ -337,7 +337,7 @@ export async function fetchRedemptionStats(): Promise<CouponRedemptionStats> {
     .execute() as { discount_type: string, total: number }[]
 
   const byType: Record<string, number> = {}
-  byTypeResults.forEach((item: any) => {
+  byTypeResults.forEach((item) => {
     byType[item.discount_type] = Number(item.total || 0)
   })
 
@@ -407,14 +407,14 @@ export async function fetchRedemptionTrend(days: number = 30): Promise<CouponRed
   // Group by date (YYYY-MM-DD), handling both ISO 'T' and SQL space separators
   const trendData: Record<string, number> = {}
 
-  coupons.forEach((coupon: any) => {
+  coupons.forEach((coupon) => {
     const raw = coupon.updated_at ? String(coupon.updated_at) : ''
     const dateString = raw ? (raw.split(/[T ]/)[0] ?? 'unknown-date') : 'unknown-date'
 
     if (!trendData[dateString]) {
       trendData[dateString] = 0
     }
-    trendData[dateString] += coupon?.usage_count || 0
+    trendData[dateString] += Number(coupon?.usage_count || 0)
   })
 
   // Convert to array format

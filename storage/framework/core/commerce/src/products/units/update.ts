@@ -19,7 +19,7 @@ export async function update(id: number, data: ProductUnitWriteData): Promise<Pr
     if (!id)
       throw new Error('Product unit ID is required for update')
 
-    return await db.transaction(async (trx: any) => {
+    return await db.transaction(async (trx) => {
       const current = await trx
         .selectFrom('product_units')
         .select(['type', 'is_default'])
@@ -144,7 +144,7 @@ export async function bulkUpdate(data: ProductUnitUpdate[]): Promise<number> {
  */
 export async function updateDefaultStatus(id: number, isDefault: boolean): Promise<boolean> {
   try {
-    return await db.transaction(async (trx: any) => {
+    return await db.transaction(async (trx) => {
       const unit = await trx
         .selectFrom('product_units')
         .select('type')

@@ -91,7 +91,10 @@ export async function updateContact(
   phone?: string,
 ): Promise<CourierJsonResponse> {
   try {
-    const updateData: Record<string, any> = {
+    const updateData: {
+      updated_at: string
+      phone?: string
+    } = {
       updated_at: formatDate(new Date()),
     }
 

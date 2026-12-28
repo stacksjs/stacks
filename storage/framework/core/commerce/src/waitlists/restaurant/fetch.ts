@@ -228,7 +228,7 @@ export async function fetchWaitingWithQuotedTimes(): Promise<{
     .where('status', '=', 'waiting')
     .execute())
 
-  const totalQuotedWaitTime = waitingEntries.reduce((sum: any, entry: any) => sum + (entry.quoted_wait_time ?? 0), 0)
+  const totalQuotedWaitTime = waitingEntries.reduce((sum, entry) => sum + Number(entry.quoted_wait_time ?? 0), 0)
   const averageQuotedWaitTime = waitingEntries.length > 0 ? totalQuotedWaitTime / waitingEntries.length : 0
 
   return {
@@ -254,14 +254,15 @@ export async function fetchWaitingWithPartySizes(): Promise<{
     .where('status', '=', 'waiting')
     .execute())
 
-  const totalPartySize = waitingEntries.reduce((sum: any, entry: any) => sum + entry.party_size, 0)
+  const totalPartySize = waitingEntries.reduce((sum, entry) => sum + Number(entry.party_size ?? 0), 0)
   const averagePartySize = waitingEntries.length > 0 ? totalPartySize / waitingEntries.length : 0
 
   // Calculate breakdown of party sizes
-  const partySizeBreakdown = waitingEntries.reduce((acc: any, entry: any) => {
-    acc[entry.party_size] = (acc[entry.party_size] || 0) + 1
+  const partySizeBreakdown = waitingEntries.reduce<Record<number, number>>((acc, entry) => {
+    const size = Number(entry.party_size ?? 0)
+    acc[size] = (acc[size] || 0) + 1
     return acc
-  }, {} as Record<number, number>)
+  }, {})
 
   return {
     entries: waitingEntries as WaitlistRestaurantJsonResponse[],
@@ -304,22 +305,24 @@ export async function fetchTablesTurnedToday(): Promise<{
   const totalTablesTurned = seatedEntries.length
 
   // Calculate total customers seated
-  const totalCustomersSeated = seatedEntries.reduce((sum: any, entry: any) => sum + entry.party_size, 0)
+  const totalCustomersSeated = seatedEntries.reduce((sum, entry) => sum + Number(entry.party_size ?? 0), 0)
 
   // Calculate average party size
   const averagePartySize = totalTablesTurned > 0 ? totalCustomersSeated / totalTablesTurned : 0
 
   // Calculate breakdown by table preference
-  const breakdownByTablePreference = seatedEntries.reduce((acc: any, entry: any) => {
-    acc[entry.table_preference as string] = (acc[entry.table_preference as string] || 0) + 1
+  const breakdownByTablePreference = seatedEntries.reduce<Record<string, number>>((acc, entry) => {
+    const pref = String(entry.table_preference)
+    acc[pref] = (acc[pref] || 0) + 1
     return acc
-  }, {} as Record<string, number>)
+  }, {})
 
   // Calculate breakdown by party size
-  const breakdownByPartySize = seatedEntries.reduce((acc: any, entry: any) => {
-    acc[entry.party_size] = (acc[entry.party_size] || 0) + 1
+  const breakdownByPartySize = seatedEntries.reduce<Record<number, number>>((acc, entry) => {
+    const size = Number(entry.party_size ?? 0)
+    acc[size] = (acc[size] || 0) + 1
     return acc
-  }, {} as Record<number, number>)
+  }, {})
 
   return {
     totalTablesTurned,
@@ -422,24 +425,26 @@ export async function fetchNoShowStats(
   const noShowRate = totalCount > 0 ? (totalNoShows / totalCount) * 100 : 0
 
   // Calculate average quoted wait time for no-shows
-  const totalQuotedWaitTime = noShowEntries.reduce((sum: any, entry: any) => sum + (entry.quoted_wait_time ?? 0), 0)
+  const totalQuotedWaitTime = noShowEntries.reduce((sum, entry) => sum + Number(entry.quoted_wait_time ?? 0), 0)
   const averageQuotedWaitTime = totalNoShows > 0 ? totalQuotedWaitTime / totalNoShows : 0
 
   // Calculate average party size for no-shows
-  const totalPartySize = noShowEntries.reduce((sum: any, entry: any) => sum + entry.party_size, 0)
+  const totalPartySize = noShowEntries.reduce((sum, entry) => sum + Number(entry.party_size ?? 0), 0)
   const averagePartySize = totalNoShows > 0 ? totalPartySize / totalNoShows : 0
 
   // Calculate breakdown by table preference
-  const breakdownByTablePreference = noShowEntries.reduce((acc: any, entry: any) => {
-    acc[entry.table_preference as string] = (acc[entry.table_preference as string] || 0) + 1
+  const breakdownByTablePreference = noShowEntries.reduce<Record<string, number>>((acc, entry) => {
+    const pref = String(entry.table_preference)
+    acc[pref] = (acc[pref] || 0) + 1
     return acc
-  }, {} as Record<string, number>)
+  }, {})
 
   // Calculate breakdown by party size
-  const breakdownByPartySize = noShowEntries.reduce((acc: any, entry: any) => {
-    acc[entry.party_size] = (acc[entry.party_size] || 0) + 1
+  const breakdownByPartySize = noShowEntries.reduce<Record<number, number>>((acc, entry) => {
+    const size = Number(entry.party_size ?? 0)
+    acc[size] = (acc[size] || 0) + 1
     return acc
-  }, {} as Record<number, number>)
+  }, {})
 
   return {
     totalNoShows,
@@ -465,8 +470,8 @@ export async function fetchCurrentWaitTimes(): Promise<{
     .where('status', '=', 'waiting')
     .execute()
 
-  const totalQuoted = waitingEntries.reduce((sum: any, entry: any) => sum + (entry.quoted_wait_time || 0), 0)
-  const totalActual = waitingEntries.reduce((sum: any, entry: any) => sum + (entry.actual_wait_time || 0), 0)
+  const totalQuoted = waitingEntries.reduce((sum, entry) => sum + Number(entry.quoted_wait_time || 0), 0)
+  const totalActual = waitingEntries.reduce((sum, entry) => sum + Number(entry.actual_wait_time || 0), 0)
   const count = waitingEntries.length
 
   return {
@@ -493,7 +498,7 @@ export async function fetchSeatedStats(): Promise<{
     .where('seated_at', '>=', twentyFourHoursAgo)
     .execute()
 
-  const hours = seatedEntries.map((entry: any) => utcHourOf(entry.seated_at))
+  const hours = seatedEntries.map(entry => utcHourOf(entry.seated_at))
   const byHour = Array.from({ length: 24 }, (_, hour) => ({
     hour,
     count: hours.filter(entryHour => entryHour === hour).length,
@@ -521,7 +526,13 @@ export async function fetchTimeSeriesStats(): Promise<Record<string, {
     .select(['created_at', 'status'])
     .execute()
 
-  return entries.reduce((acc: any, curr: any) => {
+  return entries.reduce<Record<string, {
+    total: number
+    waiting: number
+    seated: number
+    cancelled: number
+    no_show: number
+  }>>((acc, curr) => {
     const date = utcDayKey(curr.created_at) ?? 'unknown'
 
     if (!acc[date]) {
@@ -534,14 +545,10 @@ export async function fetchTimeSeriesStats(): Promise<Record<string, {
       }
     }
     acc[date].total++
-    acc[date][curr.status]++
+    const status = curr.status
+    if (status === 'waiting' || status === 'seated' || status === 'cancelled' || status === 'no_show')
+      acc[date][status]++
 
     return acc
-  }, {} as Record<string, {
-    total: number
-    waiting: number
-    seated: number
-    cancelled: number
-    no_show: number
-  }>)
+  }, {})
 }

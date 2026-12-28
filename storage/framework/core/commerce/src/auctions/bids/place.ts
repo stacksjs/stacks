@@ -30,7 +30,7 @@ export async function placeBid(request: BidRequest): Promise<PlacedBid> {
   // Lock the lot row and perform all reads, resolution and writes inside a
   // single write transaction so concurrent bids serialize cleanly and can
   // never produce two simultaneous `leading` rows on the same lot.
-  const outcome = await db.transaction(async (trx: any): Promise<{ accepted: false, result: PlacedBid } | { accepted: true, result: PlacedBid }> => {
+  const outcome = await db.transaction(async (trx): Promise<{ accepted: false, result: PlacedBid } | { accepted: true, result: PlacedBid }> => {
     await lockRow(trx, 'auction_items', { id: request.itemId })
 
     const item = (await trx

@@ -49,12 +49,12 @@ export async function fetchCountBySource(
       .where('created_at', '<=', endDateStr)
   }
 
-  const results = await query.execute()
+  const results = await query.execute() as Array<{ source: string, count: number }>
 
-  return results.reduce((acc: any, { source, count }: any) => {
+  return results.reduce<Record<string, number>>((acc, { source, count }) => {
     acc[source] = count
     return acc
-  }, {} as Record<string, number>)
+  }, {})
 }
 
 /**
@@ -120,12 +120,12 @@ export async function fetchCountByAllQuantities(
       .where('created_at', '<=', endDateStr)
   }
 
-  const results = await query.execute()
+  const results = await query.execute() as Array<{ quantity: number, count: number }>
 
-  return results.reduce((acc: any, { quantity, count }: any) => {
+  return results.reduce<Record<number, number>>((acc, { quantity, count }) => {
     acc[quantity] = count
     return acc
-  }, {} as Record<number, number>)
+  }, {})
 }
 
 /**
@@ -292,25 +292,25 @@ export async function fetchConversionRates(
       .where('created_at', '<=', endDateStr)
   }
 
-  const results = await query.execute()
+  const results = await query.execute() as Array<{ status: string, count: number | string }>
 
   // Calculate total count and purchased count
-  const totalCount = results.reduce((sum: number, { count }: any) => sum + Number(count), 0)
+  const totalCount = results.reduce((sum, { count }) => sum + Number(count), 0)
   // Coerced: `count` is a SQL aggregate, which the drivers type loosely - a
   // string for some, a number for others - and it is divided by below.
-  const purchasedCount = Number(results.find((r: any) => r.status === 'purchased')?.count ?? 0)
+  const purchasedCount = Number(results.find(r => r.status === 'purchased')?.count ?? 0)
 
   // Calculate conversion rate
   const totalConversionRate = totalCount > 0 ? (purchasedCount / totalCount) * 100 : 0
 
   // Create status breakdown with percentages
-  const statusBreakdown = results.reduce((acc: any, { status, count }: any) => {
-    acc[status as string] = {
+  const statusBreakdown = results.reduce<Record<string, { count: number, percentage: number }>>((acc, { status, count }) => {
+    acc[status] = {
       count: Number(count),
       percentage: totalCount > 0 ? (Number(count) / totalCount) * 100 : 0,
     }
     return acc
-  }, {} as Record<string, { count: number, percentage: number }>)
+  }, {})
 
   return {
     totalConversionRate,
@@ -366,14 +366,14 @@ export async function fetchCountByDateGrouped(
   const results = await query.execute()
 
   // Group by date and count
-  const dateCounts = results.reduce((acc: any, { created_at }: any) => {
+  const dateCounts = results.reduce<Record<string, number>>((acc, { created_at }) => {
     const date = utcDayKey(created_at) ?? 'unknown'
     acc[date] = (acc[date] || 0) + 1
     return acc
-  }, {} as Record<string, number>)
+  }, {})
 
   // Convert to array and sort by date
   return Object.entries(dateCounts)
-    .map(([date, count]) => ({ date, count: count as number }))
+    .map(([date, count]) => ({ date, count }))
     .sort((a, b) => a.date.localeCompare(b.date))
 }

@@ -14,7 +14,7 @@ import type { ProductUnitWriteData } from './types'
  */
 export async function store(data: ProductUnitWriteData): Promise<ProductUnitJsonResponse> {
   try {
-    return await db.transaction(async (trx: any) => {
+    return await db.transaction(async (trx) => {
       const unitData = {
         ...data,
         uuid: randomUUIDv7(),
@@ -120,12 +120,12 @@ export async function formatUnitOptions(
     query = query.orderBy('name')
 
     // Convert db results to ensure id is string and handle potentially undefined is_default
-    const results: any[] = await query.execute()
-    return results.map((result: any) => ({
+    const results = await query.execute() as unknown as Array<{ id: unknown, name: string, abbreviation: string, is_default?: boolean | number | null }>
+    return results.map(result => ({
       id: String(result.id), // Convert id to string
       name: result.name,
       abbreviation: result.abbreviation,
-      is_default: result.is_default,
+      is_default: result.is_default === undefined || result.is_default === null ? undefined : Boolean(result.is_default),
     }))
   }
   catch (error) {
