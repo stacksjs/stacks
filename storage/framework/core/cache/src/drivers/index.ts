@@ -249,8 +249,8 @@ export class StacksCache implements CacheDriver {
     return typeof defaultValue === 'function' ? await (defaultValue as () => T | Promise<T>)() : defaultValue
   }
 
-  async mget<T>(keys: readonly string[]): Promise<Record<string, T>> {
-    return await this.manager.mget<T>([...keys])
+  async mget<T = unknown, const K extends string = string>(keys: readonly K[]): Promise<Partial<Record<K, T>>> {
+    return await this.manager.mget<T>([...keys]) as Partial<Record<K, T>>
   }
 
   /**
@@ -1342,7 +1342,7 @@ export class ConfiguredCache implements CacheDriver {
       ? configuredCache().get<T>(key, defaultValue as () => T | Promise<T>)
       : configuredCache().get<T>(key, defaultValue)
   }
-  mget<T>(keys: readonly string[]): Promise<Record<string, T>> { return configuredCache().mget<T>(keys) }
+  mget<T = unknown, const K extends string = string>(keys: readonly K[]): Promise<Partial<Record<K, T>>> { return configuredCache().mget<T, K>(keys) }
   set<T>(key: string, value: T, ttl?: number): Promise<boolean> { return configuredCache().set(key, value, ttl) }
   put<T>(key: string, value: T, ttl?: number): Promise<boolean> { return configuredCache().put(key, value, ttl) }
   mset<T>(entries: ReadonlyArray<{ key: string, value: T, ttl?: number }>): Promise<boolean> { return configuredCache().mset(entries) }

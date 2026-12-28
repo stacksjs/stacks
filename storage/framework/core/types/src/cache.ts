@@ -248,7 +248,7 @@ export interface CacheDriver {
   /**
    * Get multiple cached values
    */
-  mget: <T>(keys: readonly string[]) => Promise<Record<string, T>>
+  mget: <T = unknown, const K extends string = string>(keys: readonly K[]) => Promise<Partial<Record<K, T>>>
 
   /**
    * Set a cached value with optional TTL (in seconds)

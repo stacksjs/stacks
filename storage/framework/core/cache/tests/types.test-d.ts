@@ -10,6 +10,14 @@ export async function checkCacheDefaultsAndReadonly(): Promise<void> {
 
   const keys = ['a', 'b'] as const
   const values = await cache.mget<number>(keys)
+  const aVal: number | undefined = values.a
+  // @ts-expect-error key not requested in mget(['a', 'b']) is rejected
+  void values.c
+  const literalValues = await cache.mget<string>(['x', 'y'])
+  const xVal: string | undefined = literalValues.x
+  // @ts-expect-error unrequested key on inline array literal is rejected
+  void literalValues.z
+  void [aVal, xVal]
   await cache.mset([{ key: 'a', value: 1 }] as const)
   await cache.del(keys)
   await cache.deleteMany(keys)

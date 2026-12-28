@@ -48,7 +48,7 @@ function adaptStore(input: FailoverStoreInput): CacheBackend {
   const emitter = new EventEmitter()
   const backend: CacheBackend = {
     get: <T>(key: string) => driver.get<T>(key),
-    mget: <T>(keys: string[]) => driver.mget<T>(keys),
+    mget: <T>(keys: string[]) => driver.mget<T>(keys) as Promise<Record<string, T>>,
     set: <T>(key: string, value: T, ttl?: number) => driver.set(key, value, ttl),
     mset: <T>(entries: Array<{ key: string, value: T, ttl?: number }>) => driver.mset(entries),
     del: (keys: string | string[]) => driver.del(keys),

@@ -166,9 +166,9 @@ export class MemoizedCache implements CacheDriver {
     return await resolveFallback()
   }
 
-  async mget<T>(keys: readonly string[]): Promise<Record<string, T>> {
-    const result: Record<string, T> = {}
-    const missingKeys: string[] = []
+  async mget<T = unknown, const K extends string = string>(keys: readonly K[]): Promise<Partial<Record<K, T>>> {
+    const result: Partial<Record<K, T>> = {}
+    const missingKeys: K[] = []
 
     for (const key of keys) {
       const cached = this.readEntry(key)
@@ -182,7 +182,7 @@ export class MemoizedCache implements CacheDriver {
     }
 
     if (missingKeys.length > 0) {
-      const fetched = await this.store.mget<T>(missingKeys)
+      const fetched = await this.store.mget<T, K>(missingKeys)
       for (const key of missingKeys) {
         if (Object.prototype.hasOwnProperty.call(fetched, key) && fetched[key] !== undefined) {
           Object.defineProperty(result, key, { value: fetched[key], enumerable: true, writable: true, configurable: true })
