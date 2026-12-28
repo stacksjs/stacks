@@ -27,7 +27,7 @@ describe('dashboard model data integrity contract', () => {
   })
 
   test('keeps every model query on the native ORM path', () => {
-    expect(showSource).toContain('chain.whereGroup((group: any) => {')
+    expect(showSource).toContain('chain.whereGroup((group) => {')
     // Lowercased and wildcard-escaped on the ORM path (stacksjs/stacks#3202),
     // casting to TEXT on PostgreSQL so uuid/enum columns never crash.
     expect(showSource).toContain("const match = `LOWER(${target}) LIKE ? ESCAPE '!'`")

@@ -88,7 +88,7 @@ describe('wave 2 defaults actions, jobs & storefront fixes (#180-#186, #189-#192
   test('#183-#186: SendCampaignJob, LogFetchStatsAction, Sales/EventAnalytics, and Storefront views avoid N+1/unbounded loads and sqlite hardcoding', () => {
     const sendCampaign = readFileSync(resolve(ROOT, 'storage/framework/defaults/app/Jobs/SendCampaignJob.ts'), 'utf8')
     expect(sendCampaign).toContain('.whereIn(\'subscriber_id\', subscriberIds)')
-    expect(sendCampaign).toContain('eb.fn.countAll()')
+    expect(sendCampaign).toContain('db.fn.countAll()')
     expect(sendCampaign).toContain('updateTable(\'campaigns\')')
 
     const logStats = readFileSync(resolve(ROOT, 'storage/framework/defaults/app/Actions/Logs/LogFetchStatsAction.ts'), 'utf8')

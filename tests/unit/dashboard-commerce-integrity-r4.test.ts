@@ -101,7 +101,7 @@ describe('Round 4 Phase 2b: Commerce financial integrity & validation', () => {
     const upsellList = read('storage/framework/defaults/app/Actions/Dashboard/Commerce/commerce-upsell-list.ts')
     const variantList = read('storage/framework/defaults/app/Actions/Dashboard/Commerce/commerce-product-variant-list.ts')
 
-    expect(upsellList).toContain('run.transaction().execute(')
+    expect(upsellList).toContain('txHost.transaction().execute(')
     expect(variantList).toContain('json_valid(v.options)')
     expect(variantList).toContain('JSON_VALID(v.options)')
     expect(variantList).not.toContain('CAST(v.options AS JSON)')
