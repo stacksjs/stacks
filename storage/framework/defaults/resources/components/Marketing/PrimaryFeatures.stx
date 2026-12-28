@@ -28,6 +28,7 @@ const { title = 'Build. Ship. Grow.', description = 'Stacks gives you the tools 
     image: '/images/screenshots/dashboard.png',
   },
 ], selectedIndex = 0 } = defineProps<PrimaryFeaturesProps>()
+defineClientPayload({ selectedIndex })
 </script>
 <script client>
 const selected = state(Number({{ selectedIndex }}))

@@ -34,6 +34,7 @@ const { title = 'Everything in one place', description = 'Choose a feature to se
     image: '/images/screenshots/reporting.webp',
   },
 ], selectedIndex = 0, tabOrientation = 'vertical' } = defineProps<PrimaryFeatures2Props>()
+defineClientPayload({ selectedIndex })
 </script>
 <script client>
 const selected = state(Number({{ selectedIndex }}))

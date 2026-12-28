@@ -5,6 +5,7 @@ export const max = Math.max(min, Number.isSafeInteger(Number($props.max)) ? Numb
 export const value = Math.max(min, Math.min(max, Number.isSafeInteger(Number($props.value)) ? Number($props.value) : min))
 export const className = $props.className || ''
 export const label = $props.label || 'Quantity'
+defineClientPayload({ max, min, value })
 </script>
 
 <script client>
