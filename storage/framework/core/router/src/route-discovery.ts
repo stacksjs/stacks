@@ -300,17 +300,24 @@ export async function runImportRoutes(
   await assertMiddlewareResolvable()
 }
 
+interface DiscoveredPackageMeta {
+  routes?: string | string[]
+  root?: string
+  routePrefix?: string
+  routeMiddleware?: string | string[]
+}
+
 export async function runLoadDiscoveredRoutes(router: ResourceRouterSurface): Promise<void> {
   try {
     const manifestPath = storagePath('framework/discovered-packages.json')
     const file = Bun.file(manifestPath)
     if (!(await file.exists())) return
 
-    const manifest = await file.json()
+    const manifest = await file.json() as { packages?: Record<string, DiscoveredPackageMeta> } | null
     const packages = manifest?.packages
     if (!packages) return
 
-    for (const [pkgName, meta] of Object.entries(packages) as [string, any][]) {
+    for (const [pkgName, meta] of Object.entries(packages)) {
       const routes = meta?.routes
       if (!routes) continue
 
