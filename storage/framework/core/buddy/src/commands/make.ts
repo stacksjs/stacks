@@ -1063,15 +1063,17 @@ export function make(buddy: CLI): void {
     .command('make:controller <name>', 'Create a new controller class in app/Controllers/')
     .option('--resource', 'Generate full CRUD resource methods (index, create, store, show, edit, update, destroy)', { default: false })
     .option('--api', 'Generate API resource methods (index, store, show, update, destroy)', { default: false })
+    .option('--model <model>', 'Narrow controller request methods to a model (e.g. --model Order)')
     .option('--force', 'Overwrite an existing controller file', { default: false })
     .option('--dry-run', 'Preview the generated file without writing', { default: false })
-    .example('buddy make:controller OrderController --api')
-    .action(async (name: string, options: { resource?: boolean, api?: boolean, force?: boolean, dryRun?: boolean }) => {
+    .example('buddy make:controller OrderController --api --model Order')
+    .action(async (name: string, options: { resource?: boolean, api?: boolean, model?: string, force?: boolean, dryRun?: boolean }) => {
       const perf = await intro('buddy make:controller')
       try {
         const result = scaffoldController(name, {
           resource: Boolean(options.resource),
           api: Boolean(options.api),
+          model: options.model,
           force: Boolean(options.force),
           dryRun: Boolean(options.dryRun),
         })

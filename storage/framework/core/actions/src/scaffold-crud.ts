@@ -259,6 +259,7 @@ import ${Model} from '~/app/Models/${Model}'
 export default new Action({
   name: '${Model}ShowAction',
   description: 'Show a single ${Model}',
+  model: ${Model},
 
   async handle(request) {
     const id = Number(request.get('id'))
@@ -274,6 +275,7 @@ import ${Model} from '~/app/Models/${Model}'
 export default new Action({
   name: '${Model}StoreAction',
   description: 'Create a new ${Model}',
+  model: ${Model},
 
   async handle(request) {
     const data = request.only([${keys}])
@@ -290,6 +292,7 @@ import ${Model} from '~/app/Models/${Model}'
 export default new Action({
   name: '${Model}UpdateAction',
   description: 'Update an existing ${Model}',
+  model: ${Model},
 
   async handle(request) {
     const id = Number(request.get('id'))
@@ -306,6 +309,7 @@ import ${Model} from '~/app/Models/${Model}'
 export default new Action({
   name: '${Model}DestroyAction',
   description: 'Delete a ${Model}',
+  model: ${Model},
 
   async handle(request) {
     const id = Number(request.get('id'))

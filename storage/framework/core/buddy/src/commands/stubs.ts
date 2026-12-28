@@ -51,14 +51,13 @@ export default defineModel({
 } as const)
 `,
   action: `import { Action } from '@stacksjs/actions'
-import type { RequestInstance } from '@stacksjs/types'
 
 export default new Action({
   name: '{{Name}}',
   description: '{{Name}} action',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     return { ok: true, action: '{{Name}}', url: request.url }
   },
 })
@@ -112,24 +111,26 @@ export default defineListener({
   },
 })
 `,
-  policy: `export default class {{Name}} {
-  viewAny(user: { id: number | string } | null): boolean {
+  policy: `import type { AuthenticatedUser } from '@stacksjs/types'
+
+export default class {{Name}} {
+  viewAny(user: AuthenticatedUser | null): boolean {
     return Boolean(user)
   }
 
-  view(user: { id: number | string } | null, _model: unknown): boolean {
+  view(user: AuthenticatedUser | null, _model: unknown): boolean {
     return Boolean(user)
   }
 
-  create(user: { id: number | string } | null): boolean {
+  create(user: AuthenticatedUser | null): boolean {
     return Boolean(user)
   }
 
-  update(user: { id: number | string } | null, _model: unknown): boolean {
+  update(user: AuthenticatedUser | null, _model: unknown): boolean {
     return Boolean(user)
   }
 
-  delete(user: { id: number | string } | null, _model: unknown): boolean {
+  delete(user: AuthenticatedUser | null, _model: unknown): boolean {
     return Boolean(user)
   }
 }
@@ -267,24 +268,20 @@ export default class {{Name}} extends Controller {
 {{controllerMethods}}
 }
 `,
-  channel: `export interface ChannelUser {
-  id: number | string
-  name?: string
-  [key: string]: unknown
-}
+  channel: `import type { AuthenticatedUser } from '@stacksjs/types'
 
 export class {{Name}} {
   /**
    * Authenticate the user's access to the channel.
    * Return true for private channels, or a user payload object for presence channels.
    */
-  join(user: ChannelUser | null, ..._params: string[]): boolean | Record<string, unknown> | Promise<boolean | Record<string, unknown>> {
+  join(user: AuthenticatedUser | null, ..._params: string[]): boolean | Record<string, unknown> | Promise<boolean | Record<string, unknown>> {
     if (!user)
       return false
 
     return {
       id: user.id,
-      ...(user.name ? { name: user.name } : {}),
+      ...(typeof user.name === 'string' && user.name ? { name: user.name } : {}),
     }
   }
 }

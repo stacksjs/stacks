@@ -498,6 +498,9 @@ describe('stub:publish and all 11 make:* scaffolding generators', () => {
     expect(apiCtrl.content).toContain('async destroy(')
     expect(apiCtrl.content).not.toContain('async create(')
 
+    const modelCtrl = scaffoldController('Api/ProductController', { cwd: dir, api: true, model: 'Product' })
+    expect(modelCtrl.content).toContain("async store(request: RequestInstance<'Product'>)")
+
     const observer = scaffoldObserver('UserObserver', { cwd: dir, model: 'User' })
     expect(observer.path).toEndWith('app/Observers/UserObserver.ts')
     for (const hook of ['creating', 'created', 'updating', 'updated', 'deleting', 'deleted']) {

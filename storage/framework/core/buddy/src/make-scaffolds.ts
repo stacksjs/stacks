@@ -183,28 +183,32 @@ export function scaffoldTest(rawName: string, options: ScaffoldTestOptions = {})
 export interface ScaffoldControllerOptions extends ScaffoldBaseOptions {
   resource?: boolean
   api?: boolean
+  model?: string
 }
 
-function buildControllerMethods(options: { resource?: boolean, api?: boolean }): string {
+function buildControllerMethods(options: { resource?: boolean, api?: boolean, model?: string }): string {
+  const modelName = options.model?.trim() ? toPascalCase(options.model.trim()) : undefined
+  const reqType = modelName ? `RequestInstance<'${modelName}'>` : 'RequestInstance'
+
   if (options.api) {
     return [
-      '  async index(_request: RequestInstance) {',
+      `  async index(_request: ${reqType}) {`,
       '    return { data: [] }',
       '  }',
       '',
-      '  async store(request: RequestInstance) {',
+      `  async store(request: ${reqType}) {`,
       '    return { created: true, url: request.url }',
       '  }',
       '',
-      '  async show(request: RequestInstance) {',
+      `  async show(request: ${reqType}) {`,
       '    return { id: request.getParam?.(\'id\') ?? null }',
       '  }',
       '',
-      '  async update(request: RequestInstance) {',
+      `  async update(request: ${reqType}) {`,
       '    return { updated: true, id: request.getParam?.(\'id\') ?? null }',
       '  }',
       '',
-      '  async destroy(request: RequestInstance) {',
+      `  async destroy(request: ${reqType}) {`,
       '    return { deleted: true, id: request.getParam?.(\'id\') ?? null }',
       '  }',
     ].join('\n')
@@ -212,38 +216,38 @@ function buildControllerMethods(options: { resource?: boolean, api?: boolean }):
 
   if (options.resource) {
     return [
-      '  async index(_request: RequestInstance) {',
+      `  async index(_request: ${reqType}) {`,
       '    return { data: [] }',
       '  }',
       '',
-      '  async create(_request: RequestInstance) {',
+      `  async create(_request: ${reqType}) {`,
       '    return { view: \'create\' }',
       '  }',
       '',
-      '  async store(request: RequestInstance) {',
+      `  async store(request: ${reqType}) {`,
       '    return { created: true, url: request.url }',
       '  }',
       '',
-      '  async show(request: RequestInstance) {',
+      `  async show(request: ${reqType}) {`,
       '    return { id: request.getParam?.(\'id\') ?? null }',
       '  }',
       '',
-      '  async edit(request: RequestInstance) {',
+      `  async edit(request: ${reqType}) {`,
       '    return { view: \'edit\', id: request.getParam?.(\'id\') ?? null }',
       '  }',
       '',
-      '  async update(request: RequestInstance) {',
+      `  async update(request: ${reqType}) {`,
       '    return { updated: true, id: request.getParam?.(\'id\') ?? null }',
       '  }',
       '',
-      '  async destroy(request: RequestInstance) {',
+      `  async destroy(request: ${reqType}) {`,
       '    return { deleted: true, id: request.getParam?.(\'id\') ?? null }',
       '  }',
     ].join('\n')
   }
 
   return [
-    '  async handle(_request: RequestInstance) {',
+    `  async handle(_request: ${reqType}) {`,
     '    return { ok: true }',
     '  }',
   ].join('\n')
