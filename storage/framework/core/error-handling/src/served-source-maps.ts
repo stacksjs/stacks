@@ -14,7 +14,7 @@
 import type { MonitoringConfig } from '@stacksjs/types'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { constants, setPriority } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { resolveBrowserBugHqConfig, sendSourceMap } from './browser-bughq'
@@ -48,7 +48,9 @@ const MAX_FAILURES = 3
 const TARGET_VARIABLE = 'STACKS_SERVED_SOURCE_MAPS'
 
 function stateFile(root: string): string {
-  return join(process.env.STX_DIR?.trim() || join(root, 'storage/framework/stx'), 'uploaded-source-maps.json')
+  const dir = process.env.STX_DIR?.trim()
+  const base = dir ? (isAbsolute(dir) ? dir : join(root, dir)) : join(root, 'storage/framework/stx')
+  return join(base, 'uploaded-source-maps.json')
 }
 
 function handledFiles(target: ServedSourceMapTarget): Set<string> {
@@ -64,8 +66,9 @@ function handledFiles(target: ServedSourceMapTarget): Set<string> {
 function saveHandled(target: ServedSourceMapTarget, files: Set<string>): void {
   const file = stateFile(target.root)
   mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(`${file}.tmp`, JSON.stringify({ release: target.release, files: [...files].sort() } satisfies Handled))
-  renameSync(`${file}.tmp`, file)
+  const tmp = `${file}.${process.pid}.tmp`
+  writeFileSync(tmp, JSON.stringify({ release: target.release, files: [...files].sort() } satisfies Handled))
+  renameSync(tmp, file)
 }
 
 /** The scripts served since the last round. Cheap: one directory listing and one small file. */
@@ -83,8 +86,13 @@ export async function uploadServedSourceMaps(
 ): Promise<{ uploaded: number, failed: number, message: string }> {
   const lock = `${stateFile(target.root)}.lock`
   mkdirSync(dirname(lock), { recursive: true })
-  if (existsSync(lock) && Date.now() - statSync(lock).mtimeMs > ROUND_TIMEOUT_MS)
-    rmSync(lock, { force: true })
+  try {
+    if (existsSync(lock) && Date.now() - statSync(lock).mtimeMs > ROUND_TIMEOUT_MS)
+      rmSync(lock, { force: true })
+  }
+  catch {
+    // Another process removed the lock between existsSync and statSync.
+  }
   try {
     writeFileSync(lock, String(process.pid), { flag: 'wx' })
   }
@@ -105,7 +113,15 @@ export async function uploadServedSourceMaps(
     const minified = maker.readMinifiedScripts(target.root)
     let inARow = 0
     for (const file of pending) {
-      const map = await maker.servedBundleSourceMap(file, { projectRoot: target.root, templates, minified })
+      let map: unknown
+      try {
+        map = await maker.servedBundleSourceMap(file, { projectRoot: target.root, templates, minified })
+      }
+      catch (error) {
+        failed++
+        lastError = `${file}: ${error instanceof Error ? error.message : String(error)}`
+        continue
+      }
       // Nothing of the project in it, such as stx's own runtime.
       if (map) {
         const error = await sendSourceMap({ host: target.host, release: target.release, token, file, map: JSON.stringify(map) }, send)

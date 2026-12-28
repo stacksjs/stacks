@@ -203,8 +203,9 @@ export async function startProductionServer(options?: { port?: string | number, 
     process.env.PORT = String(options.port)
   process.env.APP_ENV = process.env.APP_ENV || 'production'
 
+  let sourceMapUploads: { stop: () => void } | null = null
   const relayPort = serveRelayPort()
-  const relay = relayPort ? installServeRelayWorker(() => process.exit(0)) : undefined
+  const relay = relayPort ? installServeRelayWorker(() => { sourceMapUploads?.stop(); process.exit(0) }) : undefined
   const port = relayPort ?? (Number(process.env.PORT) || 3000)
   const hostname = relay ? '127.0.0.1' : process.env.HOST?.trim() || undefined
   const readinessToken = process.env.STACKS_SERVE_READY_TOKEN
@@ -449,7 +450,7 @@ export async function startProductionServer(options?: { port?: string | number, 
       // Before the first render, so stx keeps what the maps are made from.
       if (browserBugHqMod && isDeployedEnvironment()) {
         const { startServedSourceMapUploads } = await import('@stacksjs/error-handling/served-source-maps')
-        startServedSourceMapUploads(monitoringConfig, { log })
+        sourceMapUploads = startServedSourceMapUploads(monitoringConfig, { log })
       }
       if (embeddableRules.csp && browserBugHqMod && monitoringConfig) {
         embeddableRules = allowCspSources(
@@ -470,6 +471,7 @@ export async function startProductionServer(options?: { port?: string | number, 
         installProcessLifecycle({
           server: () => activeProductionServer,
           name: 'production-views',
+          onShutdown: () => sourceMapUploads?.stop(),
         })
       }
 
