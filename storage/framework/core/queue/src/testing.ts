@@ -15,16 +15,16 @@ type OpenJobName = JobName | (string & {})
 type OpenQueueConnectionName = QueueConnectionName | (string & {})
 
 /**
- * What a test reads back for `N`. `any` where the job says nothing about its
- * payload, and for every job until `generate:types` has run: `unknown` would
- * refuse `job.data.userId` in an ordinary assertion.
+ * What a test reads back for `N`. `Record<string, unknown>` where the job says nothing about its
+ * payload, and for every job until `generate:types` has run: lets ordinary
+ * assertions read `job.data.userId` without leaking `any`.
  */
-type RecordedPayload<N extends JobName> = unknown extends JobPayload<N> ? any : JobPayload<N>
+type RecordedPayload<N extends JobName> = unknown extends JobPayload<N> ? Record<string, unknown> : JobPayload<N>
 
 /**
  * Dispatched job record for assertions
  */
-export interface DispatchedJob<T = any> {
+export interface DispatchedJob<T = Record<string, unknown>> {
   name: string
   data: T
   options: Partial<JobOptions> & { delay?: number, encrypted?: boolean, connection?: OpenQueueConnectionName }
@@ -72,7 +72,7 @@ export class FakeQueue {
   dispatch<T>(name: OpenJobName, data: T, options: Partial<JobOptions> & { delay?: number, encrypted?: boolean, connection?: OpenQueueConnectionName } = {}): void {
     this.dispatchedJobs.push({
       name,
-      data,
+      data: data as Record<string, unknown>,
       options,
       dispatchedAt: new Date(),
       queue: options.queue || 'default',
@@ -85,7 +85,7 @@ export class FakeQueue {
   push<T>(name: OpenJobName, data: T, options: Partial<JobOptions> & { delay?: number, encrypted?: boolean } = {}): void {
     this.pushedJobs.push({
       name,
-      data,
+      data: data as Record<string, unknown>,
       options,
       dispatchedAt: new Date(),
       queue: options.queue || 'default',
@@ -221,7 +221,7 @@ export class FakeQueue {
     }
 
     try {
-      await handler(job.data)
+      await handler(job.data as T)
       this.processedJobs.push(job)
     }
     catch (error) {

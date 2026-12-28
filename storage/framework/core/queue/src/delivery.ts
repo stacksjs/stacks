@@ -1,4 +1,5 @@
 import type { BackoffSettings } from './backoff'
+import type { QueueWriteRunner } from './claim'
 import type { QueueDriver } from './driver'
 import type { JobEnvelopeOptions, JobLeaseOptions } from './envelope'
 import { backoffSettings } from './backoff'
@@ -11,7 +12,7 @@ export interface DeliveryOptions extends BackoffSettings {
   timeout?: number
   lease?: JobLeaseOptions
   /** Query runner of an open transaction, for the database connection. */
-  runner?: any
+  runner?: QueueWriteRunner
 }
 
 /**

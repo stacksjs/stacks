@@ -1,5 +1,6 @@
 import { persistWorkerSnapshot, pruneWorkerSnapshots } from './worker-monitor'
 import { batchMembershipId } from './batch-payload'
+import type { DatabaseJobRow, QueueWriteRunner } from './claim'
 import { claimPendingJobs } from './claim'
 import { resolveQueueDriver } from './driver'
 import { forgetMessageHolds, messageHolds, recordMessageHold } from './message-holds'
@@ -26,6 +27,7 @@ import { updatedRowCount } from './utils'
 import { captureProcessLeaseOwner, processLeaseOwnerStatus } from './process-owner'
 import { getReservationTtlSec, readJobLeaseSec } from './lease'
 import { JobSlots, rotate } from './job-slots'
+import type { BackoffSettings } from './backoff'
 import { backoffConfigDelayMs, backoffSettings, retryDelaySeconds } from './backoff'
 import { deliverPayload, payloadForRetry, storedConnection } from './delivery'
 import { hasQueueEventListeners, raiseQueueError, raiseQueueEvent } from './events'
@@ -658,9 +660,23 @@ async function databaseJobsLeft(queues: string[]): Promise<boolean> {
   return false
 }
 
+interface RawJobEnvelope extends Record<string, unknown> {
+  jobName?: string
+  payload?: unknown
+  traceId?: string
+  _queueReleases?: number
+  _queueAttemptsMade?: number
+  _retriedFromFailed?: boolean
+  options?: BackoffSettings & {
+    tries?: number
+    queue?: string
+    [key: string]: unknown
+  }
+}
+
 /** Claim a job for every free slot and start it. Returns whether any was claimed. */
 async function startDatabaseJobs(queueName: string, slots: JobSlots): Promise<boolean> {
-  let jobs: any[] = []
+  let jobs: DatabaseJobRow[] = []
   try {
     jobs = await fetchPendingJobs(queueName, slots.free)
   }
@@ -699,7 +715,7 @@ async function startDatabaseJobs(queueName: string, slots: JobSlots): Promise<bo
 /**
  * Claim pending jobs from the database
  */
-async function fetchPendingJobs(queueName: string, limit: number): Promise<any[]> {
+async function fetchPendingJobs(queueName: string, limit: number): Promise<DatabaseJobRow[]> {
   return claimPendingJobs({ queue: queueName, limit, stampPayload: claimPayload, write: runQueueWrite, isRunning: () => workerRunning })
 }
 
@@ -828,7 +844,7 @@ function startJobLease(job: { id: number, reserved_at: number | null }, uniqueCl
  * Process a single job from the database
  */
 // eslint-disable-next-line pickier/no-unused-vars
-async function processJob(job: any): Promise<void> {
+async function processJob(job: DatabaseJobRow): Promise<void> {
   const jobId = job.id
   const queueName = job.queue || 'default'
   activeJobCount++
@@ -839,11 +855,11 @@ async function processJob(job: any): Promise<void> {
   tracker.markActive(workerId)
 
   // Parse job.payload once per job instead of re-parsing 4-5 times across batch, lease, exec, and failure paths.
-  let parsedEnvelopeObj: Record<string, any> | undefined
+  let parsedEnvelopeObj: RawJobEnvelope | undefined
   let parsedJobName: string | undefined
   let uniqueClaim: UniqueLockClaim | undefined
   try {
-    parsedEnvelopeObj = JSON.parse(job.payload || '{}') as Record<string, any>
+    parsedEnvelopeObj = JSON.parse(job.payload || '{}') as RawJobEnvelope
     parsedJobName = parsedEnvelopeObj?.jobName
     uniqueClaim = claimFromEnvelope(parsedEnvelopeObj)
   }
@@ -1056,7 +1072,7 @@ async function processJob(job: any): Promise<void> {
     })
 
     // Get max attempts from job payload options, default to 1 (no retries)
-    const parsedPayload: Record<string, any> = parsedEnvelopeObj ?? {}
+    const parsedPayload: RawJobEnvelope = parsedEnvelopeObj ?? {}
     const maxAttempts = parsedPayload.options?.tries || declared.tries || 1
     const currentAttempts = Number(job.attempts || 0) + 1 - releases
     const nonRetryable = isNonRetryableError(jobError)
@@ -1228,10 +1244,10 @@ async function processJob(job: any): Promise<void> {
  * rolled back if the sibling rolls back — stranding a completed job in
  * `reserved_at` until the reservation sweep re-runs it.
  */
-async function runQueueWrite<T>(fn: (runner: any) => Promise<T>): Promise<T> {
+async function runQueueWrite<T>(fn: (runner: QueueWriteRunner) => Promise<T>): Promise<T> {
   const { db, getDatabaseDialect, sqliteWriteOptions } = await import('@stacksjs/database/runtime')
   if (getDatabaseDialect() === 'sqlite')
-    return db.transaction(async tx => fn(tx), sqliteWriteOptions())
+    return db.transaction(async tx => fn(tx as unknown as QueueWriteRunner), sqliteWriteOptions())
   return fn(db)
 }
 
@@ -1357,7 +1373,11 @@ export function redactJobException(error: Error): string {
   return isScrubbingEnabled() ? scrubValue(raw) : raw
 }
 
-export async function moveToFailedJobs(job: any, error: Error, metrics: FailedJobMetrics): Promise<boolean> {
+export async function moveToFailedJobs(
+  job: Pick<DatabaseJobRow, 'queue' | 'payload'> & { connection?: string },
+  error: Error,
+  metrics: FailedJobMetrics,
+): Promise<boolean> {
   try {
     const failedAt = new Date().toISOString().slice(0, 19).replace('T', ' ')
     const uuid = crypto.randomUUID()
@@ -1545,10 +1565,10 @@ async function executeJobPayload(
 }
 
 /** The envelope as it is stored, reserved keys included, or undefined when it is not an object. */
-function readRawEnvelope(data: unknown): Record<string, any> | undefined {
+function readRawEnvelope(data: unknown): RawJobEnvelope | undefined {
   try {
     const value = typeof data === 'string' ? JSON.parse(data) : data
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : undefined
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as RawJobEnvelope : undefined
   }
   catch {
     return undefined
@@ -1582,7 +1602,9 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       queue.holdWorker()
   }
 
-  const handleRedisJob = async (bunJob: any): Promise<void> => {
+  type RedisWorkerJob = Parameters<Parameters<InstanceType<typeof RedisQueue>['process']>[1]>[0]
+
+  const handleRedisJob = async (bunJob: RedisWorkerJob): Promise<void> => {
     // A job put back on the queue is a new one to bun-queue, so the tries it had
     // used travel in the envelope and are counted on top of bun-queue's own.
     const rawEnvelope = readRawEnvelope(bunJob.data)
@@ -1867,7 +1889,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
   // tracked promise the SAME one bun-queue awaits, so a throw still reaches its
   // retry logic unchanged.
   const startTaking = (): void => {
-    queue.process(concurrency, (bunJob: any) => trackInFlight(handleRedisJob(bunJob)))
+    queue.process(concurrency, (bunJob: RedisWorkerJob) => trackInFlight(handleRedisJob(bunJob)))
     log.info(`Listening for Redis jobs on queue "${queueName}" with concurrency ${concurrency}...`)
   }
 

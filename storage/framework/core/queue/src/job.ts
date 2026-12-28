@@ -1131,8 +1131,8 @@ export async function jobDefaults(name: string): Promise<{ queue?: string, tries
  * background work is at least correlatable to itself.
  */
 export interface RunJobOptions {
-  payload?: any
-  context?: any
+  payload?: unknown
+  context?: unknown
   traceId?: string
   /** Dehydrated `@stacksjs/utils` `Context` snapshot to hydrate inside the job scope. */
   contextSnapshot?: ContextSnapshot
@@ -1260,7 +1260,15 @@ export async function runJob(name: string, options: RunJobOptions = {}): Promise
       const inlineEntry = (options.inlineJobKey ? getInlineJob(options.inlineJobKey) : undefined)
         ?? getInlineJob(name)
 
-      let jobConfig: any
+      interface LoadedJobConfig {
+        handle?: (payload: unknown, context?: unknown) => unknown | Promise<unknown>
+        action?: string | (() => unknown | Promise<unknown>)
+        middleware?: JobMiddleware[]
+        tries?: number
+        queue?: string
+      }
+
+      let jobConfig: LoadedJobConfig | ((payload: unknown, context?: unknown) => unknown | Promise<unknown>) | undefined
 
       if (inlineEntry) {
         jobConfig = inlineEntry
@@ -1280,7 +1288,7 @@ export async function runJob(name: string, options: RunJobOptions = {}): Promise
         }
 
         const jobModule = await import(jobPath)
-        jobConfig = jobModule.default
+        jobConfig = jobModule.default as LoadedJobConfig | ((payload: unknown, context?: unknown) => unknown | Promise<unknown>) | undefined
       }
 
       if (!jobConfig) {
@@ -1288,7 +1296,10 @@ export async function runJob(name: string, options: RunJobOptions = {}): Promise
       }
 
       const execute = async (): Promise<void> => {
-        if (typeof jobConfig.handle === 'function') {
+        if (typeof jobConfig === 'function') {
+          await jobConfig(options.payload, options.context)
+        }
+        else if (typeof jobConfig.handle === 'function') {
           await jobConfig.handle(options.payload, options.context)
         }
         else if (typeof jobConfig.action === 'string') {
@@ -1297,15 +1308,13 @@ export async function runJob(name: string, options: RunJobOptions = {}): Promise
         else if (typeof jobConfig.action === 'function') {
           await jobConfig.action()
         }
-        else if (typeof jobConfig === 'function') {
-          await jobConfig(options.payload, options.context)
-        }
         else {
           throw new Error(`Job ${name} does not have a valid handler`)
         }
       }
 
-      const declaredMiddleware: JobMiddleware[] = Array.isArray(jobConfig.middleware) ? jobConfig.middleware : []
+      const jobConfigObj = typeof jobConfig === 'object' ? jobConfig : undefined
+      const declaredMiddleware: JobMiddleware[] = Array.isArray(jobConfigObj?.middleware) ? jobConfigObj.middleware : []
       const allMiddleware: JobMiddleware[] = [...(options.middleware ?? []), ...declaredMiddleware]
 
       if (allMiddleware.length > 0) {
@@ -1315,8 +1324,8 @@ export async function runJob(name: string, options: RunJobOptions = {}): Promise
             jobName: name,
             payload: options.payload,
             attempt: options.attempt ?? 1,
-            maxTries: options.maxTries ?? (typeof jobConfig.tries === 'number' ? jobConfig.tries : 1),
-            queue: options.queue ?? (typeof jobConfig.queue === 'string' ? jobConfig.queue : 'default'),
+            maxTries: options.maxTries ?? (typeof jobConfigObj?.tries === 'number' ? jobConfigObj.tries : 1),
+            queue: options.queue ?? (typeof jobConfigObj?.queue === 'string' ? jobConfigObj.queue : 'default'),
             throwOnRelease: options.throwOnRelease ?? true,
           },
           execute,

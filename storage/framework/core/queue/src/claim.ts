@@ -1,7 +1,21 @@
+import type { db as runtimeDb } from '@stacksjs/database/runtime'
 import { updatedRowCount } from './utils'
 
 /** Most jobs read in one look for something to claim. */
 const MAX_CANDIDATES = 100
+
+export type QueueWriteRunner = Pick<typeof runtimeDb, 'selectFrom' | 'insertInto' | 'updateTable' | 'deleteFrom'>
+
+export interface DatabaseJobRow {
+  id: number
+  queue: string
+  payload: string
+  attempts: number
+  reserved_at: number | null
+  available_at: number
+  created_at?: string | null
+  connection?: string
+}
 
 export interface ClaimOptions {
   queue: string
@@ -9,7 +23,7 @@ export interface ClaimOptions {
   /** The payload to store with the claim. */
   stampPayload: (payload: string) => Promise<string>
   /** Runs one write, in the order the connection needs. */
-  write: <T>(fn: (runner: any) => Promise<T>) => Promise<T>
+  write: <T>(fn: (runner: QueueWriteRunner) => Promise<T>) => Promise<T>
   /** False once the worker is stopping: nothing new is claimed after that. */
   isRunning: () => boolean
 }
@@ -24,10 +38,10 @@ export interface ClaimOptions {
  * interval with jobs still waiting. It comes back short only when no job it
  * could take is left.
  */
-export async function claimPendingJobs(options: ClaimOptions): Promise<any[]> {
+export async function claimPendingJobs(options: ClaimOptions): Promise<DatabaseJobRow[]> {
   const { db } = await import('@stacksjs/database/runtime')
   const now = Math.floor(Date.now() / 1000)
-  const claimed: any[] = []
+  const claimed: DatabaseJobRow[] = []
   const tried = new Set<unknown>()
   let candidates = Math.min(options.limit, MAX_CANDIDATES)
 
@@ -40,7 +54,7 @@ export async function claimPendingJobs(options: ClaimOptions): Promise<any[]> {
       .orderBy('id', 'asc')
       .limit(candidates)
       .selectAll()
-      .execute() as any[]
+      .execute() as unknown as DatabaseJobRow[]
     const fresh = rows.filter(row => !tried.has(row.id))
 
     for (const job of fresh) {

@@ -1073,7 +1073,7 @@ const REDIS_BATCH_INDEX = 'stacks:batches'
 // casts so a future config-shape rename surfaces here at the type level
 // instead of crashing the redis path at runtime.
 
-async function getRedisClient(): Promise<any> {
+async function getRedisClient() {
   const { sharedRedisQueue } = await import('./drivers/redis')
   const { queue: queueConfig } = await import('@stacksjs/config')
   const redisConfig = queueConfig?.connections?.redis

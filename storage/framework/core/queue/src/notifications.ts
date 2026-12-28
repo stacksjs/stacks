@@ -30,7 +30,7 @@ export interface FailedJobInfo {
   id: string | number
   name: string
   queue: string
-  payload: any
+  payload: unknown
   exception: string
   failedAt: Date
   attempts: number

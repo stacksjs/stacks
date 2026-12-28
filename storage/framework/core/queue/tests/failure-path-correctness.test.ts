@@ -16,7 +16,7 @@ describe('queue failure-path correctness (#1957)', () => {
     const worker = src('worker.ts')
 
     it('moveToFailedJobs signals success/failure instead of swallowing', () => {
-      expect(worker).toContain('async function moveToFailedJobs(job: any, error: Error, metrics: FailedJobMetrics): Promise<boolean>')
+      expect(worker).toMatch(/async function moveToFailedJobs\([\s\S]*?metrics: FailedJobMetrics,?\s*\): Promise<boolean>/)
       // both outcomes are reported back to the caller
       expect(worker).toMatch(/\.execute\(\)\s*\n\s*return true/)
       expect(worker).toMatch(/log\.error\('Failed to log failed job:'[^)]*\)\s*\n\s*return false/)

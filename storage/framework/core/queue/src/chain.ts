@@ -30,6 +30,7 @@ import { emitQueueEvent, hasQueueEventListeners } from './events'
 import { ExpiringRegistry } from './expiring-registry'
 import type { BackoffSettings } from './backoff'
 import { backoffSettings } from './backoff'
+import type { InlineJobEntry } from './inline-registry'
 import { registerInlineJob, unregisterInlineJob } from './inline-registry'
 
 export type ChainCatchHandler = (error: Error) => void | Promise<void>
@@ -55,11 +56,11 @@ type NamedChainJobStep = {
  * Anything that can appear inside `Bus.chain([...])`.
  */
 export type ChainableJob =
-  | Job<any>
+  | Job<never>
   | JobName
   | NamedChainJobStep
   | {
-    job: Job<any>
+    job: Job<never>
     payload?: unknown
     options?: ChainStepOptions
   }
@@ -70,7 +71,7 @@ export type ChainableJob =
 export interface NormalizedChainInput {
   jobName: string
   payload?: unknown
-  jobInstance?: Job<any>
+  jobInstance?: Job<never>
   options?: ChainStepOptions
 }
 
@@ -137,7 +138,7 @@ function warnAboutLocalCatch(driver: string): void {
   )
 }
 
-function isJobInstance(value: unknown): value is Job<any> {
+function isJobInstance(value: unknown): value is Job<never> {
   return Boolean(
     value
     && typeof value === 'object'
@@ -530,7 +531,7 @@ export class ChainBuilder {
 
           if (step.jobInstance) {
             await runWithContextSnapshot(contextSnapshot, async () => {
-              await step.jobInstance!.dispatchNow(step.payload)
+              await (step.jobInstance!.dispatchNow as (payload?: unknown) => Promise<unknown>)(step.payload)
             })
           }
           else {
@@ -577,7 +578,7 @@ export class ChainBuilder {
         inlineJobKey = `chain:${chainId}:${index}`
         registerInlineJob(inlineJobKey, {
           name: step.jobName,
-          handle: step.jobInstance.handle as ((payload: any, context?: any) => unknown) | undefined,
+          handle: step.jobInstance.handle as InlineJobEntry['handle'],
           action: step.jobInstance.action as string | (() => unknown) | undefined,
           middleware: step.jobInstance.middleware,
           tries: typeof step.jobInstance.tries === 'number' ? step.jobInstance.tries : undefined,

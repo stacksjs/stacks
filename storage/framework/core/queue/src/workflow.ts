@@ -139,7 +139,7 @@ export interface WorkflowContext {
 
 export interface WorkflowDefinition<TInput = unknown, TOutput = unknown> {
   readonly name: string
-  readonly handle: (ctx: WorkflowContext, input: TInput) => Promise<TOutput> | TOutput
+  handle(ctx: WorkflowContext, input: TInput): Promise<TOutput> | TOutput
 }
 
 export interface WorkflowRunOptions {
@@ -155,7 +155,7 @@ export interface WorkflowRunOptions {
 
 export interface WorkflowSignalOptions extends WorkflowRunOptions {
   /** If provided, immediately resumes the workflow after recording the signal. */
-  workflow?: WorkflowDefinition<any, any>
+  workflow?: WorkflowDefinition<unknown, unknown>
 }
 
 export interface WorkflowResumeDueOptions extends WorkflowRunOptions {
@@ -164,9 +164,9 @@ export interface WorkflowResumeDueOptions extends WorkflowRunOptions {
 }
 
 export type WorkflowRegistry =
-  | Map<string, WorkflowDefinition<any, any>>
-  | Readonly<Record<string, WorkflowDefinition<any, any>>>
-  | ReadonlyArray<WorkflowDefinition<any, any>>
+  | Map<string, WorkflowDefinition<unknown, unknown>>
+  | Readonly<Record<string, WorkflowDefinition<unknown, unknown>>>
+  | ReadonlyArray<WorkflowDefinition<unknown, unknown>>
 
 /** Thrown by `ctx.waitForSignal()` when `timeoutMs` has elapsed without receiving the signal. */
 export class WorkflowTimeoutError extends Error {
@@ -661,7 +661,7 @@ function resolveStore(opts?: { store?: WorkflowStore }): WorkflowStore {
 interface RegisteredCompensation {
   stepName: string
   result: unknown
-  compensate: (result: any, error: unknown) => void | Promise<void>
+  compensate(result: unknown, error: unknown): void | Promise<void>
 }
 
 async function runWorkflowExecution<TInput, TOutput>(
@@ -1016,10 +1016,10 @@ async function runWorkflowExecution<TInput, TOutput>(
 function lookupWorkflowInRegistry(
   registry: WorkflowRegistry,
   name: string,
-): WorkflowDefinition<any, any> | undefined {
+): WorkflowDefinition<unknown, unknown> | undefined {
   if (registry instanceof Map) return registry.get(name)
   if (Array.isArray(registry)) return registry.find(w => w.name === name)
-  return (registry as Record<string, WorkflowDefinition<any, any>>)[name]
+  return (registry as Record<string, WorkflowDefinition<unknown, unknown>>)[name]
 }
 
 /**

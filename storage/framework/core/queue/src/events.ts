@@ -529,20 +529,21 @@ export function withEvents<T extends (...args: never[]) => Promise<unknown>>(
  * export const emailNotifications = new EmailNotifications()
  * ```
  */
-export function OnQueueEvent(event: QueueEventType): (
-  value: any,
-  context: DecoratorContext | string,
-) => any {
-  return function (
-    value: any,
-    context: DecoratorContext | string,
-  ): any {
+export function OnQueueEvent(event: QueueEventType): <TThis extends object, TMethod extends (this: TThis, _payload: QueueEventPayload) => unknown>(
+  value: TMethod,
+  context: ClassMethodDecoratorContext<TThis, TMethod>,
+) => TMethod {
+  return function <TThis extends object, TMethod extends (this: TThis, _payload: QueueEventPayload) => unknown>(
+    value: TMethod,
+    context: ClassMethodDecoratorContext<TThis, TMethod>,
+  ): TMethod {
+    const runtimeContext = context as unknown as DecoratorContext | string
     // Legacy decorators (`experimentalDecorators: true`) hand a method decorator the
     // prototype, the property key and a descriptor — and nothing that runs at
     // construction time, so there is no instance here to bind to. Refuse the
     // decoration rather than silently reinstating the unbound, class-wide
     // registration of #2282 item 7; the caller has a compiler flag to flip.
-    if (typeof context !== 'object' || context === null) {
+    if (typeof runtimeContext !== 'object' || runtimeContext === null) {
       throw new TypeError(
         `@OnQueueEvent('${event}') requires standard (TC39) decorators. `
         + `Legacy decorators ('experimentalDecorators: true') give a method decorator `
@@ -556,10 +557,10 @@ export function OnQueueEvent(event: QueueEventType): (
     // class constructor without |new|" inside emit's swallowed try/catch), and
     // decorating a field dies with an opaque "undefined is not an object (evaluating
     // 'value.bind')". Fail loudly and say which one happened (#2282 item 7).
-    if (context.kind !== 'method') {
+    if (runtimeContext.kind !== 'method') {
       throw new TypeError(
         `@OnQueueEvent('${event}') can only decorate a class method, but it was applied `
-        + `to a ${context.kind}${context.name === undefined ? '' : ` ('${String(context.name)}')`}. `
+        + `to a ${runtimeContext.kind}${runtimeContext.name === undefined ? '' : ` ('${String(runtimeContext.name)}')`}. `
         + `Move the handler into a method, or call onQueueEvent('${event}', handler) directly.`,
       )
     }
@@ -572,13 +573,13 @@ export function OnQueueEvent(event: QueueEventType): (
     // decorator's contract is "subscription happens on `new`" and a static method
     // cannot honour it, so refuse instead of quietly running a second, contradictory
     // lifetime under the same syntax.
-    if (context.static) {
+    if (runtimeContext.static) {
       throw new TypeError(
-        `@OnQueueEvent('${event}') cannot decorate the static method '${String(context.name)}': `
+        `@OnQueueEvent('${event}') cannot decorate the static method '${String(runtimeContext.name)}': `
         + `a static method has no instance, so it would subscribe at class-definition time `
         + `and stay subscribed for the life of the process, even if the class is never used. `
         + `Use an instance method, or subscribe explicitly with `
-        + `onQueueEvent('${event}', MyClass.${String(context.name)}).`,
+        + `onQueueEvent('${event}', MyClass.${String(runtimeContext.name)}).`,
       )
     }
 
@@ -596,8 +597,8 @@ export function OnQueueEvent(event: QueueEventType): (
     // unreachable, so its subscription is reclaimed instead of firing forever.
     // Closing that hole eagerly would need a lifecycle hook the language does not
     // have.
-    context.addInitializer(function (this: unknown) {
-      getQueueEvents().subscribeListener(this as object, event, value as QueueEventHandler)
+    runtimeContext.addInitializer(function (this: unknown) {
+      getQueueEvents().subscribeListener(this as object, event, value as unknown as QueueEventHandler)
     })
 
     return value

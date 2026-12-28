@@ -11,7 +11,7 @@ import type { JobMiddleware } from './middleware'
 
 export interface InlineJobEntry {
   name: string
-  handle?: (payload: any, context?: any) => unknown | Promise<unknown>
+  handle?(payload: unknown, context?: unknown): unknown | Promise<unknown>
   action?: string | (() => unknown | Promise<unknown>)
   middleware?: JobMiddleware[]
   tries?: number

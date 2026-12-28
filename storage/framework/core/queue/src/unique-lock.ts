@@ -75,7 +75,7 @@ export function uniqueLockClaim(jobName: string, payload: unknown, options: bool
 
 const lockTables = new WeakMap<object, Promise<void>>()
 
-async function database(): Promise<any> {
+async function database(): Promise<typeof import('@stacksjs/database/runtime').db> {
   const runtime = await import('@stacksjs/database/runtime')
   const { db, databaseConnectionScope } = runtime
   const scope = databaseConnectionScope()

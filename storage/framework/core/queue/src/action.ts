@@ -16,6 +16,7 @@ import {
   serializeEnvelope,
 } from './envelope'
 import { emitQueueEvent, hasQueueEventListeners } from './events'
+import type { InlineJobEntry } from './inline-registry'
 import { registerInlineJob } from './inline-registry'
 import { runJobMiddleware } from './middleware'
 import { getFakeQueue as getFakeQueueSync, isFaked as isFakedSync } from './testing'
@@ -280,7 +281,7 @@ export class Job<T = unknown> {
     )
   }
 
-  private async dispatchToDatabase(payload?: any, opts?: { delay?: number }): Promise<void> {
+  private async dispatchToDatabase(payload?: unknown, opts?: { delay?: number }): Promise<void> {
     const now = Math.floor(Date.now() / 1000)
     const availableAt = opts?.delay ? now + opts.delay : now
 
@@ -309,7 +310,7 @@ export class Job<T = unknown> {
       .execute()
   }
 
-  private async dispatchToMemory(payload?: any, opts?: { delay?: number }): Promise<void> {
+  private async dispatchToMemory(payload?: unknown, opts?: { delay?: number }): Promise<void> {
     const jobName = this.name ?? this.constructor.name
     const inlineJobKey = (typeof this.handle === 'function' || this.action)
       ? `inline:${jobName}:${crypto.randomUUID()}`
@@ -333,7 +334,7 @@ export class Job<T = unknown> {
     if (inlineJobKey) {
       registerInlineJob(inlineJobKey, {
         name: jobName,
-        handle: this.handle as ((payload: any, context?: any) => unknown) | undefined,
+        handle: this.handle as InlineJobEntry['handle'],
         action: this.action as string | (() => unknown) | undefined,
         middleware: this.middleware,
         tries: typeof this.tries === 'number' ? this.tries : undefined,
@@ -344,7 +345,7 @@ export class Job<T = unknown> {
     }
   }
 
-  private async dispatchToSqs(payload?: any, opts?: { delay?: number }): Promise<void> {
+  private async dispatchToSqs(payload?: unknown, opts?: { delay?: number }): Promise<void> {
     let envelope = this.buildPlainEnvelope(payload)
     if (this.encrypted) {
       envelope = await encryptEnvelopePayload(envelope)
@@ -358,7 +359,7 @@ export class Job<T = unknown> {
     })
   }
 
-  private async dispatchToRedis(payload?: any, opts?: { delay?: number }): Promise<void> {
+  private async dispatchToRedis(payload?: unknown, opts?: { delay?: number }): Promise<void> {
     let envelope = this.buildPlainEnvelope(payload)
     if (this.encrypted) {
       envelope = await encryptEnvelopePayload(envelope)
