@@ -751,4 +751,28 @@ describe('Action.validations custom validators', () => {
       },
     })
   })
+
+  it('rejects embedded credentials and IPv6 transition/special ranges in SafeUrl:https,public (stacksjs/stacks#3764)', async () => {
+    const blockedUrls = [
+      'https://user:pass@example.com/hook',
+      'https://[::127.0.0.1]/hook',
+      'https://[::7f00:1]/hook',
+      'https://[2002:7f00:1::]/hook',
+      'https://[2001:0:4136:e378::1]/hook',
+      'https://[64:ff9b::127.0.0.1]/hook',
+      'https://[2001:db8::1]/hook',
+      'https://[fec0::1]/hook',
+    ]
+    for (const url of blockedUrls) {
+      const res = await validateActionPayload({ url }, { url: 'SafeUrl:https,public' })
+      expect(res.valid, url).toBe(false)
+      expect(res.errors.url?.length, url).toBeGreaterThan(0)
+    }
+
+    const ok = await validateActionPayload(
+      { url: 'https://hooks.example.com/events' },
+      { url: 'SafeUrl:https,public' },
+    )
+    expect(ok.valid).toBe(true)
+  })
 })

@@ -65,31 +65,63 @@ describe('built-in SafeUrl validator', () => {
     expect((await runBuiltin('SafeUrl', 'file:///etc/passwd', 'website')).outcome).toContain('http or https')
     expect((await runBuiltin('SafeUrl', 'https://example.com/\nheader', 'website')).outcome).toContain('valid URL')
     expect((await runBuiltin('SafeUrl:https', 'http://example.com', 'website')).outcome).toContain('https protocol')
+
+    // Rejects embedded credentials in all modes (stacksjs/stacks#3764)
+    expect((await runBuiltin('SafeUrl', 'https://user:pass@example.com/hook', 'webhook_url')).outcome).toContain('embedded credentials')
+    expect((await runBuiltin('SafeUrl:https,public', 'https://user:pass@example.com/hook', 'webhook_url')).outcome).toContain('embedded credentials')
+    expect((await runBuiltin('SafeUrl:https,public', 'https://user@example.com/hook', 'webhook_url')).outcome).toContain('embedded credentials')
+    expect((await runBuiltin('SafeUrl:https,public', 'https://@example.com/hook', 'webhook_url')).outcome).toContain('embedded credentials')
+    // `@` inside path or query must remain allowed
+    expect((await runBuiltin('SafeUrl:https,public', 'https://example.com/@ada/hook?email=a@b.com', 'webhook_url')).outcome).toBe(true)
   })
 
-  it('blocks localhost, loopback, private IPv4/IPv6, and IPv4-mapped SSRF targets when public is set', async () => {
+  it('blocks localhost, loopback, private IPv4/IPv6, and IPv6 transition/special SSRF targets when public is set', async () => {
     expect((await runBuiltin('SafeUrl:https,public', 'https://example.com/hook', 'webhook_url')).outcome).toBe(true)
+    expect((await runBuiltin('SafeUrl:https,public', 'https://[2606:2800:220:1:248:1893:25c8:1946]/hook', 'webhook_url')).outcome).toBe(true)
 
     const blocked = [
       'https://localhost/hook',
+      'https://intranet/hook',
       'https://api.localhost/hook',
       'https://service.local/hook',
       'https://metadata.internal/hook',
+      'https://box.localdomain/hook',
+      'https://box.home.arpa/hook',
       'https://127.0.0.1/hook',
+      'https://0x7f000001/hook',
+      'https://2130706433/hook',
       'https://10.0.0.5/hook',
       'https://172.16.0.1/hook',
       'https://192.168.1.10/hook',
       'https://169.254.169.254/latest/meta-data/',
       'https://100.64.0.1/hook',
+      'https://192.88.99.1/hook',
+      'https://198.51.100.1/hook',
+      'https://203.0.113.1/hook',
+      'https://[::]/hook',
       'https://[::1]/hook',
-      'https://[fc00::1]/hook',
-      'https://[fe80::1]/hook',
+      'https://[::127.0.0.1]/hook',
+      'https://[::7f00:1]/hook',
       'https://[::ffff:127.0.0.1]/hook',
       'https://[::ffff:169.254.169.254]/hook',
+      'https://[::ffff:0:127.0.0.1]/hook',
+      'https://[2002:7f00:1::]/hook',
+      'https://[2001:0:4136:e378::1]/hook',
+      'https://[2001::]/hook',
+      'https://[2001:2::1]/hook',
+      'https://[2001:db8::1]/hook',
+      'https://[64:ff9b::127.0.0.1]/hook',
+      'https://[64:ff9b:1::1]/hook',
+      'https://[100::1]/hook',
+      'https://[fc00::1]/hook',
+      'https://[fe80::1]/hook',
+      'https://[fec0::1]/hook',
+      'https://[ff02::1]/hook',
     ]
     for (const candidate of blocked) {
       expect((await runBuiltin('SafeUrl:https,public', candidate, 'webhook_url')).outcome, candidate).toContain('public host')
     }
+    expect((await runBuiltin('SafeUrl:https,public', 'https://[fe80::1%25eth0]/hook', 'webhook_url')).outcome).toContain('valid URL')
   })
 
   it('rejects unknown SafeUrl options', async () => {
@@ -259,9 +291,22 @@ describe('built-in IpAddress validator', () => {
       'fc00::1',
       'fd12:3456::1',
       'fe80::1',
+      'fec0::1',
       'ff02::1',
+      '::127.0.0.1',
+      '::7f00:1',
       '::ffff:127.0.0.1',
       '::ffff:10.0.0.5',
+      '::ffff:0:127.0.0.1',
+      '2002:7f00:1::',
+      '2001:0:4136:e378::1',
+      '2001:db8::1',
+      '64:ff9b::127.0.0.1',
+      '64:ff9b:1::1',
+      '100::1',
+      '192.88.99.1',
+      '198.51.100.1',
+      '203.0.113.1',
     ]
     for (const candidate of nonPublic) {
       expect((await runBuiltin('IpAddress:public', candidate, 'ip')).outcome, candidate).toContain('public IP')
