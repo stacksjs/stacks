@@ -215,8 +215,10 @@ function schemaToNative(name: string, options?: CreateIndexOptions): Record<stri
       else if (f.type === 'geopoint') {
         columns.push({ name: f.name, type: 'geo' })
       }
-      else if (f.type === 'float[]' && typeof (f as any).num_dim === 'number') {
-        vectors.push({ name: f.name, dims: (f as any).num_dim })
+      else if (f.type === 'float[]') {
+        const numDim = (f as { num_dim?: unknown }).num_dim
+        if (typeof numDim === 'number')
+          vectors.push({ name: f.name, dims: numDim })
       }
     }
   }
@@ -304,8 +306,14 @@ function buildSearchPayload(params: SearchEngineSearchParams): Record<string, un
   return payload
 }
 
-function normalizeSearchResponse<T extends Record<string, any>>(
-  raw: { found: number, hits: Array<{ document: T, score?: Record<string, number>, vector_distance?: number, hybrid_score?: number }>, facets?: Array<{ column: string, values: Array<{ value: string | number, count: number }> }> },
+interface ZigRawSearchResponse<T> {
+  found: number
+  hits: Array<{ document: T, score?: Record<string, number>, vector_distance?: number, hybrid_score?: number }>
+  facets?: Array<{ column: string, values: Array<{ value: string | number, count: number }> }>
+}
+
+function normalizeSearchResponse<T extends Record<string, unknown>>(
+  raw: ZigRawSearchResponse<T>,
   query: string,
   limit: number,
   offset: number,
@@ -336,7 +344,7 @@ function normalizeSearchResponse<T extends Record<string, any>>(
   return response
 }
 
-async function search<T extends Record<string, any> = Record<string, unknown>>(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse<T>> {
+async function search<T extends Record<string, unknown> = Record<string, unknown>>(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse<T>> {
   const started = performance.now()
   const payload = buildSearchPayload(params)
   const query = String(payload.q ?? '')
@@ -350,7 +358,7 @@ async function search<T extends Record<string, any> = Record<string, unknown>>(i
     return normalizeSearchResponse(res, query, limit, offset, Math.round(performance.now() - started))
   }
 
-  const res = await request<any>('POST', `/v1/collections/${encodeURIComponent(index)}/search`, payload, { signal })
+  const res = await request<ZigRawSearchResponse<T>>('POST', `/v1/collections/${encodeURIComponent(index)}/search`, payload, { signal })
   return normalizeSearchResponse<T>(res, query, limit, offset, Math.round(performance.now() - started))
 }
 
@@ -834,7 +842,7 @@ async function deletePreset(name: string): Promise<void> {
 }
 
 const zigSearch: SearchEngineDriver = {
-  client: () => (isEmbedded() ? embeddedEngine() : { baseUrl: baseUrl() }) as any,
+  client: () => (isEmbedded() ? embeddedEngine() : { baseUrl: baseUrl() }) as unknown as ReturnType<SearchEngineDriver['client']>,
   resetClient,
   capabilities: {
     aliases: true,

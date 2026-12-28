@@ -28,9 +28,9 @@ export async function updateIndexSettings(modelOption?: string): Promise<Result<
 
     return ok('Successfully update index settings!')
   }
-  catch (error: any) {
+  catch (error) {
     log.error(error)
 
-    return err(error?.message || String(error))
+    return err(error instanceof Error ? error.message : String(error))
   }
 }

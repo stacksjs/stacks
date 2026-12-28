@@ -1,4 +1,9 @@
 import type {
+  CreateIndexOptions,
+  EnqueuedTask,
+  Index,
+  IndexesResults,
+  IndexOptions,
   SearchAlias,
   SearchCollectionSchema,
   SearchEngineDriver,
@@ -11,6 +16,14 @@ import type {
   SearchEngineSearchResponse,
   SearchFilter,
 } from '@stacksjs/types'
+import type {
+  Dictionary,
+  Faceting,
+  PaginationSettings,
+  Settings,
+  Synonyms,
+  TypoTolerance,
+} from 'meilisearch'
 import { searchEngine } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { assertSafeField, DEFAULT_SEARCH_LIMIT, isObjectFilter, resolveSearchParams } from '../params'
@@ -20,17 +33,47 @@ import { guardedHealth, toNumber } from '../health'
 import type { ResolvedGeo } from '../params'
 
 interface OpenSearchMeta {
-  filterableAttributes?: string[]
-  searchableAttributes?: string[]
-  sortableAttributes?: string[]
-  displayedAttributes?: string[]
-  pagination?: Record<string, unknown>
-  synonyms?: Record<string, unknown>
-  rankingRules?: string[]
+  filterableAttributes?: string[] | null
+  searchableAttributes?: string[] | null
+  sortableAttributes?: string[] | null
+  displayedAttributes?: string[] | null
+  pagination?: PaginationSettings
+  synonyms?: Synonyms
+  rankingRules?: string[] | null
   distinctAttribute?: string | null
-  faceting?: Record<string, unknown>
-  typoTolerance?: Record<string, unknown> | null
-  dictionary?: string[] | null
+  faceting?: Faceting
+  typoTolerance?: TypoTolerance | null
+  dictionary?: Dictionary | null
+}
+
+interface OpenSearchMappingResponse {
+  [index: string]: {
+    mappings?: {
+      _meta?: {
+        stacks?: OpenSearchMeta
+      }
+    }
+  }
+}
+
+interface OpenSearchClusterStats {
+  nodes?: { jvm?: { mem?: { heap_used_in_bytes?: unknown } } }
+  indices?: { store?: { size_in_bytes?: unknown }, docs?: { count?: unknown } }
+}
+
+interface OpenSearchCatIndex {
+  'index': string
+  'docs.count'?: string
+}
+
+interface OpenSearchBulkResult {
+  errors?: boolean
+  items?: Array<{ index?: { status?: number | string } }>
+}
+
+interface OpenSearchDocumentResponse {
+  _id: string
+  _source?: Record<string, unknown>
 }
 
 interface OpenSearchHit {
@@ -118,7 +161,7 @@ function indexPath(index: string): string {
   return `/${encodeURIComponent(index)}`
 }
 
-function task(index: string, type: string): any {
+function task(index: string, type: EnqueuedTask['type']): EnqueuedTask {
   return {
     taskUid: Date.now(),
     indexUid: index,
@@ -129,11 +172,11 @@ function task(index: string, type: string): any {
 }
 
 async function getMeta(index: string): Promise<OpenSearchMeta> {
-  const result = await request<Record<string, any>>('GET', `${indexPath(index)}/_mapping`)
+  const result = await request<OpenSearchMappingResponse>('GET', `${indexPath(index)}/_mapping`)
   return result[index]?.mappings?._meta?.stacks || {}
 }
 
-async function updateMeta(index: string, patch: Partial<OpenSearchMeta>): Promise<any> {
+async function updateMeta(index: string, patch: Partial<OpenSearchMeta>): Promise<EnqueuedTask> {
   let current: OpenSearchMeta
   try {
     current = await getMeta(index)
@@ -323,7 +366,7 @@ function toSearchResponse(result: OpenSearchResponse, request: OpenSearchRequest
   }
 }
 
-async function search<T extends Record<string, any> = Record<string, unknown>>(index: string, params: SearchEngineSearchParams | string = {}): Promise<SearchEngineSearchResponse<T>> {
+async function search<T extends Record<string, unknown> = Record<string, unknown>>(index: string, params: SearchEngineSearchParams | string = {}): Promise<SearchEngineSearchResponse<T>> {
   const built = openSearchRequest(params)
   const result = await request<OpenSearchResponse>('POST', `${indexPath(index)}/_search`, built.body)
   return toSearchResponse(result, built) as SearchEngineSearchResponse<T>
@@ -379,8 +422,8 @@ async function health(options: { timeoutMs?: number } = {}): Promise<SearchEngin
 /** Heap, store size and document counts from `_cluster/stats` and `_cat/indices`. */
 async function metrics(): Promise<SearchEngineMetrics> {
   const [stats, indices] = await Promise.all([
-    request<Record<string, any>>('GET', '/_cluster/stats'),
-    request<Array<{ 'index': string, 'docs.count'?: string }>>('GET', '/_cat/indices?format=json&h=index,docs.count').catch(() => []),
+    request<OpenSearchClusterStats>('GET', '/_cluster/stats'),
+    request<OpenSearchCatIndex[]>('GET', '/_cat/indices?format=json&h=index,docs.count').catch(() => [] as OpenSearchCatIndex[]),
   ])
   return {
     memoryBytes: toNumber(stats.nodes?.jvm?.mem?.heap_used_in_bytes),
@@ -491,8 +534,9 @@ export function mappingsFromSchema(index: string, schema: SearchCollectionSchema
  * Create the index. The options are the OpenSearch create-index body, as
  * before; a declared `schema` is translated into its `mappings`.
  */
-async function createIndex(index: string, options: any = {}): Promise<any> {
-  const { schema, ...body } = options ?? {}
+async function createIndex(index: string, options: CreateIndexOptions = {}): Promise<EnqueuedTask> {
+  const { schema, ...rest } = options ?? {}
+  const body = rest as Record<string, unknown> & { mappings?: { properties?: Record<string, unknown> } }
   if (schema) {
     validateSearchSchema(index, schema)
     const mapped = mappingsFromSchema(index, schema) as { properties: Record<string, unknown> }
@@ -505,16 +549,16 @@ async function createIndex(index: string, options: any = {}): Promise<any> {
   return task(index, 'indexCreation')
 }
 
-async function getIndex(index: string): Promise<any> {
-  return await request('GET', indexPath(index))
+async function getIndex(index: string): Promise<Index<Record<string, unknown>>> {
+  return await request<Index<Record<string, unknown>>>('GET', indexPath(index))
 }
 
-async function updateIndex(index: string, options: any): Promise<any> {
-  await request('PUT', `${indexPath(index)}/_settings`, options)
+async function updateIndex(index: string, options: IndexOptions): Promise<EnqueuedTask> {
+  await request('PUT', `${indexPath(index)}/_settings`, options as Record<string, unknown>)
   return task(index, 'indexUpdate')
 }
 
-async function deleteIndex(index: string): Promise<any> {
+async function deleteIndex(index: string): Promise<EnqueuedTask> {
   try {
     await request('DELETE', indexPath(index))
   }
@@ -525,18 +569,18 @@ async function deleteIndex(index: string): Promise<any> {
   return task(index, 'indexDeletion')
 }
 
-async function listAllIndexes(): Promise<any> {
-  const indexes = await request<any[]>('GET', '/_cat/indices?format=json')
+async function listAllIndexes(): Promise<IndexesResults<Index[]>> {
+  const indexes = await request<OpenSearchCatIndex[]>('GET', '/_cat/indices?format=json')
   const results = indexes.map(item => ({
     uid: item.index,
     primaryKey: null,
     createdAt: null,
     updatedAt: null,
-  }))
+  })) as unknown as Index[]
   return { results, total: results.length, limit: results.length, offset: 0 }
 }
 
-async function addDocument(index: string, document: any): Promise<any> {
+async function addDocument(index: string, document: Record<string, unknown>): Promise<EnqueuedTask> {
   const id = document?.id ?? document?.objectID
   const path = id === undefined || id === null
     ? `${indexPath(index)}/_doc?refresh=wait_for`
@@ -547,7 +591,7 @@ async function addDocument(index: string, document: any): Promise<any> {
 
 const OPENSEARCH_BULK_BATCH_SIZE = 1000
 
-async function addDocuments(index: string, documents: any[]): Promise<any> {
+async function addDocuments(index: string, documents: Record<string, unknown>[]): Promise<EnqueuedTask> {
   if (!Array.isArray(documents))
     throw new TypeError('[search/opensearch] addDocuments requires an array of documents')
   if (documents.length === 0)
@@ -562,7 +606,7 @@ async function addDocuments(index: string, documents: any[]): Promise<any> {
         JSON.stringify(document),
       ]
     })
-    const result = await request<{ errors?: boolean, items?: any[] }>(
+    const result = await request<OpenSearchBulkResult>(
       'POST',
       '/_bulk?refresh=wait_for',
       `${lines.join('\n')}\n`,
@@ -576,18 +620,19 @@ async function addDocuments(index: string, documents: any[]): Promise<any> {
   return task(index, 'documentAdditionOrUpdate')
 }
 
-async function getDocument(index: string, id: number | string, fields?: any): Promise<any> {
-  const source = fields ? `?_source=${encodeURIComponent(Array.isArray(fields) ? fields.join(',') : String(fields))}` : ''
-  const result = await request<any>('GET', `${indexPath(index)}/_doc/${encodeURIComponent(String(id))}${source}`)
-  return { id: result._source?.id ?? result._id, ...result._source }
+async function getDocument<T extends Record<string, unknown> = Record<string, unknown>>(index: string, id: number | string, fields?: string[] | Record<string, unknown>): Promise<T> {
+  const rawFields = fields && !Array.isArray(fields) && 'fields' in fields ? fields.fields : fields
+  const source = rawFields ? `?_source=${encodeURIComponent(Array.isArray(rawFields) ? rawFields.join(',') : String(rawFields))}` : ''
+  const result = await request<OpenSearchDocumentResponse>('GET', `${indexPath(index)}/_doc/${encodeURIComponent(String(id))}${source}`)
+  return { id: result._source?.id ?? result._id, ...result._source } as unknown as T
 }
 
-async function deleteDocument(index: string, id: number): Promise<any> {
+async function deleteDocument(index: string, id: number): Promise<EnqueuedTask> {
   await request('DELETE', `${indexPath(index)}/_doc/${encodeURIComponent(String(id))}?refresh=wait_for`)
   return task(index, 'documentDeletion')
 }
 
-async function deleteDocuments(index: string, filters: string | string[]): Promise<any> {
+async function deleteDocuments(index: string, filters: string | string[]): Promise<EnqueuedTask> {
   const clauses = (Array.isArray(filters) ? filters : [filters]).filter(Boolean)
   // An empty filter used to become match_all, so a filter that happened to be
   // blank emptied the index. Emptying it is its own, explicit, call.
@@ -603,7 +648,7 @@ async function deleteDocuments(index: string, filters: string | string[]): Promi
  * Empty the index and keep its mappings and settings. A missing index is
  * already empty.
  */
-async function deleteAllDocuments(index: string): Promise<any> {
+async function deleteAllDocuments(index: string): Promise<EnqueuedTask> {
   try {
     await request('POST', `${indexPath(index)}/_delete_by_query?refresh=true`, { query: { match_all: {} } })
   }
@@ -614,11 +659,11 @@ async function deleteAllDocuments(index: string): Promise<any> {
   return task(index, 'documentDeletion')
 }
 
-function metaAccessors(key: keyof OpenSearchMeta, fallback: any) {
+function metaAccessors<K extends keyof OpenSearchMeta>(key: K, fallback: NonNullable<OpenSearchMeta[K]> | null) {
   return {
-    get: async (index: string): Promise<any> => (await getMeta(index))[key] ?? fallback,
-    update: async (index: string, value: any): Promise<any> => updateMeta(index, { [key]: value }),
-    reset: async (index: string): Promise<any> => updateMeta(index, { [key]: fallback }),
+    get: async (index: string): Promise<NonNullable<OpenSearchMeta[K]>> => ((await getMeta(index))[key] ?? fallback) as NonNullable<OpenSearchMeta[K]>,
+    update: async (index: string, value: OpenSearchMeta[K]): Promise<EnqueuedTask> => updateMeta(index, { [key]: value }),
+    reset: async (index: string): Promise<EnqueuedTask> => updateMeta(index, { [key]: fallback }),
   }
 }
 
@@ -634,7 +679,7 @@ const faceting = metaAccessors('faceting', {})
 const typoTolerance = metaAccessors('typoTolerance', {})
 const dictionary = metaAccessors('dictionary', [])
 
-async function getSettings(index: string): Promise<any> {
+async function getSettings(index: string): Promise<Settings> {
   const meta = await getMeta(index)
   return {
     filterableAttributes: meta.filterableAttributes || [],
@@ -651,8 +696,8 @@ async function getSettings(index: string): Promise<any> {
   }
 }
 
-async function updateSettings(index: string, settings: any): Promise<any> {
-  const supported = [
+async function updateSettings(index: string, settings: Settings): Promise<EnqueuedTask> {
+  const supported: Array<keyof OpenSearchMeta> = [
     'filterableAttributes',
     'searchableAttributes',
     'sortableAttributes',
@@ -665,11 +710,12 @@ async function updateSettings(index: string, settings: any): Promise<any> {
     'typoTolerance',
     'dictionary',
   ]
-  const patch = Object.fromEntries(supported.filter(key => key in settings).map(key => [key, settings[key]]))
+  const source = settings as Record<string, unknown>
+  const patch = Object.fromEntries(supported.filter(key => key in source).map(key => [key, source[key]])) as Partial<OpenSearchMeta>
   return await updateMeta(index, patch)
 }
 
-async function resetSettings(index: string): Promise<any> {
+async function resetSettings(index: string): Promise<EnqueuedTask> {
   return await updateMeta(index, {
     filterableAttributes: [],
     searchableAttributes: [],

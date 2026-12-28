@@ -183,9 +183,9 @@ export async function importModelDocuments(modelOption?: string): Promise<Result
     log.info(modelOption)
     return ok('Successfully imported models to search engine!')
   }
-  catch (error: any) {
+  catch (error) {
     log.error(error)
 
-    return err(error?.message || String(error))
+    return err(error instanceof Error ? error.message : String(error))
   }
 }

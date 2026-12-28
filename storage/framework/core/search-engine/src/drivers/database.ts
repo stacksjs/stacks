@@ -170,7 +170,7 @@ async function runSql(sql: string, params: unknown[] = []): Promise<Record<strin
       // Direct ORM sqlite handle unavailable — fall through to db.unsafe
     }
     if (sqliteDb && typeof sqliteDb.query === 'function')
-      return sqliteDb.query(sql).all(...(params as any[])) as Record<string, unknown>[]
+      return sqliteDb.query(sql).all(...(params as Parameters<ReturnType<typeof sqliteDb.query>['all']>)) as Record<string, unknown>[]
   }
   const adapted = toDialectPlaceholders(sql, dialect as 'sqlite' | 'postgres' | 'mysql')
   const raw = await db.unsafe(adapted, params).execute()
@@ -621,7 +621,7 @@ const databaseDriver: SearchEngineDriver = {
     taskCounter = 0
   },
 
-  async search<T extends Record<string, any> = Record<string, unknown>>(index: string, rawParams?: SearchEngineSearchParams): Promise<SearchEngineSearchResponse<T>> {
+  async search<T extends Record<string, unknown> = Record<string, unknown>>(index: string, rawParams?: SearchEngineSearchParams): Promise<SearchEngineSearchResponse<T>> {
     const started = performance.now()
     const presetName = typeof rawParams?.preset === 'string' ? rawParams.preset : undefined
     const presetParams = presetName ? presets.get(presetName)?.params : undefined
@@ -822,8 +822,8 @@ const databaseDriver: SearchEngineDriver = {
     if (options?.settings) Object.assign(state, options.settings)
     return nextTask(name, 'indexCreation')
   },
-  async getIndex(name: string): Promise<Index<Record<string, any>>> {
-    return { uid: name, primaryKey: 'id' } as unknown as Index<Record<string, any>>
+  async getIndex(name: string): Promise<Index<Record<string, unknown>>> {
+    return { uid: name, primaryKey: 'id' } as unknown as Index<Record<string, unknown>>
   },
   updateIndex(name: string, _options: IndexOptions): EnqueuedTask {
     return nextTask(name, 'indexUpdate')
@@ -849,7 +849,7 @@ const databaseDriver: SearchEngineDriver = {
   importDocuments: async (_indexName: string, _source: SearchImportSource, _options?: SearchImportOptions): Promise<SearchImportResult> =>
     unsupportedFeature('database', 'Streaming import'),
 
-  async getDocument<T extends Record<string, any> = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
+  async getDocument<T extends Record<string, unknown> = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
     const dialect = getDatabaseDialect()
     const table = resolveTable(indexName)
     const source = searchSource(indexName)
