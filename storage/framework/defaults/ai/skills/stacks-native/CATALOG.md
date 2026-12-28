@@ -344,12 +344,12 @@ database exports: setQueryTracker, sqliteWriteOptions, trackIgnoredGeneratedMigr
 database modules: affected-rows, audit-chain, auth-tables, billable-columns, blueprint, column, custom/index, database, datetime-columns, ddl-constraints
 database modules: defaults, destructive-commands, dialect, driver-config, drivers/dynamodb, drivers/index, ensure-database, erd, errors, feature-tables
 database modules: fk-audit, framework-renames, framework-route-admission, hand-written-migrations, held-back-changes, ignored-migrations, index-shape
-database modules: managed-columns, migration-dialect, migration-ledger, migration-names, migration-path, migrations, model-sources, model-verify
-database modules: named-connections, newsletter-tables, notification-tables, outbox, package-migrations, package-models, pretend, query-logger, rbac-tables
-database modules: relation-columns, replicas, rollback, row-lease, row-lock, safe-migrations, schema-align, schema-drift, schema-dump, schema, seeder
-database modules: shadowed-models, slow-query, sql-helpers, sqlite-backup-verify, sqlite-pragmas, table-exists, table, tenant-scope, tls, trait-tables
-database modules: transaction-context, transaction-options, ts-migrations, ts-model-emitter, two-factor-secrets, types, unique-audit, utc-defaults, utils
-database modules: uuid-columns, vschema, webhook-tables
+database modules: managed-columns, migration-dialect, migration-ledger, migration-names, migration-path, migrations, model-sources, named-connections
+database modules: newsletter-tables, notification-tables, outbox, package-migrations, package-models, pretend, query-logger, rbac-tables, relation-columns
+database modules: replicas, rollback, row-lease, row-lock, safe-migrations, schema-align, schema-drift, schema-dump, schema, seeder, shadowed-models, slow-query
+database modules: sql-helpers, sqlite-backup-verify, sqlite-pragmas, table-exists, table, tenant-scope, tls, trait-tables, transaction-context
+database modules: transaction-options, ts-migrations, ts-model-emitter, two-factor-secrets, types, unique-audit, utc-defaults, utils, uuid-columns, vschema
+database modules: webhook-tables
 
 ## @stacksjs/datetime
 

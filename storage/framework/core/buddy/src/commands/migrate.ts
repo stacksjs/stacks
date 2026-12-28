@@ -2060,7 +2060,8 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
   buddy
     .command('migrate:verify-models', 'Check generated migrations for coverage of the active model tables')
     .action(async () => {
-      const { activeMigrationDirectory, appOwnedAuthTables, declaredTableName, listModelSources, runtimeOwnedTables, verifyModelDrivenMigrationCorpus } = await import('@stacksjs/database')
+      const { activeMigrationDirectory, appOwnedAuthTables, declaredTableName, listModelSources, runtimeOwnedTables } = await import('@stacksjs/database')
+      const { verifyModelDrivenMigrationCorpus } = await import('@stacksjs/database/model-verify')
       const migrationsDir = await activeMigrationDirectory()
       const runtimeOwned = new Set(runtimeOwnedTables(appOwnedAuthTables().keys()))
       const expectedTables = new Set<string>()

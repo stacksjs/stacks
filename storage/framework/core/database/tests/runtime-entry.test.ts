@@ -204,4 +204,37 @@ describe('database runtime entry', () => {
     expect(parsed.dbPath).toBe(':memory:')
     expect(parsed.rows).toEqual([{ id: 7 }])
   })
+
+  it('keeps CLI-only model-verify and acorn out of @stacksjs/database root and runtime bundles (stacksjs/stacks#3763)', async () => {
+    const rootExports = await import('../src')
+    expect('verifyModelDrivenMigrationCorpus' in rootExports).toBe(false)
+    expect('applySchemaTables' in rootExports).toBe(false)
+
+    const resolvedForbidden: string[] = []
+    const rootBuild = await Bun.build({
+      entrypoints: [join(import.meta.dir, '../src/index.ts'), join(import.meta.dir, '../src/runtime.ts')],
+      target: 'bun',
+      metafile: true,
+      write: false,
+      external: ['bun', 'bun:sqlite', 'dynamodb-tooling', 'confbox', 'confbox/*', '@stacksjs/*', 'bun-query-builder'],
+      plugins: [{
+        name: 'no-acorn-or-model-verify',
+        setup(build) {
+          build.onResolve({ filter: /^acorn$|(?:^|\/)model-verify(?:\.[cm]?[jt]s)?$/ }, ({ path }) => {
+            resolvedForbidden.push(path)
+            return { path, external: true }
+          })
+        },
+      }],
+    })
+
+    expect(rootBuild.success).toBe(true)
+    expect(resolvedForbidden).toEqual([])
+    const inputPaths = Object.keys(rootBuild.metafile?.inputs ?? {})
+    expect(inputPaths.some(p => p.includes('model-verify') || p.includes('acorn'))).toBe(false)
+
+    const modelVerify = await import('@stacksjs/database/model-verify')
+    expect(typeof modelVerify.verifyModelDrivenMigrationCorpus).toBe('function')
+    expect(typeof modelVerify.applySchemaTables).toBe('function')
+  })
 })
