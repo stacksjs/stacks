@@ -129,7 +129,7 @@ type TenantColumn<TDef> = TDef extends { readonly traits: { readonly belongsToTe
   ? C
   : 'tenant_id'
 
-type CastValueOf<TCast> =
+export type CastValueOf<TCast> =
   TCast extends 'boolean' ? boolean
     : TCast extends 'number' | 'integer' | 'float' ? number
       : TCast extends 'string' ? string

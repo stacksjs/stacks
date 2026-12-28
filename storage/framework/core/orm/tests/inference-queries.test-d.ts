@@ -506,3 +506,60 @@ type ModelValidation = Expect<Equal<typeof modelValidation, Promise<MenuRow>>>
 type NamedValidation = Expect<Equal<typeof namedValidation, Promise<MenuRow>>>
 type Quantity = Expect<Equal<Awaited<typeof inlineValidation>['quantity'], number>>
 type OptionalNote = Expect<Equal<Awaited<typeof inlineValidation>['note'], string | undefined>>
+
+// whereNotNull narrows nullable columns on records, pluck, and soleValue,
+// respects select projections, and widens back after orWhere*.
+function whereNotNullAndCastsNarrowing(): void {
+  const rated = Article.whereNotNull('rating').firstOrFail()
+  const strictRating: number = rated.rating
+  type RatedIsNumber = Expect<Equal<typeof rated.rating, number>>
+
+  const pluckedRatings = Article.whereNotNull('rating').pluck('rating')
+  type PluckedRatingsAreNumbers = Expect<Equal<typeof pluckedRatings, number[]>>
+
+  const soleRating = Article.whereNotNull('rating').soleValue('rating')
+  type SoleRatingIsNumber = Expect<Equal<typeof soleRating, number>>
+
+  const selectedWithNonNull = Article.whereNotNull('rating').select('title', 'rating').firstOrFail()
+  type SelectedRatingIsNumber = Expect<Equal<typeof selectedWithNonNull.rating, number>>
+
+  const unselectedAfterNonNull = Article.whereNotNull('rating').select('title').firstOrFail()
+  // @ts-expect-error unselected column stays absent even after whereNotNull
+  unselectedAfterNonNull.rating
+
+  const afterOrWhere = Article.whereNotNull('rating').orWhere('published', true).firstOrFail()
+  type OrWhereRestoresNull = Expect<Equal<typeof afterOrWhere.rating, number | null>>
+
+  // Conditional whereNotNull inside when() compiles cleanly without leaking non-null outside.
+  const maybeFiltered = Article.when(true, q => q.whereNotNull('rating')).firstOrFail()
+  type ConditionalKeepsNull = Expect<Equal<typeof maybeFiltered.rating, number | null>>
+
+  // Live query records reflect declared casts and get accessors.
+  const post = ScopedPost.firstOrFail()
+  const publishedDate: Date = post.publishedAt
+  const displayTitle: string = post.displayTitle
+  type LiveCastIsDate = Expect<Equal<typeof post.publishedAt, Date>>
+  type LiveAccessorIsString = Expect<Equal<typeof post.displayTitle, string>>
+
+  const projectedPost = ScopedPost.select('title').firstOrFail()
+  const projectedTitle: string = projectedPost.title
+  // @ts-expect-error cast does not re-expose unselected column
+  projectedPost.publishedAt
+
+  void (0 as unknown as [
+    RatedIsNumber,
+    PluckedRatingsAreNumbers,
+    SoleRatingIsNumber,
+    SelectedRatingIsNumber,
+    OrWhereRestoresNull,
+    ConditionalKeepsNull,
+    LiveCastIsDate,
+    LiveAccessorIsString,
+    typeof strictRating,
+    typeof publishedDate,
+    typeof displayTitle,
+    typeof projectedTitle,
+  ])
+}
+
+void whereNotNullAndCastsNarrowing

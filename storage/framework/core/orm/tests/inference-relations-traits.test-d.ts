@@ -154,6 +154,10 @@ Mission.with(
   'events',
   'summary',
 )
+Mission.with('observations.author')
+Mission.with(['farm', 'observations.author'])
+Mission.with({ observations: q => q.limit(5) })
+Mission.with('farm', { 'observations.author': q => q.orderByDesc('created_at') })
 
 Polymorphic.with('heroImage', 'attachments', 'tag', 'post')
 
@@ -163,6 +167,10 @@ Mission.where('owner_id', '3')
 TraitModel.where('id', 1)
 // @ts-expect-error no undeclared relation names
 Mission.with('comments')
+// @ts-expect-error undeclared nested relation roots are rejected
+Mission.with('comments.author')
+// @ts-expect-error undeclared constrained relation keys are rejected
+Mission.with({ comments: q => q.limit(5) })
 // @ts-expect-error array relation names are lowercased
 Mission.with('Farm')
 // @ts-expect-error models without UUID traits do not expose uuid
