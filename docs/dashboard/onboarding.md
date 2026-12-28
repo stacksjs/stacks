@@ -5,7 +5,7 @@ description: Take the dashboard tour, add project-specific steps, and set up the
 
 # Dashboard onboarding
 
-A new dashboard viewer sees a short tour. It opens on the first local visit or after the first sign-in on a deployed dashboard. Completing or skipping it saves that choice for the current viewer. To see it again, choose **Show onboarding** in **Settings → Appearance** or search for **Show onboarding** with **⌘K** on macOS or **Ctrl+K** on other platforms.
+A new dashboard viewer sees a short tour. It opens on the first local visit or after the first sign-in on a deployed dashboard. Completing or skipping it saves that choice for the current viewer. A panel that [lists its own pages](/dashboard/client-panel) has no tour unless it lists `/onboarding`. To see it again, choose **Show onboarding** in **Settings → Appearance** or search for **Show onboarding** with **⌘K** on macOS or **Ctrl+K** on other platforms.
 
 1. **Welcome** shows your app name and icon. A wide window also shows a live dashboard preview.
 2. **Theme** lets you choose your color mode, light and dark themes, and sidebar style. Your changes apply immediately.
@@ -24,7 +24,7 @@ buddy migrate
 buddy admin:setup
 ```
 
-Buddy uses `DASHBOARD_URL` or derives the dashboard subdomain from `APP_URL`. If you serve the dashboard at a different origin, pass `--url https://dashboard.example.com`. Open the printed link, create the administrator account, and enroll in multi-factor authentication when required. The link can be used once and expires after one hour. Keep it private and request another if it expires.
+Buddy uses `DASHBOARD_URL`, then `deploy.domain` in `config/dashboard.ts`, or derives the dashboard subdomain from `APP_URL`. If you serve the dashboard at a different origin, pass `--url https://dashboard.example.com`. Open the printed link, create the administrator account, and enroll in multi-factor authentication when required. The link can be used once and expires after one hour. Keep it private and request another if it expires.
 
 To grant the first administrator role to an existing active account, run `buddy admin:setup --email admin@example.com`. Setup is available until the first administrator exists.
 

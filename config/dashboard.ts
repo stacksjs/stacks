@@ -18,6 +18,10 @@ import services from './services'
  *     the Data section by setting `data.subscribers.enabled: false`. The
  *     Data section itself stays — that's where every userland model under
  *     `app/Models/` is auto-listed, and you always want to see those.
+ *
+ *   • An admin panel for a client lists the few pages they need in `pages`,
+ *     with their name, logo and colors in `brand` and its own address in
+ *     `deploy`. See docs/dashboard/client-panel.md.
  */
 export default {
   enabled: true,

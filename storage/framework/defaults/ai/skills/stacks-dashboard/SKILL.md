@@ -48,6 +48,16 @@ After dashboard changes, run the live HTTP audit + browser crawl documented in [
 - **SSR pages:** `definePageMeta({ middleware: ['auth', 'role:admin'] })`.
 - **First admin on deploy:** `buddy admin:setup --url <origin>` (one-time 1h hashed token link) or `--email <addr>` (refuses once any admin exists).
 
+## A Reduced Panel for a Client
+
+`config/dashboard.ts` alone turns the dashboard into a business's own admin panel (`docs/dashboard/client-panel.md`); do not write views for it:
+
+- `pages: ['/models/inquiry', { href, label, icon, roles }]` is the whole panel. Unlisted pages 404 and the model API refuses unlisted models. Logic: `defaults/resources/functions/dashboard/pages.ts`. A link to a built-in page (`/onboarding`, `/settings/*`) must first ask `dashboardPageVisibility()`.
+- `brand: { name, logo, logoDark, theme }`. `theme` is the JSON Settings exports. Logic: `brand.ts` beside it.
+- `deploy: { domain, port, apiPort }` makes `buddy deploy` run sites `admin` and `admin-api` from the main site's env (`core/buddy/src/deploy-dashboard.ts`). Then `buddy admin:setup` on the server.
+- The client's words go on the model: `dashboard: { label, singular, columns, fields, writes: [], actions }`.
+- Posts written in the panel need `STACKS_BLOG_CONTENT_DIR` outside the release, on every site.
+
 ## Dashboard API Client
 
 Always use `dashboardApi()` for every dashboard network call (views, components, composables, stores) - never raw `fetch()`. It attaches the bearer token, same-origin credentials, JSON serialization, double-submit `X-CSRF-Token` header on mutations, and normalized errors. Pass `auth: false` only for intentionally public routes (such as `POST /password/forgot`); CSRF stays enabled. A dev handler outside the router must call `validateDevCsrfRequest()` before reading or mutating state.
