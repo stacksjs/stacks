@@ -1,5 +1,29 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.22...v0.76.23)
+
+## ✨ Features
+
+- **dashboard**: carry an app's brand to sign-in and phones ([4da7f8e](https://github.com/stacksjs/stacks/commit/4da7f8e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: name stored values and brand page titles ([e391769](https://github.com/stacksjs/stacks/commit/e391769)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: build a panel from the pages an app lists ([643b8af](https://github.com/stacksjs/stacks/commit/643b8af)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **deploy**: publish the admin panel from config/dashboard.ts ([fdf0854](https://github.com/stacksjs/stacks/commit/fdf0854)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **dashboard**: draw the sign-in brand from a component ([35dadff](https://github.com/stacksjs/stacks/commit/35dadff)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: create the setup-link table in every app ([9bc5df3](https://github.com/stacksjs/stacks/commit/9bc5df3)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cms**: read posts from STACKS_BLOG_CONTENT_DIR everywhere ([92194ab](https://github.com/stacksjs/stacks/commit/92194ab)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- refresh the command reference and component counts ([c488046](https://github.com/stacksjs/stacks/commit/c488046)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: describe a client's admin panel ([fdbc7ab](https://github.com/stacksjs/stacks/commit/fdbc7ab)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.21...v0.76.22)
 
 ## ✨ Features
