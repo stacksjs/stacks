@@ -10,6 +10,7 @@ export const ssrTitle = text($props.title)
 export const ssrSubtitle = text($props.subtitle)
 export const ssrIcon = text($props.icon) || 'i-hugeicons-cube'
 export const ssrEyebrow = text($props.eyebrow)
+defineClientPayload({ ssrEyebrow, ssrIcon, ssrSubtitle, ssrTitle })
 </script>
 
 <script client>

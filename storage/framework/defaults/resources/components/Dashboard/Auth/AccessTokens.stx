@@ -8,6 +8,7 @@ const authI18n = await resolveAuthI18n($props.locale)
 export const ssrLocale = authI18n.locale
 export const ssrAuth = authI18n.messages
 export const ssrLoginRedirectHref = localizeAuthHref('/login?redirect=/access-tokens', authI18n.localePrefix)
+defineClientPayload({ ssrAuth })
 </script>
 
 <script client>
