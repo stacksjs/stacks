@@ -12,7 +12,7 @@ export default new Action({
   name: 'VerifyRegistrationAction',
   description: 'Verify the registration passkey',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const body = request.all()
 
     // Same identity rule as GenerateRegistrationAction: the account a

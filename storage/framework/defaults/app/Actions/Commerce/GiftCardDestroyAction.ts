@@ -9,7 +9,7 @@ export default new Action({
   name: 'GiftCard Destroy',
   description: 'GiftCard Destroy ORM Action',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Gift card')
     if (identifier.error)
       return identifier.error

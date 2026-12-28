@@ -11,7 +11,7 @@ export default new Action({
   description: 'Generate a chat title from initial prompt',
   method: 'POST',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const prompt = request.get('prompt') as string
 

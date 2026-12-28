@@ -12,7 +12,7 @@ export default new Action({
   name: 'CreateTokenAction',
   description: 'Create a new personal access token with custom scopes',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user) {

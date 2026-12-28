@@ -9,7 +9,7 @@ export default new Action({
   name: 'DigitalDelivery Show',
   description: 'DigitalDelivery Show ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Digital delivery')
     if (identifier.error)
       return identifier.error

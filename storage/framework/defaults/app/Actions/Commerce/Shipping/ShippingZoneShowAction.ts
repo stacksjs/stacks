@@ -7,7 +7,7 @@ export default new Action({
   name: 'ShippingZone Show',
   description: 'ShippingZone Show ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Shipping zone')
     if (identifier.error)
       return identifier.error

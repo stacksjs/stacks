@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import TeamMemberDestroyAction from '../Dashboard/Teams/TeamMemberDestroyAction'
 import { refuseUnlessTeamManager } from './team-access'
@@ -10,7 +9,7 @@ export default new Action({
   method: 'DELETE',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     return await refuseUnlessTeamManager(request) ?? await TeamMemberDestroyAction.handle(request as never)
   },
 })

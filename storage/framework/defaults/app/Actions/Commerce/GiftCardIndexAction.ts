@@ -9,7 +9,7 @@ export default new Action({
   name: 'GiftCard Index',
   description: 'GiftCard Index ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const { perPage, offset } = resolveIndexPagination(request)
     const results = await giftCards.fetchAll(perPage, offset)
 

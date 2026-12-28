@@ -12,7 +12,7 @@ export default new Action({
   description: 'Coupon Update ORM Action',
   method: 'PATCH',
   model: Coupon,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Coupon')
     if (identifier.error)
       return identifier.error

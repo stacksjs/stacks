@@ -31,7 +31,7 @@ export default new Action({
   description: 'Switch locale via cookie and STX-style path redirect',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const fromSite = await loadSiteI18n()
     if (fromSite) {
       return createLocaleSwitchResponse(request as unknown as Request, String(request.param('locale') ?? ''), fromSite)

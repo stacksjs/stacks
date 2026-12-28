@@ -9,7 +9,7 @@ export default new Action({
   name: 'ProductUnit Destroy',
   description: 'Deletes a product unit through the native commerce module.',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Product unit')
     if (identifier.error)
       return identifier.error

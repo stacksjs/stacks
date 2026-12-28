@@ -10,7 +10,7 @@ export default new Action({
   description: 'Courier Update ORM Action',
   method: 'PATCH',
   model: Courier,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Courier')
     if (identifier.error)
       return identifier.error

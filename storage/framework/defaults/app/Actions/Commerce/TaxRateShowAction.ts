@@ -8,7 +8,7 @@ export default new Action({
   name: 'TaxRate Show',
   description: 'TaxRate Show ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Tax rate')
     if (identifier.error)
       return identifier.error

@@ -9,7 +9,7 @@ export default new Action({
   description: 'Creates a manufacturer through the native commerce module.',
   method: 'POST',
   model: Manufacturer,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
 
     const data = toSnakeCaseKeys(request.only([

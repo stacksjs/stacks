@@ -9,7 +9,7 @@ export default new Action({
   name: 'Product Category Index',
   description: 'Product Category Index ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const { perPage, offset } = resolveIndexPagination(request)
     const results = await products.categories.fetchAll(perPage, offset)
 

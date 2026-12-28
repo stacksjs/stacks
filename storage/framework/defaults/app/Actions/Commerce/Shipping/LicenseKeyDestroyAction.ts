@@ -9,7 +9,7 @@ export default new Action({
   name: 'LicenseKey Destroy',
   description: 'LicenseKey Destroy ORM Action',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'License key')
     if (identifier.error)
       return identifier.error

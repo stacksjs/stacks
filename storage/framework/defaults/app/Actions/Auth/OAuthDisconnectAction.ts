@@ -11,7 +11,7 @@ export default new Action({
   description: 'Disconnect an OAuth application from the authenticated user',
   method: 'POST',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const provider = resolveOAuthProviderConfig(config.auth.oauthProvider)
     if (!provider)
       return response.notFound('OAuth provider is not enabled')

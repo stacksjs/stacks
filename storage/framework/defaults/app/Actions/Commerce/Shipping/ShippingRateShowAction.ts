@@ -7,7 +7,7 @@ export default new Action({
   name: 'ShippingRate Show',
   description: 'ShippingRate Show ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Shipping rate')
     if (identifier.error)
       return identifier.error

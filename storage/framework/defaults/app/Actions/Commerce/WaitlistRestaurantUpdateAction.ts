@@ -10,7 +10,7 @@ export default new Action({
   description: 'Updates a restaurant waitlist entry through the native commerce module.',
   method: 'PATCH',
   model: WaitlistRestaurant,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Restaurant waitlist entry')
     if (identifier.error)
       return identifier.error

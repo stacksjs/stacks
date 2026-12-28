@@ -14,7 +14,7 @@ export default new Action({
   description: 'Approve or deny an OAuth authorization request',
   method: 'POST',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const provider = resolveOAuthProviderConfig(config.auth.oauthProvider)
     if (!provider)
       return response.notFound('OAuth provider is not enabled')

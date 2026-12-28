@@ -7,7 +7,7 @@ export default new Action({
   name: 'Review Show',
   description: 'Review Show ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Review')
     if (identifier.error)
       return identifier.error

@@ -6,7 +6,7 @@ export default new Action({
   description: 'Resend email verification link',
   method: 'POST',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user) {

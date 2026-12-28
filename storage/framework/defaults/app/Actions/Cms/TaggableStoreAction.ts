@@ -7,7 +7,7 @@ export default new Action({
   name: 'Tag Store',
   description: 'Tag Store ORM Action',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const validated = await request.validate({
       name: {
         rule: schema.string().required(),

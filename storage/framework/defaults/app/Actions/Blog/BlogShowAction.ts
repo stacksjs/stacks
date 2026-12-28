@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action, BlogAdminError, getBlogPost } from '@stacksjs/actions'
 import { response } from '@stacksjs/router'
 
@@ -6,7 +5,7 @@ export default new Action({
   name: 'Blog Show',
   description: 'Returns one markdown post from content/blog, body included.',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const post = getBlogPost(String(request.getParam('slug') ?? ''))
 

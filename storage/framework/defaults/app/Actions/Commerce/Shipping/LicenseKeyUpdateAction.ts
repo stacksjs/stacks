@@ -10,7 +10,7 @@ export default new Action({
   description: 'LicenseKey Update ORM Action',
   method: 'PATCH',
   model: LicenseKey,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'License key')
     if (identifier.error)
       return identifier.error

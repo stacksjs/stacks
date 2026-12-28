@@ -1,5 +1,4 @@
 import type { StacksEvents } from '@stacksjs/events'
-import type { RequestInstance } from '@stacksjs/types'
 import { randomUUID } from 'node:crypto'
 import { Action } from '@stacksjs/actions/runtime'
 import { buildActiveTeamCookie } from '@stacksjs/auth'
@@ -49,7 +48,7 @@ export default new Action({
   description: 'Create a new team and assign the caller as its active owner',
   method: 'POST',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await authenticatedUser(request)
     const userId = parsePositiveId(user?.id)
     if (!userId)

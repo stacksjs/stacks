@@ -8,7 +8,7 @@ export default new Action({
   name: 'DeleteDefaultPaymentAction',
   description: 'Delete the customers default payment method',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user)

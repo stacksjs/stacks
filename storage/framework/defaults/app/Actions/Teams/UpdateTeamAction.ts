@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db, lockRow } from '@stacksjs/database/runtime'
 import { logActivity } from '@stacksjs/orm'
@@ -26,7 +25,7 @@ export default new Action({
   description: 'Rename a team',
   method: 'PATCH',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const refusal = await refuseUnlessTeamManager(request)
     if (refusal)
       return refusal

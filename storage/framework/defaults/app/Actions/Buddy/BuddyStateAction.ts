@@ -9,7 +9,7 @@ export default new Action({
   name: 'BuddyStateAction',
   description: 'Get the current Buddy state',
   method: 'GET',
-  async handle(_request: RequestInstance) {
+  async handle(_request) {
     const state = buddyState.getState()
     return response.json({
       repo: state.repo,

@@ -12,7 +12,7 @@ export default new Action({
   name: 'Comment Update',
   description: 'Comment Update ORM Action',
   method: 'PATCH',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
     if (!user?.id)
       return response.json({ error: 'Authentication required' }, 401)

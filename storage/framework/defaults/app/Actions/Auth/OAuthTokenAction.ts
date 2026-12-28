@@ -21,7 +21,7 @@ export default new Action({
   // browser CSRF cookie. The protocol boundary validates its own credentials.
   skipCsrf: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const provider = resolveOAuthProviderConfig(config.auth.oauthProvider)
     if (!provider)
       return response.notFound('OAuth provider is not enabled')

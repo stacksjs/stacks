@@ -12,7 +12,7 @@ export default new Action({
   description: 'Report whether two-factor authentication is on and how many recovery codes remain',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
     if (!user)
       return response.unauthorized('Unauthorized')

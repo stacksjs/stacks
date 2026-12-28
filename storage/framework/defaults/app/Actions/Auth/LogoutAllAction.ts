@@ -14,7 +14,7 @@ export default new Action({
   name: 'LogoutAllAction',
   description: 'Logout from all devices',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user?.id) {

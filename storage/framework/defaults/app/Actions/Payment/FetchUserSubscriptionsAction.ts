@@ -5,7 +5,7 @@ export default new Action({
   name: 'FetchUserSubscriptionsAction',
   description: 'Fetch the users subscriptions',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user)

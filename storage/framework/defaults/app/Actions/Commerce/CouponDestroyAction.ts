@@ -9,7 +9,7 @@ export default new Action({
   name: 'Coupon Destroy',
   description: 'Coupon Destroy ORM Action',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Coupon')
     if (identifier.error)
       return identifier.error

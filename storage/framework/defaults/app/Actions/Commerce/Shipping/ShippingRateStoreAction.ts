@@ -8,7 +8,7 @@ export default new Action({
   description: 'ShippingRate Store ORM Action',
   method: 'POST',
   model: ShippingRate,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const error = shippingRateError(request)
     if (error)
       return error

@@ -8,7 +8,7 @@ export default new Action({
   name: 'Error Group',
   description: 'Fetch paginated errors in a specific group (by type and message)',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const group = errorGroupKey(request)
     if (group instanceof Response)
       return group

@@ -18,7 +18,7 @@ export default new Action({
   description: 'Process a command with streaming AI output',
   method: 'POST',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const command = request.get<string>('command')
       const repo = request.get<string>('repo') || request.get<string>('repository')

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { clearActiveTeamCookie, getActiveTeamPreference } from '@stacksjs/auth'
 import { TEAM_OWNER_ROLE } from '@stacksjs/auth/team-roles'
@@ -24,7 +23,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const teamId = parsePositiveId(request.getParam('id'))
     if (!teamId)
       return response.json({ message: 'Team not found.' }, 404)

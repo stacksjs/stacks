@@ -12,7 +12,7 @@ export default new Action({
   name: 'BuddySettingsUpdateAction',
   description: 'Update API keys for AI drivers',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const body = await request.json() as { apiKeys: { anthropic?: string, openai?: string, claudeCliHost?: string } }
       const newKeys = body.apiKeys

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { confirm } from '@stacksjs/newsletter'
 import { sendSubscriptionConfirmation } from '../Mail/SubscriptionConfirmation'
@@ -27,7 +26,7 @@ export default new Action({
   description: 'Confirm a double opt-in newsletter subscription from the emailed link',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const token = String(request.get('token') || '')
     const html = (title: string, message: string, success: boolean) => new Response(subscriptionPage(title, message, success), {
       headers: { 'Content-Type': 'text/html; charset=utf-8' },

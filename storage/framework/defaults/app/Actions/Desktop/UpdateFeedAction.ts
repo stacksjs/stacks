@@ -25,7 +25,7 @@ export default new Action({
   description: 'Serves the signed update manifest for a desktop platform and architecture.',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const { answerUpdateFeed } = await import('@stacksjs/desktop-build/update-feed')
     const channel = request.get('channel')
     const current = request.get('current')

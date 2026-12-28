@@ -9,7 +9,7 @@ export default new Action({
   name: 'Manufacturer Show',
   description: 'Manufacturer Show ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Manufacturer')
     if (identifier.error)
       return identifier.error

@@ -11,7 +11,7 @@ export default new Action({
   // of a browser session, so this protocol endpoint does not use CSRF.
   skipCsrf: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const provider = resolveOAuthProviderConfig(config.auth.oauthProvider)
     if (!provider || !provider.introspection)
       return response.notFound('OAuth introspection is not enabled')

@@ -9,7 +9,7 @@ export default new Action({
   description: 'Payment Update ORM Action',
   method: 'PATCH',
   model: Payment,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Payment')
     if (identifier.error)
       return identifier.error

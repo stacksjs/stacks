@@ -10,7 +10,7 @@ export default new Action({
   description: 'DeliveryRoute Store ORM Action',
   method: 'POST',
   model: DeliveryRoute,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const error = deliveryRouteError(request)
     if (error)
       return error

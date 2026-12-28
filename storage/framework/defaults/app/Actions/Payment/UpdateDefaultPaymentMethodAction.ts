@@ -8,7 +8,7 @@ export default new Action({
   name: 'UpdateDefaultPaymentMethodAction',
   description: 'Update the customers default payment method',
   method: 'PUT',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user)

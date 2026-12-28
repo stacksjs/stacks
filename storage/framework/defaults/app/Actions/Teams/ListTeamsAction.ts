@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { getActiveTeamPreference, selectActiveTeam } from '@stacksjs/auth'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
@@ -17,7 +16,7 @@ export default new Action({
   description: 'List the signed-in user\'s teams',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await authenticatedUser(request)
     if (!user?.id)
       return response.json({ message: 'Unauthenticated.' }, 401)

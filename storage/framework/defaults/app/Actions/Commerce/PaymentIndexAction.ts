@@ -8,7 +8,7 @@ export default new Action({
   description: 'Payment Index ORM Action',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const { perPage, offset } = resolveIndexPagination(request)
     const results = await payments.fetchAll(perPage, offset)
 

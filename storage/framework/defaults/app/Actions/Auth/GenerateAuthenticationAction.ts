@@ -6,7 +6,7 @@ export default new Action({
   name: 'PasskeyAuthenticationAction',
   description: 'Generate Passkey Authentication Options',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const email = request.get('email')
 
     if (!email)

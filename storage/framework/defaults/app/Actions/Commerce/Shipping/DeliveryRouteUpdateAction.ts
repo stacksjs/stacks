@@ -11,7 +11,7 @@ export default new Action({
   description: 'DeliveryRoute Update ORM Action',
   method: 'PATCH',
   model: DeliveryRoute,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Delivery route')
     if (identifier.error)
       return identifier.error

@@ -14,7 +14,7 @@ export default new Action({
   description: 'Sign one of the signed-in user\'s other sessions out',
   method: 'DELETE',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await accountHolder(request, 'revoke sessions')
     if (user instanceof Response)
       return user

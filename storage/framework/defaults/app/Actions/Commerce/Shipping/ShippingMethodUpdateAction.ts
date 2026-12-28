@@ -9,7 +9,7 @@ export default new Action({
   description: 'ShippingMethod Update ORM Action',
   method: 'PATCH',
   model: ShippingMethod,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Shipping method')
     if (identifier.error)
       return identifier.error

@@ -9,7 +9,7 @@ export default new Action({
   description: 'LicenseKey Store ORM Action',
   method: 'POST',
   model: LicenseKey,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
 
     const data = await request.all()

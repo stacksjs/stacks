@@ -11,7 +11,7 @@ export default new Action({
   description: 'Order Store ORM Action',
   method: 'POST',
   model: Order,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
 
     const validationError = commerceOrderError(request, true)

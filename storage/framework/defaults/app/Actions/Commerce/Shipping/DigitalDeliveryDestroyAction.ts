@@ -9,7 +9,7 @@ export default new Action({
   name: 'DigitalDelivery Destroy',
   description: 'DigitalDelivery Destroy ORM Action',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Digital delivery')
     if (identifier.error)
       return identifier.error

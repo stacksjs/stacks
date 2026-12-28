@@ -9,7 +9,7 @@ export default new Action({
   name: 'BuddySettingsAction',
   description: 'Get the current Buddy settings status',
   method: 'GET',
-  async handle(_request: RequestInstance) {
+  async handle(_request) {
     return response.json({
       configured: {
         anthropic: !!apiKeys.anthropic,

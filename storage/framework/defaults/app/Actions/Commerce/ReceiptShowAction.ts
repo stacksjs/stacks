@@ -9,7 +9,7 @@ export default new Action({
   name: 'Receipt Show',
   description: 'Receipt Show ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Receipt')
     if (identifier.error)
       return identifier.error

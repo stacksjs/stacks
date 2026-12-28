@@ -7,7 +7,7 @@ export default new Action({
   name: 'Category Store',
   description: 'Category Store ORM Action',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const data = await request.validate({
       name: {
         rule: schema.string().required(),

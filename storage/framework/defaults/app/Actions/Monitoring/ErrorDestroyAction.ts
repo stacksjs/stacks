@@ -8,7 +8,7 @@ export default new Action({
   name: 'Error Destroy',
   description: 'Delete all errors in a group',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const group = await writableErrorGroup(request)
       if (group instanceof Response)

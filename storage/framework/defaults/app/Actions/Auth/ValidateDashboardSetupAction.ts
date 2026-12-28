@@ -6,7 +6,7 @@ export default new Action({
   name: 'ValidateDashboardSetupAction',
   description: 'Check a first-administrator setup link without using it',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await validateDashboardSetupToken(request.get('token'))
     return Response.json({ minimumLength: passwordPolicy().minLength }, { headers: { 'Cache-Control': 'private, no-store' } })
   },

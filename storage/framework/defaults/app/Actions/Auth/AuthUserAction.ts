@@ -29,7 +29,7 @@ export default new Action({
   name: 'AuthUserAction',
   description: 'Get the authenticated user',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
     if (!user)
       return response.unauthorized('Unauthenticated.')

@@ -9,7 +9,7 @@ export default new Action({
   description: 'Updates a print device through the native commerce module.',
   method: 'PATCH',
   model: PrintDevice,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Print device')
     if (identifier.error)
       return identifier.error

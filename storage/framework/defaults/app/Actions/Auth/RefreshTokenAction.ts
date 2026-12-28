@@ -7,7 +7,7 @@ export default new Action({
   name: 'RefreshTokenAction',
   description: 'Exchange a refresh token for a new access token',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const validated = await request.validate({
       refresh_token: {
         rule: schema.string().min(1).required(),

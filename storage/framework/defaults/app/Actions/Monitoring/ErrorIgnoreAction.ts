@@ -8,7 +8,7 @@ export default new Action({
   name: 'Error Ignore',
   description: 'Ignore all errors in a group',
   method: 'PATCH',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const group = await writableErrorGroup(request)
       if (group instanceof Response)

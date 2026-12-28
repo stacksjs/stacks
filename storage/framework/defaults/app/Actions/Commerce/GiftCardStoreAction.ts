@@ -12,7 +12,7 @@ export default new Action({
   description: 'GiftCard Store ORM Action',
   method: 'POST',
   model: GiftCard,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
 
     const inputError = giftCardInputError(request)

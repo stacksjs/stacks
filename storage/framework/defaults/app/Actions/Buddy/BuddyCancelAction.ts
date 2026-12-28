@@ -10,7 +10,7 @@ export default new Action({
   name: 'BuddyCancelAction',
   description: 'Cancel the current AI query',
   method: 'POST',
-  async handle(_request: RequestInstance) {
+  async handle(_request) {
     try {
       const { $: _$ } = await import('bun')
 

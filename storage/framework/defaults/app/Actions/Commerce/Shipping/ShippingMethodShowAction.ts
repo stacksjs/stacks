@@ -7,7 +7,7 @@ export default new Action({
   name: 'ShippingMethod Show',
   description: 'ShippingMethod Show ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Shipping method')
     if (identifier.error)
       return identifier.error

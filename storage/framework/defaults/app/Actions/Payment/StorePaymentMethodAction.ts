@@ -8,7 +8,7 @@ export default new Action({
   name: 'StorePaymentMethodAction',
   description: 'Store the customers payment methods',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user)

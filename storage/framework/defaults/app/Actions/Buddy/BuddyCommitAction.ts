@@ -9,7 +9,7 @@ export default new Action({
   name: 'BuddyCommitAction',
   description: 'Commit all staged changes in the repository',
   method: 'POST',
-  async handle(_request: RequestInstance) {
+  async handle(_request) {
     try {
       const hash = await commitChanges()
       return response.json({

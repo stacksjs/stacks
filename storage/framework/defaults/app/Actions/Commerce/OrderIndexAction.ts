@@ -8,7 +8,7 @@ export default new Action({
   name: 'Order Index',
   description: 'Order Index ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const { perPage, offset } = resolveIndexPagination(request)
     const results = await orders.fetchAll(perPage, offset)
 

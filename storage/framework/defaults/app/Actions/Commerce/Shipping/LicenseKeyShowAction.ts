@@ -9,7 +9,7 @@ export default new Action({
   name: 'LicenseKey Show',
   description: 'LicenseKey Show ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'License key')
     if (identifier.error)
       return identifier.error

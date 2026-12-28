@@ -50,7 +50,7 @@ export default new Action({
   description: 'Completes a social provider OAuth flow and hands the browser a one-use sign-in code.',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const provider = String(request.getParam('provider') ?? '').toLowerCase()
 
     if (!isSocialProviderConfigured(provider))

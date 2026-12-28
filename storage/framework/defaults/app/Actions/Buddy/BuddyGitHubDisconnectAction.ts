@@ -9,7 +9,7 @@ export default new Action({
   name: 'BuddyGitHubDisconnectAction',
   description: 'Disconnect the GitHub account',
   method: 'POST',
-  async handle(_request: RequestInstance) {
+  async handle(_request) {
     const state = buddyState.getState()
     const previousUser = state.github?.username
     buddyState.setGitHub(null)

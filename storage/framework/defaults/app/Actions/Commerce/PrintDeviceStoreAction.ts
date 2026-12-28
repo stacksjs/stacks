@@ -9,7 +9,7 @@ export default new Action({
   description: 'Creates a print device through the native commerce module.',
   method: 'POST',
   model: PrintDevice,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
     const error = commerceAliasError(request, ['mac_address', 'last_ping'])
     if (error)

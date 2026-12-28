@@ -6,7 +6,7 @@ export default new Action({
   name: 'Author Show',
   description: 'Fetch a single author by ID',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = Number(request.getParam('id'))
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.json({ error: 'Invalid author ID' }, 400)

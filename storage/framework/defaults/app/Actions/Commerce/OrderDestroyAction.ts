@@ -9,7 +9,7 @@ export default new Action({
   name: 'Order Destroy',
   description: 'Order Destroy ORM Action',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Order')
     if (identifier.error)
       return identifier.error

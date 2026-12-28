@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { shippings } from '@stacksjs/commerce'
 import { response } from '@stacksjs/router'
@@ -19,7 +18,7 @@ export default new Action({
   description: 'Mark a stop as failed for the authenticated courier.',
   method: 'POST',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const session = await courierFromSession(request)
     if (session.error)
       return session.error

@@ -5,7 +5,7 @@ import { response } from '@stacksjs/router'
 export default new Action({
   name: 'CreateReferralCodeAction',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
     if (!user?.id) return response.error('Unauthenticated', 401)
     return response.json({ code: await createReferralCode(Number(user.id)) })

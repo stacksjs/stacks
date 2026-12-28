@@ -21,7 +21,7 @@ export default new Action({
   description: 'Forward public contact-form submissions to the team inbox',
   method: 'POST',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     // Stricter than subscribe: every accepted call sends an outbound
     // email, so abuse here directly maps to mailer cost. Five per
     // minute per IP gives a real human room to retry while a scripted

@@ -7,7 +7,7 @@ export default new Action({
   name: 'ShippingZone Destroy',
   description: 'ShippingZone Destroy ORM Action',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Shipping zone')
     if (identifier.error)
       return identifier.error

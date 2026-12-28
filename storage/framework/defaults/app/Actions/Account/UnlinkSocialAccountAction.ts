@@ -10,7 +10,7 @@ export default new Action({
   description: 'Disconnect one of the signed-in user\'s provider accounts',
   method: 'DELETE',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await accountHolder(request, 'disconnect accounts')
     if (user instanceof Response)
       return user

@@ -7,7 +7,7 @@ export default new Action({
   name: 'WaitlistProduct Time Series',
   description: 'WaitlistProduct Time Series Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const range = waitlistReportRange(request)
     if (range instanceof Response)
       return range

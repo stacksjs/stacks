@@ -7,7 +7,7 @@ export default new Action({
   name: 'WaitlistRestaurant Destroy',
   description: 'Deletes a restaurant waitlist entry through the native commerce module.',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Restaurant waitlist entry')
     if (identifier.error)
       return identifier.error

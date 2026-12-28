@@ -13,7 +13,7 @@ export default new Action({
   description: 'List the signed-in user\'s sessions',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await accountHolder(request, 'list sessions')
     if (user instanceof Response)
       return user

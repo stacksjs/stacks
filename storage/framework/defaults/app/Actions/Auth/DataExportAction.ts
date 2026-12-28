@@ -18,7 +18,7 @@ export default new Action({
   name: 'DataExportAction',
   description: 'Download the authenticated user\'s personal data',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user?.id)

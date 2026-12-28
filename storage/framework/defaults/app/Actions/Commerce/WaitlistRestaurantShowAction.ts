@@ -7,7 +7,7 @@ export default new Action({
   name: 'WaitlistRestaurant Show',
   description: 'WaitlistRestaurant Show ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Restaurant waitlist entry')
     if (identifier.error)
       return identifier.error

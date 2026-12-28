@@ -10,7 +10,7 @@ export default new Action({
   name: 'Post Destroy',
   description: 'Post Destroy ORM Action',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
     if (!user?.id)
       return response.json({ error: 'Authentication required' }, 401)

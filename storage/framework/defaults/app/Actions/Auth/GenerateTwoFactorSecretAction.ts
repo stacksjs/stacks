@@ -8,7 +8,7 @@ export default new Action({
   name: 'GenerateTwoFactorSecretAction',
   description: 'Generate a new TOTP secret, otpauth URI and scannable QR code for the authenticated user',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
     if (!user)
       return response.unauthorized('Unauthorized')

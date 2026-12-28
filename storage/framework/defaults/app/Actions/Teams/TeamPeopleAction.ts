@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import TeamPeopleIndexAction from '../Dashboard/Teams/TeamPeopleIndexAction'
 import { refuseUnlessTeamManager } from './team-access'
@@ -10,7 +9,7 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     return await refuseUnlessTeamManager(request) ?? await TeamPeopleIndexAction.handle(request as never)
   },
 })

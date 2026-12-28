@@ -7,7 +7,7 @@ export default new Action({
   name: 'Page Destroy',
   description: 'Page Destroy ORM Action',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = Number(request.getParam('id'))
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.json({ error: 'Invalid page ID' }, 400)

@@ -16,7 +16,7 @@ export default new Action({
   name: 'BuddyGitHubConnectAction',
   description: 'Connect a GitHub account for authenticated operations',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const body = await request.json() as GitHubCredentials
       const { token, username, name, email } = body

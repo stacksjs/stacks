@@ -9,7 +9,7 @@ export default new Action({
   name: 'DeliveryRoute Destroy',
   description: 'DeliveryRoute Destroy ORM Action',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Delivery route')
     if (identifier.error)
       return identifier.error

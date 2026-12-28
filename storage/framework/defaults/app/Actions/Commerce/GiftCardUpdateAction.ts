@@ -12,7 +12,7 @@ export default new Action({
   description: 'GiftCard Update ORM Action',
   method: 'PATCH',
   model: GiftCard,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Gift card')
     if (identifier.error)
       return identifier.error

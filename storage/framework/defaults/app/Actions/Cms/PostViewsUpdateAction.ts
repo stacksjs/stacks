@@ -7,7 +7,7 @@ export default new Action({
   name: 'Post Views Update',
   description: 'Updates the view count for a post',
   method: 'PATCH',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const postId = Number(request.getParam('id'))
     if (!Number.isSafeInteger(postId) || postId <= 0)
       return response.json({ error: 'Valid Post ID is required' }, 400)

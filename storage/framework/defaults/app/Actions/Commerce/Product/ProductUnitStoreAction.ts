@@ -11,7 +11,7 @@ export default new Action({
   description: 'Creates a product unit through the native commerce module.',
   method: 'POST',
   model: ProductUnit,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
 
     const data = toSnakeCaseKeys(request.only([

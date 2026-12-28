@@ -7,7 +7,7 @@ export default new Action({
   name: 'Review Destroy',
   description: 'Deletes a product review through the native commerce module.',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Review')
     if (identifier.error)
       return identifier.error

@@ -9,7 +9,7 @@ export default new Action({
   name: 'Receipt Destroy',
   description: 'Deletes a receipt print log through the native commerce module.',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Receipt')
     if (identifier.error)
       return identifier.error

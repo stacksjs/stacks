@@ -65,7 +65,7 @@ export default new Action({
   name: 'CreateCheckoutAction',
   description: 'Create a hosted checkout page for a price',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user)

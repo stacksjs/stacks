@@ -9,7 +9,7 @@ export default new Action({
   name: 'CancelSubscriptionAction',
   description: 'Cancel the caller\'s subscription, now or at the end of its period',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const providerId = request.get<unknown>('providerId')
 
     const user = await request.user()

@@ -15,7 +15,7 @@ export default new Action({
   description: 'Ask to change the signed-in user\'s email address',
   method: 'POST',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await accountHolder(request, 'change the email address')
     if (user instanceof Response)
       return user

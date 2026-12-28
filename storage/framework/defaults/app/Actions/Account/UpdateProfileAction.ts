@@ -15,7 +15,7 @@ export default new Action({
   description: 'Change the signed-in user\'s name',
   method: 'PATCH',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await accountHolder(request, 'change the profile')
     if (user instanceof Response)
       return user

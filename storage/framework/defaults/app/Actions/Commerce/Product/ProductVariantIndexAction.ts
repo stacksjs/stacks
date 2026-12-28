@@ -7,7 +7,7 @@ export default new Action({
   name: 'ProductVariant Index',
   description: 'ProductVariant Index ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const { perPage, offset } = resolveIndexPagination(request)
     const results = await products.variants.fetchAll(perPage, offset)
 

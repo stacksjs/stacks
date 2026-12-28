@@ -11,7 +11,7 @@ export default new Action({
   description: 'Customer Update ORM Action',
   method: 'PATCH',
   model: Customer,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Customer')
     if (identifier.error)
       return identifier.error

@@ -11,7 +11,7 @@ export default new Action({
   // of a browser session, so they cannot and must not need a CSRF cookie.
   skipCsrf: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     if (!resolveOAuthProviderConfig(config.auth.oauthProvider))
       return response.notFound('OAuth provider is not enabled')
 

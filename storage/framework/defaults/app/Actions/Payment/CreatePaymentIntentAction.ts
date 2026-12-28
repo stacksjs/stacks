@@ -19,7 +19,7 @@ export default new Action({
   name: 'CreatePaymentIntentAction',
   description: 'Start a payment for a product, completed in the browser',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const productId = positiveIdOrNull(request.get('productId'))
     const product = productId === null ? undefined : await PaymentProduct.find(productId)
 

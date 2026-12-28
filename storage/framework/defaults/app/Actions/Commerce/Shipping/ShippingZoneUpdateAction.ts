@@ -9,7 +9,7 @@ export default new Action({
   description: 'ShippingZone Update ORM Action',
   method: 'PATCH',
   model: ShippingZone,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Shipping zone')
     if (identifier.error)
       return identifier.error

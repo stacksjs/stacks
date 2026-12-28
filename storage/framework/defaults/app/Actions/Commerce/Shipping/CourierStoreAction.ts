@@ -9,7 +9,7 @@ export default new Action({
   description: 'Courier Store ORM Action',
   method: 'POST',
   model: Courier,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
     const data = await request.all()
     const model = await shippings.couriers.store(data)

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { licensing } from '@stacksjs/commerce'
 import { rateLimit, response } from '@stacksjs/router'
@@ -32,7 +31,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const { outcome } = await licensing.requestLicenseResend(request.get('email'), {
       allow,
       active: email => licensing.activeLicensesFor(email),

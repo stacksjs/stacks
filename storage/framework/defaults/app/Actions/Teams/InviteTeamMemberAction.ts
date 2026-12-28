@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import TeamInviteAction from '../Dashboard/Teams/TeamInviteAction'
 import { refuseUnlessTeamManager } from './team-access'
@@ -10,7 +9,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     return await refuseUnlessTeamManager(request) ?? await TeamInviteAction.handle(request as never)
   },
 })

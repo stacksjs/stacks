@@ -9,7 +9,7 @@ export default new Action({
   name: 'ProductVariant Destroy',
   description: 'Deletes a product variant through the native commerce module.',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Product variant')
     if (identifier.error)
       return identifier.error

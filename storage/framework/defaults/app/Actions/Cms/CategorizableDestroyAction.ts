@@ -8,7 +8,7 @@ export default new Action({
   name: 'Category Destroy',
   description: 'Category Destroy ORM Action',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = positiveIdOrNull(request.getParam('id'))
     if (!id)
       return response.json({ error: 'Invalid category ID' }, 400)

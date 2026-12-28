@@ -7,7 +7,7 @@ export default new Action({
   name: 'RevokeTokenAction',
   description: 'Revoke a specific access token',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user) {

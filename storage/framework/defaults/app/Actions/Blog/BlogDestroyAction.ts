@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action, BlogAdminError, deleteBlogPost } from '@stacksjs/actions'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError, requireDashboardAdmin } from '../Dashboard/dashboard-response'
@@ -7,7 +6,7 @@ export default new Action({
   name: 'Blog Destroy',
   description: 'Deletes a markdown post from content/blog.',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

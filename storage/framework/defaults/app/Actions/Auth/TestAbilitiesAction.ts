@@ -6,7 +6,7 @@ export default new Action({
   name: 'TestAbilitiesAction',
   description: 'Test token abilities/scopes - useful for debugging',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user) {

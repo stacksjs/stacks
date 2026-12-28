@@ -8,7 +8,7 @@ export default new Action({
   name: 'FetchPaymentMethodsAction',
   description: 'Fetch the user payment methods',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user)

@@ -11,7 +11,7 @@ export default new Action({
   description: 'Updates a product unit through the native commerce module.',
   method: 'PATCH',
   model: ProductUnit,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Product unit')
     if (identifier.error)
       return identifier.error

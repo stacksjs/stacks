@@ -5,7 +5,7 @@ export default new Action({
   name: 'FetchTransactionHistoryAction',
   description: 'Fetch the users transaction history',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user)

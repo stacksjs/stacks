@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { unsubscribe, unsubscribeAll } from '@stacksjs/newsletter'
 import { EmailList, Subscriber } from '@stacksjs/orm'
@@ -11,7 +10,7 @@ export default new Action({
   description: 'Handle email unsubscription via token (subscriber UUID or per-list pivot UUID)',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const token = String(request.get('token') ?? '').trim()
 
     if (!token) {

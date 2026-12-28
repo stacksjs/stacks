@@ -7,7 +7,7 @@ export default new Action({
   name: 'ShippingRate Destroy',
   description: 'ShippingRate Destroy ORM Action',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Shipping rate')
     if (identifier.error)
       return identifier.error

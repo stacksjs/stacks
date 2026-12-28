@@ -9,7 +9,7 @@ export default new Action({
   description: 'DigitalDelivery Store ORM Action',
   method: 'POST',
   model: DigitalDelivery,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
     const data = await request.all()
 

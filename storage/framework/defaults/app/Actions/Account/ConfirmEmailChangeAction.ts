@@ -29,7 +29,7 @@ export default new Action({
   description: 'Apply an email change from its confirmation link',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const page = wantsPage(request)
     try {
       const changed = await confirmEmailChange(request.getParam('token'))

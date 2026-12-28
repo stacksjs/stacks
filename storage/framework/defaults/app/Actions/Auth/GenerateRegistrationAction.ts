@@ -7,7 +7,7 @@ export default new Action({
   name: 'PasskeyRegistrationAction',
   description: 'Generate Passkey Registration Options',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     // Enrolling a passkey attaches a new login credential to an
     // account — the identity MUST come from the caller's own
     // authenticated session, never a client-supplied `email` field.

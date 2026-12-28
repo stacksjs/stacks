@@ -7,7 +7,7 @@ export default new Action({
   name: 'Category Index',
   description: 'Category Index ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const { perPage, offset } = resolveIndexPagination(request)
     const results = await categorizable.fetchAll(perPage, offset)
 

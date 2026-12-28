@@ -8,7 +8,7 @@ export default new Action({
   name: 'FetchActiveSubscriptionAction',
   description: 'Fetch the current active subscription',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user)

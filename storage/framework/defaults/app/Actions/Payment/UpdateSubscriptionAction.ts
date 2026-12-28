@@ -8,7 +8,7 @@ export default new Action({
   name: 'UpdateSubscriptionAction',
   description: 'Update Subscription for stripe',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const type = request.get('type')
     const plan = request.get('plan')
     if (typeof type !== 'string' || !type || typeof plan !== 'string' || !plan)

@@ -92,7 +92,7 @@ export default new Action({
   description: 'Return active impersonation status for the signed-in session',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
     if (!user)
       return response.unauthorized('Unauthorized')

@@ -8,7 +8,7 @@ export default new Action({
   name: 'Product Category Destroy',
   description: 'Deletes a product category through the native commerce module.',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Product category')
     if (identifier.error)
       return identifier.error

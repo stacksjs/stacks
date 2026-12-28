@@ -55,7 +55,7 @@ export default new Action({
   description: 'Subscribe an address to a newsletter list and send the welcome email',
   method: 'POST',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     // A plain <form> post goes back to its page with the outcome in the query
     // string (see ./form-return.ts), so a visitor never lands on raw JSON or
     // an error screen. A script keeps getting JSON, and errors, as before.

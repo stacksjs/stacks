@@ -8,7 +8,7 @@ export default new Action({
   name: 'CreateSetupIntentAction',
   description: 'Create Setup Intent for stripe',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user)

@@ -39,7 +39,7 @@ export default new Action({
   name: 'CreateInvoiceSubscription',
   description: 'Create Invoice Subscription for Stripe',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user)

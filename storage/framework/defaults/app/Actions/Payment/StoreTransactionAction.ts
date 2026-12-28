@@ -9,7 +9,7 @@ export default new Action({
   name: 'StoreTransactionAction',
   description: 'Store transactions',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const productId = positiveIdOrNull(request.get('productId'))
     if (productId === null)
       return response.error('A valid `productId` is required.', 422)

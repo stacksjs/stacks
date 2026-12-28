@@ -13,7 +13,7 @@ export default new Action({
   description: 'List the signed-in user\'s connected provider accounts',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await accountHolder(request, 'list connected accounts')
     if (user instanceof Response)
       return user

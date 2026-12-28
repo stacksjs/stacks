@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action, BlogAdminError, saveBlogPost } from '@stacksjs/actions'
 import { response } from '@stacksjs/router'
 import { InputValidationError } from '@stacksjs/validation/input'
@@ -9,7 +8,7 @@ export default new Action({
   name: 'Blog Store',
   description: 'Creates a markdown post in content/blog.',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied

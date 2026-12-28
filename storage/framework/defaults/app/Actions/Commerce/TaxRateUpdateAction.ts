@@ -9,7 +9,7 @@ export default new Action({
   description: 'Updates a tax rate through the native commerce module.',
   method: 'PATCH',
   model: TaxRate,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Tax rate')
     if (identifier.error)
       return identifier.error

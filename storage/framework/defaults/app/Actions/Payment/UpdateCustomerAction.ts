@@ -8,7 +8,7 @@ export default new Action({
   name: 'UpdateCustomerAction',
   description: 'Update customer details',
   method: 'PATCH',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user)

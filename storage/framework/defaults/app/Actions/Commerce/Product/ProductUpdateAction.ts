@@ -10,7 +10,7 @@ export default new Action({
   description: 'Product Update ORM Action',
   method: 'PATCH',
   model: Product,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Product')
     if (identifier.error)
       return identifier.error

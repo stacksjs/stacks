@@ -10,7 +10,7 @@ export default new Action({
   description: 'DigitalDelivery Update ORM Action',
   method: 'PATCH',
   model: DigitalDelivery,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Digital delivery')
     if (identifier.error)
       return identifier.error

@@ -7,7 +7,7 @@ export default new Action({
   name: 'Error Show',
   description: 'Fetch a single error by ID',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const rawId = String(request.getParam('id') ?? '').trim()
     if (!rawId || !/^[A-Za-z0-9_:-]{1,128}$/.test(rawId))
       return response.json({ error: 'A valid error id is required' }, 422)

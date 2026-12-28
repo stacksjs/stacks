@@ -11,7 +11,7 @@ export default new Action({
   name: 'BuddyBrowseAction',
   description: 'Open folder picker dialog',
   method: 'POST',
-  async handle(_request: RequestInstance) {
+  async handle(_request) {
     try {
       const { $: _$ } = await import('bun')
 

@@ -6,7 +6,7 @@ export default new Action({
   name: 'Category Show',
   description: 'Category Show ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = Number(request.getParam('id'))
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.json({ error: 'Invalid category ID' }, 400)

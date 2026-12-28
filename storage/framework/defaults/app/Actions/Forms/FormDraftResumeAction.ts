@@ -72,7 +72,7 @@ export default new Action({
   description: 'Resume a previously saved multi-step form wizard draft via its signed token',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const siteId = await siteIdForRequest(request)
     if (siteId === undefined)
       return response.notFound('Form not found')

@@ -7,7 +7,7 @@ export default new Action({
   name: 'ListTokensAction',
   description: 'List all access tokens for the authenticated user',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user) {

@@ -6,7 +6,7 @@ export default new Action({
   name: 'Comment Show',
   description: 'Comment Show ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = Number(request.getParam('id'))
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.json({ error: 'Invalid comment ID' }, 400)

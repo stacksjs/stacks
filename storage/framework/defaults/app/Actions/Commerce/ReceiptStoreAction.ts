@@ -9,7 +9,7 @@ export default new Action({
   description: 'Creates a receipt print log through the native commerce module.',
   method: 'POST',
   model: Receipt,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
     const error = commerceReceiptError(request)
     if (error)

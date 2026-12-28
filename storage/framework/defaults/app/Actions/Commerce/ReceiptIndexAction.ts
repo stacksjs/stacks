@@ -7,7 +7,7 @@ export default new Action({
   name: 'Receipt Index',
   description: 'Receipt Index ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const { perPage, offset } = resolveIndexPagination(request)
     const results = await receipts.fetchAll(perPage, offset)
 

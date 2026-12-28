@@ -9,7 +9,7 @@ export default new Action({
   name: 'Checkout',
   description: 'Checkout Action',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user) {

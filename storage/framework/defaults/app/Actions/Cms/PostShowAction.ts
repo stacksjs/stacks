@@ -6,7 +6,7 @@ export default new Action({
   name: 'Post Show',
   description: 'Post Show ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = Number(request.getParam('id'))
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.json({ error: 'Invalid post ID' }, 400)

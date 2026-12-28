@@ -7,7 +7,7 @@ export default new Action({
   name: 'Manufacturer Index',
   description: 'Manufacturer Index ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const { perPage, offset } = resolveIndexPagination(request)
     const results = await products.manufacturers.fetchWithProductCount({ limit: perPage, offset })
 

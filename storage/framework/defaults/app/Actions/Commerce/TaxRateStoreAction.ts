@@ -9,7 +9,7 @@ export default new Action({
   description: 'Creates a tax rate through the native commerce module.',
   method: 'POST',
   model: TaxRate,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
     const conflict = commerceAliasError(request, ['is_default'])
     if (conflict)

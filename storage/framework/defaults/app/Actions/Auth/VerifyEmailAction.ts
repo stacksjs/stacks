@@ -25,7 +25,7 @@ export default new Action({
   description: 'Verify user email address',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const userId = request.getParamAsInt('id')
     const token = request.getParam('token')
     const page = wantsPage(request)

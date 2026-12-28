@@ -11,7 +11,7 @@ export default new Action({
   description: 'Updates a manufacturer through the native commerce module.',
   method: 'PATCH',
   model: Manufacturer,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Manufacturer')
     if (identifier.error)
       return identifier.error

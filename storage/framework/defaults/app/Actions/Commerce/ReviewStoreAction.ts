@@ -9,7 +9,7 @@ export default new Action({
   description: 'Creates a product review through the native commerce module.',
   method: 'POST',
   model: Review,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
 
     const data = toSnakeCaseKeys(request.only([

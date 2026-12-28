@@ -9,7 +9,7 @@ export default new Action({
   name: 'BuddyPushAction',
   description: 'Push committed changes to the remote repository',
   method: 'POST',
-  async handle(_request: RequestInstance) {
+  async handle(_request) {
     try {
       await pushChanges()
       return response.json({ success: true })

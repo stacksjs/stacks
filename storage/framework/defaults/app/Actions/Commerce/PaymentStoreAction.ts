@@ -9,7 +9,7 @@ export default new Action({
   description: 'Payment Store ORM Action',
   method: 'POST',
   model: Payment,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
 
     const error = commercePaymentError(request)

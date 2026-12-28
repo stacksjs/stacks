@@ -10,7 +10,7 @@ export default new Action({
   description: 'ShippingRate Update ORM Action',
   method: 'PATCH',
   model: ShippingRate,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Shipping rate')
     if (identifier.error)
       return identifier.error

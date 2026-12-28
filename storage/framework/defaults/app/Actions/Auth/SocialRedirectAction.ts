@@ -34,7 +34,7 @@ export default new Action({
   description: 'Redirects the browser to a social provider\'s OAuth consent page.',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const provider = String(request.getParam('provider') ?? '').toLowerCase()
 
     if (!isSocialProviderConfigured(provider))

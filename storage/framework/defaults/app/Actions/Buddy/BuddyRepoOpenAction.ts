@@ -13,7 +13,7 @@ export default new Action({
   description: 'Open or clone a repository for Buddy to work on',
   method: 'POST',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       // Accept multiple field names for flexibility
       const input = request.get<string>('path')

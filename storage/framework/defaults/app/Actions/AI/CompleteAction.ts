@@ -1,5 +1,4 @@
 import type { ConfiguredAIOptions } from '@stacksjs/ai'
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { complete, completionStatus } from '@stacksjs/ai'
 import { resolveAuthenticatedUser } from '@stacksjs/auth'
@@ -25,7 +24,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const aiConfig = (config.ai || {}) as ConfiguredAIOptions
     const body = {
       before: request.get('before'),

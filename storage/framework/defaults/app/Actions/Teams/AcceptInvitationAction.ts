@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { randomUUID } from 'node:crypto'
 import { Action } from '@stacksjs/actions/runtime'
 import { resolveAuthenticatedUser } from '@stacksjs/auth'
@@ -24,7 +23,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const token = String(request.getParam('token') || '')
     if (!token || token.length > 200)
       return response.json({ message: 'Invitation not found.' }, 404)

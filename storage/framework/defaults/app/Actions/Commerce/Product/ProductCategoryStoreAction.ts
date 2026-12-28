@@ -9,7 +9,7 @@ export default new Action({
   description: 'Creates a product category through the native commerce module.',
   method: 'POST',
   model: Category,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
     const error = categoryInputError(request)
     if (error)

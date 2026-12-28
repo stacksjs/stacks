@@ -7,7 +7,7 @@ export default new Action({
   name: 'Tag Destroy',
   description: 'Tag Destroy ORM Action',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = positiveIdOrNull(request.getParam('id'))
     if (!id)
       return response.json({ error: 'Invalid tag ID' }, 400)

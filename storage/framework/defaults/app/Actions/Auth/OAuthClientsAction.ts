@@ -9,7 +9,7 @@ export default new Action({
   description: 'List OAuth clients owned by the authenticated user',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const provider = resolveOAuthProviderConfig(config.auth.oauthProvider)
     if (!provider)
       return response.notFound('OAuth provider is not enabled')

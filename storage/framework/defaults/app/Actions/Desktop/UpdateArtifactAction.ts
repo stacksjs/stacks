@@ -23,7 +23,7 @@ export default new Action({
   description: 'Streams a published desktop release artifact from the updates disk.',
   method: 'GET',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const { answerUpdateArtifact } = await import('@stacksjs/desktop-build/update-feed')
     return answerUpdateArtifact({
       channel: String(request.getParam('channel') ?? ''),

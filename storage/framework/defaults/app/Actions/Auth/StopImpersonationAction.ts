@@ -96,7 +96,7 @@ export default new Action({
   description: 'End the active impersonation session and return to the operator session',
   method: 'POST',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
     if (!user)
       return response.unauthorized('Unauthorized')

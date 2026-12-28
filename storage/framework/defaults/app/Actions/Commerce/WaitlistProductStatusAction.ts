@@ -7,7 +7,7 @@ export default new Action({
   name: 'WaitlistProduct Status Statistics',
   description: 'WaitlistProduct Status Statistics Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const range = waitlistReportRange(request)
     if (range instanceof Response)
       return range

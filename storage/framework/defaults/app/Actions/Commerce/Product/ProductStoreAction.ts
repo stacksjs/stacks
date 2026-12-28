@@ -11,7 +11,7 @@ export default new Action({
   description: 'ProductItem Store ORM Action',
   method: 'POST',
   model: Product,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
     const error = commerceMinorAmountError(request, 'price', 'Price', { required: true, min: 1 })
       ?? productInputError(request)

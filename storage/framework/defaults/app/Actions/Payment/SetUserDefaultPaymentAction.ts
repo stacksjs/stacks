@@ -8,7 +8,7 @@ export default new Action({
   name: 'SetUserDefaultPaymentAction',
   description: 'Set the customers default payment method from provider callback',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
 
     if (!user)

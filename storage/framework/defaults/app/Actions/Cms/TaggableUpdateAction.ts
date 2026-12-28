@@ -7,7 +7,7 @@ export default new Action({
   name: 'Tag Update',
   description: 'Tag Update ORM Action',
   method: 'PATCH',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     /*
      * PATCH, so these are NOT required: a partial update sends the fields it
      * means to change. The messages used to say "X is required", which fires on

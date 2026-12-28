@@ -7,7 +7,7 @@ export default new Action({
   name: 'Log Show',
   description: 'Log Show ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = request.getParam('id')
 
     const model = await Log.findOrFail(id)

@@ -6,7 +6,7 @@ export default new Action({
   name: 'Comment Index',
   description: 'Comment Index ORM Action',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const rawId = request.get('commentables_id') ?? request.getParam('commentables_id')
     const rawType = request.get('commentables_type') ?? request.getParam('commentables_type')
     const commentablesId = Number(rawId)

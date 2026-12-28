@@ -40,7 +40,7 @@ export default new Action({
   description: 'Redeems a one-use sign-in handoff code for a session.',
   method: 'POST',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const code = String(request.get('code') ?? '')
     const verifier = request.get('verifier')
     const secret = typeof verifier === 'string' && verifier

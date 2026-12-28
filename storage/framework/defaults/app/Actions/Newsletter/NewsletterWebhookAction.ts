@@ -145,7 +145,7 @@ export default new Action({
   method: 'POST',
   skipCsrf: true,
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const req = request as unknown as {
       params?: Record<string, string>
       param?: (name: string) => string | undefined

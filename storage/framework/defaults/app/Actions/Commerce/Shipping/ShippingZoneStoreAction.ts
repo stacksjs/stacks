@@ -8,7 +8,7 @@ export default new Action({
   description: 'ShippingZone Store ORM Action',
   method: 'POST',
   model: ShippingZone,
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const error = shippingZoneError(request)
     if (error)
       return error

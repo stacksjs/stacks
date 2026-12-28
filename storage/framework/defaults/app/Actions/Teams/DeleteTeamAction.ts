@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { TEAM_OWNER_ROLE } from '@stacksjs/auth/team-roles'
 import { confirmUserPassword } from '@stacksjs/auth/team-seats'
@@ -35,7 +34,7 @@ export default new Action({
   description: 'Delete a team',
   method: 'DELETE',
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const teamId = parsePositiveId(request.getParam('id'))
     if (!teamId)
       return response.json({ message: 'Team not found.' }, 404)

@@ -6,7 +6,7 @@ export default new Action({
   name: 'FetchProductAction',
   description: 'Fetch a product sold as a one-time payment',
   method: 'GET',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const productId = positiveIdOrNull(request.getParam('id'))
     const product = productId === null ? undefined : await PaymentProduct.find(productId)
     if (!product)

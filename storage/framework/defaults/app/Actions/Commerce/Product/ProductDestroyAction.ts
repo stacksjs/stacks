@@ -7,7 +7,7 @@ export default new Action({
   name: 'Product Destroy',
   description: 'Product Destroy ORM Action',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const identifier = commerceIdentifier(request, 'Product')
     if (identifier.error)
       return identifier.error

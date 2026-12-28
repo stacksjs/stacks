@@ -9,7 +9,7 @@ export default new Action({
   name: 'Author Destroy',
   description: 'Delete an author',
   method: 'DELETE',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await request.user()
     if (!user?.id)
       return response.json({ error: 'Authentication required' }, 401)

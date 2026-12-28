@@ -15,7 +15,7 @@ export default new Action({
   name: 'VerifyAuthenticationAction',
   description: 'Verify authentication from passkey',
   method: 'POST',
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const body = request.all()
     const credential = body?.res as AuthenticationCredentialJSON | undefined
     if (!credential || typeof credential.id !== 'string' || credential.id.length === 0)
