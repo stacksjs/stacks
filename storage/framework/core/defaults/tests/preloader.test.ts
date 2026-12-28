@@ -78,6 +78,60 @@ describe('default preloader', () => {
     }
   })
 
+  it('skips eager auto-imports for webview dev entrypoints and STACKS_DEV_SERVER=1 (stacksjs/stacks#3766)', async () => {
+    const tempDir = await mkdtemp(resolve(tmpdir(), 'stacks-preloader-webview-'))
+    tempDirs.push(tempDir)
+    for (const [source, destination] of [
+      ['../../../defaults/resources/plugins', 'storage/framework/defaults/resources/plugins'],
+      ['../../env/src', 'storage/framework/core/env/src'],
+      ['../../path/src', 'storage/framework/core/path/src'],
+    ]) {
+      await mkdir(resolve(tempDir, destination!), { recursive: true })
+      for (const file of (await readdir(resolve(import.meta.dir, source!))).filter(file => file.endsWith('.ts')))
+        await Bun.write(resolve(tempDir, destination!, file), Bun.file(resolve(import.meta.dir, source!, file)))
+    }
+    await mkdir(resolve(tempDir, 'resources/functions'), { recursive: true })
+    await Bun.write(resolve(tempDir, 'resources/functions/app-only.ts'), 'globalThis.__stacksAppRuntimeLoaded = true; export function appOnly() {}')
+    await Bun.write(resolve(tempDir, '.env'), 'STACKS_WEBVIEW_PRELOAD_FIXTURE=loaded\n')
+
+    const preloadPath = resolve(tempDir, 'storage/framework/defaults/resources/plugins/preloader.ts')
+    const cases = [
+      { entry: 'storage/framework/desktop/webview/.build/dev-entry.ts', devServer: false, expectedAutoImports: false },
+      { entry: 'app/Actions/check.ts', devServer: true, expectedAutoImports: false },
+      { entry: 'app/Actions/check.ts', devServer: false, expectedAutoImports: true },
+    ] as const
+
+    for (const item of cases) {
+      const entryPath = resolve(tempDir, item.entry)
+      await mkdir(resolve(entryPath, '..'), { recursive: true })
+      await Bun.write(entryPath, `
+        console.log(JSON.stringify({ envLoaded: process.env.STACKS_WEBVIEW_PRELOAD_FIXTURE, appRuntimeLoaded: Boolean(globalThis.__stacksAppRuntimeLoaded) }))
+      `)
+      const child = Bun.spawn([process.execPath, '--no-install', '--no-env-file', '--preload', preloadPath, entryPath], {
+        cwd: tempDir,
+        env: {
+          PATH: process.env.PATH ?? '',
+          HOME: tempDir,
+          BUN_INSTALL_CACHE_DIR: resolve(tempDir, 'bun-cache'),
+          ...(item.devServer ? { STACKS_DEV_SERVER: '1' } : {}),
+        },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      })
+      const [stderr, stdout, code] = await Promise.all([
+        new Response(child.stderr).text(),
+        new Response(child.stdout).text(),
+        child.exited,
+      ])
+      expect(code, `${item.entry} (devServer=${item.devServer}): ${stderr}`).toBe(0)
+      expect(stderr, item.entry).toBe('')
+      expect(JSON.parse(stdout.trim()), `${item.entry} (devServer=${item.devServer})`).toEqual({
+        envLoaded: 'loaded',
+        appRuntimeLoaded: item.expectedAutoImports,
+      })
+    }
+  })
+
   it('stays inert while a package postinstall script is running', async () => {
     const tempDir = await mkdtemp(resolve(tmpdir(), 'stacks-preloader-'))
     tempDirs.push(tempDir)

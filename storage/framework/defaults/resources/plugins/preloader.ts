@@ -109,6 +109,11 @@ const entrypoint = (process.argv[1] ?? '').replaceAll('\\', '/')
 const repositoryAction = '(?:release|bump|generate/lib-entries)\\.[jt]s'
 const isRepositoryAction = new RegExp(`(?:^|/)storage/framework/core/actions/src/${repositoryAction}$`).test(entrypoint)
   || new RegExp(`(?:^|/)(?:node_modules|pantry)/@stacksjs/actions/(?:src|dist(?:/src)?)/${repositoryAction}$`).test(entrypoint)
+// Generated webview desktop dev entrypoints (`buddy dev:desktop`) register
+// bundled config via `runWebviewApp()` before `@stacksjs/config` may load
+// (stacksjs/stacks#3766). Skip eager auto-imports so direct invocations and
+// Craft relaunches cannot import `@stacksjs/config` ahead of line 1.
+const isWebviewDevEntry = /(?:^|\/)\.build\/dev-entry\.ts$/.test(entrypoint)
 
 /**
  * A `buddy` installed once for the whole machine, started in this project.
@@ -547,7 +552,7 @@ export async function loadAutoImports() {
 // and reads the cached package-discovery manifest, while the frontend/docs
 // servers never touch models — so the preloader's eager ~800ms auto-import +
 // discoverPackages pass is redundant work on the critical boot path. Skip it.
-const skipAutoImports = skipPreloader || process.env.STACKS_DEV_SERVER === '1' || (args.length > 0 && ['--version', '-v', 'version', '--help', '-h', 'help'].includes(args[0]))
+const skipAutoImports = skipPreloader || isWebviewDevEntry || process.env.STACKS_DEV_SERVER === '1' || (args.length > 0 && ['--version', '-v', 'version', '--help', '-h', 'help'].includes(args[0]))
 if (!skipAutoImports) {
   await loadAutoImports()
 

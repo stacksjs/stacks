@@ -8,7 +8,7 @@
 import { Database } from 'bun:sqlite'
 import { afterAll, describe, expect, test } from 'bun:test'
 import process from 'node:process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { desktopAppPaths } from '../src/webview-agent'
@@ -88,6 +88,67 @@ describe('the config a web view app boots with', () => {
     expect(result.opened).toBe('Fixture could not start')
     expect(result.output).toContain('config/cache.ts: cache config is broken')
   }, 30_000)
+
+  test('buddy dev:desktop avoids bunfig preload loading config/ on disk before bundled config registers (stacksjs/stacks#3766)', async () => {
+    const actionSource = readFileSync(join(import.meta.dir, '../../actions/src/build/desktop-webview.ts'), 'utf8')
+    const launchBlock = actionSource.slice(actionSource.indexOf('STACKS_DESKTOP_LAUNCH === \'1\''), actionSource.indexOf('const targets = parseDesktopTargets'))
+    expect(launchBlock).toContain('STACKS_DEV_SERVER: \'1\'')
+
+    const preloaderPath = join(import.meta.dir, '../../../defaults/resources/plugins/preloader.ts')
+    const devEntryDir = join(root, 'storage/framework/desktop/webview/.build')
+    mkdirSync(devEntryDir, { recursive: true })
+    const devEntry = join(devEntryDir, 'dev-entry.ts')
+    writeFileSync(devEntry, `
+      import { runWebviewApp } from ${JSON.stringify(launcher)}
+      import { desktopAppPaths } from ${JSON.stringify(join(import.meta.dir, '../src/webview-agent.ts'))}
+      let seen
+      const code = await runWebviewApp({
+        manifest: { appName: 'Fixture', appId: 'org.example.fixture', version: '0.3.0', runtime: process.execPath, window: { title: 'Fixture', width: 8, height: 6 } },
+        views: { kind: 'none' },
+        paths: desktopAppPaths('Fixture', { platform: process.platform, home: ${JSON.stringify(root)} + '/home-preload-' + Math.random().toString(36).slice(2), env: {} }),
+        argv: [],
+        logWhenDetached: false,
+        config: { app: () => import(${JSON.stringify(join(root, 'compiled-app.ts'))}) },
+        module: async () => {
+          const { config, overridesReady } = await import(${JSON.stringify(configEntry)})
+          await overridesReady
+          seen = config.app.name
+          return {}
+        },
+        spawn: () => ({ exited: Promise.resolve(0), kill: () => {} }),
+      })
+      console.log('RESULT=' + JSON.stringify({ code, seen }))
+      process.exit(0)
+    `)
+
+    for (const devServerEnv of ['1', undefined] as const) {
+      const childEnv: Record<string, string | undefined> = {
+        ...process.env,
+        SKIP_CONFIG_VALIDATION: 'true',
+        SKIP_CONFIG_LOADING: '',
+        APP_NAME: 'From The Environment',
+      }
+      if (devServerEnv) childEnv.STACKS_DEV_SERVER = devServerEnv
+      else delete childEnv.STACKS_DEV_SERVER
+
+      const child = Bun.spawn([process.execPath, '--preload', preloaderPath, devEntry], {
+        cwd: root,
+        env: childEnv,
+        stdout: 'pipe',
+        stderr: 'pipe',
+      })
+      const [stdout, stderr, exitCode] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+        child.exited,
+      ])
+      const output = `${stdout}\n${stderr}`
+      expect(exitCode, output).toBe(0)
+      expect(output).not.toContain('Config has already loaded from config/ on disk')
+      const result = JSON.parse(stdout.match(/RESULT=(.*)/)?.[1] ?? '{"code":-1}') as { code: number, seen?: string }
+      expect(result, output).toEqual({ code: 0, seen: 'Compiled Into The App' })
+    }
+  }, 60_000)
 })
 
 describe('the entrypoint the build writes', () => {

@@ -145,7 +145,14 @@ if (process.env.STACKS_DESKTOP_LAUNCH === '1') {
     ...(existsSync(viewsDir) ? { stxViews: { dir: viewsDir, root, ...(config.agent.components?.length ? { components: resolveWebviewComponents(root, config.agent.components) } : {}) } } : {}),
   }))
   await log.info(`Starting ${config.appName} (Ctrl-C quits)`)
-  const child = Bun.spawn(['bun', entry, ...process.argv.slice(2).filter(arg => !arg.startsWith('-'))], { cwd: root, stdio: ['inherit', 'inherit', 'inherit'] })
+  // Skip bunfig preload auto-imports so `@stacksjs/config` is not eagerly
+  // loaded from disk before `runWebviewApp()` registers the bundled config
+  // (stacksjs/stacks#3766).
+  const child = Bun.spawn(['bun', entry, ...process.argv.slice(2).filter(arg => !arg.startsWith('-'))], {
+    cwd: root,
+    env: { ...process.env, STACKS_DEV_SERVER: '1' },
+    stdio: ['inherit', 'inherit', 'inherit'],
+  })
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => child.kill(signal))
   process.exitCode = await child.exited
   process.exit()
