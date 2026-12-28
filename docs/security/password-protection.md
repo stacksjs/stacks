@@ -123,6 +123,8 @@ Leave one site public with `auth: { enabled: false }`. A site that runs a server
 
 A serverless AWS deploy publishes pages to S3 and CloudFront, which cannot ask, so a protected environment is refused there. Use server mode.
 
+Behind Cloudflare (`compute.proxy.cdn` in `config/cloud.ts`), the deploy turns the edge cache off while the environment has a password: the edge keeps one copy of a file for everyone, with or without the password. Your cache settings apply again on the first deploy after `--off`.
+
 If a site has a `healthCheck.path`, that path is left open for the deploy's own check. `/` becomes `/up`, so the home page stays closed.
 
 ## WebSockets

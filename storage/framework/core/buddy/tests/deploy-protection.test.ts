@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import process from 'node:process'
-import { resolveSiteKind } from '@stacksjs/ts-cloud'
+import { buildStaticSiteCacheRules, resolveSiteKind } from '@stacksjs/ts-cloud'
 import { createDeploymentPreview } from '../src/commands/deploy-preview'
-import { findOpenAddresses, healthCheckHeaders, protectedAddresses, protectSites, serverlessProtectionProblem } from '../src/deploy-protection'
+import { findOpenAddresses, healthCheckHeaders, protectedAddresses, protectSites, serverlessProtectionProblem, uncachedEdge } from '../src/deploy-protection'
 
 const STACKS_START = 'bun storage/framework/runtime/production/serve.js'
 const password = 'correct-horse'
@@ -10,6 +10,16 @@ const password = 'correct-horse'
 function protect(sites: Record<string, any>, settings?: Parameters<typeof protectSites>[1]['settings']) {
   return protectSites(sites, { environment: 'staging', settings, resolveSiteKind: resolveSiteKind as any })
 }
+
+describe('the edge in front of an environment with a password', () => {
+  it('is told to keep nothing, whatever the config caches', () => {
+    for (const cache of [undefined, { assetEdgeTtl: 2592000, documentEdgeTtl: 3600, bypassPaths: ['/api/'] }]) {
+      const rules = buildStaticSiteCacheRules(['app.test'], uncachedEdge(cache))
+      expect(rules.length).toBeGreaterThan(0)
+      expect(rules.every(rule => rule.action_parameters?.cache === false)).toBe(true)
+    }
+  })
+})
 
 describe('a deploy to an environment with a password', () => {
   const env = { APP_ACCESS_PASSWORD: password }

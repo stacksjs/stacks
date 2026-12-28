@@ -165,6 +165,19 @@ export function healthCheckHeaders(settings?: { password?: string }): Record<str
   return password ? { [ACCESS_HEADER]: createAccessToken({ expiresIn: 300, password }) } : {}
 }
 
+/**
+ * The edge cache settings of an environment with a password: nothing is held.
+ *
+ * The edge keeps one copy per address and hands it to everyone. An image
+ * cached for a visitor with the password would be served to those without it,
+ * and the redirect sent to one without it would be served to those who have
+ * it. The configured settings apply again on the first deploy after
+ * `buddy protect <environment> --off`.
+ */
+export function uncachedEdge<TCache extends object>(cache: TCache | undefined): TCache & { assetExtensions: string[], documentEdgeTtl: number } {
+  return { ...cache as TCache, assetExtensions: [], documentEdgeTtl: 0 }
+}
+
 /** The public addresses of the sites that should ask for the password. */
 export function protectedAddresses(protection: Pick<SiteProtection, 'sites' | 'protected'>, onlySite?: string): string[] {
   const addresses = new Set<string>()

@@ -30,7 +30,7 @@ import type { DeploymentIdentity } from '../deploy-identity'
 import { deploymentIdentityConfig, withDeploymentIdentity } from '../deploy-identity'
 import type { DeploymentRevisionCheck } from '../deployment-revision'
 import { assertCurrentDeploymentRevision, assertNotBehindLiveRelease, automatedDeploymentRevision, liveReleasesCommand, SupersededDeploymentError } from '../deployment-revision'
-import { findOpenAddresses, healthCheckHeaders, missingPasswordProblem, protectedAddresses, protectionRequired, protectSites, serverlessProtectionProblem } from '../deploy-protection'
+import { findOpenAddresses, healthCheckHeaders, missingPasswordProblem, protectedAddresses, protectionRequired, protectSites, serverlessProtectionProblem, uncachedEdge } from '../deploy-protection'
 import { dnsCredentialFix, envFileForEnvironment, resolveZoneNameservers } from '../dns-credentials'
 import { assertComputeResidency } from '@stacksjs/ts-cloud'
 import { resultFailed } from '../result'
@@ -3764,7 +3764,7 @@ export async function runSshDeploy(args: {
   // so without the purge at the tail of this step a deploy would ship new
   // assets that nobody is served until the TTL lapses.
   if (reconcileAncillaries)
-    await reconcileCloudflareCdnForDeploy(tsCloudConfig, ip, ipv6, log)
+    await reconcileCloudflareCdnForDeploy(tsCloudConfig, ip, ipv6, log, protection.protected.length > 0)
 
   // Object storage the app declares on Cloudflare R2 (config/cloud.ts
   // `infrastructure.r2`): the buckets themselves, their CORS and lifecycle, and
@@ -5906,6 +5906,7 @@ async function reconcileCloudflareCdnForDeploy(
   ip: string | undefined,
   ipv6: string | undefined,
   logger: typeof log,
+  passwordProtected: boolean,
 ): Promise<void> {
   type TsCloudMod = typeof import('@stacksjs/ts-cloud')
   let resolveCloudflareCdnPlan: TsCloudMod['resolveCloudflareCdnPlan'] | undefined
@@ -5962,6 +5963,8 @@ async function reconcileCloudflareCdnForDeploy(
   }
 
   logger.info(`Cloudflare CDN: reconciling ${plan.hosts.length} host(s) on ${plan.zone}...`)
+  if (passwordProtected)
+    logger.info('Cloudflare CDN: keeping nothing at the edge while the environment asks for a password')
 
   try {
     const provider = new CloudflareProvider(plan.apiToken, { zoneId: plan.zoneId, accountId: plan.accountId })
@@ -5973,9 +5976,9 @@ async function reconcileCloudflareCdnForDeploy(
       ipv6: typeof normalizePublicIpv6 === 'function' ? normalizePublicIpv6(ipv6) : ipv6,
       proxied: plan.proxied,
       settings: plan.settings,
-      cache: plan.cache,
+      cache: passwordProtected ? uncachedEdge(plan.cache) : plan.cache,
       originGuard: plan.originGuard,
-      purge: plan.purge,
+      purge: plan.purge || passwordProtected,
       skipOriginProbe: plan.skipOriginProbe,
       // A zone that was just delegated has no edge certificate yet. Cloudflare
       // activates the zone and issues one on its own, so the deploy waits for
