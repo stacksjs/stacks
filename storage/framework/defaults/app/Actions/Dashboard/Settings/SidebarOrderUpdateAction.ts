@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
@@ -19,7 +18,7 @@ export default new Action({
     422: { description: 'The order payload is invalid or exceeds its bounds.' },
     503: { description: 'The local preference file could not be written.' },
   },
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       const location = { viewer: await sidebarOrderViewer(request) }
       if (request.get('scope') !== sidebarOrderScope(location))

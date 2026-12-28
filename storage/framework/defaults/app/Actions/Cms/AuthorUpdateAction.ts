@@ -17,7 +17,7 @@ export default new Action({
       message: 'A valid email is required.',
     },
   },
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const id = Number(request.getParam('id'))
     if (!Number.isInteger(id) || id < 1) {
       return response.json({ error: 'A valid author id is required' }, 422)
@@ -32,7 +32,7 @@ export default new Action({
     // Only the fields the request sent: an absent one copied through
     // request.get() reached the query as undefined, which binds NULL and
     // erased the stored value (stacksjs/stacks#3010).
-    const raw = request.only(['name', 'email']) as Record<string, unknown>
+    const raw = request.only(['name', 'email'])
     const updates: Record<string, string> = {}
 
     if ('name' in raw) {

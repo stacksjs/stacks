@@ -16,7 +16,7 @@ export default new Action({
     if (denied)
       return denied
 
-    const method = String((request as unknown as { method?: string }).method ?? 'POST').toUpperCase()
+    const method = String(request.method ?? 'POST').toUpperCase()
 
     try {
       if (method === 'GET') {

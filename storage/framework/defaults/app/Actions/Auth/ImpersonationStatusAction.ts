@@ -19,16 +19,14 @@ function isMissingTableError(err: unknown): boolean {
 }
 
 function readImpersonationCredential(request: RequestInstance): string | null {
-  const req = request as unknown as {
-    header?: (name: string) => string | undefined
-    headers?: Headers
-    cookie?: (name: string) => string | undefined
-  }
-  const fromHeader = req.header?.(IMPERSONATION_HEADER) ?? req.headers?.get?.(IMPERSONATION_HEADER)
+  const fromHeader = request.header?.(IMPERSONATION_HEADER) ?? request.headers?.get?.(IMPERSONATION_HEADER)
   if (typeof fromHeader === 'string' && fromHeader.trim())
     return fromHeader.trim()
 
-  const fromCookie = req.cookie?.(IMPERSONATION_COOKIE_NAME)
+  const cookieFn = (request as RequestInstance & { cookie?: (name: string) => string | null | undefined }).cookie
+  const fromCookie = typeof cookieFn === 'function'
+    ? cookieFn.call(request, IMPERSONATION_COOKIE_NAME)
+    : request.cookies?.get?.(IMPERSONATION_COOKIE_NAME)
   if (typeof fromCookie === 'string' && fromCookie.trim())
     return fromCookie.trim()
 

@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { summarize } from '@stacksjs/ai'
 import { log } from '@stacksjs/logging'
@@ -18,7 +17,7 @@ export default new Action({
     },
   },
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
     const text = String(request.get('text') || '').trim()
 

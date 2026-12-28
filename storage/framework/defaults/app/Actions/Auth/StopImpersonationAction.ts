@@ -10,11 +10,10 @@ import { hasFullAccountAccess } from './token-request'
 const IMPERSONATION_COOKIE_NAME = 'stacks_impersonation'
 
 function isHttpsRequest(request: RequestInstance): boolean {
-  const req = request as unknown as { url?: string, header?: (name: string) => string | undefined, headers?: Headers }
-  const proto = req.header?.('x-forwarded-proto') ?? req.headers?.get?.('x-forwarded-proto')
+  const proto = request.header?.('x-forwarded-proto') ?? request.headers?.get?.('x-forwarded-proto')
   if (typeof proto === 'string' && proto.split(',')[0]?.trim().toLowerCase() === 'https')
     return true
-  return typeof req.url === 'string' && req.url.startsWith('https://')
+  return typeof request.url === 'string' && request.url.startsWith('https://')
 }
 
 function isMissingTableError(err: unknown): boolean {
@@ -28,22 +27,18 @@ function isMissingTableError(err: unknown): boolean {
 }
 
 function readImpersonationCredential(request: RequestInstance): string | null {
-  const req = request as unknown as {
-    header?: (name: string) => string | undefined
-    headers?: Headers
-    cookie?: (name: string) => string | undefined
-    get?: (key: string) => unknown
-    input?: (key: string) => unknown
-  }
-  const fromHeader = req.header?.(IMPERSONATION_HEADER) ?? req.headers?.get?.(IMPERSONATION_HEADER)
+  const fromHeader = request.header?.(IMPERSONATION_HEADER) ?? request.headers?.get?.(IMPERSONATION_HEADER)
   if (typeof fromHeader === 'string' && fromHeader.trim())
     return fromHeader.trim()
 
-  const fromCookie = req.cookie?.(IMPERSONATION_COOKIE_NAME)
+  const cookieFn = (request as RequestInstance & { cookie?: (name: string) => string | null | undefined }).cookie
+  const fromCookie = typeof cookieFn === 'function'
+    ? cookieFn.call(request, IMPERSONATION_COOKIE_NAME)
+    : request.cookies?.get?.(IMPERSONATION_COOKIE_NAME)
   if (typeof fromCookie === 'string' && fromCookie.trim())
     return fromCookie.trim()
 
-  const fromBody = req.input?.('credential') ?? req.get?.('credential')
+  const fromBody = request.input?.('credential') ?? request.get?.('credential')
   if (typeof fromBody === 'string' && fromBody.trim())
     return fromBody.trim()
 

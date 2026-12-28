@@ -30,7 +30,7 @@ export default new Action({
     },
   },
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const user = await accountHolder(request, 'change the password')
     if (user instanceof Response)
       return user

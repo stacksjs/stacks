@@ -17,7 +17,7 @@ export default new Action({
       message: 'A valid email is required.',
     },
   },
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const name = String(request.get('name') ?? '').trim()
     const email = String(request.get('email') ?? '').trim()
 

@@ -8,7 +8,7 @@ import { parseRowId } from '../Models/model-write'
 function readNumericId(request: RequestInstance): number | null {
   const raw = typeof request.getParam === 'function'
     ? request.getParam('id')
-    : (request as unknown as { params?: Record<string, string> }).params?.id
+    : request.params?.id
   return parseRowId(raw)
 }
 

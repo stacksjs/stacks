@@ -23,10 +23,10 @@ export default new Action({
     }
   },
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     try {
       // Get params using Laravel-style methods (body is already parsed by stacks-router)
-      const command = request.get<string>('command')
+      const command = request.get('command')
       const repo = request.get<string>('repo') || request.get<string>('repository')
       const driver = request.get<string>('driver')
 

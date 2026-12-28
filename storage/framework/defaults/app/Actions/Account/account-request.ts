@@ -7,7 +7,7 @@ import { hasFullAccountAccess } from '../Auth/token-request'
  * refusal to send: 401 signed out, 403 for a scoped token, which manages what
  * it was issued for and never the account itself.
  */
-export async function accountHolder(request: RequestInstance, what: string): Promise<{ id: number, email: string, name: string | null } | Response> {
+export async function accountHolder(request: Pick<RequestInstance, 'user'>, what: string): Promise<{ id: number, email: string, name: string | null } | Response> {
   const user = await request.user()
   if (!user?.id)
     return response.unauthorized('Unauthenticated.')
@@ -22,7 +22,7 @@ export async function accountHolder(request: RequestInstance, what: string): Pro
  * one, and its sessions list marked no entry as this browser), else the bearer
  * token.
  */
-export function requestCredential(request: RequestInstance): string {
+export function requestCredential(request: Pick<RequestInstance, 'headers'>): string {
   const cookie = authCookieToken(request as unknown as Request, { name: 'session_id' })
     ?? authCookieToken(request as unknown as Request)
   if (cookie)

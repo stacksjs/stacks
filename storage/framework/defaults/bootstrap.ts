@@ -45,7 +45,7 @@ import MaintenanceMiddleware from './app/Middleware/Maintenance'
 // `(req, next) => Response` shape. Without the adapter, `handle` would
 // return `undefined`, bun-router's chain treats that as a short-circuit
 // to an empty 200, and every route returns `200 OK Content-Length: 0`.
-route.use(MaintenanceMiddleware.toRouterHandler() as any)
+route.use(MaintenanceMiddleware.toRouterHandler())
 
 // Locale cookie + STX-style path redirect (`/locale/en` → `/en/…`).
 // Overridable by registering the same path in app routes first.

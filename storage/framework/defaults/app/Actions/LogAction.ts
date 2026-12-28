@@ -1,10 +1,7 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { log } from '@stacksjs/logging'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
-
-type LogLevel = 'info' | 'warn' | 'error'
 
 export default new Action({
   name: 'Dummy Logger',
@@ -30,11 +27,11 @@ export default new Action({
     },
   },
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     await request.validate()
 
     const message = String(request.get('message') || '').trim()
-    const level = String(request.get('level')) as LogLevel
+    const level = request.get('level')
     log[level](message)
 
     return response.json({ level, message: `Logged at ${level} level.` })

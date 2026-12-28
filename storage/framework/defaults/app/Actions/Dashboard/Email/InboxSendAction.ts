@@ -1,4 +1,3 @@
-import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { notify } from '@stacksjs/notifications'
 import { response } from '@stacksjs/router'
@@ -25,7 +24,7 @@ export default new Action({
     },
   },
 
-  async handle(request: RequestInstance) {
+  async handle(request) {
     const to = String(request.get('to') || '').trim()
     const rawSubject = String(request.get('subject') || '')
     const subject = rawSubject.trim()

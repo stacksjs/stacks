@@ -8,7 +8,7 @@ import { batchStore } from './batch-store'
 
 function readBatchId(request: RequestInstance): string {
   const fromGetParam = typeof request.getParam === 'function' ? request.getParam('id') : undefined
-  const fromParams = (request as unknown as { params?: Record<string, string> }).params?.id
+  const fromParams = request.params?.id
   return String(fromGetParam ?? fromParams ?? '').trim()
 }
 

@@ -80,15 +80,11 @@ export default new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
-    const req = request as unknown as {
-      params?: Record<string, string>
-      param?: (key: string) => string | undefined
-    }
     const siteId = await siteIdForRequest(request)
     if (siteId === undefined)
       return response.notFound('Form not found')
 
-    const uuid = String(req.params?.uuid ?? req.param?.('uuid') ?? '').trim()
+    const uuid = String(request.params?.uuid ?? request.getParam?.('uuid') ?? '').trim()
     const form = await loadFormByUuid(uuid, siteId)
     if (!form || form.status === 'draft')
       return response.notFound('Form not found')
