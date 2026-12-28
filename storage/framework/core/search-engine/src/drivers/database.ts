@@ -621,7 +621,7 @@ const databaseDriver: SearchEngineDriver = {
     taskCounter = 0
   },
 
-  async search<T extends Record<string, unknown> = Record<string, unknown>>(index: string, rawParams?: SearchEngineSearchParams): Promise<SearchEngineSearchResponse<T>> {
+  async search<T extends object = Record<string, unknown>>(index: string, rawParams?: SearchEngineSearchParams): Promise<SearchEngineSearchResponse<T>> {
     const started = performance.now()
     const presetName = typeof rawParams?.preset === 'string' ? rawParams.preset : undefined
     const presetParams = presetName ? presets.get(presetName)?.params : undefined
@@ -849,7 +849,7 @@ const databaseDriver: SearchEngineDriver = {
   importDocuments: async (_indexName: string, _source: SearchImportSource, _options?: SearchImportOptions): Promise<SearchImportResult> =>
     unsupportedFeature('database', 'Streaming import'),
 
-  async getDocument<T extends Record<string, unknown> = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
+  async getDocument<T extends object = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
     const dialect = getDatabaseDialect()
     const table = resolveTable(indexName)
     const source = searchSource(indexName)

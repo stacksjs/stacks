@@ -340,7 +340,7 @@ export interface SearchHitMeta {
 }
 
 /** A hit: the stored document, plus `_meta` when the engine reported ranking data. */
-export type SearchHit<T extends Record<string, any> = Record<string, unknown>> = T & { _meta?: SearchHitMeta }
+export type SearchHit<T extends object = Record<string, unknown>> = T & { _meta?: SearchHitMeta }
 
 /** One faceted field's value counts. */
 export interface SearchFacetCount {
@@ -351,7 +351,7 @@ export interface SearchFacetCount {
 }
 
 /** A group of hits sharing the values of the `group_by` fields. */
-export interface SearchHitGroup<T extends Record<string, any> = Record<string, unknown>> {
+export interface SearchHitGroup<T extends object = Record<string, unknown>> {
   groupKey: unknown[]
   found?: number
   hits: Array<SearchHit<T>>
@@ -366,7 +366,7 @@ export interface SearchHitGroup<T extends Record<string, any> = Record<string, u
  * documents themselves, so code that reads them as plain documents is
  * unaffected.
  */
-export type SearchEngineSearchResponse<T extends Record<string, any> = Record<string, unknown>> = Omit<SearchResponse<T>, 'hits'> & {
+export type SearchEngineSearchResponse<T extends object = Record<string, unknown>> = Omit<SearchResponse<T>, 'hits'> & {
   hits: Array<SearchHit<T>>
   facetCounts?: SearchFacetCount[]
   groups?: Array<SearchHitGroup<T>>
@@ -553,7 +553,7 @@ export interface SearchEngineDriver {
   /** The optional features this driver implements; the rest throw `SearchFeatureUnsupportedError`. */
   capabilities: SearchEngineCapabilities
 
-  search: <T extends Record<string, any> = Record<string, unknown>>(index: string, params?: SearchEngineSearchParams) => Promise<SearchEngineSearchResponse<T>>
+  search: <T extends object = Record<string, unknown>>(index: string, params?: SearchEngineSearchParams) => Promise<SearchEngineSearchResponse<T>>
   /**
    * Several searches in one round trip. `common` parameters apply to every
    * search; a search's own parameters win. Results come back in request
@@ -593,7 +593,7 @@ export interface SearchEngineDriver {
 
   // Indexes
   createIndex: (name: string, options?: CreateIndexOptions) => MaybePromise<EnqueuedTask>
-  getIndex: (name: string) => Promise<Index<Record<string, any>>>
+  getIndex: (name: string) => Promise<Index<Record<string, unknown>>>
   addDocument: <T extends Record<string, unknown> = Record<string, unknown>>(indexName: string, params: T) => Promise<EnqueuedTask>
   updateDocuments: (indexName: string, params: DocumentOptions[]) => Promise<EnqueuedTask>
   updateDocument: (indexName: string, params: DocumentOptions) => Promise<EnqueuedTask>
@@ -606,7 +606,7 @@ export interface SearchEngineDriver {
    */
   importDocuments: (indexName: string, source: SearchImportSource, options?: SearchImportOptions) => Promise<SearchImportResult>
   /** The stored document, by id. (Typed as a task until now, which no driver returns.) */
-  getDocument: <T extends Record<string, any> = Record<string, unknown>>(indexName: string, id: number | string, fields?: string[] | Record<string, unknown>) => Promise<T>
+  getDocument: <T extends object = Record<string, unknown>>(indexName: string, id: number | string, fields?: string[] | Record<string, unknown>) => Promise<T>
   deleteDocument: (indexName: string, id: number) => Promise<EnqueuedTask>
   /** Delete the documents matching a filter, written in the engine's own syntax. */
   deleteDocuments: (indexName: string, filters: string | string[]) => Promise<EnqueuedTask>

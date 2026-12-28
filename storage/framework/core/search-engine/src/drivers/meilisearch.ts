@@ -124,7 +124,7 @@ function meiliSearchRequest(params: SearchEngineSearchParams): { query: string, 
  * A distance sort makes Meilisearch report each hit's `_geoDistance`, in
  * metres; it is surfaced where the other drivers put it.
  */
-function withGeoDistance<R extends { hits: Array<Record<string, any>> }>(result: R, geo: ResolvedGeo | undefined): R {
+function withGeoDistance<R extends { hits: Array<Record<string, unknown>> }>(result: R, geo: ResolvedGeo | undefined): R {
   if (!geo?.sort)
     return result
   return {
@@ -136,7 +136,7 @@ function withGeoDistance<R extends { hits: Array<Record<string, any>> }>(result:
   }
 }
 
-async function search<T extends Record<string, any> = Record<string, unknown>>(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse<T>> {
+async function search<T extends object = Record<string, unknown>>(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse<T>> {
   const { query, options, geo } = meiliSearchRequest(params)
   return withGeoDistance(await client().index(index).search(query, options), geo) as SearchEngineSearchResponse<T>
 }
@@ -373,7 +373,7 @@ async function deleteAllDocuments(indexName: string): Promise<EnqueuedTask> {
   return await client().index(indexName).deleteAllDocuments()
 }
 
-async function getDocument<T extends Record<string, unknown> = Record<string, unknown>>(
+async function getDocument<T extends object = Record<string, unknown>>(
   indexName: string,
   id: number | string,
   fields?: string[] | Record<string, unknown>,

@@ -733,7 +733,7 @@ function withQuery(path: string, query: URLSearchParams): string {
   return qs ? `${path}${path.includes('?') ? '&' : '?'}${qs}` : path
 }
 
-async function search<T extends Record<string, any> = Record<string, unknown>>(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse<T>> {
+async function search<T extends object = Record<string, unknown>>(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse<T>> {
   const { parameters, query, limit, offset } = buildSearchParameters(index, params)
   const queryString = new URLSearchParams(parameters).toString()
 
@@ -1279,9 +1279,9 @@ async function createIndex(name: string, options?: CreateIndexOptions): Promise<
   return fakeTask(name)
 }
 
-async function getIndex(name: string): Promise<Index<Record<string, any>>> {
+async function getIndex(name: string): Promise<Index<Record<string, unknown>>> {
   const collection = await request<Record<string, unknown>>('GET', collectionPath(name))
-  return collection as unknown as Index<Record<string, any>>
+  return collection as unknown as Index<Record<string, unknown>>
 }
 
 /**
@@ -1350,7 +1350,7 @@ async function listAllIndexes(): Promise<IndexesResults<Index[]>> {
 }
 
 /** One document by id. It returned a fake "succeeded" task, never the document. */
-async function getDocument<T extends Record<string, any> = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
+async function getDocument<T extends object = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
   return await request<T>('GET', `${collectionPath(indexName)}/documents/${encodeURIComponent(String(id))}`)
 }
 

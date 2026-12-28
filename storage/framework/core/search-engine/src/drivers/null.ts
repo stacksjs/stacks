@@ -70,7 +70,7 @@ const nullDriver: SearchEngineDriver = {
   client: () => ({ driver: 'null' }) as unknown as ReturnType<SearchEngineDriver['client']>,
   resetClient: () => { taskCounter = 0 },
 
-  async search<T extends Record<string, any> = Record<string, unknown>>(_index: string, params?: SearchEngineSearchParams): Promise<SearchEngineSearchResponse<T>> {
+  async search<T extends object = Record<string, unknown>>(_index: string, params?: SearchEngineSearchParams): Promise<SearchEngineSearchResponse<T>> {
     const resolved = resolveSearchParams(params)
     return {
       hits: [],
@@ -116,7 +116,7 @@ const nullDriver: SearchEngineDriver = {
   revokeSearchKey: async () => {},
 
   createIndex: (name: string, _options?: CreateIndexOptions) => noopTask(name, 'indexCreation'),
-  getIndex: async (name: string) => ({ uid: name, primaryKey: 'id' }) as unknown as Index<Record<string, any>>,
+  getIndex: async (name: string) => ({ uid: name, primaryKey: 'id' }) as unknown as Index<Record<string, unknown>>,
   updateIndex: (name: string, _options: IndexOptions) => noopTask(name, 'indexUpdate'),
   deleteIndex: (name: string) => noopTask(name, 'indexDeletion'),
   listAllIndexes: () => ({ results: [], offset: 0, limit: 20, total: 0 }) as unknown as IndexesResults<Index[]>,

@@ -366,7 +366,7 @@ function toSearchResponse(result: OpenSearchResponse, request: OpenSearchRequest
   }
 }
 
-async function search<T extends Record<string, unknown> = Record<string, unknown>>(index: string, params: SearchEngineSearchParams | string = {}): Promise<SearchEngineSearchResponse<T>> {
+async function search<T extends object = Record<string, unknown>>(index: string, params: SearchEngineSearchParams | string = {}): Promise<SearchEngineSearchResponse<T>> {
   const built = openSearchRequest(params)
   const result = await request<OpenSearchResponse>('POST', `${indexPath(index)}/_search`, built.body)
   return toSearchResponse(result, built) as SearchEngineSearchResponse<T>
@@ -620,7 +620,7 @@ async function addDocuments(index: string, documents: Record<string, unknown>[])
   return task(index, 'documentAdditionOrUpdate')
 }
 
-async function getDocument<T extends Record<string, unknown> = Record<string, unknown>>(index: string, id: number | string, fields?: string[] | Record<string, unknown>): Promise<T> {
+async function getDocument<T extends object = Record<string, unknown>>(index: string, id: number | string, fields?: string[] | Record<string, unknown>): Promise<T> {
   const rawFields = fields && !Array.isArray(fields) && 'fields' in fields ? fields.fields : fields
   const source = rawFields ? `?_source=${encodeURIComponent(Array.isArray(rawFields) ? rawFields.join(',') : String(rawFields))}` : ''
   const result = await request<OpenSearchDocumentResponse>('GET', `${indexPath(index)}/_doc/${encodeURIComponent(String(id))}${source}`)

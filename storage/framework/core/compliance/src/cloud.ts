@@ -14,12 +14,117 @@ import type { ComplianceCheck, ComplianceFinding, ComplianceStandard } from './t
 import { COMPLIANCE_PROFILES } from '@stacksjs/config'
 import { STANDARD_NAMES } from './checks'
 
+interface CfPolicyStatement {
+  Effect?: unknown
+  Action?: unknown
+  Principal?: { Service?: unknown, AWS?: unknown }
+  Condition?: { Bool?: Record<string, unknown> }
+}
+
+interface CfIngressRule {
+  IpProtocol?: unknown
+  FromPort?: unknown
+  ToPort?: unknown
+  CidrIp?: unknown
+  CidrIpv6?: unknown
+}
+
+interface CfLoadBalancerAttribute {
+  Key?: unknown
+  Value?: unknown
+}
+
+interface CfWafRule {
+  Statement?: {
+    ManagedRuleGroupStatement?: {
+      VendorName?: unknown
+      Name?: unknown
+    }
+  }
+  OverrideAction?: unknown
+}
+
+interface CfProperties {
+  BucketName?: unknown
+  PublicAccessBlockConfiguration?: {
+    BlockPublicAcls?: unknown
+    BlockPublicPolicy?: unknown
+    IgnorePublicAcls?: unknown
+    RestrictPublicBuckets?: unknown
+  }
+  BucketEncryption?: {
+    ServerSideEncryptionConfiguration?: Array<{
+      ServerSideEncryptionByDefault?: { SSEAlgorithm?: unknown }
+    }>
+  }
+  Bucket?: unknown
+  PolicyDocument?: { Statement?: CfPolicyStatement[] }
+  IsLogging?: unknown
+  IsMultiRegionTrail?: unknown
+  IncludeGlobalServiceEvents?: unknown
+  EnableLogFileValidation?: unknown
+  KMSKeyId?: unknown
+  EnableKeyRotation?: unknown
+  CloudWatchLogsLogGroupArn?: unknown
+  CloudWatchLogsRoleArn?: unknown
+  KmsKeyId?: unknown
+  RetentionInDays?: unknown
+  S3BucketName?: unknown
+  VersioningConfiguration?: { Status?: unknown }
+  LoggingConfiguration?: { DestinationBucketName?: unknown }
+  LogGroupName?: unknown
+  MetricTransformations?: Array<{ MetricName?: unknown, MetricNamespace?: unknown }>
+  AlarmActions?: unknown[]
+  MetricName?: unknown
+  Namespace?: unknown
+  KmsMasterKeyId?: unknown
+  Topics?: unknown[]
+  Enable?: unknown
+  FindingPublishingFrequency?: unknown
+  State?: unknown
+  EventPattern?: { source?: unknown, 'detail-type'?: unknown }
+  Targets?: unknown
+  RoleARN?: unknown
+  RecordingGroup?: { AllSupported?: unknown, IncludeGlobalResourceTypes?: unknown }
+  S3KmsKeyArn?: unknown
+  ResourceType?: unknown
+  ResourceId?: unknown
+  TrafficType?: unknown
+  LogDestinationType?: unknown
+  DeliverLogsPermissionArn?: unknown
+  GatewayId?: unknown
+  RouteTableId?: unknown
+  SubnetId?: unknown
+  MapPublicIpOnLaunch?: unknown
+  NetworkConfiguration?: {
+    AwsvpcConfiguration?: {
+      AssignPublicIp?: unknown
+      Subnets?: unknown[]
+    }
+  }
+  SubnetIds?: unknown[]
+  PubliclyAccessible?: unknown
+  SecurityGroupIngress?: CfIngressRule[]
+  IpProtocol?: unknown
+  FromPort?: unknown
+  ToPort?: unknown
+  CidrIp?: unknown
+  CidrIpv6?: unknown
+  Type?: unknown
+  LoadBalancerAttributes?: CfLoadBalancerAttribute[]
+  ResourceArn?: unknown
+  WebACLArn?: unknown
+  Scope?: unknown
+  Rules?: CfWafRule[]
+  [key: string]: unknown
+}
+
 /** Plain CloudFormation resource entry inside a synthesized template. */
 interface CfResource {
   Type?: string
   DeletionPolicy?: string
   UpdateReplacePolicy?: string
-  Properties?: Record<string, any>
+  Properties?: CfProperties
 }
 
 interface CfTemplate {
@@ -399,7 +504,7 @@ export function evaluateGuardDutyTemplate(template: CfTemplate | undefined): Com
     problems.push('GuardDuty detector does not set Enable: true')
 
   const validFrequencies = new Set(['FIFTEEN_MINUTES', 'ONE_HOUR', 'SIX_HOURS'])
-  if (props.FindingPublishingFrequency !== undefined && !validFrequencies.has(props.FindingPublishingFrequency))
+  if (props.FindingPublishingFrequency !== undefined && (typeof props.FindingPublishingFrequency !== 'string' || !validFrequencies.has(props.FindingPublishingFrequency)))
     problems.push(`GuardDuty detector has an unexpected FindingPublishingFrequency (${props.FindingPublishingFrequency})`)
 
   const rules = resourcesOf(template, 'AWS::Events::Rule').filter(([, rule]) => {
@@ -675,7 +780,7 @@ export function evaluateSshRestrictedTemplate(template: CfTemplate | undefined):
   const worldOpen: string[] = []
   let scopedSshCount = 0
 
-  const inspectRule = (owner: string, rule: Record<string, any> | undefined): void => {
+  const inspectRule = (owner: string, rule: CfIngressRule | undefined): void => {
     if (!rule || typeof rule !== 'object') return
     const proto = String(rule.IpProtocol ?? '').toLowerCase()
     const from = typeof rule.FromPort === 'number' ? rule.FromPort : undefined
@@ -724,7 +829,7 @@ function applicationLoadBalancers(template: CfTemplate | undefined): Array<[stri
 function albAttribute(lb: CfResource, key: string): unknown {
   const attrs = lb.Properties?.LoadBalancerAttributes
   if (!Array.isArray(attrs)) return undefined
-  const found = attrs.find((entry: any) => entry?.Key === key)
+  const found = attrs.find(entry => entry?.Key === key)
   return found?.Value
 }
 
@@ -792,7 +897,7 @@ export function evaluateAlbWafTemplate(template: CfTemplate | undefined): Compli
       problems.push(`WAFv2 Web ACL ${webAclId} must use Scope: REGIONAL for an ALB (got ${JSON.stringify(webAcl.Properties?.Scope)})`)
     }
     const rules = Array.isArray(webAcl.Properties?.Rules) ? webAcl.Properties.Rules : []
-    const coreRule = rules.find((r: any) =>
+    const coreRule = rules.find(r =>
       r?.Statement?.ManagedRuleGroupStatement?.VendorName === 'AWS'
       && r?.Statement?.ManagedRuleGroupStatement?.Name === 'AWSManagedRulesCommonRuleSet',
     )

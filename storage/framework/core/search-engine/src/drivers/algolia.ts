@@ -252,7 +252,7 @@ export async function multiSearch(
  */
 export async function saveObject(
   indexName: string,
-  object: Record<string, any>,
+  object: Record<string, unknown>,
   objectID?: string,
 ): Promise<AlgoliaTask> {
   if (objectID) {
@@ -266,7 +266,7 @@ export async function saveObject(
  */
 export async function saveObjects(
   indexName: string,
-  objects: Array<Record<string, any>>,
+  objects: Array<Record<string, unknown>>,
 ): Promise<AlgoliaTask> {
   return request('POST', `${indexPath(indexName)}/batch`, {
     requests: objects.map(obj => ({
@@ -282,7 +282,7 @@ export async function saveObjects(
 export async function partialUpdateObject(
   indexName: string,
   objectID: string,
-  attributes: Record<string, any>,
+  attributes: Record<string, unknown>,
   createIfNotExists = true,
 ): Promise<AlgoliaTask> {
   return request(
@@ -874,7 +874,7 @@ function toSearchResponse(result: AlgoliaSearchResponse, query: string, limit: n
   } as SearchEngineSearchResponse
 }
 
-async function driverSearch<T extends Record<string, any> = Record<string, unknown>>(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse<T>> {
+async function driverSearch<T extends object = Record<string, unknown>>(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse<T>> {
   const { body, query, limit, offset, geo } = algoliaSearchRequest(params)
   const result = await request<AlgoliaSearchResponse>('POST', `${indexPath(index)}/query`, body)
   return toSearchResponse(result, query, limit, offset, geo) as SearchEngineSearchResponse<T>
@@ -1240,12 +1240,12 @@ async function driverCreateIndex(name: string, options?: CreateIndexOptions): Pr
   return await writeSettings(name, options?.settings ?? {}, 'indexCreation')
 }
 
-async function driverGetIndex(name: string): Promise<Index<Record<string, any>>> {
+async function driverGetIndex(name: string): Promise<Index<Record<string, unknown>>> {
   const { items } = await listIndices()
   const item = items.find(candidate => candidate.name === name)
   if (!item)
     throw new AlgoliaRequestError(404, `Index ${name} does not exist`)
-  return { uid: item.name, primaryKey: 'objectID', createdAt: item.createdAt, updatedAt: item.updatedAt } as unknown as Index<Record<string, any>>
+  return { uid: item.name, primaryKey: 'objectID', createdAt: item.createdAt, updatedAt: item.updatedAt } as unknown as Index<Record<string, unknown>>
 }
 
 async function driverListIndexes(): Promise<IndexesResults<Index[]>> {
@@ -1293,7 +1293,7 @@ async function updateDocuments(indexName: string, documents: DocumentOptions[]):
   return toTask(indexName, 'documentAdditionOrUpdate', await batch(indexName, requests))
 }
 
-async function getDocument<T extends Record<string, unknown> = Record<string, unknown>>(
+async function getDocument<T extends object = Record<string, unknown>>(
   indexName: string,
   id: number | string,
   fields?: string[] | Record<string, unknown>,

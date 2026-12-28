@@ -36,10 +36,10 @@ export interface AgentToolDefinition<TArgs = Record<string, unknown>, TResult = 
   schema?: Record<string, unknown>
   /** Alias for `schema` matching {@link AITool.parameters}. */
   parameters?: Record<string, unknown>
-  execute: (args: TArgs, ctx: AgentToolContext) => Promise<TResult> | TResult
+  execute(args: TArgs, ctx: AgentToolContext): Promise<TResult> | TResult
 }
 
-export type AgentToolRegistry = Record<string, AgentToolDefinition<any, any>>
+export type AgentToolRegistry = Record<string, AgentToolDefinition<unknown, unknown>>
 
 /**
  * Define a typed agent tool. When a literal JSON Schema is supplied via
@@ -66,8 +66,8 @@ export function defineTool<TArgs = Record<string, unknown>, TResult = unknown>(
   definition: AgentToolDefinition<TArgs, TResult>,
 ): AgentToolDefinition<TArgs, TResult>
 export function defineTool(
-  definition: AgentToolDefinition<any, any>,
-): AgentToolDefinition<any, any> {
+  definition: AgentToolDefinition<unknown, unknown>,
+): AgentToolDefinition<unknown, unknown> {
   return definition
 }
 

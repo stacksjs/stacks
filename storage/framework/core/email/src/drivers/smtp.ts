@@ -423,7 +423,7 @@ export class SMTPDriver extends BaseEmailDriver {
                 log.debug('[SMTP] TLS connection established')
                 res(tlsSocket)
               })
-              tlsSocket.on('error', (err: any) => {
+              tlsSocket.on('error', (err: Error) => {
                 if (completed)
                   return
                 log.error('[SMTP] TLS socket error:', err)
@@ -436,7 +436,7 @@ export class SMTPDriver extends BaseEmailDriver {
                 }
               })
               tlsSocket.on('data', handleData)
-              tlsSocket.on('close', (hadError: any) => {
+              tlsSocket.on('close', (hadError: boolean) => {
                 closed = true
                 log.debug(`[SMTP] TLS socket closed (hadError: ${hadError})`)
                 if (completed)

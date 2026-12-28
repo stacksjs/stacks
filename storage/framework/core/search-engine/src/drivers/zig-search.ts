@@ -312,7 +312,7 @@ interface ZigRawSearchResponse<T> {
   facets?: Array<{ column: string, values: Array<{ value: string | number, count: number }> }>
 }
 
-function normalizeSearchResponse<T extends Record<string, unknown>>(
+function normalizeSearchResponse<T extends object>(
   raw: ZigRawSearchResponse<T>,
   query: string,
   limit: number,
@@ -344,7 +344,7 @@ function normalizeSearchResponse<T extends Record<string, unknown>>(
   return response
 }
 
-async function search<T extends Record<string, unknown> = Record<string, unknown>>(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse<T>> {
+async function search<T extends object = Record<string, unknown>>(index: string, params: SearchEngineSearchParams = {}): Promise<SearchEngineSearchResponse<T>> {
   const started = performance.now()
   const payload = buildSearchPayload(params)
   const query = String(payload.q ?? '')
@@ -354,7 +354,7 @@ async function search<T extends Record<string, unknown> = Record<string, unknown
 
   if (isEmbedded()) {
     const engine = await embeddedEngine()
-    const res = engine.collection(index).search<T>(payload)
+    const res = engine.collection(index).search(payload) as ZigRawSearchResponse<T>
     return normalizeSearchResponse(res, query, limit, offset, Math.round(performance.now() - started))
   }
 
@@ -625,10 +625,10 @@ async function deleteAllDocuments(indexName: string): Promise<EnqueuedTask> {
   return succeededTask(indexName, { deleted })
 }
 
-async function getDocument<T extends Record<string, unknown> = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
+async function getDocument<T extends object = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
   if (isEmbedded()) {
     const engine = await embeddedEngine()
-    const doc = engine.collection(indexName).get<T>(id)
+    const doc = engine.collection(indexName).get(id) as T | null | undefined
     if (!doc) throw new Error(`[search/zig-search] Document \`${id}\` not found (404)`)
     return doc
   }

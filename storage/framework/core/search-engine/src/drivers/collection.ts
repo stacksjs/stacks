@@ -540,7 +540,7 @@ export function clearCollectionStore(): void {
   taskCounter = 0
 }
 
-async function searchCollection<T extends Record<string, any> = Record<string, unknown>>(index: string, rawParams?: SearchEngineSearchParams, unionWindow?: number): Promise<SearchEngineSearchResponse<T>> {
+async function searchCollection<T extends object = Record<string, unknown>>(index: string, rawParams?: SearchEngineSearchParams, unionWindow?: number): Promise<SearchEngineSearchResponse<T>> {
   const started = performance.now()
   const presetName = typeof rawParams?.preset === 'string' ? rawParams.preset : undefined
   const presetParams = presetName ? presets.get(presetName)?.params : undefined
@@ -711,14 +711,14 @@ const collectionDriver: SearchEngineDriver = {
     return nextTask(state.uid, 'indexCreation')
   },
 
-  async getIndex(name: string): Promise<Index<Record<string, any>>> {
+  async getIndex(name: string): Promise<Index<Record<string, unknown>>> {
     const state = ensureIndexState(name)
     return {
       uid: state.uid,
       primaryKey: state.primaryKey,
       createdAt: state.createdAt,
       updatedAt: state.updatedAt,
-    } as unknown as Index<Record<string, any>>
+    } as unknown as Index<Record<string, unknown>>
   },
 
   updateIndex(name: string, options: IndexOptions): EnqueuedTask {
@@ -806,7 +806,7 @@ const collectionDriver: SearchEngineDriver = {
     return { imported, failed, failureSample }
   },
 
-  async getDocument<T extends Record<string, any> = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
+  async getDocument<T extends object = Record<string, unknown>>(indexName: string, id: number | string): Promise<T> {
     const state = indexes.get(resolveIndexName(indexName))
     const doc = state?.documents.get(String(id))
     if (!doc)

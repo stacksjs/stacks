@@ -52,7 +52,7 @@ export class StacksMailDriver extends BaseEmailDriver {
   }
 
   private settings(): { apiUrl: string, apiKey: string, tenant: string, timeoutMs: number, fallbackToSmtp: boolean } {
-    const mailServer = (config.email as Record<string, any> | undefined)?.server
+    const mailServer = (config.email as { server?: { apiUrl?: unknown, apiKey?: unknown, tenant?: unknown } } | undefined)?.server
     const apiUrl = String(
       this.options.apiUrl
       ?? process.env.STACKS_MAIL_API_URL

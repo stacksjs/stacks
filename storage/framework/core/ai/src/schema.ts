@@ -248,14 +248,14 @@ export function validateSchema(value: unknown, schema: JsonSchemaObject, path = 
   }
   if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
     const matched = schema.anyOf.some((branch: unknown) =>
-      branch && typeof branch === 'object' && validateSchema(value, branch as Record<string, any>, path, depth + 1).length === 0,
+      branch && typeof branch === 'object' && validateSchema(value, branch as JsonSchemaObject, path, depth + 1).length === 0,
     )
     if (!matched)
       errors.push(`${path} does not match any allowed schema in anyOf`)
   }
   if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
     const matchCount = schema.oneOf.filter((branch: unknown) =>
-      branch && typeof branch === 'object' && validateSchema(value, branch as Record<string, any>, path, depth + 1).length === 0,
+      branch && typeof branch === 'object' && validateSchema(value, branch as JsonSchemaObject, path, depth + 1).length === 0,
     ).length
     if (matchCount !== 1)
       errors.push(`${path} must match exactly one schema in oneOf (matched ${matchCount})`)
