@@ -34,7 +34,16 @@ setDefaultTimeout(60_000)
 // Absolute, so the driver below loads the same copy from a temporary directory.
 const SERVE = process.env.BUN_PLUGIN_STX_SRC || Bun.resolveSync('bun-plugin-stx/serve', import.meta.dir)
 
-const PORT = 44_600 + (process.pid % 700)
+// Asked of the system: a port worked out from the process id can be one it has
+// already given to another connection.
+function freePort(): number {
+  const probe = Bun.serve({ port: 0, fetch: () => new Response() })
+  const { port } = probe
+  probe.stop(true)
+  return port!
+}
+
+const PORT = freePort()
 const BASE = `http://localhost:${PORT}`
 
 let dir: string
@@ -62,17 +71,24 @@ describe('app views override framework defaults', () => {
 serve({ patterns: ${JSON.stringify(patterns)}, exclude: ${JSON.stringify(exclude)}, port: ${PORT}, quiet: true })
 `)
 
-    proc = Bun.spawn(['bun', join(dir, 'driver.ts')], { cwd: dir, stdout: 'pipe', stderr: 'pipe' })
+    const log = join(dir, 'server.log')
+    const server = Bun.spawn(['bun', join(dir, 'driver.ts')], { cwd: dir, stdout: Bun.file(log), stderr: Bun.file(`${log}.err`) })
+    proc = server
 
-    for (let i = 0; i < 150; i++) {
+    const deadline = Date.now() + 45_000
+    while (Date.now() < deadline && server.exitCode === null && server.signalCode === null) {
       try {
         await fetch(`${BASE}/forgot-password`)
-        break
+        return
       }
       catch {
         await Bun.sleep(100)
       }
     }
+
+    // Say why, instead of leaving each test to report a refused connection.
+    const output = await Promise.all([log, `${log}.err`].map(file => Bun.file(file).text().catch(() => '')))
+    throw new Error(`The view server did not answer on ${PORT} (exit ${server.exitCode ?? server.signalCode ?? 'still running'}):\n${output.join('\n')}`)
   })
 
   afterAll(async () => {
