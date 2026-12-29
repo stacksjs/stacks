@@ -17,14 +17,27 @@ export interface SlugConnection {
   selectFrom(table: string): unknown
 }
 
+/** Structural slice of `Set<string>` needed to track slugs claimed within a batch. */
+export interface SlugClaimSet {
+  readonly size: number
+  has: (value: string) => boolean
+  add: (value: string) => unknown
+}
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type SlugColumnName = 'slug' | 'handle' | 'code' | (string & {})
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type SlugIdColumnName = 'id' | 'uuid' | (string & {})
+
 export interface SlugifyOptions {
   table: TableNames
-  column: string
+  column: SlugColumnName
   /**
    * Primary key column selected during collision checks and filtered against
    * when `excludeId` is provided. Defaults to `'id'`.
    */
-  idColumn?: string
+  idColumn?: SlugIdColumnName
   /**
    * Exclude a specific record ID from collision checks so updating an existing
    * record does not collide with its own slug.
@@ -40,7 +53,7 @@ export interface SlugifyOptions {
    * taken, and the slug returned is added, so a bulk insert or an import never
    * gives two rows the same one (stacksjs/stacks#3005).
    */
-  claimed?: Set<string>
+  claimed?: SlugClaimSet
 }
 
 /**
