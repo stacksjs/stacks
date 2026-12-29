@@ -141,7 +141,7 @@ onDestroy(() => {
       <button
         ref="dashboardMobileCloseButton"
         type="button"
-        class="inline-flex absolute right-2 top-4 z-20 items-center justify-center p-2 h-9 w-9 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none cursor-pointer"
+        class="inline-flex absolute right-2 top-1.5 z-20 items-center justify-center p-2 h-9 w-9 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none cursor-pointer"
         aria-label="Close dashboard navigation"
         @click="closeSidebar()"
       >
@@ -168,9 +168,8 @@ html[data-appearance="arc"]:where(:not([data-dashboard-layout])).dark [data-dash
   background: var(--dash-arc-panel, #19191d);
 }
 
-/* Keep the top-right close button clear of the Switch project chevron in the drawer header. */
-[data-dashboard-mobile-drawer] [data-stx-sidebar] > header,
-[data-dashboard-mobile-drawer] [data-stx-sidebar] [data-project-switcher] {
+/* Keep the close button clear of the sidebar's own controls on the drawer's first row. */
+[data-dashboard-mobile-drawer] .dashboard-sidebar-chrome-actions {
   padding-right: 3rem;
 }
 </style>

@@ -54,7 +54,7 @@ describe('dashboard layout client architecture', () => {
     // frameless. The sidebar header draws none and reserves whatever room the
     // host says they need — which is nothing in a browser, and nothing in a
     // window that keeps them in a titlebar of their own.
-    expect(layoutSource).toContain('<SidebarHeader windowControls="native" />')
+    expect(layoutSource).toContain('<SidebarHeader windowControls="native">')
     expect(layoutSource).not.toContain('showWindowControls')
   })
 

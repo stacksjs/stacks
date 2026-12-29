@@ -979,7 +979,8 @@ html[data-dashboard-layout] [data-dashboard-global-search-option][aria-selected=
   display: none;
 }
 
-html[data-dashboard-navigation="sections"] :is([data-dashboard-sidebar-tree], [data-sidebar-order-controls]) {
+/* The flat list has its own Settings row and one fixed order. */
+html[data-dashboard-navigation="sections"] :is([data-dashboard-sidebar-tree], .dashboard-sidebar-footer, [data-sidebar-order-controls]) {
   display: none;
 }
 

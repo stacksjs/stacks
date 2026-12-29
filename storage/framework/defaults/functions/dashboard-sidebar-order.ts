@@ -85,7 +85,7 @@ export function createDashboardSidebarOrder(options: {
         if (destroyed || writeSession !== sessionId)
           return
         acknowledged = parseSidebarOrder(result.order)
-        if (mine === revision) message = 'Order saved on this machine.'
+        if (mine === revision) message = 'Order saved'
       }
       catch (error) {
         if (destroyed || writeSession !== sessionId || abort.signal.aborted)

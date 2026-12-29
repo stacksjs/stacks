@@ -62,7 +62,7 @@ describe('the dashboard\'s dialog layer', () => {
   test('a layer is pinned to both sides of what it covers, with no width of its own', () => {
     const rule = layout.slice(layout.indexOf('html .dashboard-modal-layer {'))
     const body = rule.slice(0, rule.indexOf('}'))
-    expect(body).toContain('left: var(--stx-sidebar-width, 250px);')
+    expect(body).toContain('left: var(--stx-sidebar-width, 240px);')
     expect(body).toContain('right: 0;')
     // A dialog is as wide as its content unless told otherwise.
     expect(body).toContain('width: auto;')

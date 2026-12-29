@@ -31,6 +31,7 @@ export const tourAvailable = isShortcutPageAvailable('/onboarding')
 export const sidebarSortable = readDashboardPageAvailability().pages === null
 export const brand = dashboardBrand()
 export const appIcon = brand.custom ? '/__deps/dashboard-app-icon.png' : ''
+export const settingsAvailable = isShortcutPageAvailable('/settings')
 export const availableShortcutPaths = ['/', '/deployments', '/logs', '/settings'].filter(path => path === '/' || isShortcutPageAvailable(path))
 
 // The project this dashboard serves, for the switcher at the top of the
@@ -142,7 +143,7 @@ select:not([multiple]):not([size]):not([data-ui-select]) {
   /* Wide tables scroll inside their own overflow containers without widening
      the document or moving the fixed dashboard shell. */
   overflow-x: hidden;
-  margin-left: var(--stx-sidebar-width, 250px);
+  margin-left: var(--stx-sidebar-width, 240px);
   background: #f6f6f9;
   transition: margin-left var(--dashboard-motion-slow) var(--dashboard-motion-ease-out);
 }
@@ -165,7 +166,7 @@ select:not([multiple]):not([size]):not([data-ui-select]) {
  */
 html .dashboard-modal-layer {
   right: 0;
-  left: var(--stx-sidebar-width, 250px);
+  left: var(--stx-sidebar-width, 240px);
   width: auto;
   transition: left var(--dashboard-motion-slow) var(--dashboard-motion-ease-out);
 }
@@ -417,17 +418,79 @@ html[data-appearance="arc"]:where(:not([data-dashboard-layout])) [data-sidebar-s
   z-index: 30;
 }
 
-/* Native macOS traffic-light spacer. Inside a frameless Craft window, Craft
-   publishes `--craft-window-controls-width` (~78px), opening a 38px strip
-   above the project switcher. In a regular browser (or titled window), that
-   variable is unset (0px), so the empty strip collapses and the project
-   switcher sits at the top aligned with the 48px workspace header. */
+/* The chrome strip: the sidebar's own controls, on the row the window's
+   buttons sit on. Inside a frameless Craft window, Craft publishes
+   `--craft-window-controls-width` (~78px) and the first control moves clear of
+   them. In a browser or a titled window the variable is unset (0px), so the
+   row starts at the sidebar's padding. */
 .dashboard-sidebar-chrome [class*="h-[52px]"] {
-  height: min(38px, var(--craft-window-controls-width, 0px));
+  --stx-native-controls-width: max(0px, calc(var(--craft-window-controls-width, 0px) - 6px));
+  height: 46px;
   min-height: 0;
+  padding: 2px 8px 0 10px;
 }
-.dashboard-sidebar-chrome:not(:has(~ [data-project-switcher], ~ [data-dashboard-identity])) [class*="h-[52px]"] {
-  height: max(12px, min(38px, var(--craft-window-controls-width, 0px)));
+.dashboard-sidebar-chrome [class*="h-[52px]"] > :last-child {
+  flex: 1;
+  gap: 2px;
+}
+.dashboard-sidebar-chrome-actions {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  align-items: center;
+}
+/* The drawer closes with its own button, at the other end of this row. */
+[data-dashboard-mobile-sidebar] .dashboard-hide-sidebar {
+  visibility: hidden;
+}
+
+/* Everything the panel can reach, in the place Arc keeps its address. */
+.dashboard-sidebar-search {
+  padding: 0 10px 6px;
+}
+.dashboard-sidebar-search [data-dashboard-button] {
+  justify-content: flex-start;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border-radius: 9px;
+  background: light-dark(rgb(0 0 0 / .055), rgb(255 255 255 / .075));
+  font-size: 13px;
+  font-weight: 400;
+}
+.dashboard-sidebar-search [data-dashboard-button]:hover {
+  background: light-dark(rgb(0 0 0 / .085), rgb(255 255 255 / .11));
+}
+.dashboard-sidebar-search kbd {
+  margin-left: auto;
+  font-family: inherit;
+  font-size: 11px;
+  opacity: .7;
+}
+
+/* The footer strip: settings on the left, the order controls on the right. */
+.dashboard-sidebar-footer {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: 46px;
+  padding: 0 8px 2px;
+}
+.dashboard-sidebar-footer [data-sidebar-order-controls] {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.dashboard-sidebar-footer [role="status"] {
+  flex: 1;
+  overflow: hidden;
+  min-width: 0;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A viewer can hide navigation sections they never use. Kept as CSS on an
@@ -549,6 +612,7 @@ const route = useRoute()
 const sidebarOrderStatus = state({ ready: false, saving: false, custom: false, message: 'Loading sidebar order…' })
 const sidebarReordering = state(false)
 const shortcutsHelpOpen = state(false)
+const openSettings = () => { openDashboardSettings() }
 const sidebarOrder = createDashboardSidebarOrder({
   pane: () => sidebarPanes()[0],
   sections: sidebarSections,
@@ -907,7 +971,7 @@ onDestroy(() => {
 <div data-dashboard-web-sidebar>
   <Sidebar
     theme="macos"
-    width="250"
+    width="240"
     placement="fixed"
     persistKey="stacks-dashboard-sidebar"
     shellSelector="[data-stx-content]"
@@ -922,7 +986,26 @@ onDestroy(() => {
           that keeps them in a titlebar, a fullscreen one whose titlebar has
           slid away, or a browser, which has no window buttons at all. -->
       <div class="dashboard-sidebar-chrome">
-        <SidebarHeader windowControls="native" />
+        <SidebarHeader windowControls="native">
+          <template #actions>
+            <div class="dashboard-sidebar-chrome-actions">
+              <Button class="dashboard-hide-sidebar" variant="ghost" size="sm" iconOnly ariaLabel="Hide sidebar" @click="toggleDashboardSidebar()">
+                <span aria-hidden="true" class="h-4 w-4 i-hugeicons-sidebar-left"></span>
+              </Button>
+              <span class="flex-1"></span>
+              <Button variant="ghost" size="sm" iconOnly ariaLabel="Keyboard shortcuts" ariaHasPopup="dialog" @click="shortcutsHelpOpen.set(true)">
+                <span aria-hidden="true" class="h-4 w-4 i-hugeicons-command"></span>
+              </Button>
+            </div>
+          </template>
+        </SidebarHeader>
+      </div>
+      <div class="dashboard-sidebar-search">
+        <Button variant="ghost" fullWidth ariaLabel="Open command palette" title="Search (⌘K)" @click="openGlobalSearch()">
+          <span aria-hidden="true" class="h-3.5 w-3.5 opacity-70 i-hugeicons-search-01"></span>
+          <span>Search</span>
+          <kbd>⌘K</kbd>
+        </Button>
       </div>
       @if(dashboardProject.enabled)
         <ProjectSwitcher :name="dashboardProject.name" :icon="appIcon" />
@@ -935,16 +1018,27 @@ onDestroy(() => {
     </div>
     <DashboardSectionSidebar :sectionHubs="sectionHubs" />
     <template #footer>
-      @if(sidebarSortable)
-      <div :if="auth.canOrderSidebar()" class="px-3 py-2 text-neutral-600 text-xs dark:text-neutral-300" data-sidebar-order-controls data-dashboard-muted :data-sidebar-order-editing="sidebarReordering() ? 'true' : 'false'">
-        <p role="status" aria-live="polite" :text="sidebarOrderStatus.message"></p>
-        <Button :if="sidebarOrderStatus.ready" class="dashboard-sidebar-order-mode" variant="ghost" size="xs" @click="sidebarReordering.set(!sidebarReordering())">
-          <span :text="sidebarReordering() ? 'Done reordering' : 'Reorder sidebar'">Reorder sidebar</span>
+      <div class="dashboard-sidebar-footer">
+        @if(settingsAvailable)
+        <Button variant="ghost" size="sm" iconOnly ariaLabel="Settings" title="Settings (⌘,)" @click="openSettings()">
+          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-settings-01"></span>
         </Button>
-        <Button :if="!sidebarOrderStatus.ready" variant="ghost" size="xs" @click="sidebarOrder.load()">Retry loading order</Button>
-        <Button :if="sidebarOrderStatus.ready" variant="ghost" size="xs" :disabled="sidebarOrderStatus.saving" @click="sidebarOrder.reset()">Reset order</Button>
+        @endif
+        @if(sidebarSortable)
+        <div :if="auth.canOrderSidebar()" class="text-neutral-600 text-xs dark:text-neutral-300" data-sidebar-order-controls data-dashboard-muted :data-sidebar-order-editing="sidebarReordering() ? 'true' : 'false'">
+          <p role="status" aria-live="polite" :title="sidebarOrderStatus.message" :text="sidebarOrderStatus.message"></p>
+          <Button :if="sidebarOrderStatus.ready" variant="ghost" size="sm" iconOnly title="Reset order" :disabled="sidebarOrderStatus.saving" @click="sidebarOrder.reset()">
+            <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-turn-backward"></span>
+            <span class="sr-only">Reset order</span>
+          </Button>
+          <Button :if="sidebarOrderStatus.ready" class="dashboard-sidebar-order-mode" variant="ghost" size="sm" :title="sidebarReordering() ? 'Done reordering' : 'Reorder sidebar'" @click="sidebarReordering.set(!sidebarReordering())">
+            <span aria-hidden="true" :class="sidebarReordering() ? 'h-4 w-4 i-hugeicons-tick-02' : 'h-4 w-4 i-hugeicons-sorting-05'"></span>
+            <span class="sr-only" :text="sidebarReordering() ? 'Done reordering' : 'Reorder sidebar'">Reorder sidebar</span>
+          </Button>
+          <Button :if="!sidebarOrderStatus.ready" variant="ghost" size="xs" @click="sidebarOrder.load()">Retry loading order</Button>
+        </div>
+        @endif
       </div>
-      @endif
     </template>
   </Sidebar>
 </div>
