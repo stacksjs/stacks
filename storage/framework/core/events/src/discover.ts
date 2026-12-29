@@ -51,6 +51,7 @@ import process from 'node:process'
 import type { EventName, StacksEvents } from './index'
 import { listen, off } from './index'
 import { resolveModulePath } from '@stacksjs/path/module-resolution'
+import { packagedDefaultsRoot } from '@stacksjs/path/project'
 
 /**
  * What a listener may subscribe to: an event that exists, or a glob the
@@ -1023,19 +1024,15 @@ export function resetNameRegistries(): void {
  * installed app has them inside the published `@stacksjs/defaults` package, so
  * both are tried and whichever exists is read.
  */
-function listenerRoots(base: string): string[] {
+export function listenerRoots(base: string): string[] {
   const roots = [
     join(base, 'app'),
     join(base, 'storage', 'framework', 'defaults', 'app'),
   ]
 
-  try {
-    const pkgJson = Bun.resolveSync('@stacksjs/defaults/package.json', base)
-    roots.push(join(pkgJson.slice(0, pkgJson.lastIndexOf('/')), 'app'))
-  }
-  catch {
-    // No published defaults package; a vendored checkout has them on disk.
-  }
+  const packaged = packagedDefaultsRoot(base)
+  if (packaged)
+    roots.push(join(packaged, 'app'))
 
   return roots.filter(root => existsSync(root))
 }

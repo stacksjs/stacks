@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { clearShownFormFlash, enterRequestScope, feature, installRequestScope } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
-import { siteConfigPath } from '@stacksjs/path'
+import { packagedDefaultsRoot, siteConfigPath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
 import type { ServerRenderOptions } from '@stacksjs/types'
 import { resolveStxSource } from '@stacksjs/actions'
@@ -168,19 +168,14 @@ export async function loadStxPartialsDir(cwd: string = process.cwd()): Promise<s
  * CSRF cookies on exactly the deploy shape that can't be debugged by reading
  * the repo.
  */
-function resolveCsrfMiddlewarePath(): string {
+export function resolveCsrfMiddlewarePath(): string {
   const rel = 'app/Middleware/Csrf.ts'
   const vendored = join(process.cwd(), 'storage/framework/defaults', rel)
   if (existsSync(vendored))
     return vendored
 
-  try {
-    const pkgJson = Bun.resolveSync('@stacksjs/defaults/package.json', process.cwd())
-    return `${pkgJson.slice(0, pkgJson.lastIndexOf('/'))}/${rel}`
-  }
-  catch {
-    return vendored
-  }
+  const packaged = packagedDefaultsRoot()
+  return packaged ? join(packaged, rel) : vendored
 }
 
 /**
