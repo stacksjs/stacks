@@ -961,8 +961,10 @@ types modules: socials, stack-extensions, stacks, storage, table-names, tables, 
 ## @stacksjs/ui
 
 ui skill: `stacks-ui`
-ui exports: CssEngine, buildPageSequence, paginatorVariant, renderFontFaceCss, renderFontHead, renderFontPreloads, ui, urlForPage
-ui modules: fonts, pagination
+ui exports: CssEngine, buildPageSequence, generateReactComponent, generateReactDeclarations, generateReactPackage, generateSvelteComponent
+ui exports: generateSvelteDeclarations, generateSveltePackage, paginatorVariant, parseCustomElementsManifest, renderFontFaceCss, renderFontHead
+ui exports: renderFontPreloads, ui, urlForPage, writeFrameworkAdapterPackage
+ui modules: fonts, frameworks, pagination
 
 ## @stacksjs/utils
 

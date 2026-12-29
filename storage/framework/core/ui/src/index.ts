@@ -23,3 +23,31 @@ export {
   urlForPage,
 } from './pagination'
 export type { PaginatorView } from './pagination'
+
+// Zero-config React (#1251) and Svelte (#1277) component adapter generators
+// built directly from Stacks Custom Elements Manifests (`custom-elements.json`).
+export {
+  generateReactComponent,
+  generateReactDeclarations,
+  generateReactPackage,
+  generateSvelteComponent,
+  generateSvelteDeclarations,
+  generateSveltePackage,
+  parseCustomElementsManifest,
+  writeFrameworkAdapterPackage,
+} from './frameworks'
+export type {
+  CemDeclaration,
+  CemEvent,
+  CemMember,
+  CemModule,
+  CemSlot,
+  CemType,
+  CustomElementsManifest,
+  FrameworkAdapterOptions,
+  GeneratedAdapterPackage,
+  UiComponentDescriptor,
+  UiComponentEvent,
+  UiComponentProp,
+  WrittenAdapterReport,
+} from './frameworks'
