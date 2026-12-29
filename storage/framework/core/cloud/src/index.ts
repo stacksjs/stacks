@@ -13,6 +13,7 @@ export * from './compliance'
 export * from './helpers'
 export * from './cdn-purge'
 export * from './drivers/aws-shield'
+export * from './drivers/forge'
 export type * from './types'
 
 /**

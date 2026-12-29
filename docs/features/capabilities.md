@@ -187,6 +187,7 @@ is a driver you cannot select.
 | `ts-cloud-hetzner` | **experimental** | hetzner-vm-systemd-rpx | - | `deploy-ssh-target.test.ts` |
 | `ts-cloud-ssh` | **experimental** | ssh-box-systemd-rpx | - | `deploy-ssh-target.test.ts` |
 | `aws-shield-advanced` | **experimental** | managed-service | - | `aws-shield.test.ts` |
+| `forge` | **experimental** | managed-service | - | `forge.test.ts` |
 
 **Limitations**
 
@@ -196,6 +197,8 @@ is a driver you cannot select.
 - **`ts-cloud-ssh`** - No live hardware evidence is retained in CI.
 - **`aws-shield-advanced`** - AWS Shield Standard is free and automatic on CloudFront, Route 53, ALB, and Elastic IPs without this driver.
 - **`aws-shield-advanced`** - No live AWS Shield Advanced subscription ($3,000/month) is exercised in CI; verified via signed JSON-RPC contract tests.
+- **`forge`** - Forge owns server provisioning and PHP-oriented deploy scripts; use toSshDeployTarget() with ts-cloud-ssh for declarative Stacks deploys.
+- **`forge`** - No live Laravel Forge account is exercised in CI; verified via REST v1 contract tests.
 
 <!-- capability-matrix:end -->
 

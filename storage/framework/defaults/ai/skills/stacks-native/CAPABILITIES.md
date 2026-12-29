@@ -890,6 +890,25 @@ Retained evidence:
 
 - [storage/framework/core/cloud/tests/aws-shield.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cloud/tests/aws-shield.test.ts)
 
+## deploy: forge
+
+Status: **experimental**. Topology: managed-service.
+
+Implementation: [storage/framework/core/cloud/src/drivers/forge.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cloud/src/drivers/forge.ts).
+
+Prerequisites:
+
+- Laravel Forge account and FORGE_API_TOKEN
+
+Limitations:
+
+- Forge owns server provisioning and PHP-oriented deploy scripts; use toSshDeployTarget() with ts-cloud-ssh for declarative Stacks deploys.
+- No live Laravel Forge account is exercised in CI; verified via REST v1 contract tests.
+
+Retained evidence:
+
+- [storage/framework/core/cloud/tests/forge.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cloud/tests/forge.test.ts)
+
 ## Optional application bundles
 
 Installable bundle names: `dashboard`, `commerce`, `cms`, `forms`, `marketing`, `monitoring`, `realtime`, `queue`.
