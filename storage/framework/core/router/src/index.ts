@@ -196,7 +196,7 @@ export { applyCachePolicy, cacheControlValue, cachePolicyOf, canonicalQueryRedir
 export type { CachePolicy, CacheQueryOptions } from './cache-control'
 export type { ValidationResponder } from './stacks-router'
 export type { RouteAdmission, WithheldRoute } from './stacks-router'
-export type { ChainableRoute, RedirectRoute, RedirectStatus, RouteMonitorOption, RouterAction, ScopedStacksRouter, StacksHandler, StacksInlineRequest, StacksMiddlewareFn, StacksRouterInstance, TypedInlineRouteHandler } from './stacks-router'
+export type { ChainableRoute, RedirectRoute, RedirectStatus, RouteMonitorOption, RouterAction, RouterActionRequest, ScopedStacksRouter, StacksHandler, StacksInlineRequest, StacksMiddlewareFn, StacksRouterInstance, TypedInlineRouteHandler } from './stacks-router'
 
 /*
  * Typed routes, bound to this application's router.

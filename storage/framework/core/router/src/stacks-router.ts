@@ -50,9 +50,9 @@ import { appPath, packagedDefaultsRoot, projectPath, storagePath } from '@stacks
 import type { UploadedFile } from '@stacksjs/storage/uploaded-file'
 import type { RequestInstance } from '@stacksjs/types'
 import type { MiddlewareHandler } from './middleware-runtime'
-import type { RouterAction, StreamOptions } from './action-runtime'
+import type { RouterAction, RouterActionRequest, StreamOptions } from './action-runtime'
 
-export type { RouterAction, StreamOptions }
+export type { RouterAction, RouterActionRequest, StreamOptions }
 
 const FLASH_OLD_INPUT_COOKIE = '_stacks_old_input'
 const TRACING_CONFIGURED_KEY = Symbol.for('stacks.logging.tracingConfigured')

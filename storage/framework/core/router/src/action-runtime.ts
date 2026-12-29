@@ -28,24 +28,41 @@ import type {
 export type RouteHandlerFn = (_req: EnhancedRequest) => Response | Promise<Response>
 export type ValidationResponder = (errors: Record<string, string[]>, request: StacksRequest) => Response
 
-export type ActionNoticeCallback = {
-  bivarianceHack(result: unknown, req: StacksRequest): string | null | undefined
+/**
+ * Minimal structural HTTP request shape shared by every request type in Stacks
+ * (`StacksRequest`, `EnhancedRequest`, `RequestInstance<...>`, `InferRequest<...>`,
+ * and Web `Request`).
+ *
+ * Used as the bivariant parameter bound on {@link RouterAction} so typed
+ * `new Action({...})` instances (whose callbacks take `InferRequest<...>`) and
+ * plain `StacksRequest` / `EnhancedRequest` action objects all satisfy
+ * `RouterAction` without `any`, while non-HTTP handlers (such as event-only
+ * actions or arbitrary functions) remain rejected.
+ */
+export interface RouterActionRequest {
+  readonly url: string
+  readonly method: string
+  readonly headers: Headers
+}
+
+export type ActionNoticeCallback<TReq extends RouterActionRequest = RouterActionRequest> = {
+  bivarianceHack(result: unknown, req: TReq): string | null | undefined
 }['bivarianceHack']
 
-export interface RouterAction {
-  handle(req: StacksRequest): unknown
+export interface RouterAction<TReq extends RouterActionRequest = RouterActionRequest> {
+  handle(req: TReq): unknown
   validations?: ActionValidations
-  authorize?(req: StacksRequest): unknown
-  before?(req: StacksRequest): unknown
+  authorize?(req: TReq): unknown
+  before?(req: TReq): unknown
   skipCsrf?: boolean
   csrf?: boolean
   apiResponse?: boolean
   /** How this action answers a failed `validations` block (stacksjs/stacks#3588). */
-  validationResponse?(errors: Record<string, string[]>, request: StacksRequest): Response
+  validationResponse?(errors: Record<string, string[]>, request: TReq): Response
   /** What to tell a person whose browser form this action carried out (stacksjs/stacks#3312). */
-  notice?: string | ActionNoticeCallback
+  notice?: string | ActionNoticeCallback<TReq>
   /** Where a browser form this action carried out goes next (stacksjs/stacks#3312). */
-  next?: string | ActionNoticeCallback
+  next?: string | ActionNoticeCallback<TReq>
   model?: unknown
   modelDefinition?: unknown
   name?: string
