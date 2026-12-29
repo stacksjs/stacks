@@ -11,6 +11,15 @@
  */
 
 export type InboundSmsKind = 'stop' | 'start' | 'help' | 'message'
+export type SmsKeywordAction = Exclude<InboundSmsKind, 'message'>
+export type SmsKeywordLocale = 'en' | 'de'
+
+export interface InboundSmsReplyOptions {
+  appName?: string
+  helpContact?: string
+  // eslint-disable-next-line ts/no-empty-object-type
+  locale?: SmsKeywordLocale | (string & {})
+}
 
 export interface SmsKeywordSet {
   stop: readonly string[]
@@ -49,7 +58,11 @@ export function firstSmsWord(body: string): string {
 }
 
 /** Which keyword a message is: its first word, in any case, in any language. */
-export function matchSmsKeyword(body: string, locales: readonly string[] = Object.keys(SMS_KEYWORDS)): SmsKeywordMatch {
+export function matchSmsKeyword(
+  body: string,
+  // eslint-disable-next-line ts/no-empty-object-type
+  locales: readonly (SmsKeywordLocale | (string & {}))[] = Object.keys(SMS_KEYWORDS),
+): SmsKeywordMatch {
   const word = firstSmsWord(body)
   if (!word)
     return { kind: 'message' }
@@ -76,7 +89,10 @@ const REPLIES: Readonly<Record<string, Record<Exclude<InboundSmsKind, 'message'>
 }
 
 /** The compliance reply to a keyword in `locale` (English when there is none), or undefined for an ordinary message. */
-export function inboundSmsReply(kind: InboundSmsKind, options: { appName?: string, helpContact?: string, locale?: string } = {}): string | undefined {
+export function inboundSmsReply(kind: 'message', options?: InboundSmsReplyOptions): undefined
+export function inboundSmsReply(kind: SmsKeywordAction, options?: InboundSmsReplyOptions): string
+export function inboundSmsReply(kind: InboundSmsKind, options?: InboundSmsReplyOptions): string | undefined
+export function inboundSmsReply(kind: InboundSmsKind, options: InboundSmsReplyOptions = {}): string | undefined {
   if (kind === 'message')
     return undefined
   const base = String(options.locale || '').toLowerCase().split(/[-_]/)[0] ?? ''

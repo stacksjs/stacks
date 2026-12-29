@@ -1,6 +1,17 @@
 import type { SmsInboundIntent, SmsInboundMessage, SmsSegmentEstimate } from '@stacksjs/types'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { firstSmsWord, SMS_KEYWORDS } from './keywords'
+import type { SmsTimezone } from './sms'
+
+export interface SmsIntentOptions {
+  optOut?: readonly string[]
+  optIn?: readonly string[]
+  help?: readonly string[]
+}
+
+export type SmsIntentClassification =
+  | { intent: Exclude<SmsInboundIntent, 'message'>, keyword: string }
+  | { intent: 'message', keyword?: undefined }
 
 // Every language's keywords, the same lists the persistent handlers use.
 const allKeywords = (kind: 'stop' | 'start' | 'help'): string[] => Object.values(SMS_KEYWORDS).flatMap(set => set[kind].map(word => word.toUpperCase()))
@@ -13,11 +24,11 @@ const GSM_7_EXTENDED = new Set('^{}\\[~]|€')
 
 export function classifySmsIntent(
   body: string,
-  options: { optOut?: string[], optIn?: string[], help?: string[] } = {},
-): { intent: SmsInboundIntent, keyword?: string } {
+  options: SmsIntentOptions = {},
+): SmsIntentClassification {
   const keyword = firstSmsWord(body).toUpperCase()
   if (!keyword) return { intent: 'message' }
-  const includes = (values: string[] | undefined, defaults: string[]): boolean =>
+  const includes = (values: readonly string[] | undefined, defaults: readonly string[]): boolean =>
     (values ?? defaults).some(value => value.trim().toUpperCase() === keyword)
 
   if (includes(options.optOut, DEFAULT_OPT_OUT)) return { intent: 'opt-out', keyword }
@@ -26,6 +37,9 @@ export function classifySmsIntent(
   return { intent: 'message' }
 }
 
+export function smsComplianceReply(intent: 'message', options?: { appName?: string, helpContact?: string }): null
+export function smsComplianceReply(intent: Exclude<SmsInboundIntent, 'message'>, options?: { appName?: string, helpContact?: string }): string
+export function smsComplianceReply(intent: SmsInboundIntent, options?: { appName?: string, helpContact?: string }): string | null
 export function smsComplianceReply(
   intent: SmsInboundIntent,
   options: { appName?: string, helpContact?: string } = {},
@@ -38,8 +52,8 @@ export function smsComplianceReply(
 }
 
 export function parseTwilioInbound(
-  fields: Record<string, string | undefined>,
-  options: { optOut?: string[], optIn?: string[], help?: string[] } = {},
+  fields: Readonly<Record<string, string | undefined>>,
+  options: SmsIntentOptions = {},
 ): SmsInboundMessage {
   const body = fields.Body ?? ''
   return {
@@ -53,7 +67,7 @@ export function parseTwilioInbound(
 
 export function verifyTwilioWebhook(
   url: string,
-  fields: Record<string, string | undefined>,
+  fields: Readonly<Record<string, string | undefined>>,
   signature: string,
   authToken: string,
 ): boolean {
@@ -96,7 +110,7 @@ export function estimateSmsSegments(body: string): SmsSegmentEstimate {
 
 export function isWithinSmsQuietHours(
   at: Date,
-  options: { startHour: number, endHour: number, timezone?: string },
+  options: { startHour: number, endHour: number, timezone?: SmsTimezone },
 ): boolean {
   const hour = Number(new Intl.DateTimeFormat('en-US', {
     hour: 'numeric',

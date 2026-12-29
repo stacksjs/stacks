@@ -63,7 +63,9 @@ export interface SmsSendComplianceOptions {
   isOptedOut?: (phone: string) => Promise<boolean> | boolean
 }
 
-export type SmsSendInput = SmsMessage & {
+export type SmsSendInput = Omit<SmsMessage, 'to' | 'mediaUrls'> & {
+  to: string | readonly string[]
+  mediaUrls?: readonly string[]
   bypassCompliance?: boolean
 }
 
@@ -211,12 +213,17 @@ async function checkPhoneOptedOut(
 
 // Capture the destination before awaiting configuration or opt-out checks.
 // The provider must receive the very same numbers we checked.
-function snapshotMessage(message: SmsSendInput): SmsSendInput {
-  return { ...message, to: Array.isArray(message.to) ? [...message.to] : message.to }
+function snapshotMessage(message: SmsSendInput): SmsMessage & { bypassCompliance?: boolean } {
+  const { to, mediaUrls, ...rest } = message
+  return {
+    ...rest,
+    to: typeof to === 'string' ? to : [...to],
+    ...(mediaUrls ? { mediaUrls: [...mediaUrls] } : {}),
+  }
 }
 
 async function evaluateCompliance(
-  message: SmsSendInput,
+  message: SmsMessage & { bypassCompliance?: boolean },
   options: SmsSendComplianceOptions,
   provider: SmsProvider,
 ): Promise<{ allowed: true, message: SmsMessage } | { allowed: false, result: SmsComplianceSendResult }> {
@@ -528,10 +535,10 @@ export function sms(): SmsBuilder {
  * Send an SMS using a template
  */
 export async function sendTemplate(
-  to: string | string[],
+  to: string | readonly string[],
   templateName: string,
-  variables: Record<string, string> = {},
-): Promise<SmsSendResult> {
+  variables: Readonly<Record<string, string>> = {},
+): Promise<SmsComplianceSendResult> {
   await ensureConfig()
 
   const template = smsConfig.templates?.find(t => t.name === templateName)
@@ -539,7 +546,7 @@ export async function sendTemplate(
   if (!template) {
     return {
       success: false,
-      to: Array.isArray(to) ? to[0] ?? '' : to,
+      to: typeof to === 'string' ? to : (to[0] ?? ''),
       error: `Template not found: ${templateName}`,
       provider: smsConfig.provider || 'twilio',
     }
@@ -561,11 +568,11 @@ export async function sendTemplate(
 /**
  * Format a phone number to E.164 format
  */
-export function formatE164(phoneNumber: string, defaultCountryCode?: string): string {
+export function formatE164(phoneNumber: string, defaultCountryCode?: string): `+${string}` {
   let cleaned = phoneNumber.replace(/[\s\-().]/g, '')
 
   if (cleaned.startsWith('+')) {
-    return cleaned
+    return cleaned as `+${string}`
   }
 
   const countryCode = String(defaultCountryCode || smsConfig.defaultCountryCode || '1').replace(/^\+/, '')
@@ -587,7 +594,7 @@ export function formatE164(phoneNumber: string, defaultCountryCode?: string): st
     cleaned = `+${countryCode}${local}`
   }
 
-  return cleaned
+  return cleaned as `+${string}`
 }
 
 /**
