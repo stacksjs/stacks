@@ -13,6 +13,10 @@ export interface CapturedMailSummary {
   hasHtml: boolean
   hasText: boolean
   size: number
+  isEncrypted?: boolean
+  encryptionAlgorithm?: string
+  recipientCount?: number
+  senderSigned?: boolean
 }
 
 export interface CapturedMailMessage extends CapturedMailSummary {

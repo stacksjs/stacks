@@ -1,6 +1,6 @@
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { log as logDriver } from '@stacksjs/email'
+import { log as logDriver, parseArmoredEncryptedEmail } from '@stacksjs/email'
 import { decodeHtmlEntities } from '@stacksjs/strings'
 
 const { LogEmailDriver } = logDriver
@@ -18,6 +18,36 @@ export interface CapturedMailSummary {
   hasHtml: boolean
   hasText: boolean
   size: number
+  isEncrypted?: boolean
+  encryptionAlgorithm?: string
+  recipientCount?: number
+  senderSigned?: boolean
+}
+
+function inspectEncryptedCapture(html: string, text: string): {
+  isEncrypted: boolean
+  encryptionAlgorithm?: string
+  recipientCount?: number
+  senderSigned?: boolean
+} {
+  for (const candidate of [text, html]) {
+    if (!candidate || !candidate.includes('BEGIN STACKS ENCRYPTED EMAIL'))
+      continue
+
+    try {
+      const envelope = parseArmoredEncryptedEmail(candidate)
+      return {
+        isEncrypted: true,
+        encryptionAlgorithm: envelope.cipher,
+        recipientCount: envelope.recipients.length,
+        senderSigned: Boolean(envelope.signature),
+      }
+    }
+    catch {
+      return { isEncrypted: true }
+    }
+  }
+  return { isEncrypted: false }
 }
 
 export interface CapturedMailMessage extends CapturedMailSummary {
@@ -57,6 +87,7 @@ function formatAddress(value: unknown): string {
     throw new TypeError('Captured email address objects must contain an address string.')
   if (name !== undefined && typeof name !== 'string')
     throw new TypeError('Captured email address names must be strings.')
+
   return name ? `${name} <${address}>` : address
 }
 
@@ -82,6 +113,7 @@ function validTimestamp(value: string, source: string): string {
   const time = new Date(value).getTime()
   if (!Number.isFinite(time))
     throw new TypeError(`${source} contains an invalid capture timestamp.`)
+
   return new Date(time).toISOString()
 }
 
@@ -90,6 +122,7 @@ const MAX_CAPTURED_FILE_BYTES = 2 * 1024 * 1024
 function reasonFor(error: unknown): string {
   if (error instanceof TypeError)
     return error.message
+
   const code = (error as NodeJS.ErrnoException)?.code
   return code ? `Could not read captured email (${code}).` : 'Could not read captured email.'
 }
@@ -107,23 +140,27 @@ async function diskMessage(name: string, directory: string): Promise<CapturedMai
   const filePath = join(directory, safeName)
   let body: string
   let metadata
+
   try {
     metadata = await lstat(filePath)
     if (metadata.isSymbolicLink() || !metadata.isFile())
       throw new TypeError(`Captured mail file ${safeName} must be a regular file.`)
     if (metadata.size > MAX_CAPTURED_FILE_BYTES)
       throw new TypeError(`Captured mail file ${safeName} exceeds the 2 MB preview limit.`)
+
     body = await readFile(filePath, 'utf8')
   }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT')
       return null
+
     throw error
   }
 
   const headerMatch = body.match(/^<!--([\s\S]*?)-->/)
   if (!headerMatch?.[1])
     throw new TypeError(`Captured mail file ${safeName} is missing its log-driver header.`)
+
   const header = headerMatch[1]
   const capturedAt = header.match(/Captured by @stacksjs\/email log driver at\s+(\S+)/i)?.[1]
   if (!capturedAt)
@@ -136,6 +173,11 @@ async function diskMessage(name: string, directory: string): Promise<CapturedMai
   if (!from || !to || !subject)
     throw new TypeError(`Captured mail file ${safeName} is missing required message headers.`)
 
+  const encryption = inspectEncryptedCapture(visible, '')
+  const preview = encryption.isEncrypted
+    ? `End-to-end encrypted message${encryption.recipientCount ? ` (${encryption.recipientCount} recipient${encryption.recipientCount === 1 ? '' : 's'})` : ''}`
+    : previewFor(visible)
+
   return {
     id: `disk:${safeName}`,
     source: 'disk',
@@ -144,11 +186,12 @@ async function diskMessage(name: string, directory: string): Promise<CapturedMai
     cc: headerValue(header, 'Cc'),
     bcc: headerValue(header, 'Bcc'),
     subject,
-    preview: previewFor(visible),
+    preview,
     sentAt: validTimestamp(capturedAt, safeName),
     hasHtml: /<[a-z][\w-]*(?=[\s/>])/i.test(visible),
     hasText: false,
     size: metadata.size,
+    ...(encryption.isEncrypted ? encryption : {}),
     html: visible,
     text: '',
   }
@@ -173,6 +216,11 @@ function memoryMessage(email: CapturedLogEmail, index: number): CapturedMailMess
     throw new TypeError('Captured in-memory email is missing its sender or recipient.')
 
   const sentAt = email.sentAt.toISOString()
+  const encryption = inspectEncryptedCapture(html, text)
+  const preview = encryption.isEncrypted
+    ? `End-to-end encrypted message${encryption.recipientCount ? ` (${encryption.recipientCount} recipient${encryption.recipientCount === 1 ? '' : 's'})` : ''}`
+    : (html ? previewFor(html) : textPreview(text))
+
   return {
     id: `mem:${email.sentAt.getTime()}:${index}`,
     source: 'memory',
@@ -181,11 +229,12 @@ function memoryMessage(email: CapturedLogEmail, index: number): CapturedMailMess
     cc: formatAddress(email.cc),
     bcc: formatAddress(email.bcc),
     subject: email.subject,
-    preview: html ? previewFor(html) : textPreview(text),
+    preview,
     sentAt,
     hasHtml: Boolean(html),
     hasText: Boolean(text),
     size: Buffer.byteLength(html, 'utf8') + Buffer.byteLength(text, 'utf8'),
+    ...(encryption.isEncrypted ? encryption : {}),
     html,
     text,
   }
@@ -231,6 +280,7 @@ function withText(disk: CapturedMailMessage, memory: CapturedMailMessage): Captu
  */
 export async function listCapturedMail(directory = capturedMailDirectory()): Promise<CapturedMailListing> {
   let names: string[]
+
   try {
     names = await readdir(directory)
   }
@@ -249,6 +299,7 @@ export async function listCapturedMail(directory = capturedMailDirectory()): Pro
 
   const disk: Array<CapturedMailMessage | null> = []
   const BATCH_SIZE = 16
+
   for (let i = 0; i < htmlNames.length; i += BATCH_SIZE) {
     const batch = await Promise.all(
       htmlNames.slice(i, i + BATCH_SIZE).map(async (name) => {
@@ -274,6 +325,7 @@ export async function listCapturedMail(directory = capturedMailDirectory()): Pro
     copies.push(index)
     diskCopies.set(key, copies)
   })
+
   for (const message of memoryMessages(problems)) {
     const index = diskCopies.get(dedupeKey(message))?.pop()
     if (index === undefined)
@@ -283,6 +335,7 @@ export async function listCapturedMail(directory = capturedMailDirectory()): Pro
   }
 
   const messages: CapturedMailSummary[] = []
+
   for (const message of merged) {
     messages.push({
       id: message.id,
@@ -297,6 +350,14 @@ export async function listCapturedMail(directory = capturedMailDirectory()): Pro
       hasHtml: message.hasHtml,
       hasText: message.hasText,
       size: message.size,
+      ...(message.isEncrypted
+        ? {
+            isEncrypted: true,
+            ...(message.encryptionAlgorithm ? { encryptionAlgorithm: message.encryptionAlgorithm } : {}),
+            ...(message.recipientCount !== undefined ? { recipientCount: message.recipientCount } : {}),
+            ...(message.senderSigned !== undefined ? { senderSigned: message.senderSigned } : {}),
+          }
+        : {}),
     })
   }
 
@@ -315,6 +376,7 @@ export async function showCapturedMail(id: string, directory = capturedMailDirec
     const disk = await diskMessage(id.slice(5), directory)
     if (!disk)
       return null
+
     // The bounded log buffer can rotate between listing and opening a message.
     const key = dedupeKey(disk)
     const memory = memoryMessages().find(message => message.hasText && dedupeKey(message) === key)
@@ -322,12 +384,14 @@ export async function showCapturedMail(id: string, directory = capturedMailDirec
   }
 
   const memoryMatch = id.match(/^mem:(\d+):(\d+)$/)
+
   if (memoryMatch) {
     const timestamp = Number(memoryMatch[1])
     const index = Number(memoryMatch[2])
     const raw = LogEmailDriver.captured()[index]
     if (!raw)
       return null
+
     const message = memoryMessage(raw, index)
     return message.id === `mem:${timestamp}:${index}` ? message : null
   }
