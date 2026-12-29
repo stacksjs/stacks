@@ -364,7 +364,7 @@ export abstract class AbstractProvider implements ProviderInterface {
   /**
    * Set the custom parameters of the request.
    */
-  public with(parameters: Record<string, string | number | boolean>): this {
+  public with(parameters: Readonly<Record<string, string | number | boolean>>): this {
     const normalized: Record<string, string> = {}
     for (const [key, value] of Object.entries(parameters))
       normalized[key] = String(value)

@@ -73,9 +73,9 @@ export interface VerifyIdTokenOptions {
    * Google needs: it issues both `accounts.google.com` and
    * `https://accounts.google.com` and treats them as the same issuer.
    */
-  issuer: string | string[]
+  issuer: string | readonly string[]
   /** The client id(s) the token must be addressed to. */
-  audience: string | string[]
+  audience: string | readonly string[]
   /** When supplied, the token's `nonce` must match it exactly. */
   nonce?: string
   /** Allowed signing algorithms. Defaults to `['RS256', 'RS384', 'RS512', 'ES256']`. */

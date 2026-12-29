@@ -27,12 +27,12 @@ export interface SocialHandoffOptions {
    * token pack in its fragment. An absolute URL is therefore rejected unless
    * its host is named here.
    */
-  allowedHosts?: string[]
+  allowedHosts?: readonly string[]
   /**
    * Custom URI schemes a native app may receive a handoff redirect on
    * (for example `['myapp']` for `myapp://auth/callback`).
    */
-  allowedSchemes?: string[]
+  allowedSchemes?: readonly string[]
 }
 
 const BLOCKED_HANDOFF_SCHEMES = new Set(['http', 'https', 'javascript', 'data', 'vbscript', 'file', 'blob', 'about'])
@@ -46,8 +46,8 @@ const BLOCKED_HANDOFF_SCHEMES = new Set(['http', 'https', 'javascript', 'data', 
  */
 export function isSafeHandoffTarget(
   redirectTo: string,
-  allowedHosts: string[] = [],
-  allowedSchemes: string[] = [],
+  allowedHosts: readonly string[] = [],
+  allowedSchemes: readonly string[] = [],
 ): boolean {
   if (!redirectTo)
     return false

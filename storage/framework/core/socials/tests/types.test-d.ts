@@ -1,13 +1,25 @@
 import type {
+  BlueskyPublishingDriver,
+  LinkedInPublishingDriver,
   PostExternalEmbed,
   PostMediaItem,
   PostReplyRef,
   PublishPostInput,
+  SocialHandoffOptions,
   SocialMediaMimeType,
   SocialProviderName,
   SocialUser,
+  TwitterPublishingDriver,
+  VerifyIdTokenOptions,
 } from '../src/index'
-import { isSocialProviderConfigured, isVerifiedSocialEmail, socialProvider } from '../src/index'
+import {
+  driverOptions,
+  isSafeHandoffTarget,
+  isSocialProviderConfigured,
+  isVerifiedSocialEmail,
+  publishingDriver,
+  socialProvider,
+} from '../src/index'
 
 type Expect<T extends true> = T
 type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends (<T>() => T extends Y ? 1 : 2) ? true : false
@@ -27,6 +39,25 @@ if (isSocialProviderConfigured(rawProvider)) {
   const _ok: _Narrowed = true
   void _ok
 }
+
+// publishingDriver narrows return type to the concrete platform driver
+const _bsky = () => publishingDriver('bluesky')
+const _li = () => publishingDriver('linkedin')
+const _tw = () => publishingDriver('twitter')
+type _BskyDriver = Expect<Equal<ReturnType<typeof _bsky>, BlueskyPublishingDriver>>
+type _LiDriver = Expect<Equal<ReturnType<typeof _li>, LinkedInPublishingDriver>>
+type _TwDriver = Expect<Equal<ReturnType<typeof _tw>, TwitterPublishingDriver>>
+
+// Readonly tuples/records in handoff, id-token, and driverOptions
+const _handoffOpts: SocialHandoffOptions = { allowedHosts: ['app.example.com'] as const, allowedSchemes: ['myapp'] as const }
+const _safeHandoff: boolean = isSafeHandoffTarget('/home', ['app.example.com'] as const, ['myapp'] as const)
+const _idOpts: VerifyIdTokenOptions = {
+  jwksUrl: 'https://accounts.google.com/.well-known/jwks.json',
+  issuer: ['accounts.google.com', 'https://accounts.google.com'] as const,
+  audience: ['client-1'] as const,
+}
+const _drvOpts = driverOptions('bluesky', { service: 'https://pds.example.com' } as const)
+void [_bsky, _li, _tw, _handoffOpts, _safeHandoff, _idOpts, _drvOpts]
 
 // socialProvider provides literal autocomplete while accepting unknown inputs
 const _p1 = () => socialProvider('github')
@@ -50,4 +81,5 @@ const _post: PublishPostInput = {
 }
 void _post
 
-export type { PostExternalEmbed, PostMediaItem, PostReplyRef }
+type _All = [_BskyDriver, _LiDriver, _TwDriver]
+export type { _All, PostExternalEmbed, PostMediaItem, PostReplyRef }

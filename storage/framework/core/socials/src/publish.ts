@@ -67,7 +67,7 @@ export interface SocialDriverOptions {
  */
 export function driverOptions(
   platform: SocialCredentialPlatform,
-  credentials: Record<string, string | undefined>,
+  credentials: Readonly<Record<string, string | undefined>>,
 ): SocialDriverOptions {
   if (platform === 'bluesky')
     return credentials.service ? { service: credentials.service } : {}
@@ -87,6 +87,20 @@ export function blueskyTargetOptions(options: SocialDriverOptions, session: { se
 }
 
 /** The driver for a platform. */
+// eslint-disable-next-line pickier/no-unused-vars
+export function publishingDriver(platform: 'bluesky', options?: SocialDriverOptions): BlueskyPublishingDriver
+// eslint-disable-next-line pickier/no-unused-vars
+export function publishingDriver(platform: 'linkedin', options?: SocialDriverOptions): LinkedInPublishingDriver
+// eslint-disable-next-line pickier/no-unused-vars
+export function publishingDriver(platform: 'twitter', options?: SocialDriverOptions): TwitterPublishingDriver
+// eslint-disable-next-line pickier/no-unused-vars
+export function publishingDriver(platform: 'mastodon', options?: SocialDriverOptions): MastodonPublishingDriver
+// eslint-disable-next-line pickier/no-unused-vars
+export function publishingDriver(platform: 'instagram', options?: SocialDriverOptions): InstagramPublishingDriver
+// eslint-disable-next-line pickier/no-unused-vars
+export function publishingDriver(platform: 'threads', options?: SocialDriverOptions): ThreadsPublishingDriver
+// eslint-disable-next-line pickier/no-unused-vars
+export function publishingDriver(platform: SocialCredentialPlatform, options?: SocialDriverOptions): SocialPublishingDriver
 export function publishingDriver(
   platform: SocialCredentialPlatform,
   options: SocialDriverOptions = {},

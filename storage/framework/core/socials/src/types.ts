@@ -70,7 +70,7 @@ export interface ProviderInterface {
    */
   withState: (state: string) => this
   /** Extra authorization-URL parameters (Apple's `nonce`, Google's `prompt`, ...). */
-  with: (parameters: Record<string, string | number | boolean>) => this
+  with: (parameters: Readonly<Record<string, string | number | boolean>>) => this
   /** Override the configured callback URL for this flow (http/https only). */
   setRedirectUrl: (url: string) => this
   /** The PKCE verifier to persist with the flow, or null when PKCE is off. */
