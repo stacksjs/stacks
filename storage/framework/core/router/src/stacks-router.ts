@@ -1069,6 +1069,45 @@ type ResourceBaseCheck<TBase extends string, TActive extends ResourceAction>
     ? unknown
     : { 'these actions do not exist': MissingResourceActions<TBase, TActive> }
 
+interface SingletonKindOf {
+  show: 'Show'
+  edit: 'Edit'
+  update: 'Update'
+  create: 'Create'
+  store: 'Store'
+  destroy: 'Destroy'
+}
+
+type SingletonBaseActions<
+  TIsApi extends boolean,
+  TCreatable extends boolean,
+  TDestroyable extends boolean,
+> =
+  | 'show'
+  | 'update'
+  | (TIsApi extends true ? never : 'edit')
+  | (TCreatable extends true ? (TIsApi extends true ? 'store' : 'create' | 'store') : never)
+  | (TDestroyable extends true ? 'destroy' : never)
+
+type ActiveSingletonActions<
+  TBaseActions extends SingletonAction,
+  TOnly extends SingletonAction,
+  TExcept extends SingletonAction,
+> = [TOnly] extends [never]
+  ? Exclude<TBaseActions, TExcept>
+  : Extract<TBaseActions, TOnly>
+
+type RequiredSingletonActions<TBase extends string, TActive extends SingletonAction>
+  = `${WithActionsPrefix<StripActionSuffix<TBase>>}${SingletonKindOf[TActive]}Action`
+
+type MissingSingletonActions<TBase extends string, TActive extends SingletonAction>
+  = Exclude<RequiredSingletonActions<TBase, TActive>, ActionPath>
+
+type SingletonBaseCheck<TBase extends string, TActive extends SingletonAction>
+  = [MissingSingletonActions<TBase, TActive>] extends [never]
+    ? unknown
+    : { 'these actions do not exist': MissingSingletonActions<TBase, TActive> }
+
 type RouteParamName<TPath extends string> =
   [keyof ExtractRouteParams<StripParamColumns<TPath>> & string] extends [never]
     ? string
@@ -7289,11 +7328,54 @@ export interface StacksRouterInstance {
     },
   ) => StacksRouterInstance
   /** Register multiple API resources from a `{ [name]: handler }` map. */
-  apiResources: (map: Record<string, string>, options?: ResourceRouteOptions) => StacksRouterInstance
+  apiResources: <
+    const TMap extends Record<string, string>,
+    TOnly extends ResourceAction = never,
+    TExcept extends ResourceAction = never,
+  >(
+    map: { [K in keyof TMap]: TMap[K] & ResourceBaseCheck<TMap[K], ActiveResourceActions<TOnly, TExcept>> },
+    options?: {
+      only?: readonly TOnly[]
+      except?: readonly TExcept[]
+      middleware?: MiddlewareReference | MiddlewareReference[]
+    },
+  ) => StacksRouterInstance
   /** Register singleton resource routes without `{id}` (show, edit, update, optional creatable/destroyable). */
-  singleton: (name: string, handler: string, options?: SingletonRouteOptions) => StacksRouterInstance
+  singleton: <
+    TBase extends string,
+    TCreatable extends boolean = false,
+    TDestroyable extends boolean = false,
+    TOnly extends SingletonAction = never,
+    TExcept extends SingletonAction = never,
+  >(
+    name: string,
+    handler: TBase & SingletonBaseCheck<TBase, ActiveSingletonActions<SingletonBaseActions<false, TCreatable, TDestroyable>, TOnly, TExcept>>,
+    options?: {
+      creatable?: TCreatable
+      destroyable?: TDestroyable
+      only?: readonly TOnly[]
+      except?: readonly TExcept[]
+      middleware?: MiddlewareReference | MiddlewareReference[]
+    },
+  ) => StacksRouterInstance
   /** Register API singleton resource routes without `{id}` or HTML form routes. */
-  apiSingleton: (name: string, handler: string, options?: SingletonRouteOptions) => StacksRouterInstance
+  apiSingleton: <
+    TBase extends string,
+    TCreatable extends boolean = false,
+    TDestroyable extends boolean = false,
+    TOnly extends SingletonAction = never,
+    TExcept extends SingletonAction = never,
+  >(
+    name: string,
+    handler: TBase & SingletonBaseCheck<TBase, ActiveSingletonActions<SingletonBaseActions<true, TCreatable, TDestroyable>, TOnly, TExcept>>,
+    options?: {
+      creatable?: TCreatable
+      destroyable?: TDestroyable
+      only?: readonly TOnly[]
+      except?: readonly TExcept[]
+      middleware?: MiddlewareReference | MiddlewareReference[]
+    },
+  ) => StacksRouterInstance
   match: {
     <TPath extends string>(methods: readonly ('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD')[], path: TPath, handler: TypedInlineRouteHandler<TPath>): ChainableRoute<TPath>
     <TPath extends string>(methods: readonly ('GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD')[], path: TPath, handler: StacksHandler): ChainableRoute<TPath>

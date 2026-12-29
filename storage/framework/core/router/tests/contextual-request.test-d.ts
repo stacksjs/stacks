@@ -257,3 +257,19 @@ route.post('/ctx/users/{user}/posts/{post:slug}/{tab?}', async (request) => {
     _subsetCheck,
   }
 })
+
+// ── apiResources(), singleton(), and apiSingleton() verify backing actions ──
+
+export function resourceAndSingletonChecks(): void {
+  route.apiResources({ posts: 'Cms/Post', comments: 'Cms/Comment' }, { only: ['index', 'show'] })
+  route.apiSingleton('post', 'Cms/Post')
+  route.apiSingleton('post', 'Cms/Post', { creatable: true, destroyable: true })
+  route.singleton('post', 'Cms/Post', { only: ['show', 'update'] })
+
+  // @ts-expect-error `Cms/NoSuchResource` has no Index/Show actions
+  route.apiResources({ ghost: 'Cms/NoSuchResource' }, { only: ['index', 'show'] })
+  // @ts-expect-error `Cms/NoSuchSingleton` has no Show/Update actions
+  route.apiSingleton('ghost', 'Cms/NoSuchSingleton')
+  // @ts-expect-error `Cms/Post` has no EditAction required by full web singleton
+  route.singleton('post', 'Cms/Post')
+}
