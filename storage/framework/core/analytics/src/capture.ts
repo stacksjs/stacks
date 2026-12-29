@@ -10,6 +10,7 @@
  * rotating visitor hash.
  */
 
+import type { HttpMethod } from '@stacksjs/types'
 import { createHmac } from 'node:crypto'
 import { db, sqlDateTime } from '@stacksjs/database/runtime'
 
@@ -82,7 +83,8 @@ export function dailyVisitorHash(
 }
 
 /** Should this request count as a pageview? Pure, testable. */
-export function isPageviewRequest(method: string, pathname: string, headers: Headers): boolean {
+// eslint-disable-next-line ts/no-empty-object-type
+export function isPageviewRequest(method: HttpMethod | (string & {}), pathname: string, headers: Headers): boolean {
   if (method !== 'GET')
     return false
   if (ASSET_EXT.test(pathname))
@@ -107,8 +109,13 @@ export function isPageviewRequest(method: string, pathname: string, headers: Hea
 export type AgentDevice = 'desktop' | 'mobile' | 'tablet'
 export type AgentBrowser = 'edge' | 'opera' | 'firefox' | 'chrome' | 'safari' | 'other'
 
+export interface AgentClassification {
+  device: AgentDevice
+  browser: AgentBrowser
+}
+
 /** Coarse classification - enough for the devices/browsers dashboards, nothing identifying. */
-export function classifyAgent(userAgent: string): { device: AgentDevice, browser: AgentBrowser } {
+export function classifyAgent(userAgent: string): AgentClassification {
   const agent = userAgent.toLowerCase()
 
   const device: AgentDevice = /ipad|tablet|android(?!.*mobi)/.test(agent)
@@ -133,6 +140,8 @@ export function classifyAgent(userAgent: string): { device: AgentDevice, browser
 }
 
 /** The referrer's host, or null for direct/self traffic. */
+export function referrerHost(referrer: null, ownHost: string): null
+export function referrerHost(referrer: string | null, ownHost: string): string | null
 export function referrerHost(referrer: string | null, ownHost: string): string | null {
   if (!referrer)
     return null
@@ -321,13 +330,46 @@ export async function recordPageview(req: Request, options: RecordPageviewOption
   }
 }
 
+export type AnalyticsEventCategory =
+  | 'web'
+  | 'custom'
+  | 'commerce'
+  | 'auth'
+  | 'billing'
+  | 'engagement'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+export type AnalyticsCurrencyCode =
+  | 'USD'
+  | 'EUR'
+  | 'GBP'
+  | 'JPY'
+  | 'CAD'
+  | 'AUD'
+  | 'CHF'
+  | 'CNY'
+  | 'INR'
+  | 'BRL'
+  | 'MXN'
+  | 'KRW'
+  | 'SEK'
+  | 'NOK'
+  | 'DKK'
+  | 'PLN'
+  | 'SGD'
+  | 'HKD'
+  | 'NZD'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 export interface TrackEventInput {
   /** Event name (e.g. `'signup'`, `'checkout_completed'`, `'download'`). */
   name: string
   /** Optional grouping category. Defaults to `'custom'`. */
-  category?: string
+  category?: AnalyticsEventCategory
   /** Arbitrary JSON-serializable event metadata. */
-  properties?: Record<string, unknown>
+  properties?: Readonly<Record<string, unknown>>
   /** Page or request URL; path and UTM parameters are extracted automatically. */
   url?: string
   /** Optional referrer URL or host. */
@@ -337,7 +379,7 @@ export interface TrackEventInput {
   /** Optional numeric value (only written when explicitly provided). */
   value?: number
   /** Optional 3-letter currency code (only written when explicitly provided). */
-  currency?: string
+  currency?: AnalyticsCurrencyCode
   /** Optional event timestamp (defaults to `new Date()`). */
   timestamp?: Date | string
 }

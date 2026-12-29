@@ -129,16 +129,18 @@ export function injectsAnalyticsHead(config: AnalyticsConfig | undefined, pathna
   return !except.some(pattern => matchesPathPattern(pattern, pathname))
 }
 
+export type AnalyticsHeadOutcome = 'injected' | 'duplicate' | 'no-head' | 'no-tags'
+
 export type AnalyticsHeadInsertion =
   | { outcome: 'injected', html: string }
-  | { outcome: 'duplicate' | 'no-head' | 'no-tags', html: string }
+  | { outcome: Exclude<AnalyticsHeadOutcome, 'injected'>, html: string }
 
 function escapeAttribute(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
 /** Whether the page already loads one of the tags' scripts (external or inline). */
-function alreadyCarries(html: string, tags: AnalyticsHeadTag[]): boolean {
+function alreadyCarries(html: string, tags: readonly AnalyticsHeadTag[]): boolean {
   return tags.some((tag) => {
     const [, attributes, content] = tag as unknown as [string, Record<string, string>, string | undefined]
     const src = attributes.src
@@ -259,7 +261,7 @@ function findHeadCloseIndex(html: string): number {
  * Put the tags before the document's `</head>`. Leaves the page as it is when
  * there are no tags, no `</head>`, or the page already loads the script.
  */
-export function insertAnalyticsHead(html: string, tags: AnalyticsHeadTag[]): AnalyticsHeadInsertion {
+export function insertAnalyticsHead(html: string, tags: readonly AnalyticsHeadTag[]): AnalyticsHeadInsertion {
   if (tags.length === 0)
     return { outcome: 'no-tags', html }
   if (alreadyCarries(html, tags))
@@ -267,7 +269,7 @@ export function insertAnalyticsHead(html: string, tags: AnalyticsHeadTag[]): Ana
   const close = findHeadCloseIndex(html)
   if (close < 0)
     return { outcome: 'no-head', html }
-  return { outcome: 'injected', html: `${html.slice(0, close)}${renderHeadTags(tags)}\n${html.slice(close)}` }
+  return { outcome: 'injected', html: `${html.slice(0, close)}${renderHeadTags([...tags])}\n${html.slice(close)}` }
 }
 
 type Encoding = 'gzip' | 'br' | 'deflate'

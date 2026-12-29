@@ -34,8 +34,12 @@ import type { AnalyticsConfig } from '@stacksjs/types'
 import { createHash } from 'node:crypto'
 import { getAnalyticsHead } from './registry'
 
+export type AnalyticsCspDirective = 'script-src' | 'connect-src'
+
 /** Sources by directive: `{ 'script-src': [...], 'connect-src': [...] }`. */
-export type AnalyticsCspSources = Record<string, string[]>
+export type AnalyticsCspSources = Partial<Record<AnalyticsCspDirective, string[]>>
+
+export type CspSha256Source = `'sha256-${string}'`
 
 /**
  * Where gtag.js reports, from Google's Content Security Policy guide for
@@ -61,7 +65,7 @@ function originOf(url: string | undefined): string | undefined {
 }
 
 /** The source that allows one inline script: the hash of its body, as CSP writes it. */
-export function inlineScriptCspSource(body: string): string {
+export function inlineScriptCspSource(body: string): CspSha256Source {
   return `'sha256-${createHash('sha256').update(body).digest('base64')}'`
 }
 

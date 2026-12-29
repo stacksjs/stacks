@@ -11,7 +11,10 @@ export {
 } from './capture'
 export type {
   AgentBrowser,
+  AgentClassification,
   AgentDevice,
+  AnalyticsCurrencyCode,
+  AnalyticsEventCategory,
   ClientIpResolutionOptions,
   RecordPageviewOptions,
   TrackEventInput,
@@ -20,7 +23,7 @@ export type {
   UtmParams,
 } from './capture'
 export { analyticsCspSources, inlineScriptCspSource } from './csp'
-export type { AnalyticsCspSources } from './csp'
+export type { AnalyticsCspDirective, AnalyticsCspSources, CspSha256Source } from './csp'
 export * from './drivers'
 export {
   DEFAULT_INJECT_HEAD_EXCEPT,
@@ -30,7 +33,7 @@ export {
   matchesPathPattern,
   resetAnalyticsHeadWarnings,
 } from './inject'
-export type { AnalyticsHeadInsertion, InjectAnalyticsHeadOptions } from './inject'
+export type { AnalyticsHeadInsertion, AnalyticsHeadOutcome, InjectAnalyticsHeadOptions } from './inject'
 export * from './registry'
 export { pruneAnalyticsEvents, rollupDailyAnalytics } from './retention'
 export type {
