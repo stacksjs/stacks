@@ -12,7 +12,7 @@ interface AvatarProps {
 const { src = '', alt = '', name = '', initials: suppliedInitials = '', size = 'md', rounded = 'full', status = '' } = defineProps<AvatarProps>()
 
 const sizeClasses = {
-  xs: 'h-5 w-5 text-[10px]',
+  xs: 'h-5 w-5 text-[11px]',
   sm: 'h-7 w-7 text-[11px]',
   md: 'h-8 w-8 text-[12px]',
   lg: 'h-10 w-10 text-[13px]',
@@ -58,7 +58,7 @@ export const bgColors = [
   'bg-red-500/15 text-red-600 dark:bg-red-400/20 dark:text-red-400',
   'bg-orange-500/15 text-orange-600 dark:bg-orange-400/20 dark:text-orange-400',
   'bg-yellow-500/15 text-yellow-600 dark:bg-yellow-400/20 dark:text-yellow-400',
-  'bg-green-500/15 text-green-600 dark:bg-green-400/20 dark:text-green-400',
+  'bg-green-500/15 text-green-700 dark:bg-green-400/20 dark:text-green-400',
   'bg-teal-500/15 text-teal-600 dark:bg-teal-400/20 dark:text-teal-400',
   'bg-cyan-500/15 text-cyan-600 dark:bg-cyan-400/20 dark:text-cyan-400',
   'bg-blue-500/15 text-blue-600 dark:bg-blue-400/20 dark:text-blue-400',

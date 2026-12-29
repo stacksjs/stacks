@@ -12,7 +12,7 @@ interface StatsCardProps {
 
 const iconBgClasses = {
   primary: 'bg-blue-500/15 text-blue-600 dark:bg-blue-400/20 dark:text-blue-400',
-  success: 'bg-green-500/15 text-green-600 dark:bg-green-400/20 dark:text-green-400',
+  success: 'bg-green-500/15 text-green-700 dark:bg-green-400/20 dark:text-green-400',
   warning: 'bg-orange-500/15 text-orange-600 dark:bg-orange-400/20 dark:text-orange-400',
   danger: 'bg-red-500/15 text-red-600 dark:bg-red-400/20 dark:text-red-400',
   info: 'bg-cyan-500/15 text-cyan-600 dark:bg-cyan-400/20 dark:text-cyan-400',
@@ -20,8 +20,8 @@ const iconBgClasses = {
 }
 
 const trendClasses = {
-  up: 'text-green-500 dark:text-green-400',
-  down: 'text-red-500 dark:text-red-400',
+  up: 'text-green-700 dark:text-green-400',
+  down: 'text-red-700 dark:text-red-400',
   neutral: 'text-neutral-500 dark:text-neutral-400'
 }
 
@@ -60,7 +60,7 @@ const trendClass = derived(() => trendClasses[trendDirection()])
           <p
             data-dashboard-ink
             :title="liveValue()"
-            :class="(String(liveValue() ?? '').length > 14 ? 'text-base sm:text-lg' : 'text-[22px]') + ' font-semibold leading-tight tabular-nums text-neutral-900 tracking-tight truncate dark:text-white'"
+            :class="(String(liveValue() ?? '').length > 14 ? 'text-base sm:text-lg' : 'text-[22px]') + ' font-semibold leading-tight tabular-nums text-neutral-900 tracking-tight break-words min-w-0 dark:text-white'"
           >
             @if($slots.value)
               <slot name="value" />

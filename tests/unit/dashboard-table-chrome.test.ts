@@ -108,7 +108,7 @@ describe('dashboard row actions', () => {
   test('view, edit and delete look the same in every table: eye, pencil, red trash', () => {
     expect(table).toContain(`view: { icon: 'i-hugeicons-view'`)
     expect(table).toContain(`edit: { icon: 'i-hugeicons-pencil-edit-02', class: 'text-blue-500' }`)
-    expect(table).toContain(`delete: { icon: 'i-hugeicons-delete-02', class: 'text-red-500' }`)
+    expect(table).toContain(`delete: { icon: 'i-hugeicons-delete-02', class: 'text-red-600 dark:text-red-400' }`)
     // The standard icon wins, so no table can drift back to its own.
     expect(body(table, 'rowActionIconClass')).toContain('standard?.icon ?? action.icon')
   })

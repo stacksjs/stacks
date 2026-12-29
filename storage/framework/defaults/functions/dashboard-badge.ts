@@ -13,7 +13,7 @@ export type BadgeVariant = 'default' | 'primary' | 'success' | 'warning' | 'dang
 export type BadgeSize = 'xs' | 'sm' | 'md' | 'lg'
 
 const sizeClasses: Record<string, string> = {
-  xs: 'text-[10px] px-1.5 py-0.5',
+  xs: 'text-[11px] px-1.5 py-0.5',
   sm: 'text-[11px] px-2 py-0.5',
   md: 'text-[12px] px-2.5 py-0.5',
   lg: 'text-[13px] px-3 py-1'

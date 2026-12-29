@@ -780,7 +780,7 @@ function rowIsBusy(row: DashboardTableRow): boolean {
 const STANDARD_ROW_ACTIONS: Record<string, { icon: string, class: string }> = {
   view: { icon: 'i-hugeicons-view', class: 'text-neutral-500 dark:text-neutral-400' },
   edit: { icon: 'i-hugeicons-pencil-edit-02', class: 'text-blue-500' },
-  delete: { icon: 'i-hugeicons-delete-02', class: 'text-red-500' },
+  delete: { icon: 'i-hugeicons-delete-02', class: 'text-red-600 dark:text-red-400' },
 }
 
 function rowActionIconClass(action: DashboardTableRowAction): string {

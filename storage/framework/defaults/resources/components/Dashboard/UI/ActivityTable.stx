@@ -16,12 +16,12 @@ const loading = useReactiveProp('loading', false)
 
 function statusClass(status: string): string {
   if (status === 'success')
-    return 'text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-900/30'
+    return 'text-green-700 dark:text-green-400 bg-green-100 dark:bg-green-900/30'
   if (status === 'error')
     return 'text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/30'
   if (status === 'warning')
-    return 'text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30'
-  return 'text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/30'
+    return 'text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30'
+  return 'text-blue-700 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/30'
 }
 
 function statusIcon(status: string): string {
@@ -58,13 +58,13 @@ function statusIcon(status: string): string {
           <span :if="activity.source">{{ activity.source }} · </span>{{ activity.time }}
         </p>
       </div>
-      <span data-dashboard-activity-type class="flex-shrink-0 px-2 py-0.5 capitalize font-medium text-[10px] text-neutral-600 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-700 rounded-full">{{ activity.type }}</span>
+      <span data-dashboard-activity-type class="flex-shrink-0 px-2 py-0.5 capitalize font-medium text-[11px] text-neutral-600 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-700 rounded-full">{{ activity.type }}</span>
     </article>
   </div>
 
   <div :if="!loading() && activities().length === 0" class="py-12 text-center">
     <span aria-hidden="true" class="inline-block h-7 w-7 text-neutral-300 dark:text-neutral-600 i-hugeicons-activity-01"></span>
     <p data-dashboard-ink class="mt-2 font-medium text-neutral-900 text-sm dark:text-white">No recent activity</p>
-    <p data-dashboard-muted class="mt-1 text-[12px] text-neutral-500 dark:text-neutral-400">Persisted activity will appear here.</p>
+    <p data-dashboard-muted class="mt-1 text-[12px] text-neutral-500 dark:text-neutral-400">Activity will appear here.</p>
   </div>
 </section>
