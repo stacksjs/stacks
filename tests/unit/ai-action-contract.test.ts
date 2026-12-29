@@ -38,9 +38,8 @@ describe('AI action contract', () => {
     for (const action of ['AskAction', 'SummaryAction']) {
       const contents = source(`storage/framework/defaults/app/Actions/AI/${action}.ts`)
 
-      expect(contents).toContain("import type { RequestInstance } from '@stacksjs/types'")
       expect(contents).toContain('apiResponse: true')
-      expect(contents).toContain('async handle(request: RequestInstance)')
+      expect(contents).toContain('async handle(request)')
       expect(contents).toContain('await request.validate()')
       expect(contents).toContain('return response.json({')
       expect(contents).toContain('}, 502)')

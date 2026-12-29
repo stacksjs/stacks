@@ -105,6 +105,6 @@ describe('the dashboard shell', () => {
   test('the routes keep their guard', () => {
     expect(routes).toContain("guard(route.get('/sidebar-order', 'Actions/Dashboard/Settings/SidebarOrderShowAction'))")
     expect(routes).toContain("guard(route.put('/sidebar-order', 'Actions/Dashboard/Settings/SidebarOrderUpdateAction'))")
-    expect(routes).toContain('r.middleware(DASHBOARD_ADMIN_ROLE_MIDDLEWARE)')
+    expect(routes).toContain('r.middleware(DASHBOARD_ADMIN_ROLE_MIDDLEWARE as MiddlewareReference)')
   })
 })

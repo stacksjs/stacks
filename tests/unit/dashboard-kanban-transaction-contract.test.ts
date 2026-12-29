@@ -21,8 +21,7 @@ describe('dashboard kanban transaction contract', () => {
     for (const file of atomicActions) {
       const source = readFileSync(resolve(actions, file), 'utf8')
 
-      expect(source).toContain('await db.transaction(async (rawTrx) => {')
-      expect(source).toContain('const qb = rawTrx as unknown as typeof db')
+      expect(source).toContain('await db.transaction(async (qb) => {')
       expect(source).not.toContain('(db as any).transaction')
       expect(source).not.toContain('txOps(db)')
       expect(source).not.toContain('falling back')

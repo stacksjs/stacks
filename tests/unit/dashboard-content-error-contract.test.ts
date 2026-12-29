@@ -73,8 +73,7 @@ describe('dashboard content error contract', () => {
       const source = readAction(action)
 
       expect(source).toMatch(/import \{[^\n]*transaction[^\n]*\} from '@stacksjs\/orm'/)
-      expect(source).toContain('transaction(async (rawTrx) => {')
-      expect(source).toContain('const trx = rawTrx as unknown as typeof db')
+      expect(source).toContain('transaction(async (trx) => {')
     }
 
     const postStore = readAction('PostStoreAction.ts')
@@ -85,7 +84,7 @@ describe('dashboard content error contract', () => {
     expect(postStore).toContain('syncPostRelations(trx, id, payload)')
     expect(postUpdate).toContain('syncPostRelations(trx, id, payload)')
     expect(postDestroy).toContain('detachPostRelations(trx, id)')
-    expect(relationHelper).toContain('export async function syncPostRelations(database: typeof db')
-    expect(relationHelper).toContain('export async function detachPostRelations(database: typeof db')
+    expect(relationHelper).toContain('export async function syncPostRelations(database: DatabaseExecutor')
+    expect(relationHelper).toContain('export async function detachPostRelations(database: DatabaseExecutor')
   })
 })

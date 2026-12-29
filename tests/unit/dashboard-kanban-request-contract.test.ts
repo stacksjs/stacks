@@ -17,8 +17,11 @@ describe('dashboard Kanban request contract', () => {
 
     expect(actions.length).toBeGreaterThan(0)
     for (const { file, source } of actions) {
-      expect(source, file).toContain("import type { RequestInstance } from '@stacksjs/types'")
-      expect(source, file).toMatch(/async handle\(request: RequestInstance(?:<[^>]+>)?\)/)
+      // `new Action` types a bare `request`. An action that names the type says
+      // more about its input, and names the framework's own.
+      expect(source, file).toMatch(/async handle\(request(?:: RequestInstance<[^>]+>)?\)/)
+      if (source.includes('request: RequestInstance'))
+        expect(source, file).toContain("import type { RequestInstance } from '@stacksjs/types'")
       expect(source, file).not.toContain('request as any')
       expect(source, file).not.toContain('request.jsonBody')
       expect(source, file).not.toContain('_authenticatedUser')

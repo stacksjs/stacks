@@ -31,8 +31,10 @@ describe('dashboard request contract', () => {
       if (!signature)
         continue
 
-      expect(signature, file).toMatch(/^\w+: RequestInstance(?:<[^>]+>)?$/)
-      expect(source, file).toContain("import type { RequestInstance } from '@stacksjs/types'")
+      // `new Action` types a bare parameter as RequestInstance.
+      expect(signature, file).toMatch(/^\w+(?:: RequestInstance(?:<[^>]+>)?)?$/)
+      if (signature.includes(':'))
+        expect(source, file).toContain("import type { RequestInstance } from '@stacksjs/types'")
     }
   })
 

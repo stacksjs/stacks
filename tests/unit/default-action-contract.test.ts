@@ -9,10 +9,9 @@ describe('default action contract', () => {
       'utf8',
     )
 
-    expect(action).toContain("import type { RequestInstance } from '@stacksjs/types'")
     expect(action).toContain("method: 'POST'")
     expect(action).toContain('apiResponse: true')
-    expect(action).toContain('async handle(request: RequestInstance)')
+    expect(action).toContain('async handle(request)')
     expect(action).toContain('await request.validate()')
     expect(action).toContain("schema.enum(['info', 'warn', 'error'])")
     expect(action).toContain('return response.json({ level, message:')
