@@ -13,6 +13,16 @@ import { getServer } from './server-instance'
  */
 const KNOWN_CHANNEL_PREFIXES = ['private-', 'presence-'] as const
 
+/** Strip a leading `private-` or `presence-` channel prefix at the type level. */
+export type StripChannelPrefix<T extends string> =
+  T extends `private-${infer Rest}`
+    ? Rest
+    : T extends `presence-${infer Rest}`
+      ? Rest
+      : T
+
+export function stripPrefix<T extends string>(name: T): StripChannelPrefix<T>
+export function stripPrefix(name: string): string
 export function stripPrefix(name: string): string {
   for (const p of KNOWN_CHANNEL_PREFIXES) {
     if (name.startsWith(p)) return name.slice(p.length)
@@ -34,7 +44,7 @@ export class Channel {
   /**
    * Broadcast to a private channel
    */
-  async private(event: string, data?: unknown): Promise<void> {
+  async private<T = unknown>(event: string, data?: T): Promise<void> {
     const server = getServer()
     if (!server) {
       throw new Error('Broadcast server not initialized')
@@ -46,7 +56,7 @@ export class Channel {
   /**
    * Broadcast to a public channel
    */
-  async public(event: string, data?: unknown): Promise<void> {
+  async public<T = unknown>(event: string, data?: T): Promise<void> {
     const server = getServer()
     if (!server) {
       throw new Error('Broadcast server not initialized')
@@ -61,7 +71,7 @@ export class Channel {
   /**
    * Broadcast to a presence channel
    */
-  async presence(event: string, data?: unknown): Promise<void> {
+  async presence<T = unknown>(event: string, data?: T): Promise<void> {
     const server = getServer()
     if (!server) {
       throw new Error('Broadcast server not initialized')
@@ -73,7 +83,7 @@ export class Channel {
   /**
    * Broadcast to a channel with explicit type
    */
-  async broadcast(event: string, data?: unknown, type: ChannelType = 'public'): Promise<void> {
+  async broadcast<T = unknown>(event: string, data?: T, type: ChannelType = 'public'): Promise<void> {
     switch (type) {
       case 'private':
         return this.private(event, data)

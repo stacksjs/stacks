@@ -1,6 +1,16 @@
 import { stripPrefix } from './channel'
 import { getServer } from './server-instance'
 
+export type RealtimeDriverName =
+  | 'bun'
+  | 'pusher'
+  | 'redis'
+  | 'ably'
+  | 'reverb'
+  | 'log'
+  | 'null'
+  | (string & {})
+
 export interface EmitOptions {
   private?: boolean
   presence?: boolean
@@ -11,8 +21,8 @@ export interface EmitOptions {
    * sender does not get its own echo. Not user IDs: a user with two tabs
    * has two sockets. Every ID in an array is excluded.
    */
-  exclude?: string | string[]
-  driver?: string
+  exclude?: string | readonly string[]
+  driver?: RealtimeDriverName
 }
 
 /**
@@ -55,7 +65,9 @@ export function emit<T = unknown>(
 
   // Broadcast the event, leaving out every excluded socket. This used to
   // pass only the first ID of an array on.
-  server.broadcast(channelName, event, data, options?.exclude)
+  const rawExclude = options?.exclude
+  const exclude = typeof rawExclude === 'string' || rawExclude === undefined ? rawExclude : [...rawExclude]
+  server.broadcast(channelName, event, data, exclude)
 }
 
 /**
@@ -80,7 +92,7 @@ export function emitToUser<T = unknown>(
  * emitToUsers(['user-1', 'user-2'], 'announcement', { message: 'Server maintenance!' })
  */
 export function emitToUsers<T = unknown>(
-  userIds: (string | number)[],
+  userIds: readonly (string | number)[],
   event: string,
   data?: T,
   options?: Omit<EmitOptions, 'private'>,

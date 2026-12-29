@@ -38,8 +38,9 @@ export type { ClusterEnvelope, ClusterPubSubTransport, MemoryClusterBroker, Redi
 
 // Stacks-specific exports
 export { emit, emitToUser, emitToUsers } from './emit'
-export type { EmitOptions } from './emit'
-export { channel, channel as createChannel, Channel as StacksChannel } from './channel'
+export type { EmitOptions, RealtimeDriverName } from './emit'
+export { channel, channel as createChannel, Channel as StacksChannel, stripPrefix } from './channel'
+export type { StripChannelPrefix } from './channel'
 /**
  * Augmentation target mapping named application broadcasts to their payload
  * types (zero codegen). Augment via `declare module '@stacksjs/realtime'` so
@@ -104,13 +105,13 @@ export type {
 // Explicit awaited durable replay over application-owned, model-generated SQL.
 // Existing synchronous broadcast/replay APIs remain in-memory and unchanged.
 export { createMemoryDurableReplayStore, DEFAULT_MAX_DURABLE_REPLAY_CHANNELS, DurableReplayError } from './durable-replay'
-export type { DurableReplayAppend, DurableReplayCursor, DurableReplayMessage, DurableReplayOptions, DurableReplayPage, DurableReplayRead, DurableReplayStore, MemoryDurableReplayOptions } from './durable-replay'
+export type { DurableReplayAppend, DurableReplayCursor, DurableReplayErrorCode, DurableReplayGap, DurableReplayMessage, DurableReplayOptions, DurableReplayPage, DurableReplayRead, DurableReplayStore, MemoryDurableReplayOptions } from './durable-replay'
 export { createSqlDurableReplayStore } from './durable-replay-sql'
 export type { ReplaySqlQuery, SqlDurableReplayOptions } from './durable-replay-sql'
 export { createDurableReplayResponse, publishDurableReplay } from './durable-replay-http'
 
 // Opt-in metadata-only hints. SQL replay/domain state remain authoritative.
 export { createMemoryInvalidationBus, InvalidationError } from './invalidation-bus'
-export type { InvalidationBounds, InvalidationBus, InvalidationNotice, InvalidationStatus, InvalidationSubscription, MemoryInvalidationBus } from './invalidation-bus'
+export type { InvalidationBounds, InvalidationBus, InvalidationErrorCode, InvalidationNotice, InvalidationStatus, InvalidationSubscription, MemoryInvalidationBus } from './invalidation-bus'
 export { createRedisInvalidationBus } from './redis-invalidations'
 export type { RedisInvalidationOptions } from './redis-invalidations'

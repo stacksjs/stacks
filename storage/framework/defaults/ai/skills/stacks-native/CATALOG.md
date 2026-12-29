@@ -736,7 +736,7 @@ realtime exports: createMemoryInvalidationBus, createRedisClusterFanout, createR
 realtime exports: createTerminalWebSocketServer, debugSnapshot, decodeBase64Utf8, dispatchBroadcast, emit, emitToUser, emitToUsers, encodeBase64
 realtime exports: getClusterFanout, getReplayBuffer, getServer, getWsAuthenticator, pruneExpired, publishDurableReplay, recordBroadcast, replaySince
 realtime exports: resolveDefaultDenSocketPath, resolveHardenedServerConfig, runBroadcast, setClusterFanout, setReplayBuffer, setServer, setWsAuthenticator
-realtime exports: stopServer, storeWebSocketEvent
+realtime exports: stopServer, storeWebSocketEvent, stripPrefix
 realtime modules: broadcast, channel, durable-replay-http, durable-replay-sql, durable-replay, emit, invalidation-bus, redis-cluster, redis-invalidations
 realtime modules: replay-buffer, server-instance, stream, terminal-bridge, ws
 

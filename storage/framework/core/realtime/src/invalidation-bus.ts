@@ -24,8 +24,16 @@ export interface InvalidationBounds {
   maxPending?: number
   callbackTimeoutMs?: number
 }
+export type InvalidationErrorCode =
+  | 'invalidation_closed'
+  | 'invalidation_callback_timeout'
+  | 'invalidation_capacity'
+  | 'invalidation_pubsub_unavailable'
+  | 'invalidation_unavailable'
+  | (string & {})
+
 export class InvalidationError extends Error {
-  constructor(readonly code: string, message: string) { super(message); this.name = 'InvalidationError' }
+  constructor(readonly code: InvalidationErrorCode, message: string) { super(message); this.name = 'InvalidationError' }
 }
 export interface MemoryInvalidationBus extends InvalidationBus { resync: () => void }
 interface Registration {

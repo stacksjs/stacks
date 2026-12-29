@@ -1,7 +1,7 @@
 import type { DurableReplayStore, MemoryDurableReplayOptions, PreparedAppend, ReplayState } from './durable-replay-contract'
 import { channelName, DurableReplayError, prepareAppend, readInput, replayOptions, replayPage } from './durable-replay-contract'
 
-export type { DurableReplayAppend, DurableReplayCursor, DurableReplayMessage, DurableReplayOptions, DurableReplayPage, DurableReplayRead, DurableReplayStore, MemoryDurableReplayOptions } from './durable-replay-contract'
+export type { DurableReplayAppend, DurableReplayCursor, DurableReplayErrorCode, DurableReplayGap, DurableReplayMessage, DurableReplayOptions, DurableReplayPage, DurableReplayRead, DurableReplayStore, MemoryDurableReplayOptions } from './durable-replay-contract'
 export { DurableReplayError } from './durable-replay-contract'
 
 /** Default upper bound on distinct channels retained in memory by {@link createMemoryDurableReplayStore}. */

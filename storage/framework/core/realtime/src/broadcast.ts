@@ -51,8 +51,8 @@ export type BroadcastPayload<TName extends string> =
   TName extends keyof BroadcastRegistry ? BroadcastRegistry[TName] : unknown
 
 export interface BroadcastInstance<TPayload = unknown> {
-  channel?: () => string | string[]
-  broadcastOn?: () => string | string[]
+  channel?: () => string | readonly string[]
+  broadcastOn?: () => string | readonly string[]
   event?: () => string
   broadcastAs?: () => string
   data?: () => TPayload
@@ -205,13 +205,14 @@ export async function runBroadcast(name: string, payload?: unknown): Promise<voi
   }
 
   const channels = instance.broadcastOn?.() || instance.channel?.() || []
+  const channelList = typeof channels === 'string' ? channels : [...channels]
   const eventName = instance.broadcastAs?.() || instance.event?.() || name
   const data = instance.broadcastWith?.() || instance.data?.() || payload
 
   // Convert to BroadcastEvent and broadcast
   const event: BroadcastEvent = {
     shouldBroadcast: () => true,
-    broadcastOn: () => channels,
+    broadcastOn: () => channelList,
     broadcastAs: () => eventName,
     broadcastWith: () => data as Record<string, unknown>,
   }

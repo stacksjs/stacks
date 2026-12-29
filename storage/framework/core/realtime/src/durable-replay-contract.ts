@@ -6,15 +6,33 @@ export interface DurableReplayCursor { incarnation: string, seq: number }
 export interface DurableReplayMessage { seq: number, ts: number, event: string, data: unknown }
 export interface DurableReplayAppend { channel: string, event: string, data?: unknown, idempotencyKey: string }
 export interface DurableReplayRead { channel: string, after: DurableReplayCursor | null, limit?: number, createIfMissing?: boolean }
-export interface DurableReplayPage {
-  messages: DurableReplayMessage[]
-  /** Last returned sequence; never advances past an unreturned message. Null on a gap. */
-  cursor: DurableReplayCursor | null
-  head: DurableReplayCursor
-  prunedThrough: number
-  hasMore: boolean
-  gap: 'retention' | 'incarnation' | 'cursor_ahead' | null
-}
+export type DurableReplayGap = 'retention' | 'incarnation' | 'cursor_ahead'
+export type DurableReplayErrorCode =
+  | 'replay_idempotency_conflict'
+  | 'replay_sequence_exhausted'
+  | 'replay_policy_mismatch'
+  | 'replay_storage_invalid'
+  | (string & {})
+
+export type DurableReplayPage =
+  | {
+    messages: DurableReplayMessage[]
+    /** Last returned sequence; never advances past an unreturned message. */
+    cursor: DurableReplayCursor
+    head: DurableReplayCursor
+    prunedThrough: number
+    hasMore: boolean
+    gap: null
+  }
+  | {
+    messages: DurableReplayMessage[]
+    /** Null on a gap; caller must resync from authoritative state. */
+    cursor: null
+    head: DurableReplayCursor
+    prunedThrough: number
+    hasMore: false
+    gap: DurableReplayGap
+  }
 export interface DurableReplayStore {
   append: (input: DurableReplayAppend) => Promise<{ message: DurableReplayMessage, cursor: DurableReplayCursor, duplicate: boolean }>
   replay: (input: DurableReplayRead) => Promise<DurableReplayPage>
@@ -35,7 +53,7 @@ export interface MemoryDurableReplayOptions extends DurableReplayOptions {
   maxChannels?: number
 }
 export class DurableReplayError extends Error {
-  constructor(readonly code: string, message: string) { super(message); this.name = 'DurableReplayError' }
+  constructor(readonly code: DurableReplayErrorCode, message: string) { super(message); this.name = 'DurableReplayError' }
 }
 export interface ReplayPolicy { maxEvents: number, ttlMs: number, maxPayloadBytes: number, maxReplayBytes: number }
 export interface ReplayState { incarnation: string, highWaterMark: number, prunedThrough: number, lastRecordedAt: number }

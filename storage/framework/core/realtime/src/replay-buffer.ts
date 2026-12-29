@@ -44,7 +44,7 @@ export interface ReplayBufferConfig {
    * send on. The empty array (default) disables buffering for all
    * channels.
    */
-  channels?: string[]
+  channels?: readonly string[]
   /**
    * Maximum messages retained per channel. Older entries are evicted
    * FIFO. Default: 100.
@@ -63,15 +63,15 @@ export interface ReplayBufferConfig {
   maxChannels?: number
 }
 
-export interface BufferedMessage {
+export interface BufferedMessage<T = unknown> {
   /** Per-channel sequence id, one higher than the last, and rising across restarts. */
   seq: number
   /** Wall-clock timestamp when the message was recorded. */
   ts: number
   /** Event name from `server.broadcast(channel, event, data)`. */
   event: string
-  /** Payload from the broadcast — opaque to the buffer. */
-  data: unknown
+  /** Payload from the broadcast - opaque to the buffer unless narrowed by caller. */
+  data: T
 }
 
 interface ChannelState {
@@ -117,7 +117,7 @@ export function setReplayBuffer(cfg: ReplayBufferConfig | null): void {
     ? Math.max(1, Math.floor(cfg.maxChannels))
     : 10_000
   registry = {
-    channels: cfg.channels ?? [],
+    channels: [...(cfg.channels ?? [])],
     maxPerChannel,
     ttlMs,
     maxChannels,
@@ -221,7 +221,7 @@ export function recordBroadcast(channel: string, event: string, data: unknown): 
  * return missed.map(msg => ({ event: msg.event, channel: 'private-orders.1', data: msg.data, seq: msg.seq }))
  * ```
  */
-export function replaySince(channel: string, sinceSeq: number): BufferedMessage[] {
+export function replaySince<T = unknown>(channel: string, sinceSeq: number): BufferedMessage<T>[] {
   if (!registry) return []
   const state = registry.state.get(channel)
   if (!state) return []
@@ -243,7 +243,7 @@ export function replaySince(channel: string, sinceSeq: number): BufferedMessage[
     return []
   // Binary-search would be marginally faster; linear is fine at
   // maxPerChannel=100 and clearer for the buffer's volume.
-  return structuredClone(state.messages.filter(m => m.seq > sinceSeq))
+  return structuredClone(state.messages.filter(m => m.seq > sinceSeq)) as BufferedMessage<T>[]
 }
 
 /**
