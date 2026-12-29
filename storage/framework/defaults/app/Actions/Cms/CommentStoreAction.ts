@@ -9,6 +9,7 @@ export default new Action({
   name: 'Comment Store',
   description: 'Comment Store ORM Action',
   method: 'POST',
+  model: 'Comment',
   async handle(request) {
     const user = await request.user()
     if (!user?.id)

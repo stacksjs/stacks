@@ -15,6 +15,7 @@ export default new Action({
   name: 'TagStoreAction',
   description: 'Creates a CMS tag from the dashboard.',
   method: 'POST',
+  model: 'Tag',
   async handle(request) {
     const name = str(request.get('name')).trim()
     const description = str(request.get('description'))

@@ -9,6 +9,7 @@ export default new Action({
   name: 'License Seat Store',
   description: 'Assign a team license seat to a member of its team.',
   method: 'POST',
+  model: 'LicenseSeat',
   apiResponse: true,
 
   async handle(request) {

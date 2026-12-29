@@ -12,6 +12,7 @@ export default new Action({
   name: 'Comment Update',
   description: 'Comment Update ORM Action',
   method: 'PATCH',
+  model: 'Comment',
   async handle(request) {
     const user = await request.user()
     if (!user?.id)

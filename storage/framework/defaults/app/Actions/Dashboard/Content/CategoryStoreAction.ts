@@ -14,6 +14,7 @@ export default new Action({
   name: 'CategoryStoreAction',
   description: 'Creates a CMS category from the dashboard.',
   method: 'POST',
+  model: 'Categorizable',
   async handle(request) {
     const name = str(request.get('name')).trim()
     const description = str(request.get('description'))

@@ -16,6 +16,7 @@ export default new Action({
   name: 'PageStoreAction',
   description: 'Creates a CMS page from the dashboard.',
   method: 'POST',
+  model: 'Page',
   async handle(request) {
     const input = parsePageInput(request)
 

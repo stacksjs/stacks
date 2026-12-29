@@ -9,6 +9,7 @@ export default new Action({
   name: 'PageUpdateAction',
   description: 'Updates a CMS page from the dashboard.',
   method: 'PATCH',
+  model: 'Page',
   async handle(request) {
     const id = rowId(request)
 

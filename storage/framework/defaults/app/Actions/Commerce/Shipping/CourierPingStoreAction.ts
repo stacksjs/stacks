@@ -18,6 +18,7 @@ export default new Action({
   name: 'Courier Ping Store',
   description: 'Record a position fix from the authenticated courier\'s device.',
   method: 'POST',
+  model: 'CourierPing',
 
   async handle(request) {
     const session = await courierFromSession(request)

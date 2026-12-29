@@ -25,6 +25,7 @@ export default new Action({
   name: 'CommentUpdateAction',
   description: 'Updates a CMS comment status from the dashboard.',
   method: 'PATCH',
+  model: 'Comment',
   async handle(request) {
     const id = rowId(request)
 

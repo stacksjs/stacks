@@ -15,6 +15,7 @@ export default new Action({
   name: 'PostUpdateAction',
   description: 'Updates a CMS post from the dashboard.',
   method: 'PATCH',
+  model: 'Post',
   async handle(request) {
     const id = rowId(request)
 

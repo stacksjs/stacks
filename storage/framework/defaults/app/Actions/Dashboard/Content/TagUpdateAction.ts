@@ -11,6 +11,7 @@ export default new Action({
   name: 'TagUpdateAction',
   description: 'Updates a CMS tag from the dashboard.',
   method: 'PATCH',
+  model: 'Tag',
   async handle(request) {
     const id = rowId(request)
     if (!id)

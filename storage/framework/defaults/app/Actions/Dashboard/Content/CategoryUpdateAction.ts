@@ -11,6 +11,7 @@ export default new Action({
   name: 'CategoryUpdateAction',
   description: 'Updates a CMS category from the dashboard.',
   method: 'PATCH',
+  model: 'Categorizable',
   async handle(request) {
     const id = rowId(request)
     if (!id)
