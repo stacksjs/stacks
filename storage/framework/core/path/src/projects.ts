@@ -273,7 +273,7 @@ function isInside(path: string, directory: string): boolean {
  * and the dashboard's switcher becomes a list of throwaway copies of the five
  * projects that matter, most of them deleted by the time anyone looks.
  */
-export function isTransientCheckout(root: string, temporaryDirectories: string[] = [tmpdir(), '/tmp', '/var/folders']): boolean {
+export function isTransientCheckout(root: string, temporaryDirectories: readonly string[] = [tmpdir(), '/tmp', '/var/folders']): boolean {
   const path = realPath(root)
   if (temporaryDirectories.flatMap(directory => [directory, realPath(directory)]).some(directory => isInside(path, directory)))
     return true
@@ -391,8 +391,10 @@ export function listProjects(options: ListProjectsOptions = {}): RegisteredProje
     .sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt) || a.name.localeCompare(b.name))
 }
 
+export type ForgetProjectTarget = Pick<RegisteredProject, 'id'> & { path?: string }
+
 /** Take a project off the list. The project itself is not touched. */
-export function forgetProject(project: Pick<RegisteredProject, 'id'> & { path?: string }): boolean {
+export function forgetProject(project: ForgetProjectTarget): boolean {
   const file = entryPath(project.id)
   if (!file || !existsSync(file))
     return false
@@ -417,12 +419,21 @@ export function pruneProjects(): RegisteredProject[] {
   return stale
 }
 
-export interface ProjectMatch {
-  /** The one project the query names, when it names exactly one. */
-  project: Pick<RegisteredProject, 'name' | 'path'> | null
-  /** Every listed project the query could mean, when it is ambiguous. */
-  candidates: RegisteredProject[]
-}
+export type ProjectIdentity = Pick<RegisteredProject, 'name' | 'path'>
+
+export type ProjectMatch =
+  | {
+    /** The one project the query names, when it names exactly one. */
+    project: ProjectIdentity
+    /** Empty when the query resolved unambiguously. */
+    candidates: readonly []
+  }
+  | {
+    /** Null when no project matched or multiple listed projects matched. */
+    project: null
+    /** Every listed project the query could mean, when it is ambiguous. */
+    candidates: RegisteredProject[]
+  }
 
 function looksLikePath(query: string): boolean {
   return isAbsolute(query) || query.startsWith('.') || query.startsWith('~') || query.includes('/') || query.includes(sep)
@@ -437,7 +448,10 @@ function projectAt(directory: string): ProjectMatch {
     return { project: null, candidates: [] }
 
   const root = findProjectRoot(realPath(directory))
-  return { project: root ? { name: basename(root), path: root } : null, candidates: [] }
+  if (!root)
+    return { project: null, candidates: [] }
+
+  return { project: { name: basename(root), path: root }, candidates: [] }
 }
 
 /**

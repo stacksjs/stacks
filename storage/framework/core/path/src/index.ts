@@ -29,14 +29,19 @@ import {
   toNamespacedPath,
 } from 'node:path'
 import process from 'node:process'
+import type { RelativePathOptions } from './project'
 import { appPath, defaultsPath, frameworkDefaultsRoot, frameworkPath, localDefaultsRoot, projectPath, storagePath, usesVendoredDefaults } from './project'
 import { findProject } from './projects'
 
 export type { GenerationFileGuard } from './generation'
 export { appPath, defaultsPath, findProjectRoot, frameworkDefaultsRoot, frameworkPath, isCompiledBinary, isInstalledDefaultsRoot, isProjectRoot, isVisitingCli, linkPackagedDefaults, packagedDefaultsRoot, projectCliEntry, projectPath, storagePath, usesVendoredDefaults } from './project'
+export type { CwdRelativePathOptions, RelativePathOptions } from './project'
 export { clearProjectService, findProject, forgetProject, isProcessAlive, isTransientCheckout, listProjects, listProjectServiceInstances, noteProjectUsed, pruneProjects, readProjectService, recordProjectService, registerProject, reserveProjectPort, stacksHome } from './projects'
-export type { ListProjectsOptions, ProjectMatch, ProjectService, RegisteredProject } from './projects'
+export type { ForgetProjectTarget, ListProjectsOptions, ProjectIdentity, ProjectMatch, ProjectService, RegisteredProject } from './projects'
 export { resolveModulePath } from './module-resolution'
+
+export type UserLibKind = 'components' | 'functions'
+export type ExampleKind = 'web-components'
 
 /**
  * Returns the path to the `actions` directory. The `actions` directory
@@ -59,7 +64,7 @@ export function relativeActionsPath(path?: string): string {
   return relative(projectPath(), actionsPath(path))
 }
 
-export function userActionsPath(path?: string, options?: { relative: true }): string {
+export function userActionsPath(path?: string, options?: RelativePathOptions): string {
   const absolutePath = appPath(`Actions/${path || ''}`)
 
   if (options?.relative)
@@ -68,7 +73,7 @@ export function userActionsPath(path?: string, options?: { relative: true }): st
   return absolutePath
 }
 
-export function builtUserActionsPath(path?: string, options?: { relative: boolean }): string {
+export function builtUserActionsPath(path?: string, options?: RelativePathOptions): string {
   const absolutePath = frameworkPath(`actions/${path || ''}`)
 
   if (options?.relative)
@@ -314,7 +319,7 @@ export function aliasPath(): string {
  * console.log(buddyPath('config/buddy.json', { relative: true })) // Outputs the relative path to 'config/buddy.json' within the buddy directory.
  * ```
  */
-export function buddyPath(path?: string, options?: { relative?: boolean }): string {
+export function buddyPath(path?: string, options?: RelativePathOptions): string {
   const absolutePath = corePath(`buddy/${path || ''}`)
 
   if (options?.relative)
@@ -479,7 +484,8 @@ export function libsPath(path?: string): string {
  * @param path - The relative path to the file or directory within the `libs` directory.
  * @returns The absolute path to the specified file or directory within the `libs` directory.
  */
-export function userLibsPath(path?: 'components' | 'functions' | string): string {
+// eslint-disable-next-line ts/ban-types -- preserve literal autocomplete for known lib kinds while keeping open paths valid
+export function userLibsPath(path?: UserLibKind | (string & {})): string {
   return resourcesPath(`${path || ''}`)
 }
 
@@ -769,7 +775,7 @@ export function coreEnvPath(path?: string): string {
  * @param type - The type of examples to filter by ('web-components').
  * @returns The absolute path to the specified type of examples within the `examples` directory.
  */
-export function examplesPath(type?: 'web-components'): string {
+export function examplesPath(type?: ExampleKind): string {
   return frameworkPath(`examples/${type || ''}`)
 }
 

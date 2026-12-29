@@ -216,7 +216,15 @@ export function isCompiledBinary(main: string | undefined = Bun.main): boolean {
   return BUNDLED_ROOT.test(main)
 }
 
-export function projectPath(filePath = '', options?: { relative: boolean }): string {
+export interface RelativePathOptions {
+  relative?: boolean
+}
+
+export interface CwdRelativePathOptions extends RelativePathOptions {
+  cwd?: string
+}
+
+export function projectPath(filePath = '', options?: RelativePathOptions): string {
   const cwd = process.cwd()
   let path: string
 
@@ -237,7 +245,7 @@ export function projectPath(filePath = '', options?: { relative: boolean }): str
   return finalPath
 }
 
-export function appPath(path?: string, options?: { relative?: boolean, cwd?: string }): string {
+export function appPath(path?: string, options?: CwdRelativePathOptions): string {
   const absolutePath = projectPath(`app/${path || ''}`)
 
   if (options?.relative)
@@ -448,7 +456,7 @@ export function storagePath(path?: string): string {
  * are the defaults" is the failure in #2927, where two sources for one
  * component name picked the wrong one by readdir order.
  */
-export function defaultsPath(path = '', options?: { relative?: boolean, cwd?: string }): string {
+export function defaultsPath(path = '', options?: CwdRelativePathOptions): string {
   const absolutePath = resolve(frameworkDefaultsRoot(), path)
 
   if (options?.relative)
@@ -457,7 +465,7 @@ export function defaultsPath(path = '', options?: { relative?: boolean, cwd?: st
   return absolutePath
 }
 
-export function frameworkPath(path?: string, options?: { relative?: boolean, cwd?: string }): string {
+export function frameworkPath(path?: string, options?: CwdRelativePathOptions): string {
   const absolutePath = storagePath(`framework/${path || ''}`)
 
   if (options?.relative)
