@@ -1853,6 +1853,12 @@
       "source": "pantry",
       "resolved": "registry:libexpat.github.io@2.10.0.1"
     },
+    "libisl.sourceforge.io@0.27.0": {
+      "name": "libisl.sourceforge.io",
+      "version": "0.27.0",
+      "source": "pantry",
+      "resolved": "registry:libisl.sourceforge.io@0.27.0"
+    },
     "lz4.org@1.11.0": {
       "name": "lz4.org",
       "version": "1.11.0",
