@@ -253,10 +253,9 @@ onDestroy(() => {
 </script>
 
 <div class="space-y-6">
-  <header class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
     <div>
-      <p class="font-semibold text-blue-600 text-xs tracking-wide uppercase dark:text-blue-400">Content</p>
-      <h1 class="mt-1 font-bold text-2xl text-gray-900 dark:text-white">Content Dashboard</h1>
+      <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Content Dashboard</h1>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">What was written, published and read in the selected period.</p>
     </div>
     <div class="flex gap-2">
@@ -278,26 +277,26 @@ onDestroy(() => {
   </div>
 
   <section aria-label="Content metrics" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs dark:text-neutral-400">Posts</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="formatNumber(overview().stats.posts)"></p>
     </article>
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs dark:text-neutral-400">Pages</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="formatNumber(overview().stats.pages)"></p>
     </article>
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs dark:text-neutral-400">Comments</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="formatNumber(overview().stats.comments)"></p>
     </article>
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs dark:text-neutral-400">Recorded views</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="formatNumber(overview().stats.views)"></p>
     </article>
   </section>
 
   <section class="grid gap-5 lg:grid-cols-2">
-    <article class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <div class="p-5 border-b border-gray-200 dark:border-neutral-700">
         <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Views by publication month</h2>
         <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Recorded post and page views grouped by publication date.</p>
@@ -308,7 +307,7 @@ onDestroy(() => {
       </div>
     </article>
 
-    <article class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <div class="p-5 border-b border-gray-200 dark:border-neutral-700">
         <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Posts by category</h2>
         <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Category assignments for posts in this period.</p>
@@ -320,7 +319,7 @@ onDestroy(() => {
     </article>
   </section>
 
-  <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <div class="flex items-center justify-between p-4 border-b border-gray-200 dark:border-neutral-700">
       <div>
         <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Top posts</h2>
@@ -368,7 +367,7 @@ onDestroy(() => {
   </section>
 
   <section class="grid gap-5 lg:grid-cols-2">
-    <article class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <div class="flex items-center justify-between p-4 border-b border-gray-200 dark:border-neutral-700">
         <div>
           <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Recent comments</h2>
@@ -395,7 +394,7 @@ onDestroy(() => {
       <div :if="!loading() && !loadError() && overview().recentComments.length === 0" class="p-10 text-center text-gray-500 text-sm dark:text-neutral-400">No comments in this period.</div>
     </article>
 
-    <article class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <div class="flex items-center justify-between p-4 border-b border-gray-200 dark:border-neutral-700">
         <div>
           <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Draft posts</h2>

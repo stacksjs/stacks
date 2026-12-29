@@ -70,14 +70,14 @@ function submit(): void {
 
 <Modal :isOpen="open()" title="Upload files" :description="'Upload to ' + location() + '. Each file can be up to 10 MB.'" :closable="!busy()" @close="close">
   <form id="file-upload-form" @submit.prevent="submit">
-    <label class="flex flex-col items-center justify-center p-8 text-center border-2 border-dashed border-stone-300 rounded-xl dark:border-neutral-600 hover:border-blue-400 dark:hover:border-blue-600 cursor-pointer" @dragover.prevent @drop.prevent="handleDrop($event)">
-      <span aria-hidden="true" class="h-10 w-10 text-stone-400 i-hugeicons-upload-01"></span>
-      <span class="mt-3 font-semibold text-sm text-stone-800 dark:text-white">Choose files or drop them here</span>
-      <span class="mt-1 text-stone-500 text-xs dark:text-neutral-400">{{ selectedFilesLabel() }}</span>
+    <label class="flex flex-col items-center justify-center p-8 text-center border-2 border-dashed border-neutral-300 rounded-xl dark:border-neutral-600 hover:border-blue-400 dark:hover:border-blue-600 cursor-pointer" @dragover.prevent @drop.prevent="handleDrop($event)">
+      <span aria-hidden="true" class="h-10 w-10 text-neutral-400 i-hugeicons-upload-01"></span>
+      <span class="mt-3 font-semibold text-sm text-neutral-800 dark:text-white">Choose files or drop them here</span>
+      <span class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">{{ selectedFilesLabel() }}</span>
       <input ref="dashboardFileUploadInput" name="files" type="file" class="sr-only" multiple @change="handleFileSelection($event)" />
     </label>
     <ul :if="files().length" class="overflow-y-auto mt-4 space-y-1 max-h-32 text-sm">
-      <li :for="file in files" class="flex gap-4 items-center justify-between px-3 py-2 bg-stone-50 dark:bg-neutral-900 rounded-lg"><span class="text-stone-700 truncate dark:text-neutral-200">{{ file.name }}</span><span class="flex-shrink-0 font-mono text-stone-500 text-xs dark:text-neutral-500">{{ formatFileSize(file.size) }}</span></li>
+      <li :for="file in files" class="flex gap-4 items-center justify-between px-3 py-2 bg-neutral-50 dark:bg-neutral-900 rounded-lg"><span class="text-neutral-700 truncate dark:text-neutral-200">{{ file.name }}</span><span class="flex-shrink-0 font-mono text-neutral-500 text-xs dark:text-neutral-500">{{ formatFileSize(file.size) }}</span></li>
     </ul>
   </form>
 

@@ -118,10 +118,9 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
     <div>
-      <p class="font-semibold text-blue-600 text-xs tracking-wide uppercase dark:text-blue-400">Library</p>
-      <h1 class="mt-1 font-bold text-2xl text-gray-900 dark:text-white">Components</h1>
+      <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Components</h1>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">
         The reusable interface pieces found in <span class="font-mono" :text="sourceRoot()"></span>, written in <abbr title="The Stacks template language: HTML with signals, directives and components" class="underline underline-offset-2 cursor-help decoration-dotted">STX</abbr>.
       </p>
@@ -150,21 +149,21 @@ onMount(() => {
   <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadComponents" />
 
   <section aria-label="Component metrics" class="grid gap-3 sm:grid-cols-3">
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs dark:text-neutral-400">Source files</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="loading() && components().length === 0 ? '-' : components().length"></p>
     </article>
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs dark:text-neutral-400">Combined size</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="loading() && components().length === 0 ? '-' : formatBytes(totalBytes())"></p>
     </article>
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs dark:text-neutral-400">Visible</p>
       <p class="mt-2 font-semibold text-2xl text-blue-700 dark:text-blue-300" :text="loading() && components().length === 0 ? '-' : visibleComponents().length"></p>
     </article>
   </section>
 
-  <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <Table
       :columns="COLUMNS"
       :data="visibleComponents()"

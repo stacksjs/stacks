@@ -261,11 +261,11 @@ onDestroy(() => {
     </Card>
     <Card variant="default" padding="md">
       <dt class="font-medium text-neutral-500 text-xs dark:text-neutral-400">Optimized</dt>
-      <dd class="mt-2 font-semibold tabular-nums text-3xl text-green-600 dark:text-green-400">{{ optimizedCount() }}</dd>
+      <dd class="mt-2 font-semibold tabular-nums text-3xl text-green-700 dark:text-green-400">{{ optimizedCount() }}</dd>
     </Card>
     <Card variant="default" padding="md">
       <dt class="font-medium text-neutral-500 text-xs dark:text-neutral-400">Needs work</dt>
-      <dd class="mt-2 font-semibold tabular-nums text-3xl text-amber-600 dark:text-amber-400">{{ needsWorkCount() }}</dd>
+      <dd class="mt-2 font-semibold tabular-nums text-3xl text-amber-700 dark:text-amber-400">{{ needsWorkCount() }}</dd>
     </Card>
     <Card variant="default" padding="md">
       <dt class="font-medium text-neutral-500 text-xs dark:text-neutral-400">Total posts</dt>

@@ -19,7 +19,7 @@ defineClientPayload({ blogUrl, savesLive })
 <div class="p-6 max-w-full min-h-screen text-neutral-950 dark:text-neutral-100">
   <div class="flex flex-col gap-6 mx-auto max-w-7xl min-w-0 w-full">
 
-    <header class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between pb-5 border-b border-neutral-200 dark:border-neutral-800">
+    <header data-dashboard-page-heading class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between pb-5 border-b border-neutral-200 dark:border-neutral-800">
       <div>
         <h1 class="font-bold text-2xl tracking-tight">{{ heading }}</h1>
         <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">
@@ -49,11 +49,11 @@ defineClientPayload({ blogUrl, savesLive })
       </div>
       <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-md dark:border-neutral-800">
         <p class="text-neutral-500 text-sm dark:text-neutral-400">Published</p>
-        <p class="mt-2 font-semibold text-3xl text-green-600 dark:text-green-400">{{ publishedCount() }}</p>
+        <p class="mt-2 font-semibold text-3xl text-green-700 dark:text-green-400">{{ publishedCount() }}</p>
       </div>
       <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-md dark:border-neutral-800">
         <p class="text-neutral-500 text-sm dark:text-neutral-400">Drafts</p>
-        <p class="mt-2 font-semibold text-3xl text-amber-600 dark:text-amber-400">{{ draftCount() }}</p>
+        <p class="mt-2 font-semibold text-3xl text-amber-700 dark:text-amber-400">{{ draftCount() }}</p>
       </div>
       <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-md dark:border-neutral-800">
         <p class="text-neutral-500 text-sm dark:text-neutral-400">Featured</p>
@@ -73,7 +73,7 @@ defineClientPayload({ blogUrl, savesLive })
 
       <!-- Error: the list request failed. Offers a retry rather than a dead end. -->
       <div x-show="loadError()" class="flex flex-col gap-3 items-center px-6 py-12 text-center">
-        <span aria-hidden="true" class="h-8 w-8 text-red-500 i-hugeicons-alert-02"></span>
+        <span aria-hidden="true" class="h-8 w-8 text-red-600 dark:text-red-400 i-hugeicons-alert-02"></span>
         <p class="font-medium">Couldn't load posts</p>
         <p class="max-w-md text-neutral-500 text-sm dark:text-neutral-400">{{ loadError() }}</p>
         <Button variant="secondary" @click="load()">
@@ -134,7 +134,7 @@ defineClientPayload({ blogUrl, savesLive })
                 <span aria-hidden="true" class="block h-4 w-4 text-blue-500 i-hugeicons-pencil-edit-02"></span>
               </Button>
               <Button variant="ghost" size="sm" iconOnly :ariaLabel="'Delete ' + row.title" @click="askDelete(row.post)">
-                <span aria-hidden="true" class="block h-4 w-4 text-red-500 i-hugeicons-delete-02"></span>
+                <span aria-hidden="true" class="block h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-delete-02"></span>
               </Button>
             </div>
           </template>
