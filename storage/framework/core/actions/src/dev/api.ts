@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs'
 import process from 'node:process'
 import { parseOptions } from '@stacksjs/cli'
 import { config, overridesReady } from '@stacksjs/config'
-import { path } from '@stacksjs/path'
+import { packagedDefaultsRoot, path } from '@stacksjs/path'
 import type { Middleware } from '@stacksjs/router'
 import { disableViewRouting, registerPeerSource, route } from '@stacksjs/router'
 import { autoImportsAreStale, generateAutoImportFiles, generateServerAutoImportTypes, injectGlobalAutoImports, warnShadowedSecurityDefaults } from '@stacksjs/server'
@@ -150,13 +150,9 @@ function resolveDefaultsCorsPath(): string {
   const vendored = path.frameworkPath('defaults/app/Middleware/Cors.ts')
   if (existsSync(vendored))
     return vendored
-  try {
-    const pkgJson = Bun.resolveSync('@stacksjs/defaults/package.json', process.cwd())
-    return `${pkgJson.replace(/package\.json$/, '')}app/Middleware/Cors.ts`
-  }
-  catch {
-    return vendored
-  }
+
+  const packaged = packagedDefaultsRoot()
+  return packaged ? `${packaged}/app/Middleware/Cors.ts` : vendored
 }
 // The request inspector, outermost so it times the whole pipeline and can
 // expose its header alongside CORS's. Registers nothing unless the debugbar

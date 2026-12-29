@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { projectPath } from '@stacksjs/path'
+import { packagedDefaultsRoot, projectPath } from '@stacksjs/path'
 
 /**
  * Resolve the default CSRF middleware for both framework checkouts and apps
@@ -11,13 +11,8 @@ export function resolveCsrfMiddlewarePath(): string {
   if (existsSync(vendoredPath))
     return vendoredPath
 
-  try {
-    const packageJson = Bun.resolveSync('@stacksjs/defaults/package.json', process.cwd())
-    return `${packageJson.slice(0, packageJson.lastIndexOf('/'))}/${relativePath}`
-  }
-  catch {
-    return vendoredPath
-  }
+  const packaged = packagedDefaultsRoot()
+  return packaged ? `${packaged}/${relativePath}` : vendoredPath
 }
 
 /**

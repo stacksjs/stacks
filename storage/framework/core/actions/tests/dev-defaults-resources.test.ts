@@ -19,9 +19,11 @@
  * is behaviour-preserving in the environment every contributor develops in: the
  * resolved sub-paths still equal the strings the dev server used to hardcode.
  */
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'bun:test'
+import { resolveCsrfMiddlewarePath } from '../src/dev/csrf'
 import { resolveDefaultsResources } from '../src/dev/defaults-resources'
 
 /*
@@ -106,5 +108,41 @@ describe('resolveDefaultsResources - vendored branch (#2240)', () => {
     expect(manifest.exports['./resources/plugins/preloader']).toBe('./resources/plugins/preloader.ts')
     expect(manifest.files).toContain('resources')
     expect(existsSync(join(import.meta.dir, '../../../defaults/resources/plugins/preloader.ts'))).toBe(true)
+  })
+})
+
+describe('resolveCsrfMiddlewarePath - ignores Bun auto-install cache', () => {
+  it('returns the project vendored fallback rather than a Bun install cache path when defaults are not installed', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stacks-csrf-no-defaults-'))
+    const previous = process.cwd()
+    try {
+      writeFileSync(join(dir, 'package.json'), '{"name":"isolated-csrf-check"}')
+      process.chdir(dir)
+      const resolved = resolveCsrfMiddlewarePath()
+      expect(resolved).not.toMatch(/[/\\]install[/\\]cache[/\\]/)
+      expect(resolved).toBe(join(realpathSync(dir), 'storage/framework/defaults/app/Middleware/Csrf.ts'))
+    }
+    finally {
+      process.chdir(previous)
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('resolves installed node_modules/@stacksjs/defaults when present', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stacks-csrf-installed-defaults-'))
+    const previous = process.cwd()
+    try {
+      writeFileSync(join(dir, 'package.json'), '{"name":"installed-csrf-check"}')
+      mkdirSync(join(dir, 'node_modules/@stacksjs/defaults/app/Middleware'), { recursive: true })
+      writeFileSync(join(dir, 'node_modules/@stacksjs/defaults/package.json'), '{"name":"@stacksjs/defaults","version":"0.0.0"}')
+      writeFileSync(join(dir, 'node_modules/@stacksjs/defaults/app/Middleware/Csrf.ts'), 'export default {}\n')
+      process.chdir(dir)
+      const resolved = resolveCsrfMiddlewarePath()
+      expect(resolved).toBe(join(realpathSync(dir), 'node_modules/@stacksjs/defaults/app/Middleware/Csrf.ts'))
+    }
+    finally {
+      process.chdir(previous)
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

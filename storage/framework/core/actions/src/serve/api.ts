@@ -16,11 +16,11 @@
 
 import type { Middleware } from '@stacksjs/router'
 import { existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import process from 'node:process'
 import { config, overridesReady } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
-import { appPath, frameworkPath } from '@stacksjs/path'
+import { appPath, frameworkPath, packagedDefaultsRoot } from '@stacksjs/path'
 import { disableViewRouting, registerPeerSource, route } from '@stacksjs/router'
 import { serverRequestBodyOptions } from '@stacksjs/server/request-body'
 import { ensureDiscoveredPackages } from '../discover-packages'
@@ -47,13 +47,9 @@ function resolveDefaultsFile(rel: string): string {
   const vendored = frameworkPath(`defaults/${rel}`)
   if (existsSync(vendored))
     return vendored
-  try {
-    const pkgJson = Bun.resolveSync('@stacksjs/defaults/package.json', process.cwd())
-    return join(dirname(pkgJson), rel)
-  }
-  catch {
-    return vendored
-  }
+
+  const packaged = packagedDefaultsRoot()
+  return packaged ? join(packaged, rel) : vendored
 }
 
 // Installed projects load config/*.ts asynchronously. Wait before reading any

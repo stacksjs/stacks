@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { packagedDefaultsRoot } from '@stacksjs/path'
 
 /**
  * The nearest ancestor of `start` that carries `marker`, or undefined.
@@ -67,15 +68,13 @@ export function resolveDefaultsRoot(): string {
   if (vendored)
     return vendored
 
-  try {
-    const pkgJson = Bun.resolveSync('@stacksjs/defaults/package.json', process.cwd())
-    return dirname(pkgJson)
-  }
-  catch {
-    // Neither resolved. Naming a path under the working directory at least
-    // points the missing-directory error somewhere the reader recognises.
-    return join(process.cwd(), 'storage/framework/defaults')
-  }
+  const packaged = packagedDefaultsRoot()
+  if (packaged)
+    return packaged
+
+  // Neither resolved. Naming a path under the working directory at least
+  // points the missing-directory error somewhere the reader recognises.
+  return join(process.cwd(), 'storage/framework/defaults')
 }
 
 /**
@@ -131,11 +130,9 @@ export function resolveDefaultsResources(): string {
   if (vendored)
     return vendored
 
-  try {
-    const pkgJson = Bun.resolveSync('@stacksjs/defaults/package.json', process.cwd())
-    return join(dirname(pkgJson), 'resources')
-  }
-  catch {
-    return join(process.cwd(), 'storage/framework/defaults/resources')
-  }
+  const packaged = packagedDefaultsRoot()
+  if (packaged)
+    return join(packaged, 'resources')
+
+  return join(process.cwd(), 'storage/framework/defaults/resources')
 }
