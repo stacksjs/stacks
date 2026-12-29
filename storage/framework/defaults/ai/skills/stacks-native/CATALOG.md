@@ -565,7 +565,7 @@ mobile exports: appReview, biometrics, brightness, camera, createVoiceRecorder, 
 mobile exports: isNativeMobile, keepAwake, lifecycle, liveActivities, location, mobile, music, network, normalizeDeepLinkURL, notifications, onMobileReady
 mobile exports: permissions, pushNotifications, secureStorage, share, snapshots, speech, splash, voiceRecordingFormData, watchConnectivity, whenNativeMobile
 mobile exports: withNativeFeedback
-mobile modules: bridge, browser, controls, crash-reporting, crypto, events, gestures, indoor, native, navigation, passkeys, refresh-control, route
+mobile modules: automotive, bridge, browser, controls, crash-reporting, crypto, events, gestures, indoor, native, navigation, passkeys, refresh-control, route
 mobile modules: scheduled-workouts, session-clock, sheet-gesture, sheets, shell, spotlight, storage, tab-bar, types, voice-recorder
 
 ## @stacksjs/model-meta

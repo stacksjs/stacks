@@ -83,6 +83,7 @@ import type {
 } from './types'
 
 export { deepLinks, normalizeDeepLinkURL } from './browser'
+export * from './automotive'
 export * from './bridge'
 export * from './controls'
 export * from './crash-reporting'
@@ -153,15 +154,18 @@ function heartRateRecordingIntentIdentity(): boolean {
 function recordingStartCall<T extends { id: string | null }>(options: { recordingId?: string } | undefined, supported: () => boolean, call: () => Promise<T>): Promise<T> {
   return afterBridge(async () => {
     const planned = options && Object.hasOwn(options, 'recordingId')
+
     if (planned) {
       if (!supported())
         throw Object.assign(new Error('This host or adapter cannot start a registered recording identity'), { code: 'RECORDING_INTENT_IDENTITY_UNSUPPORTED' })
       if (typeof options.recordingId !== 'string' || !options.recordingId.trim())
         throw Object.assign(new Error('A registered recording ID is required'), { code: 'INVALID_ARGUMENT' })
     }
+
     const result = await call()
     if (planned && result.id !== options.recordingId)
       throw Object.assign(new Error('The native recording identity changed at start'), { code: 'RECORDING_CONFLICT' })
+
     return result
   })
 }
@@ -174,6 +178,7 @@ function recordingCall<T>(options: { expectedId?: string } | undefined, supporte
       if (typeof options.expectedId !== 'string' || !options.expectedId.trim())
         throw Object.assign(new Error('A saved recording ID is required'), { code: 'RECORDING_CONFLICT' })
     }
+
     return call()
   })
 }
@@ -185,6 +190,7 @@ export const location: LocationApi = {
   setRecordingPowerMode: options => afterBridge(() => {
     if (!locationRecordingPowerMode())
       throw Object.assign(new Error('This host cannot change the recording power mode'), { code: 'RECORDING_POWER_MODE_UNSUPPORTED' })
+
     return recordingCall(options, locationRecordingOwnership, () => craftLocation.setRecordingPowerMode(options))
   }),
   acknowledgeRecording: options => recordingCall({ expectedId: options?.expectedId }, locationRecordingOwnership, () => craftLocation.acknowledgeRecording(options)),
@@ -443,6 +449,7 @@ export function isNativeMobile(): boolean {
  */
 export function whenNativeMobile(timeoutMs = 2000): Promise<boolean> {
   if (isNativeMobile() || hasNativeMobileHost()) return Promise.resolve(true)
+
   const current = host()
   if (!current || !(current.craft || current.webkit?.messageHandlers?.craft))
     return Promise.resolve(false)
@@ -472,15 +479,18 @@ export function onMobileReady(callback: (event: CraftReadyEvent) => void): () =>
 
   const listener: EventListener = (event) => {
     if (!getNativeMobileBridge()) return
+
     current.removeEventListener('craftReady', listener)
     callback(event as CraftReadyEvent)
   }
+
   current.addEventListener('craftReady', listener)
   return () => current.removeEventListener('craftReady', listener)
 }
 
 export async function withNativeFeedback<T>(action: () => T | Promise<T>): Promise<T> {
   await haptics.impact('light')
+
   try {
     const result = await action()
     await haptics.notification('success')
