@@ -609,7 +609,7 @@ import { dashboardPreferences } from '@stacksjs/defaults/views/dashboard/composa
 import { useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
 import { handleDashboardSettingsClick, listenForSettingsCommand, openDashboardSettings } from '@stacksjs/defaults/views/dashboard/composables/settings-window'
 import { useDashboardThemes } from '@stacksjs/defaults/views/dashboard/composables/useDashboardThemes'
-import { dashboardSidebarHosts, dispatchCloseMobileSidebar, escapeCssSelectorValue, toggleDashboardSidebar } from '@stacksjs/defaults/views/dashboard/composables/dashboard-sidebar-hosts'
+import { dashboardSidebarHosts, dispatchCloseMobileSidebar, escapeCssSelectorValue, expandSidebarRow, toggleDashboardSidebar } from '@stacksjs/defaults/views/dashboard/composables/dashboard-sidebar-hosts'
 import { authStore } from '@stacksjs/defaults/views/dashboard/stores/auth'
 import { kanbanStore } from '@stacksjs/defaults/views/dashboard/stores/kanban'
 import { createDashboardSidebarOrder } from '@stacksjs/defaults/functions/dashboard-sidebar-order'
@@ -856,7 +856,8 @@ function syncActiveSidebarRow(url?: string): void {
       const ancestors = (activeRow?.dataset.parents || '').split('/').filter(Boolean)
       for (const ancestorId of ancestors) {
         const ancestorRow = pane.querySelector<HTMLElement>(`[data-sidebar-row][data-item-id="${escapeCssSelectorValue(ancestorId)}"][data-expanded="false"]`)
-        ancestorRow?.querySelector<HTMLElement>('[data-sidebar-disclosure]')?.click()
+        if (ancestorRow)
+          expandSidebarRow(ancestorRow)
       }
     }
   }
@@ -1099,7 +1100,7 @@ onDestroy(() => {
 <!-- The drawer holds the same Sidebar as the window, moved in while it is open
     (`showSidebarInDrawer`). A second Sidebar here rendered all its rows again
     on every page and doubled each page's first render (stacksjs/stacks#3177). -->
-<MobileSidebar @open="showSidebarInDrawer()" @close="returnSidebarFromDrawer()">
+<MobileSidebar :pageTitle="currentPage().label" @open="showSidebarInDrawer()" @close="returnSidebarFromDrawer()">
   <template #actions>
     <div class="flex gap-1 items-center ml-auto">
       <Button
