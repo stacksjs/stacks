@@ -870,6 +870,26 @@ Retained evidence:
 
 - [storage/framework/core/buddy/tests/deploy-ssh-target.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/tests/deploy-ssh-target.test.ts)
 
+## deploy: aws-shield-advanced
+
+Status: **experimental**. Topology: managed-service.
+
+Implementation: [storage/framework/core/cloud/src/drivers/aws-shield.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cloud/src/drivers/aws-shield.ts).
+
+Prerequisites:
+
+- Active AWS Shield Advanced organization/account subscription
+- AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY with shield:* permissions
+
+Limitations:
+
+- AWS Shield Standard is free and automatic on CloudFront, Route 53, ALB, and Elastic IPs without this driver.
+- No live AWS Shield Advanced subscription ($3,000/month) is exercised in CI; verified via signed JSON-RPC contract tests.
+
+Retained evidence:
+
+- [storage/framework/core/cloud/tests/aws-shield.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cloud/tests/aws-shield.test.ts)
+
 ## Optional application bundles
 
 Installable bundle names: `dashboard`, `commerce`, `cms`, `forms`, `marketing`, `monitoring`, `realtime`, `queue`.

@@ -180,7 +180,7 @@ cli modules: actions/index, cli, commands, exec, helpers, output, parse, process
 
 cloud skill: `stacks-cloud`
 cloud exports: AWSClient, S3Client, SecretsManagerClient, buildQueryParams
-cloud modules: cdn-purge, cloud/index, compliance, helpers, imap/smtp-server
+cloud modules: cdn-purge, cloud/index, compliance, drivers/aws-shield, helpers, imap/smtp-server
 
 ## @stacksjs/cms
 

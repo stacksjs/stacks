@@ -186,6 +186,7 @@ is a driver you cannot select.
 |---|---|---|---|---|
 | `ts-cloud-hetzner` | **experimental** | hetzner-vm-systemd-rpx | - | `deploy-ssh-target.test.ts` |
 | `ts-cloud-ssh` | **experimental** | ssh-box-systemd-rpx | - | `deploy-ssh-target.test.ts` |
+| `aws-shield-advanced` | **experimental** | managed-service | - | `aws-shield.test.ts` |
 
 **Limitations**
 
@@ -193,6 +194,8 @@ is a driver you cannot select.
 - **`ts-cloud-ssh`** - DNS, TLS issuance, CDN and mail reconciliation are skipped for a host on a private address.
 - **`ts-cloud-ssh`** - One app host per project; multi-host ssh fleets are not supported.
 - **`ts-cloud-ssh`** - No live hardware evidence is retained in CI.
+- **`aws-shield-advanced`** - AWS Shield Standard is free and automatic on CloudFront, Route 53, ALB, and Elastic IPs without this driver.
+- **`aws-shield-advanced`** - No live AWS Shield Advanced subscription ($3,000/month) is exercised in CI; verified via signed JSON-RPC contract tests.
 
 <!-- capability-matrix:end -->
 

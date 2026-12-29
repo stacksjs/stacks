@@ -12,6 +12,7 @@ export type { CloudConfig, EnvironmentType, InfrastructureConfig } from '@stacks
 export * from './compliance'
 export * from './helpers'
 export * from './cdn-purge'
+export * from './drivers/aws-shield'
 export type * from './types'
 
 /**

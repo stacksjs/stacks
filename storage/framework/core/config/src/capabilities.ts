@@ -121,6 +121,7 @@ export const capabilityRegistry: readonly CapabilityDriver[] = [
   { category: 'malware', name: 'none', status: 'supported', implementation: 'storage/framework/core/malware/src/drivers/simple.ts', testEvidence: ['storage/framework/core/malware/tests/malware.test.ts'], topology: 'in-process', prerequisites: [], limitations: ['Scanning is off: every input is clean.'] },
   { category: 'deploy', name: 'ts-cloud-hetzner', status: 'experimental', implementation: 'storage/framework/core/buddy/src/commands/deploy.ts', testEvidence: ['storage/framework/core/buddy/tests/deploy-ssh-target.test.ts'], topology: 'hetzner-vm-systemd-rpx', prerequisites: ['@stacksjs/ts-cloud', 'Hetzner credentials', 'SSH key'], limitations: ['Live provider evidence and rollback conformance are not yet retained in the protocol report.'] },
   { category: 'deploy', name: 'ts-cloud-ssh', status: 'experimental', implementation: 'storage/framework/core/buddy/src/commands/deploy-ssh-target.ts', testEvidence: ['storage/framework/core/buddy/tests/deploy-ssh-target.test.ts'], topology: 'ssh-box-systemd-rpx', prerequisites: ['@stacksjs/ts-cloud with the ssh driver', 'A 64-bit Debian or Ubuntu host reachable over SSH', 'Passwordless sudo when deploying as a non-root user'], limitations: ['DNS, TLS issuance, CDN and mail reconciliation are skipped for a host on a private address.', 'One app host per project; multi-host ssh fleets are not supported.', 'No live hardware evidence is retained in CI.'] },
+  { category: 'deploy', name: 'aws-shield-advanced', status: 'experimental', implementation: 'storage/framework/core/cloud/src/drivers/aws-shield.ts', testEvidence: ['storage/framework/core/cloud/tests/aws-shield.test.ts'], topology: 'managed-service', prerequisites: ['Active AWS Shield Advanced organization/account subscription', 'AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY with shield:* permissions'], limitations: ['AWS Shield Standard is free and automatic on CloudFront, Route 53, ALB, and Elastic IPs without this driver.', 'No live AWS Shield Advanced subscription ($3,000/month) is exercised in CI; verified via signed JSON-RPC contract tests.'] },
 ] as const
 
 export function capabilityDrivers(category: CapabilityCategory): readonly CapabilityDriver[] {
@@ -133,11 +134,14 @@ export function findCapability(category: CapabilityCategory, name: string): Capa
 
 export function assertCapabilityAvailable(category: CapabilityCategory, name: string): CapabilityDriver {
   const capability = findCapability(category, name)
+
   if (!capability) {
     const known = capabilityDrivers(category).map(driver => driver.name).join(', ')
     throw new Error(`[config] Unknown ${category} driver "${name}". Known drivers: ${known}`)
   }
+
   if (capability.status === 'unsupported')
     throw new Error(`[config] ${category} driver "${name}" is unsupported: ${capability.limitations.join(' ')}`)
+
   return capability
 }
