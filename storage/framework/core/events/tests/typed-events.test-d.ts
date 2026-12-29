@@ -13,7 +13,7 @@
  * `AppEvents`. Checked by `bun run typecheck`; nothing here executes.
  */
 
-import { createEmitter, Event, events, listen, off, once, scope, scopedEvents } from '../src'
+import { createEmitter, defineListener, Event, events, listen, off, once, scope, scopedEvents } from '../src'
 
 // ── after-events carry the row ────────────────────────────────────────────
 
@@ -169,5 +169,14 @@ export function unknownScopedEvent(): void {
   // @ts-expect-error `nonexistent` is not a `user:*` event
   userEvents.on('nonexistent', () => {})
 }
+
+// ── defineListener accepts readonly backoff and veto return (`false`) ─────
+
+const vetoListener = defineListener({
+  listensTo: 'user:creating',
+  backoff: [5, 15, 60] as const,
+  handle: () => false,
+})
+void vetoListener
 
 export const ok = true

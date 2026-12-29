@@ -26,12 +26,22 @@ export interface FeatureContext<Scope = FeatureScope> {
   scopeKey: string
 }
 
-export type FeatureResolver<Scope = FeatureScope> = (
+export type FeatureResolver<Scope = FeatureScope, TValue extends FeatureValue = FeatureValue> = (
   scope: Scope,
   context: FeatureContext<Scope>,
-) => FeatureValue | Promise<FeatureValue>
+) => TValue | Promise<TValue>
 
-export type FeatureDefinition<Scope = FeatureScope> = FeatureValue | FeatureResolver<Scope>
+export type FeatureDefinition<Scope = FeatureScope, TValue extends FeatureValue = FeatureValue> =
+  | TValue
+  | FeatureResolver<Scope, TValue>
+
+export type FeatureAllValues = [keyof FeatureFlagRegistry] extends [never]
+  ? Record<string, FeatureValue>
+  : { [K in keyof FeatureFlagRegistry]?: FeatureFlagRegistry[K] } & Record<string, FeatureValue | undefined>
+
+export type FeatureDefinitionsMap = {
+  [K in keyof FeatureFlagRegistry]?: FeatureDefinition<FeatureScope, FeatureFlagRegistry[K]>
+} & Record<string, FeatureDefinition>
 
 export type FeatureEvaluationSource = 'stored' | 'resolver' | 'missing' | 'override' | 'rollout'
 
@@ -46,16 +56,16 @@ export interface FeatureRolloutOptions<TValue extends FeatureValue = FeatureValu
 }
 
 /** An operator's decision for one scope, as `activate`/`deactivate` stored it. */
-export interface FeatureAssignment {
+export interface FeatureAssignment<TValue extends FeatureValue = FeatureValue> {
   scopeKey: string
-  value: FeatureValue
+  value: TValue
   expiresAt: Date | null
 }
 
 /** A flag's runtime rollout, as `rollout()` stored it. */
-export interface FeatureRollout {
+export interface FeatureRollout<TValue extends FeatureValue = FeatureValue> {
   percentage: number
-  value: FeatureValue
+  value: TValue
   expiresAt: Date | null
 }
 

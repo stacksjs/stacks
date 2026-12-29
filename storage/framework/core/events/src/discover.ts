@@ -110,7 +110,7 @@ export interface QueuedListenerOptions<TPayload = unknown, TEvent extends EventN
   /** Maximum retry attempts when queued. */
   tries?: number
   /** Backoff delay(s) in seconds between retries. */
-  backoff?: number | number[]
+  backoff?: number | readonly number[]
   /** Wait until the surrounding database transaction commits before queueing. */
   afterCommit?: boolean
   /**
@@ -146,7 +146,7 @@ export interface ListenerModule<T extends EventSubscription = EventSubscription>
    * The second argument is what makes one handler over several events
    * possible without the emitter's payload having to carry its own name.
    */
-  handle: (_payload: SubscriptionPayload<T>, _eventName?: MatchingEventName<T>) => void | Promise<void>
+  handle: (_payload: SubscriptionPayload<T>, _eventName?: MatchingEventName<T>) => void | false | Promise<void | false>
   /** Optional human-readable name for logging and queue display. Defaults to filename. */
   name?: string
 }
@@ -184,7 +184,7 @@ interface QueuedListenerJobBuilder {
   onQueue: (name: string) => QueuedListenerJobBuilder
   delay: (seconds: number) => QueuedListenerJobBuilder
   tries: (count: number) => QueuedListenerJobBuilder
-  backoff: (delays: number[]) => QueuedListenerJobBuilder
+  backoff: (delays: readonly number[]) => QueuedListenerJobBuilder
   afterCommit: () => QueuedListenerJobBuilder
   withoutCommit: () => QueuedListenerJobBuilder
   dispatch: () => Promise<unknown>
@@ -197,7 +197,7 @@ interface OptionalQueueModule {
       queue?: string
       delay?: number
       tries?: number
-      backoff?: number | number[]
+      backoff?: number | readonly number[]
     }) => unknown
   } | null | undefined
   resolveQueueDriver: () => string
@@ -206,7 +206,7 @@ interface OptionalQueueModule {
     name: string
     queue?: string
     tries?: number
-    backoff?: number | number[]
+    backoff?: number | readonly number[]
     afterCommit?: boolean
     handle: (data: T) => Promise<void> | void
   }) => {
@@ -222,7 +222,7 @@ interface QueuedListenerLike {
   queue?: string
   delay?: number
   tries?: number
-  backoff?: number | number[]
+  backoff?: number | readonly number[]
   afterCommit?: boolean
   shouldQueueWhen?: (_payload: never, _eventName?: never) => boolean | Promise<boolean>
 }

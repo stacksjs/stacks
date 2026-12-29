@@ -1,9 +1,11 @@
 import type {
   DiscoverableFeature,
+  FeatureAllValues,
   FeatureAssignment,
   FeatureAssignmentOptions,
   FeatureDefinition,
   FeatureDefinitionOptions,
+  FeatureDefinitionsMap,
   FeatureDriver,
   FeatureDriverFactory,
   FeatureEvaluation,
@@ -130,8 +132,8 @@ interface Settled {
   source: FeatureEvaluationSource
 }
 
-function toAssignment(scopeKey: string, record: StoredFeature): FeatureAssignment {
-  return { scopeKey, value: record.value, expiresAt: record.expiresAt === null ? null : new Date(record.expiresAt) }
+function toAssignment<TValue extends FeatureValue = FeatureValue>(scopeKey: string, record: StoredFeature): FeatureAssignment<TValue> {
+  return { scopeKey, value: record.value as TValue, expiresAt: record.expiresAt === null ? null : new Date(record.expiresAt) }
 }
 
 function setResult(result: Record<string, FeatureValue>, name: string, value: FeatureValue): void {
@@ -157,7 +159,7 @@ export class ScopedFeatureFlags<Scope = FeatureScope> {
     return this.manager.values(names, this.scope) as Promise<{ [K in TNames[number]]: FeatureValueFor<K> }>
   }
 
-  all(): Promise<Record<string, FeatureValue>> {
+  all(): Promise<FeatureAllValues> {
     return this.manager.all(this.scope)
   }
 
@@ -178,7 +180,7 @@ export class ScopedFeatureFlags<Scope = FeatureScope> {
   }
 
   /** The decision stored for this scope, or null when its value comes from a rollout or the definition. */
-  assignment(name: KnownFeatureName): Promise<FeatureAssignment | null> {
+  assignment<N extends KnownFeatureName>(name: N): Promise<FeatureAssignment<FeatureValueFor<N>> | null> {
     return this.manager.assignment(name, this.scope)
   }
 
@@ -329,10 +331,14 @@ export class FeatureFlagManager {
     return this
   }
 
-  define<Scope = FeatureScope>(name: KnownFeatureName, definition: FeatureDefinition<Scope>, options?: FeatureDefinitionOptions): this
-  define(definitions: Record<string, FeatureDefinition>): this
+  define<Scope = FeatureScope, N extends KnownFeatureName = KnownFeatureName>(
+    name: N,
+    definition: FeatureDefinition<Scope, FeatureValueFor<N>>,
+    options?: FeatureDefinitionOptions,
+  ): this
+  define(definitions: FeatureDefinitionsMap): this
   define<Scope = FeatureScope>(
-    nameOrDefinitions: string | Record<string, FeatureDefinition>,
+    nameOrDefinitions: string | FeatureDefinitionsMap,
     definition?: FeatureDefinition<Scope>,
     options: FeatureDefinitionOptions = {},
   ): this {
@@ -781,7 +787,7 @@ export class FeatureFlagManager {
     return Object.fromEntries(pairs) as { [K in TNames[number]]: FeatureValueFor<K> }
   }
 
-  async all(scope: FeatureScope = null): Promise<Record<string, FeatureValue>> {
+  async all(scope: FeatureScope = null): Promise<FeatureAllValues> {
     await this.ready()
     const scopeKey = this.scopeKeyOf(scope)
     const cache = this.activeCache()
@@ -800,7 +806,7 @@ export class FeatureFlagManager {
 
     const result: Record<string, FeatureValue> = {}
     for (const name of names) setResult(result, name, await this.value(name, scope))
-    return result
+    return result as FeatureAllValues
   }
 
   async active(name: KnownFeatureName, scope: FeatureScope = null): Promise<boolean> {
@@ -840,30 +846,30 @@ export class FeatureFlagManager {
   }
 
   /** The decision stored for `scope`, read from the driver; null when none is in force. */
-  async assignment(name: KnownFeatureName, scope: FeatureScope = null): Promise<FeatureAssignment | null> {
+  async assignment<N extends KnownFeatureName>(name: N, scope: FeatureScope = null): Promise<FeatureAssignment<FeatureValueFor<N>> | null> {
     const normalizedName = featureName(name)
     const scopeKey = this.scopeKeyOf(scope)
     const raw = await (await this.driver()).get(normalizedName, scopeKey)
     if (raw === undefined) return null
     const record = decodeStored(raw)
-    return record.assigned && !hasLapsed(record, this.now()) ? toAssignment(scopeKey, record) : null
+    return record.assigned && !hasLapsed(record, this.now()) ? toAssignment<FeatureValueFor<N>>(scopeKey, record) : null
   }
 
   /**
    * Every scope with a decision in force for `name`, by scope key. Needs a
    * driver with `scopes()`; the memory and database drivers have it.
    */
-  async assignments(name: KnownFeatureName): Promise<FeatureAssignment[]> {
+  async assignments<N extends KnownFeatureName>(name: N): Promise<FeatureAssignment<FeatureValueFor<N>>[]> {
     const normalizedName = featureName(name)
     const driver = await this.driver()
     if (!driver.scopes)
       throw new FeatureFlagStoreError('This feature flag driver cannot list the scopes of a feature.')
     const now = this.now()
-    const result: FeatureAssignment[] = []
+    const result: FeatureAssignment<FeatureValueFor<N>>[] = []
     for (const [scopeKey, raw] of Object.entries(await driver.scopes(normalizedName))) {
       if (scopeKey === ROLLOUT_SCOPE) continue
       const record = decodeStored(raw)
-      if (record.assigned && !hasLapsed(record, now)) result.push(toAssignment(scopeKey, record))
+      if (record.assigned && !hasLapsed(record, now)) result.push(toAssignment<FeatureValueFor<N>>(scopeKey, record))
     }
     return result.sort((a, b) => a.scopeKey.localeCompare(b.scopeKey))
   }
@@ -899,13 +905,13 @@ export class FeatureFlagManager {
   }
 
   /** The rollout running for `name`, read from the driver; null when none is. */
-  async rolloutOf(name: KnownFeatureName): Promise<FeatureRollout | null> {
+  async rolloutOf<N extends KnownFeatureName>(name: N): Promise<FeatureRollout<FeatureValueFor<N>> | null> {
     const normalizedName = featureName(name)
     const raw = await (await this.driver()).get(normalizedName, ROLLOUT_SCOPE)
     if (raw === undefined) return null
     const record = decodeStored(raw)
     if (!record.assigned || record.percentage === undefined || hasLapsed(record, this.now())) return null
-    return { percentage: record.percentage, value: record.value, expiresAt: record.expiresAt === null ? null : new Date(record.expiresAt) }
+    return { percentage: record.percentage, value: record.value as FeatureValueFor<N>, expiresAt: record.expiresAt === null ? null : new Date(record.expiresAt) }
   }
 
   /** Stop the rollout of `name`; scopes outside a decision go back to the definition. */

@@ -54,5 +54,31 @@ export async function typedFeatureFlags(): Promise<void> {
   // @ts-expect-error `'invalid'` is not assignable to `'control' | 'express'`
   await flags.rollout('checkout-variant', 50, { value: 'invalid' })
 
-  void [chosen, maybeChosen, scopedResult, overrideVal]
+  // define / assignment / assignments / rolloutOf / all narrow against FeatureFlagRegistry
+  flags.define('checkout-variant', 'control')
+  flags.define('checkout-variant', () => 'express')
+  flags.define({ 'checkout-variant': 'express', 'beta-dashboard': true })
+  // @ts-expect-error `'legacy'` is not a valid checkout-variant value
+  flags.define('checkout-variant', 'legacy')
+  // @ts-expect-error resolver return type checked against FeatureFlagRegistry
+  flags.define('checkout-variant', () => 'legacy')
+
+  const oneAssign = await flags.assignment('checkout-variant')
+  const scopedAssign = await scoped.assignment('checkout-variant')
+  const manyAssigns = await flags.assignments('beta-dashboard')
+  const activeRollout = await flags.rolloutOf('checkout-variant')
+  const allFlags = await flags.all()
+
+  // eslint-disable-next-line pickier/no-unused-vars
+  type OneAssignVal = Assert<Equal<NonNullable<typeof oneAssign>['value'], 'control' | 'express'>>
+  // eslint-disable-next-line pickier/no-unused-vars
+  type ScopedAssignVal = Assert<Equal<NonNullable<typeof scopedAssign>['value'], 'control' | 'express'>>
+  // eslint-disable-next-line pickier/no-unused-vars
+  type ManyAssignVal = Assert<Equal<typeof manyAssigns[number]['value'], boolean>>
+  // eslint-disable-next-line pickier/no-unused-vars
+  type RolloutVal = Assert<Equal<NonNullable<typeof activeRollout>['value'], 'control' | 'express'>>
+  // eslint-disable-next-line pickier/no-unused-vars
+  type AllCheckoutVal = Assert<Equal<typeof allFlags['checkout-variant'], 'control' | 'express' | undefined>>
+
+  void [chosen, maybeChosen, scopedResult, overrideVal, oneAssign, scopedAssign, manyAssigns, activeRollout, allFlags]
 }

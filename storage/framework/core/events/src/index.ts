@@ -116,7 +116,7 @@ export interface Emitter<Events extends EventMap> {
    * must be observable — e.g. fan-out where some sinks might fail
    * but the call shouldn't throw (stacksjs/stacks#1878 E-1).
    */
-  emitAndCollect: <Key extends keyof Events>(_type: Key, ..._args: EventPayloadArgs<Events, Key>) => Promise<Array<{ ok: true, value: unknown } | { ok: false, error: Error }>>
+  emitAndCollect: <Key extends keyof Events>(_type: Key, ..._args: EventPayloadArgs<Events, Key>) => Promise<HandlerOutcome[]>
 
   /**
    * `emitAndCollect`, answering in place when it can: the outcomes themselves
@@ -882,7 +882,7 @@ export interface ScopedEmitter<Events extends EventMap, Prefix extends string> {
   emitAndCollect: <Key extends keyof ResolvedScopedEvents<Events, Prefix> & string>(
     type: Key,
     ...args: EventPayloadArgs<ResolvedScopedEvents<Events, Prefix>, Key>
-  ) => Promise<Array<{ ok: true, value: unknown } | { ok: false, error: Error }>>
+  ) => Promise<HandlerOutcome[]>
   listenerCount: (type: keyof ResolvedScopedEvents<Events, Prefix> & string) => number
 }
 
@@ -1384,7 +1384,7 @@ const dispatchAsync: DispatchAsync = ((type: keyof StacksEvents, event?: unknown
 }) as DispatchAsync
 const dispatchAndCollect: DispatchAndCollect = ((type: keyof StacksEvents, event?: unknown) => {
   observe(type)
-  return (emitter.emitAndCollect as (t: keyof StacksEvents, e?: unknown) => Promise<Array<{ ok: true, value: unknown } | { ok: false, error: Error }>>)(type, event)
+  return (emitter.emitAndCollect as (t: keyof StacksEvents, e?: unknown) => Promise<HandlerOutcome[]>)(type, event)
 }) as DispatchAndCollect
 /** `dispatchAndCollect`, answering in place when every listener did (see `emitAndCollectInPlace`). */
 const dispatchAndCollectInPlace: DispatchAndCollectInPlace = ((type: keyof StacksEvents, event?: unknown) => {
