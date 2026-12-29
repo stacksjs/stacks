@@ -1,10 +1,12 @@
 import { Benchmark } from '../src/benchmark'
+import { CircuitBreaker } from '../src/circuit-breaker'
 import { Concurrency } from '../src/concurrency'
 import { unless, when } from '../src/conditionable'
 import { Context } from '../src/context'
 import { debounce, throttle } from '../src/debounce'
 import { markdownTableFromObjects } from '../src/markdown'
 import { Pipeline } from '../src/pipeline'
+import { Uri, type UriScheme } from '../src/uri'
 
 type Assert<T extends true> = T
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
@@ -77,5 +79,32 @@ export async function typedUtilsChecks(): Promise<void> {
   // markdownTableFromObjects accepts readonly arrays of typed objects
   const table = markdownTableFromObjects([{ name: 'Ada', score: 100 }] as const)
 
-  void [syncSingle, asyncSingle, syncMap, asyncMap, withDefault, withoutDefault, unlessWithDefault, fallback, explicitFallback, picked, formatted, debounced, throttled, tupleRes, mapRes, table]
+  // Context.only accepts inline array literals without `as const`
+  const inlinePicked = Context.only(['trace_id', 'span_id'])
+  // @ts-expect-error inlinePicked only contains `trace_id` and `span_id`
+  void inlinePicked.missingKey
+
+  // CircuitBreaker.execute supports a distinct fallback return type
+  const breaker = CircuitBreaker.create({
+    name: 'payments',
+    onStateChange: async () => {},
+  })
+  const primaryOnly = await breaker.execute(() => 42)
+  const withFallback = await breaker.execute(() => ({ ok: true as const }), () => null)
+  // eslint-disable-next-line pickier/no-unused-vars
+  type PrimaryOnlyNum = Assert<Equal<typeof primaryOnly, number>>
+  // eslint-disable-next-line pickier/no-unused-vars
+  type WithFallbackUnion = Assert<Equal<typeof withFallback, { ok: true } | null>>
+
+  // UriQueryString.get preserves undefined without default and narrows with default
+  const uri = Uri.of('https://stacksjs.com/docs?page=2').withScheme('https').withQuery({ sort: 'asc' } as const)
+  const maybePage = uri.query().get<string>('page')
+  const surePage = uri.query().get('page', '1')
+  const scheme: UriScheme | null = uri.scheme()
+  // eslint-disable-next-line pickier/no-unused-vars
+  type MaybePageType = Assert<Equal<typeof maybePage, string | undefined>>
+  // eslint-disable-next-line pickier/no-unused-vars
+  type SurePageType = Assert<Equal<typeof surePage, string>>
+
+  void [syncSingle, asyncSingle, syncMap, asyncMap, withDefault, withoutDefault, unlessWithDefault, fallback, explicitFallback, picked, formatted, debounced, throttled, tupleRes, mapRes, table, inlinePicked, primaryOnly, withFallback, maybePage, surePage, scheme]
 }

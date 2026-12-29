@@ -2,6 +2,10 @@
  * Laravel 11/12 immutable `Uri` fluent builder and query-string inspector.
  */
 
+/** Common URI schemes with autocomplete while allowing any custom scheme. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type UriScheme = 'http' | 'https' | 'ws' | 'wss' | 'ftp' | 'ftps' | 'mailto' | 'file' | 'data' | (string & {})
+
 export type UriQueryValue = string | number | boolean | null | undefined | UriQueryValue[] | { [key: string]: UriQueryValue }
 
 interface ParsedUriParts {
@@ -316,10 +320,12 @@ export class UriQueryString {
     return cloneQuery(this.data)
   }
 
-  get<T = unknown>(key: string, defaultValue?: T): T {
+  get<T = unknown>(key: string): T | undefined
+  get<T>(key: string, defaultValue: T): T
+  get<T = unknown>(key: string, defaultValue?: T): T | undefined {
     if (Object.prototype.hasOwnProperty.call(this.data, key))
       return cloneQueryValue(this.data[key]) as T
-    return defaultValue as T
+    return defaultValue
   }
 
   has(key: string): boolean {
@@ -402,7 +408,7 @@ export class Uri {
     return Uri.of(uri)
   }
 
-  scheme(): string | null {
+  scheme(): UriScheme | null {
     return this.parts.scheme
   }
 
@@ -444,7 +450,7 @@ export class Uri {
     return this.parts.fragment
   }
 
-  withScheme(scheme: string | null): Uri {
+  withScheme(scheme: UriScheme | null): Uri {
     if (scheme === null || scheme === '') {
       return new Uri({ ...this.parts, scheme: null })
     }
@@ -499,7 +505,7 @@ export class Uri {
   }
 
   /** Merge `query` parameters into the existing query string (or replace when `merge` is `false`). */
-  withQuery(query: Record<string, unknown>, merge = true): Uri {
+  withQuery(query: Readonly<Record<string, unknown>>, merge = true): Uri {
     const next = merge ? cloneQuery(this.parts.query) : {}
     for (const [k, v] of Object.entries(query)) {
       if (UNSAFE_QUERY_KEYS.has(k))
@@ -513,7 +519,7 @@ export class Uri {
   }
 
   /** Add query parameters only for keys not already present in the URI. */
-  withQueryIfMissing(query: Record<string, unknown>): Uri {
+  withQueryIfMissing(query: Readonly<Record<string, unknown>>): Uri {
     const next = cloneQuery(this.parts.query)
     for (const [k, v] of Object.entries(query)) {
       if (UNSAFE_QUERY_KEYS.has(k))
@@ -536,7 +542,7 @@ export class Uri {
   }
 
   /** Replace the entire query string with `query`. */
-  replaceQuery(query: Record<string, unknown>): Uri {
+  replaceQuery(query: Readonly<Record<string, unknown>>): Uri {
     return this.withQuery(query, false)
   }
 

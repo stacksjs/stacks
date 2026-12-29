@@ -24,7 +24,7 @@ export interface CircuitBreakerOptions {
   /** Predicate deciding whether a thrown error counts as a circuit failure (default: all errors). */
   isFailure?: (error: unknown) => boolean
   /** Callback fired on every state transition. */
-  onStateChange?: (event: CircuitStateChangeEvent) => void
+  onStateChange?: (event: CircuitStateChangeEvent) => void | Promise<void>
   /** Optional clock provider for deterministic testing (default: `Date.now`). */
   now?: () => number
 }
@@ -59,10 +59,10 @@ export class CircuitOpenError extends Error {
 }
 
 export interface CircuitBreakerInstance {
-  execute: <T>(
-    fn: () => T | Promise<T>,
-    fallback?: (error: unknown) => T | Promise<T>,
-  ) => Promise<T>
+  execute: {
+    <T>(fn: () => T | Promise<T>): Promise<T>
+    <T, F>(fn: () => T | Promise<T>, fallback: (error: unknown) => F | Promise<F>): Promise<T | F>
+  }
   state: () => CircuitState
   metrics: () => CircuitBreakerMetrics
   reset: () => void
@@ -225,10 +225,12 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
     closeCircuit('forced closed', clock())
   }
 
-  async function execute<T>(
+  function execute<T>(fn: () => T | Promise<T>): Promise<T>
+  function execute<T, F>(fn: () => T | Promise<T>, fallback: (error: unknown) => F | Promise<F>): Promise<T | F>
+  async function execute<T, F = T>(
     fn: () => T | Promise<T>,
-    fallback?: (error: unknown) => T | Promise<T>,
-  ): Promise<T> {
+    fallback?: (error: unknown) => F | Promise<F>,
+  ): Promise<T | F> {
     const nowTs = clock()
     checkHalfOpenTransition(nowTs)
 

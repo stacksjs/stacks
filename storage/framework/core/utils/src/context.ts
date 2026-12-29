@@ -16,6 +16,19 @@ export interface AppContext {}
 // eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
 export interface AppHiddenContext {}
 
+/** Element type of an array context stack key, or `unknown` for non-array keys. */
+export type ContextStackElement<T> = T extends readonly (infer U)[] ? U : unknown
+
+/** Visible context snapshot shape narrowed against augmented `AppContext`. */
+export type ContextAll = [keyof AppContext] extends [never]
+  ? Record<string, unknown>
+  : Partial<AppContext> & Record<string, unknown>
+
+/** Hidden context snapshot shape narrowed against augmented `AppHiddenContext`. */
+export type ContextHiddenAll = [keyof AppHiddenContext] extends [never]
+  ? Record<string, unknown>
+  : Partial<AppHiddenContext> & Record<string, unknown>
+
 /** Visible context key with autocomplete from augmented `AppContext`. */
 // eslint-disable-next-line ts/no-empty-object-type
 export type ContextKey = (keyof AppContext & string) | (string & {})
@@ -39,8 +52,8 @@ export interface ContextStore {
  * background queue jobs.
  */
 export interface ContextSnapshot {
-  data: Record<string, unknown>
-  hidden: Record<string, unknown>
+  data: Partial<AppContext> & Record<string, unknown>
+  hidden: Partial<AppHiddenContext> & Record<string, unknown>
 }
 
 export type ContextLifecycleCallback = (context: ContextRepository) => void
@@ -265,6 +278,8 @@ export class ContextRepository {
   }
 
   /** Push one or more values onto a visible stack key. */
+  push<K extends keyof AppContext & string>(key: K, ...values: Array<ContextStackElement<AppContext[K]>>): this
+  push(key: ContextKey, ...values: unknown[]): this
   push(key: string, ...values: unknown[]): this {
     assertSafeContextKey(key)
     const target = this.store().data
@@ -279,6 +294,8 @@ export class ContextRepository {
   }
 
   /** Push one or more values onto a hidden stack key. */
+  pushHidden<K extends keyof AppHiddenContext & string>(key: K, ...values: Array<ContextStackElement<AppHiddenContext[K]>>): this
+  pushHidden(key: HiddenContextKey, ...values: unknown[]): this
   pushHidden(key: string, ...values: unknown[]): this {
     assertSafeContextKey(key)
     const target = this.store().hidden
@@ -293,6 +310,8 @@ export class ContextRepository {
   }
 
   /** Pop and return the last item from a visible stack key. */
+  pop<K extends keyof AppContext & string>(key: K): ContextStackElement<AppContext[K]> | undefined
+  pop<T = unknown>(key: ContextKey): T | undefined
   pop<T = unknown>(key: string): T | undefined {
     const target = this.store().data
     if (!hasOwn(target, key))
@@ -304,6 +323,8 @@ export class ContextRepository {
   }
 
   /** Pop and return the last item from a hidden stack key. */
+  popHidden<K extends keyof AppHiddenContext & string>(key: K): ContextStackElement<AppHiddenContext[K]> | undefined
+  popHidden<T = unknown>(key: HiddenContextKey): T | undefined
   popHidden<T = unknown>(key: string): T | undefined {
     const target = this.store().hidden
     if (!hasOwn(target, key))
@@ -315,6 +336,12 @@ export class ContextRepository {
   }
 
   /** Determine if a visible stack contains the given value (or matches predicate). */
+  stackContains<K extends keyof AppContext & string>(
+    key: K,
+    value: ContextStackElement<AppContext[K]> | ((item: ContextStackElement<AppContext[K]>) => unknown),
+    strict?: boolean,
+  ): boolean
+  stackContains(key: ContextKey, value: unknown, strict?: boolean): boolean
   stackContains(key: string, value: unknown, strict = false): boolean {
     const stack = this.store().data[key]
     if (!Array.isArray(stack))
@@ -323,6 +350,12 @@ export class ContextRepository {
   }
 
   /** Determine if a hidden stack contains the given value (or matches predicate). */
+  hiddenStackContains<K extends keyof AppHiddenContext & string>(
+    key: K,
+    value: ContextStackElement<AppHiddenContext[K]> | ((item: ContextStackElement<AppHiddenContext[K]>) => unknown),
+    strict?: boolean,
+  ): boolean
+  hiddenStackContains(key: HiddenContextKey, value: unknown, strict?: boolean): boolean
   hiddenStackContains(key: string, value: unknown, strict = false): boolean {
     const stack = this.store().hidden[key]
     if (!Array.isArray(stack))
@@ -405,7 +438,7 @@ export class ContextRepository {
   }
 
   /** Return a subset of visible context containing only the given keys. */
-  only<K extends ContextKey>(keys: readonly K[]): { [P in K]?: P extends keyof AppContext ? AppContext[P] : unknown } {
+  only<const K extends ContextKey>(keys: readonly K[]): { [P in K]?: P extends keyof AppContext ? AppContext[P] : unknown } {
     const data = this.store().data
     const out: Record<string, unknown> = {}
     for (const key of keys) {
@@ -416,18 +449,18 @@ export class ContextRepository {
   }
 
   /** Return visible context excluding the given keys. */
-  except(keys: readonly ContextKey[]): Record<string, unknown> {
+  except<const K extends ContextKey>(keys: readonly K[]): [keyof AppContext] extends [never] ? Record<string, unknown> : Omit<Partial<AppContext>, K> & Record<string, unknown> {
     const excluded = new Set<string>(keys)
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(this.store().data)) {
       if (!excluded.has(k))
         out[k] = v
     }
-    return out
+    return out as [keyof AppContext] extends [never] ? Record<string, unknown> : Omit<Partial<AppContext>, K> & Record<string, unknown>
   }
 
   /** Return a subset of hidden context containing only the given keys. */
-  onlyHidden<K extends HiddenContextKey>(keys: readonly K[]): { [P in K]?: P extends keyof AppHiddenContext ? AppHiddenContext[P] : unknown } {
+  onlyHidden<const K extends HiddenContextKey>(keys: readonly K[]): { [P in K]?: P extends keyof AppHiddenContext ? AppHiddenContext[P] : unknown } {
     const hidden = this.store().hidden
     const out: Record<string, unknown> = {}
     for (const key of keys) {
@@ -438,24 +471,24 @@ export class ContextRepository {
   }
 
   /** Return hidden context excluding the given keys. */
-  exceptHidden(keys: readonly HiddenContextKey[]): Record<string, unknown> {
+  exceptHidden<const K extends HiddenContextKey>(keys: readonly K[]): [keyof AppHiddenContext] extends [never] ? Record<string, unknown> : Omit<Partial<AppHiddenContext>, K> & Record<string, unknown> {
     const excluded = new Set<string>(keys)
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(this.store().hidden)) {
       if (!excluded.has(k))
         out[k] = v
     }
-    return out
+    return out as [keyof AppHiddenContext] extends [never] ? Record<string, unknown> : Omit<Partial<AppHiddenContext>, K> & Record<string, unknown>
   }
 
   /** Return all visible context keys as a shallow copy. */
-  all(): Record<string, unknown> {
-    return cloneRecord(this.store().data)
+  all(): ContextAll {
+    return cloneRecord(this.store().data) as ContextAll
   }
 
   /** Return all hidden context keys as a shallow copy. */
-  allHidden(): Record<string, unknown> {
-    return cloneRecord(this.store().hidden)
+  allHidden(): ContextHiddenAll {
+    return cloneRecord(this.store().hidden) as ContextHiddenAll
   }
 
   /** Determine if both visible and hidden context stores are empty. */
@@ -584,8 +617,8 @@ export class ContextRepository {
       cb(clone)
     }
     return {
-      data: cloneRecord(clonedStore.data),
-      hidden: cloneRecord(clonedStore.hidden),
+      data: cloneRecord(clonedStore.data) as ContextSnapshot['data'],
+      hidden: cloneRecord(clonedStore.hidden) as ContextSnapshot['hidden'],
     }
   }
 
