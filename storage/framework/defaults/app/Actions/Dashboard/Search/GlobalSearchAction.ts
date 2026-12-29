@@ -3,7 +3,7 @@ import { getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import { config, overridesReady } from '@stacksjs/config'
 import { hiddenModelColumns } from '../../../../resources/functions/dashboard/model-columns'
 import { canAccessDashboardModel, dashboardModelSources, resolveDashboardModelDefinition } from '../../../../resources/functions/dashboard/model-access'
-import { resolveDashboardPages } from '../../../../resources/functions/dashboard/pages'
+import { dashboardModelSlug, dashboardPageModel, resolveDashboardPages } from '../../../../resources/functions/dashboard/pages'
 import { containsPattern } from '../Content/content-list'
 import { dashboardOperationalError, dashboardOperationalIssue } from '../dashboard-response'
 import { modelTextColumns } from '../Models/ModelShowAction'
@@ -34,6 +34,8 @@ interface SearchableModel {
   name: string
   /** What its group of results is called. */
   label: string
+  /** The page that lists its records. */
+  href: string
   table: string
   slug: string
   fields: string[]
@@ -124,7 +126,7 @@ export function listedSearchFields(definition: Pick<SearchableModelDefinition, '
 async function loadSearchableModels(): Promise<SearchableModel[]> {
   await overridesReady
   // An unlisted model of such a panel has no definition below.
-  const isListed = resolveDashboardPages(config.dashboard) !== null
+  const pages = resolveDashboardPages(config.dashboard)
   const sources = dashboardModelSources()
 
   const models: SearchableModel[] = []
@@ -136,7 +138,7 @@ async function loadSearchableModels(): Promise<SearchableModel[]> {
       const name = String(definition.name || fallbackName)
       const search = definition.traits?.useSearch
       const declared: unknown[] | null = search && typeof search === 'object' && Array.isArray(search.searchable) ? search.searchable : null
-      if (!declared && !isListed) continue
+      if (!declared && !pages) continue
 
       const hidden = hiddenModelColumns(definition)
       const stored = new Set(Object.keys(definition.attributes ?? {}).map(snakeCase))
@@ -146,9 +148,13 @@ async function loadSearchableModels(): Promise<SearchableModel[]> {
       const table = String(definition.table || pluralize(snakeCase(name)))
       if (fields.length === 0 || !isSafeIdentifier(table)) continue
 
+      // A listed panel serves the address it lists, `/data/subscribers`, and not `/models/subscriber`.
+      const page = pages?.find(({ href }) => dashboardPageModel(href) === dashboardModelSlug(name))
+
       models.push({
         name,
-        label: String(definition.dashboard?.label || name),
+        label: page?.label || String(definition.dashboard?.label || name),
+        href: page?.href ?? `/models/${kebabCase(name)}`,
         table,
         slug: kebabCase(name),
         fields: [...new Set(fields)],
@@ -276,7 +282,7 @@ export default new Action({
               id: `${model.slug}-${String(row[model.primaryKey] ?? '')}`,
               title,
               subtitle: resultSubtitle(model, row, title),
-              href: `/models/${model.slug}?q=${encodeURIComponent(q)}`,
+              href: `${model.href}?q=${encodeURIComponent(q)}`,
               icon: model.icon,
             }
           })
