@@ -804,9 +804,10 @@ export interface RefreshDatabaseHandle {
       rows: TRow | readonly TRow[],
       options?: SeedOptions,
     ): Promise<TRow[]>
-    <TRow extends Record<string, unknown> = Record<string, unknown>>(
+    // Only an explicit row type may opt out of schema inference.
+    <TRow extends Record<string, unknown> = never>(
       table: TableName,
-      rows: TRow | readonly TRow[],
+      rows: NoInfer<TRow> | readonly NoInfer<TRow>[],
       options?: SeedOptions,
     ): Promise<TRow[]>
   }

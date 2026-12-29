@@ -66,6 +66,8 @@ export async function typedTestingAndStorage(): Promise<void> {
   const dbHandle = useRefreshDatabase({ registerHooks: false })
   await dbHandle.seed('users', { email: 'seeded@example.com' })
   await dbHandle.truncate(['users'])
+  await dbHandle.seed('ad_hoc_widgets', { label: 'Example' })
+  await dbHandle.seed<{ label: string }>('ad_hoc_widgets', { label: 'Example' })
   // @ts-expect-error `users` has no `emial` column in seed()
   await dbHandle.seed('users', { emial: 'typo@example.com' })
 
