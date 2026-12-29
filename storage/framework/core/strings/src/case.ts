@@ -9,11 +9,15 @@
  * capitalize('hello world') => 'Hello world'
  * ```
  */
+export function capitalize<S extends string>(str: S): Capitalize<Lowercase<S>>
+export function capitalize(str: string): string
 export function capitalize(str: string): string {
   const chars = Array.from(str)
   return chars[0] ? chars[0].toUpperCase() + chars.slice(1).join('').toLowerCase() : ''
 }
 
+export function lowercase<S extends string>(str: S): Lowercase<S>
+export function lowercase(str: string): string
 export function lowercase(str: string): string {
   return str.toLowerCase()
 }
@@ -41,7 +45,7 @@ const DEFAULT_PREFIX_SUFFIX_CHARACTERS = ''
  * Supported locale values. Use `false` to ignore locale.
  * Defaults to `undefined`, which uses the host environment.
  */
-export type Locale = string[] | string | false | undefined
+export type Locale = readonly string[] | string | false | undefined
 
 /**
  * Options used for converting strings to pascal/camel case.

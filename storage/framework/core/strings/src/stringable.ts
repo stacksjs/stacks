@@ -1,4 +1,4 @@
-import type { ExcerptOptions, MarkdownOptions } from './laravel-helpers'
+import type { ExcerptOptions, MarkdownOptions, UrlProtocol } from './laravel-helpers'
 import type { SlugifyOptions } from './slug'
 import * as c from './case'
 import { mask } from './helpers'
@@ -287,7 +287,7 @@ export class Stringable {
   isUuid(): boolean { return l.isUuid(this.raw) }
   isUlid(): boolean { return l.isUlid(this.raw) }
   isJson(): boolean { return l.isJson(this.raw) }
-  isUrl(protocols?: readonly string[]): boolean { return l.isUrl(this.raw, protocols) }
+  isUrl(protocols?: readonly UrlProtocol[]): boolean { return l.isUrl(this.raw, protocols) }
   isAscii(): boolean { return isAscii(this.raw) }
 
   substrCount(needle: string, offset = 0, length?: number): number {

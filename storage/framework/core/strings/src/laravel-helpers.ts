@@ -187,10 +187,14 @@ export function isJson(value: unknown): value is string {
   return isJSON(value)
 }
 
+/** Common URL scheme names with autocomplete while allowing any custom protocol. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type UrlProtocol = 'http' | 'https' | 'ws' | 'wss' | 'ftp' | 'ftps' | 'mailto' | 'tel' | 'file' | (string & {})
+
 /**
  * Determine if a value is a valid URL (defaults to http/https unless `protocols` are provided).
  */
-export function isUrl(value: unknown, protocols?: readonly string[]): value is string {
+export function isUrl(value: unknown, protocols?: readonly UrlProtocol[]): value is string {
   if (typeof value !== 'string') return false
   if (!protocols || protocols.length === 0) {
     return isURL(value)
@@ -230,9 +234,25 @@ export function deduplicate(str: string, char: string | readonly string[] = ' ')
   return result
 }
 
+export type UnwrappedString<S extends string, B extends string, A extends string> =
+  string extends S ? string
+    : string extends B ? string
+      : string extends A ? string
+        : B extends ''
+          ? (A extends '' ? S : S extends `${infer Rest}${A}` ? Rest : S)
+          : A extends ''
+            ? (S extends `${B}${infer Rest}` ? Rest : S)
+            : S extends `${B}${infer Mid}${A}` ? Mid
+              : S extends `${B}${infer Rest}` ? Rest
+                : S extends `${infer Rest}${A}` ? Rest
+                  : S
+
 /**
  * Wrap the string with the given strings.
  */
+export function wrap<S extends string, B extends string>(str: S, before: B): `${B}${S}${B}`
+export function wrap<S extends string, B extends string, A extends string>(str: S, before: B, after: A): `${B}${S}${A}`
+export function wrap(str: string, before: string, after?: string): string
 export function wrap(str: string, before: string, after: string = before): string {
   return `${before}${str}${after}`
 }
@@ -240,6 +260,9 @@ export function wrap(str: string, before: string, after: string = before): strin
 /**
  * Unwrap the string with the given strings.
  */
+export function unwrap<S extends string, B extends string>(str: S, before: B): UnwrappedString<S, B, B>
+export function unwrap<S extends string, B extends string, A extends string>(str: S, before: B, after: A): UnwrappedString<S, B, A>
+export function unwrap(str: string, before: string, after?: string): string
 export function unwrap(str: string, before: string, after: string = before): string {
   let result = str
   if (before && result.startsWith(before)) {
@@ -254,6 +277,11 @@ export function unwrap(str: string, before: string, after: string = before): str
 /**
  * Remove the first matching prefix from the start of a string (once).
  */
+export function chopStart<S extends string, N extends string>(
+  str: S,
+  needle: N,
+): string extends S ? string : string extends N ? string : N extends '' ? S : S extends `${N}${infer Rest}` ? Rest : S
+export function chopStart(str: string, needle: string | readonly string[]): string
 export function chopStart(str: string, needle: string | readonly string[]): string {
   const needles = Array.isArray(needle) ? needle : [needle]
   for (const n of needles) {
@@ -267,6 +295,11 @@ export function chopStart(str: string, needle: string | readonly string[]): stri
 /**
  * Remove the first matching suffix from the end of a string (once).
  */
+export function chopEnd<S extends string, N extends string>(
+  str: S,
+  needle: N,
+): string extends S ? string : string extends N ? string : N extends '' ? S : S extends `${infer Rest}${N}` ? Rest : S
+export function chopEnd(str: string, needle: string | readonly string[]): string
 export function chopEnd(str: string, needle: string | readonly string[]): string {
   const needles = Array.isArray(needle) ? needle : [needle]
   for (const n of needles) {

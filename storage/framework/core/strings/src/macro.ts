@@ -1,4 +1,4 @@
-import type { ExcerptOptions, MarkdownOptions } from './laravel-helpers'
+import type { ExcerptOptions, MarkdownOptions, UrlProtocol } from './laravel-helpers'
 import type { SlugifyOptions } from './slug'
 import * as c from './case'
 import { mask } from './helpers'
@@ -7,105 +7,112 @@ import p from './pluralize'
 import { Stringable } from './stringable'
 import * as u from './utils'
 
-export const Str = {
+export const Str: {
+  of: (value?: string | number | boolean) => Stringable
+  slash: typeof u.slash
+  ensurePrefix: typeof u.ensurePrefix
+  ensureSuffix: typeof u.ensureSuffix
+  template: typeof u.template
+  truncate: typeof u.truncate
+  random: typeof u.random
+  capitalize: typeof c.capitalize
+  slug: (str: string, options?: SlugifyOptions) => string
+  detectIndent: typeof u.detectIndent
+  detectNewline: typeof u.detectNewline
+  camelCase: typeof c.camelCase
+  capitalCase: typeof c.capitalCase
+  constantCase: typeof c.constantCase
+  dotCase: typeof c.dotCase
+  noCase: typeof c.noCase
+  paramCase: typeof c.paramCase
+  pascalCase: typeof c.pascalCase
+  pathCase: typeof c.pathCase
+  sentenceCase: typeof c.sentenceCase
+  snakeCase: typeof c.snakeCase
+  titleCase: typeof c.titleCase
+  kebabCase: typeof c.kebabCase
+  plural: (str: string) => string
+  singular: (str: string) => string
+  isPlural: (str: string) => boolean
+  isSingular: (str: string) => boolean
+  addPluralRule: (rule: string | RegExp, repl: string) => void
+  addSingularRule: (rule: string | RegExp, repl: string) => void
+  addIrregularRule: (single: string, plural: string) => void
+  addUncountableRule: (word: string | RegExp) => void
+  ulid: typeof l.ulid
+  isUlid: typeof l.isUlid
+  uuid: typeof l.uuid
+  uuid7: typeof l.uuid7
+  orderedUuid: typeof l.orderedUuid
+  isUuid: typeof l.isUuid
+  isJson: typeof l.isJson
+  isUrl: (val: unknown, protocols?: readonly UrlProtocol[]) => val is string
+  squish: typeof l.squish
+  deduplicate: typeof l.deduplicate
+  wrap: typeof l.wrap
+  unwrap: typeof l.unwrap
+  chopStart: typeof l.chopStart
+  chopEnd: typeof l.chopEnd
+  after: typeof l.after
+  afterLast: typeof l.afterLast
+  before: typeof l.before
+  beforeLast: typeof l.beforeLast
+  between: typeof l.between
+  betweenFirst: typeof l.betweenFirst
+  limit: typeof l.limit
+  words: typeof l.words
+  take: typeof l.take
+  wordWrap: typeof l.wordWrap
+  padLeft: typeof l.padLeft
+  padRight: typeof l.padRight
+  padBoth: typeof l.padBoth
+  replaceFirst: typeof l.replaceFirst
+  replaceLast: typeof l.replaceLast
+  replaceArray: typeof l.replaceArray
+  substrCount: typeof l.substrCount
+  numbers: typeof l.numbers
+  toBase64: typeof l.toBase64
+  fromBase64: typeof l.fromBase64
+  mask: typeof mask
+  headline: typeof l.headline
+  apa: typeof l.apa
+  excerpt: (text: string, phrase?: string, options?: ExcerptOptions) => string | null
+  transliterate: typeof l.transliterate
+  ascii: typeof l.ascii
+  markdown: (str: string, options?: MarkdownOptions) => string
+  inlineMarkdown: (str: string, options?: MarkdownOptions) => string
+  password: typeof l.password
+} = {
   of(value: string | number | boolean = ''): Stringable {
     return new Stringable(value)
   },
 
-  slash(str: string): string {
-    return u.slash(str)
-  },
-
-  ensurePrefix(prefix: string, str: string): string {
-    return u.ensurePrefix(prefix, str)
-  },
-
-  ensureSuffix(suffix: string, str: string): string {
-    return u.ensureSuffix(suffix, str)
-  },
-
-  template(str: string, ...args: unknown[]): string {
-    return u.template(str, ...args)
-  },
-
-  /**
-   * Truncate a string
-   */
-  truncate(str: string, length: number, end = '...'): string {
-    return u.truncate(str, length, end)
-  },
-
-  random(length = 16, dict?: string): string {
-    return u.random(length, dict)
-  },
-
-  capitalize(str: string): string {
-    return c.capitalize(str)
-  },
+  slash: u.slash,
+  ensurePrefix: u.ensurePrefix,
+  ensureSuffix: u.ensureSuffix,
+  template: u.template,
+  truncate: u.truncate,
+  random: u.random,
+  capitalize: c.capitalize,
 
   slug(str: string, options?: SlugifyOptions): string {
     return u.slug(str, options)
   },
 
-  detectIndent(str: string): {
-    amount: number
-    indent: string
-    type?: string | undefined
-  } {
-    return u.detectIndent(str)
-  },
-
-  detectNewline(str: string): string | undefined {
-    return u.detectNewline(str)
-  },
-
-  camelCase(str: string): string {
-    return c.camelCase(str)
-  },
-
-  capitalCase(str: string): string {
-    return c.capitalCase(str)
-  },
-
-  constantCase(str: string): string {
-    return c.constantCase(str)
-  },
-
-  dotCase(str: string): string {
-    return c.dotCase(str)
-  },
-
-  noCase(str: string): string {
-    return c.noCase(str)
-  },
-
-  paramCase(str: string): string {
-    return c.paramCase(str)
-  },
-
-  pascalCase(str: string): string {
-    return c.pascalCase(str)
-  },
-
-  pathCase(str: string): string {
-    return c.pathCase(str)
-  },
-
-  sentenceCase(str: string): string {
-    return c.sentenceCase(str)
-  },
-
-  snakeCase(str: string): string {
-    return c.snakeCase(str)
-  },
-
-  titleCase(str: string): string {
-    return c.titleCase(str)
-  },
-
-  kebabCase(str: string): string {
-    return c.kebabCase(str)
-  },
+  detectIndent: u.detectIndent,
+  detectNewline: u.detectNewline,
+  camelCase: c.camelCase,
+  capitalCase: c.capitalCase,
+  constantCase: c.constantCase,
+  dotCase: c.dotCase,
+  noCase: c.noCase,
+  paramCase: c.paramCase,
+  pascalCase: c.pascalCase,
+  pathCase: c.pathCase,
+  sentenceCase: c.sentenceCase,
+  snakeCase: c.snakeCase,
+  titleCase: c.titleCase,
+  kebabCase: c.kebabCase,
 
   plural(str: string): string {
     return p.plural(str)
@@ -141,177 +148,49 @@ export const Str = {
 
   // ── Laravel Str helpers ──────────────────────────────
 
-  ulid(timestamp?: number | Date): string {
-    return l.ulid(timestamp)
-  },
-
-  isUlid(val: unknown): val is string {
-    return l.isUlid(val)
-  },
-
-  uuid(): string {
-    return l.uuid()
-  },
-
-  uuid7(timestamp?: number | Date): string {
-    return l.uuid7(timestamp)
-  },
-
-  orderedUuid(timestamp?: number | Date): string {
-    return l.orderedUuid(timestamp)
-  },
-
-  isUuid(val: unknown): val is string {
-    return l.isUuid(val)
-  },
-
-  isJson(val: unknown): val is string {
-    return l.isJson(val)
-  },
-
-  isUrl(val: unknown, protocols?: readonly string[]): val is string {
-    return l.isUrl(val, protocols)
-  },
-
-  squish(str: string): string {
-    return l.squish(str)
-  },
-
-  deduplicate(str: string, char: string | readonly string[] = ' '): string {
-    return l.deduplicate(str, char)
-  },
-
-  wrap(str: string, before: string, after: string = before): string {
-    return l.wrap(str, before, after)
-  },
-
-  unwrap(str: string, before: string, after: string = before): string {
-    return l.unwrap(str, before, after)
-  },
-
-  chopStart(str: string, needle: string | readonly string[]): string {
-    return l.chopStart(str, needle)
-  },
-
-  chopEnd(str: string, needle: string | readonly string[]): string {
-    return l.chopEnd(str, needle)
-  },
-
-  after(str: string, search: string): string {
-    return l.after(str, search)
-  },
-
-  afterLast(str: string, search: string): string {
-    return l.afterLast(str, search)
-  },
-
-  before(str: string, search: string): string {
-    return l.before(str, search)
-  },
-
-  beforeLast(str: string, search: string): string {
-    return l.beforeLast(str, search)
-  },
-
-  between(str: string, from: string, to: string): string {
-    return l.between(str, from, to)
-  },
-
-  betweenFirst(str: string, from: string, to: string): string {
-    return l.betweenFirst(str, from, to)
-  },
-
-  limit(str: string, max = 100, end = '...', preserveWords = false): string {
-    return l.limit(str, max, end, preserveWords)
-  },
-
-  words(str: string, maxWords = 100, end = '...'): string {
-    return l.words(str, maxWords, end)
-  },
-
-  take(str: string, count: number): string {
-    return l.take(str, count)
-  },
-
-  wordWrap(str: string, chars = 75, breakStr = '\n', cutLongWords = false): string {
-    return l.wordWrap(str, chars, breakStr, cutLongWords)
-  },
-
-  padLeft(str: string, len: number, pad = ' '): string {
-    return l.padLeft(str, len, pad)
-  },
-
-  padRight(str: string, len: number, pad = ' '): string {
-    return l.padRight(str, len, pad)
-  },
-
-  padBoth(str: string, len: number, pad = ' '): string {
-    return l.padBoth(str, len, pad)
-  },
-
-  replaceFirst(search: string, replace: string, subject: string): string {
-    return l.replaceFirst(search, replace, subject)
-  },
-
-  replaceLast(search: string, replace: string, subject: string): string {
-    return l.replaceLast(search, replace, subject)
-  },
-
-  replaceArray(search: string, replace: readonly string[], subject: string): string {
-    return l.replaceArray(search, replace, subject)
-  },
-
-  substrCount(haystack: string, needle: string, offset = 0, length?: number): number {
-    return l.substrCount(haystack, needle, offset, length)
-  },
-
-  numbers(str: string): string {
-    return l.numbers(str)
-  },
-
-  toBase64(str: string): string {
-    return l.toBase64(str)
-  },
-
-  fromBase64(str: string, strict = false): string {
-    return l.fromBase64(str, strict)
-  },
-
-  mask(value: string, character: string, index: number, length?: number): string {
-    return mask(value, character, index, length)
-  },
-
-  headline(str: string): string {
-    return l.headline(str)
-  },
-
-  apa(str: string): string {
-    return l.apa(str)
-  },
-
-  excerpt(text: string, phrase = '', options?: ExcerptOptions): string | null {
-    return l.excerpt(text, phrase, options)
-  },
-
-  transliterate(str: string, unknown = '?'): string {
-    return l.transliterate(str, unknown)
-  },
-
-  ascii(str: string, locale?: string): string {
-    return l.ascii(str, locale)
-  },
-
-  markdown(str: string, options?: MarkdownOptions): string {
-    return l.markdown(str, options)
-  },
-
-  inlineMarkdown(str: string, options?: MarkdownOptions): string {
-    return l.inlineMarkdown(str, options)
-  },
-
-  password(length = 32, letters = true, numbersFlag = true, symbols = true, spaces = false): string {
-    return l.password(length, letters, numbersFlag, symbols, spaces)
-  },
+  ulid: l.ulid,
+  isUlid: l.isUlid,
+  uuid: l.uuid,
+  uuid7: l.uuid7,
+  orderedUuid: l.orderedUuid,
+  isUuid: l.isUuid,
+  isJson: l.isJson,
+  isUrl: l.isUrl,
+  squish: l.squish,
+  deduplicate: l.deduplicate,
+  wrap: l.wrap,
+  unwrap: l.unwrap,
+  chopStart: l.chopStart,
+  chopEnd: l.chopEnd,
+  after: l.after,
+  afterLast: l.afterLast,
+  before: l.before,
+  beforeLast: l.beforeLast,
+  between: l.between,
+  betweenFirst: l.betweenFirst,
+  limit: l.limit,
+  words: l.words,
+  take: l.take,
+  wordWrap: l.wordWrap,
+  padLeft: l.padLeft,
+  padRight: l.padRight,
+  padBoth: l.padBoth,
+  replaceFirst: l.replaceFirst,
+  replaceLast: l.replaceLast,
+  replaceArray: l.replaceArray,
+  substrCount: l.substrCount,
+  numbers: l.numbers,
+  toBase64: l.toBase64,
+  fromBase64: l.fromBase64,
+  mask,
+  headline: l.headline,
+  apa: l.apa,
+  excerpt: l.excerpt,
+  transliterate: l.transliterate,
+  ascii: l.ascii,
+  markdown: l.markdown,
+  inlineMarkdown: l.inlineMarkdown,
+  password: l.password,
 }
 
 export const str: typeof Str = Str
