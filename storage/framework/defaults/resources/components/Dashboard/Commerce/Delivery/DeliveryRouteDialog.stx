@@ -88,7 +88,7 @@ function submit(): void {
   const parsedDistance = Number(totalDistance())
 
   if (!courier) {
-    emit('invalid', 'Select a persisted courier.')
+    emit('invalid', 'Select a courier.')
     return
   }
   if (!Number.isInteger(parsedStops) || parsedStops < 0) {
@@ -128,7 +128,7 @@ function submit(): void {
 <Modal
   :isOpen="open()"
   :title="mode() === 'edit' ? 'Edit delivery route' : 'Add delivery route'"
-  description="Assign a persisted courier and record the operational route metrics."
+  description="Assign a courier and record the route's stops and distance."
   size="lg"
   :closable="!busy()"
   @close="emit('close')"

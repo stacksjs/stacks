@@ -101,7 +101,7 @@ function averageRate(): string {
 function metricCards(): Array<{ label: string, value: string, detail: string }> {
   const activeMethods = methods().filter(method => method.status === 'active').length
   return [
-    { label: 'Shipping rates', value: records().length.toLocaleString(), detail: 'Persisted ShippingRate records' },
+    { label: 'Shipping rates', value: records().length.toLocaleString(), detail: 'All shipping rates' },
     { label: 'Covered zones', value: uniqueZoneCount().toLocaleString(), detail: `${zones().length} configured zones` },
     { label: 'Active methods', value: activeMethods.toLocaleString(), detail: `${methods().length} configured methods` },
     { label: 'Average rate', value: averageRate(), detail: 'Across configured weight bands' },
@@ -212,7 +212,7 @@ onMount(() => {
 
   <MetricCards label="Shipping rate metrics" columns="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4" :items="metricCards()" />
 
-  <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
+  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-4 border-b border-gray-200 dark:border-neutral-700">
       <div><h2 class="font-semibold text-gray-900 dark:text-white">Configured weight bands</h2><p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ filteredRecords().length }} matching records</p></div>
       <SearchFilter placeholder="Search shipping rates" class="w-full sm:w-80" @search="handleSearch" />

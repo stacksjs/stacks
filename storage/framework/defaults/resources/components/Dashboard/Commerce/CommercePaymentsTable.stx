@@ -116,7 +116,7 @@ function changeSort(sort: { key: string, direction: string }): void {
   :current-page="currentPage()"
   :page-size="perPage()"
   empty-title="No payments found"
-  empty-description="Adjust the filters to inspect another part of the native ledger."
+  empty-description="Try other filters to see more payments."
   @row-action="handleRowAction"
   @page-change="changePage"
   @page-size-change="changePageSize"
@@ -125,6 +125,6 @@ function changeSort(sort: { key: string, direction: string }): void {
   <template #cell="{ row }">
     <p class="font-medium text-gray-900 text-sm dark:text-white" x-text="row.amountLabel"></p>
     <p :if="row.refundLabel" class="mt-1 text-violet-600 text-xs dark:text-violet-300" x-text="row.refundLabel"></p>
-    <p :if="row.refundMissing" class="mt-1 text-amber-600 text-xs dark:text-amber-300">Refund amount not recorded</p>
+    <p :if="row.refundMissing" class="mt-1 text-amber-700 text-xs dark:text-amber-300">Refund amount not recorded</p>
   </template>
 </Table>

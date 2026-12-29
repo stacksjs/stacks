@@ -49,10 +49,10 @@ function sellable(product: CommercePosProduct): boolean {
   <div :if="loading()" class="mt-4">
     <SkeletonCards label="Loading products" :count="6" :columns="3" :lines="2" />
   </div>
-  <div :if="!loading() && products().length === 0" class="mt-4 py-24 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <div :if="!loading() && products().length === 0" data-dashboard-card="default" class="mt-4 py-24 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <div aria-hidden="true" class="mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-package-out-of-stock"></div>
     <p class="font-medium text-gray-900 text-sm dark:text-white">No products match this catalog view</p>
-    <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Adjust the filters or manage native Product records.</p>
+    <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Try other filters, or add products first.</p>
   </div>
 
   <div :if="!loading() && products().length > 0" class="grid gap-3 grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 mt-4">

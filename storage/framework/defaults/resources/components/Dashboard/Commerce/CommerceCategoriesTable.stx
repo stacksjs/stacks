@@ -71,7 +71,7 @@ function handleRowAction(payload: { action: string, row: CommerceCategoryRecord 
   paginated
   :page-size="20"
   empty-title="No product categories found"
-  empty-description="Adjust the filters or add a native Category record."
+  empty-description="Try other filters, or add a category."
   @row-action="handleRowAction"
 >
   <template #cell="{ row }">

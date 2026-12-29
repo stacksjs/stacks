@@ -207,7 +207,7 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Tax rates" description="Manage native TaxRate records used by commerce calculations.">
+  <PageHeader title="Tax rates" description="The tax rates used at checkout.">
   <div class="flex gap-2">
     <Button variant="secondary" :loading="loading()" @click="loadTaxes">
       <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>

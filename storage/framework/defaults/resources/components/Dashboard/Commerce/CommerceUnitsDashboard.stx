@@ -195,7 +195,7 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Units" description="Manage native ProductUnit records and their product relationships.">
+  <PageHeader title="Units" description="The units your products are sold in.">
   <div class="flex gap-2">
     <Button variant="secondary" :loading="loading()" @click="loadUnits">
       <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>

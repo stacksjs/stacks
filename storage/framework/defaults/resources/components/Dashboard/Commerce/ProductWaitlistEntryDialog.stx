@@ -194,7 +194,7 @@ function errorMessages(): string[] {
 <Modal
   :isOpen="open()"
   :title="mode() === 'edit' ? 'Edit waitlist entry' : 'Add waitlist entry'"
-  description="Save this entry through the WaitlistProduct model API."
+  description="Add the customer and the product they are waiting for."
   size="lg"
   :closable="!busy()"
   @close="emit('close')"

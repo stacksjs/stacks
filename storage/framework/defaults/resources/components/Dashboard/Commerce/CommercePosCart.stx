@@ -29,13 +29,13 @@ function formatMoney(value: number): string {
 }
 </script>
 
-<aside class="overflow-hidden lg:sticky lg:top-6 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+<aside data-dashboard-card="default" class="overflow-hidden lg:sticky lg:top-6 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
   <header class="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
     <div>
       <h2 class="font-semibold text-gray-900 dark:text-white">Current sale</h2>
       <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ lines().length }} distinct {{ lines().length === 1 ? 'product' : 'products' }}</p>
     </div>
-    <Button :if="lines().length > 0" variant="ghost" size="xs" @click="confirmingClear.set(true)"><span class="text-red-500">Clear</span></Button>
+    <Button :if="lines().length > 0" variant="ghost" size="xs" @click="confirmingClear.set(true)"><span class="text-red-600 dark:text-red-400">Clear</span></Button>
   </header>
 
   <div :if="lines().length === 0" class="px-5 py-14 text-center">
@@ -48,7 +48,7 @@ function formatMoney(value: number): string {
     <li :for="line in lines()" :key="line.productId" class="p-4">
       <div class="flex gap-3 items-start justify-between">
         <div class="min-w-0"><p class="font-medium text-gray-900 text-sm truncate dark:text-white">{{ line.name }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ formatMoney(line.unitPrice) }} each · {{ formatMoney(line.unitPrice * line.quantity) }}</p></div>
-        <Button variant="ghost" size="xs" iconOnly :ariaLabel="'Remove ' + line.name" @click="emit('remove', line.productId)"><span aria-hidden="true" class="block h-4 w-4 text-red-500 i-hugeicons-delete-02"></span></Button>
+        <Button variant="ghost" size="xs" iconOnly :ariaLabel="'Remove ' + line.name" @click="emit('remove', line.productId)"><span aria-hidden="true" class="block h-4 w-4 text-red-600 i-hugeicons-delete-02"></span></Button>
       </div>
       <div class="flex gap-2 items-center mt-3">
         <Button variant="secondary" size="xs" iconOnly :ariaLabel="'Decrease ' + line.name + ' quantity'" @click="emit('decrease', line.productId)"><span aria-hidden="true" class="block h-3.5 w-3.5 i-hugeicons-minus-sign"></span></Button>

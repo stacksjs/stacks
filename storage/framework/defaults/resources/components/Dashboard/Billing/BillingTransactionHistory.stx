@@ -37,6 +37,6 @@ const rows = derived(() => transactions().map(transaction => ({
     paginated
     :page-size="25"
     empty-title="No transactions recorded"
-    empty-description="Successful persisted billing transactions will appear here."
+    empty-description="Successful payments will appear here."
   />
 </SettingsGroup>

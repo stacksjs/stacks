@@ -91,7 +91,7 @@ effect(() => {
 </script>
 
 <section aria-label="Commerce trends" class="grid gap-5 grid-cols-1 lg:grid-cols-2">
-  <article class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
+  <article data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
     <div class="p-5 border-b border-gray-100 dark:border-neutral-700">
       <h2 class="font-semibold text-base text-gray-900 dark:text-white">Net revenue</h2>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Cancelled orders are excluded and currencies remain separate.</p>
@@ -107,7 +107,7 @@ effect(() => {
     </div>
   </article>
 
-  <article class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
+  <article data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
     <div class="p-5 border-b border-gray-100 dark:border-neutral-700">
       <h2 class="font-semibold text-base text-gray-900 dark:text-white">Orders</h2>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Recorded orders per reporting bucket.</p>

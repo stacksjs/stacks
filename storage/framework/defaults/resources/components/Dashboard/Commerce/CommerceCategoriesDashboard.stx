@@ -79,7 +79,7 @@ function matchingLabel(): string {
 function metricCards(): Array<{ label: string, value: string, detail: string }> {
   const current = summary()
   return [
-    { label: 'Categories', value: String(current.total), detail: 'Persisted product categories' },
+    { label: 'Categories', value: String(current.total), detail: 'All categories' },
     { label: 'Active', value: String(current.active), detail: `${current.total - current.active} inactive` },
     { label: 'Root categories', value: String(current.roots), detail: 'Top-level navigation' },
     { label: 'Child categories', value: String(current.children), detail: 'Nested hierarchy entries' },
@@ -227,7 +227,7 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Product Categories" description="Manage the native Category hierarchy, display order, and storefront availability.">
+  <PageHeader title="Product Categories" description="How products are grouped, in what order, and which groups shoppers see.">
   <div class="flex flex-wrap gap-2">
     <Button variant="secondary" :loading="loading()" @click="loadCategories()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
     <Button variant="secondary" @click="exportFiltered()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>

@@ -110,7 +110,7 @@ function matchingLabel(): string {
 function metricCards(): Array<{ label: string, value: string, detail: string }> {
   const current = summary()
   return [
-    { label: 'Gift cards', value: String(current.total), detail: 'Persisted GiftCard records' },
+    { label: 'Gift cards', value: String(current.total), detail: 'All gift cards' },
     { label: 'Available', value: String(current.available), detail: 'Enabled, active, and funded' },
     { label: 'Digital', value: String(current.digital), detail: `${current.total - current.digital} physical` },
     { label: 'Reloadable', value: String(current.reloadable), detail: `${current.enabled} enabled` },
@@ -242,7 +242,7 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Gift Cards" description="Manage native GiftCard balances, recipients, delivery, and lifecycle state.">
+  <PageHeader title="Gift Cards" description="Gift card balances, recipients, delivery and status.">
   <div class="flex flex-wrap gap-2">
     <Button variant="secondary" :loading="loading()" @click="loadGiftCards()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
     <Button variant="secondary" :loading="exporting()" @click="exportFiltered()"><span :if="!exporting()" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>

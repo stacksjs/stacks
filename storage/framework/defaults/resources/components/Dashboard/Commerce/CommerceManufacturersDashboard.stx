@@ -178,7 +178,7 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Manufacturers" description="Manage native Manufacturer records and their product relationships.">
+  <PageHeader title="Manufacturers" description="The companies that make your products.">
   <div class="flex gap-2">
     <Button variant="secondary" :loading="loading()" @click="loadManufacturers">
       <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>

@@ -186,7 +186,7 @@ onMount(() => {
 
   <MetricCards label="Upsell metrics" columns="grid-cols-2 lg:grid-cols-4" :items="metricCards()" />
 
-  <section :if="summary().top.length > 0" aria-label="Best offers" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section :if="summary().top.length > 0" aria-label="Best offers" data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Best offers</h2>
     <ol class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 mt-3">
       <li :for="(entry, index) in summary().top" :key="entry.id" class="flex gap-3 items-baseline">

@@ -64,7 +64,7 @@ function handleRowAction(payload: { action: string, row: TaxRateRecord }): void 
   paginated
   :page-size="25"
   empty-title="No tax rates found"
-  empty-description="Adjust the filters or add a TaxRate record."
+  empty-description="Try other filters, or add a tax rate."
   @row-action="handleRowAction"
 >
   <template #cell="{ row }">

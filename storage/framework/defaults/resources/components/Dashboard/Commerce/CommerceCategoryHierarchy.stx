@@ -19,7 +19,7 @@ function childLabel(id: string): string {
 }
 </script>
 
-<section aria-label="Category hierarchy" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+<section aria-label="Category hierarchy" data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
   <div class="flex gap-4 items-center justify-between">
     <div><h2 class="font-semibold text-gray-900 text-sm dark:text-white">Root hierarchy</h2><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">Ordered by storefront display order.</p></div>
     <span class="text-gray-500 text-xs dark:text-neutral-400">{{ roots().length }} roots</span>

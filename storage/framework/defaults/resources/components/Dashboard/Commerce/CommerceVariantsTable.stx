@@ -82,7 +82,7 @@ function changeSort(sort: { key: string, direction: string }): void {
   :current-page="currentPage()"
   :page-size="perPage()"
   empty-title="No product variants found"
-  empty-description="Adjust the filters or add a ProductVariant record."
+  empty-description="Try other filters, or add a variant."
   @row-action="handleRowAction"
   @page-change="changePage"
   @page-size-change="changePageSize"

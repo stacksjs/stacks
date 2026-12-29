@@ -93,7 +93,7 @@ function matchingLabel(): string {
 function metricCards(): Array<{ label: string, value: string, detail: string }> {
   const current = summary()
   return [
-    { label: 'Coupons', value: String(current.total), detail: 'Persisted Coupon records' },
+    { label: 'Coupons', value: String(current.total), detail: 'All coupons' },
     { label: 'Enabled', value: String(current.enabled), detail: `${current.total - current.enabled} disabled` },
     { label: 'Scheduled', value: String(current.scheduled), detail: `${current.expired} expired` },
     { label: 'Redemptions', value: current.redemptions.toLocaleString(), detail: 'Recorded usage count' },
@@ -228,7 +228,7 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Coupons" description="Manage native Coupon records, availability, limits, and redemption state.">
+  <PageHeader title="Coupons" description="Coupon codes, their limits and how often they are used.">
   <div class="flex flex-wrap gap-2">
     <Button variant="secondary" :loading="loading()" @click="loadCoupons()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
     <Button variant="secondary" :loading="exporting()" @click="exportFiltered()"><span :if="!exporting()" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>

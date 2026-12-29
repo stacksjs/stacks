@@ -107,7 +107,7 @@ function postalCodeCount(): number {
 function metricCards(): Array<{ label: string, value: string, detail: string }> {
   const active = records().filter(record => record.status === 'active').length
   return [
-    { label: 'Shipping zones', value: records().length.toLocaleString(), detail: 'Persisted ShippingZone records' },
+    { label: 'Shipping zones', value: records().length.toLocaleString(), detail: 'All shipping zones' },
     { label: 'Active', value: active.toLocaleString(), detail: `${records().length - active} inactive or draft` },
     { label: 'Country entries', value: uniqueCount('countries').toLocaleString(), detail: `${uniqueCount('regions')} unique regions` },
     { label: 'Postal entries', value: postalCodeCount().toLocaleString(), detail: 'Across all configured zones' },
@@ -202,7 +202,7 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <TabNavigation model-value="zones" />
 
-  <PageHeader title="Shipping zones" description="Map methods to persisted country, region, and postal coverage.">
+  <PageHeader title="Shipping zones" description="Choose the countries, regions and postal codes each method covers.">
   <div class="flex gap-2">
     <Button :loading="loading()" variant="secondary" @click="loadZones()"><span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
     <Button :disabled="loading() || methods().length === 0" @click="openCreate()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add zone</Button>
@@ -214,7 +214,7 @@ onMount(() => {
 
   <MetricCards label="Shipping zone metrics" columns="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4" :items="metricCards()" />
 
-  <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
+  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-4 border-b border-gray-200 dark:border-neutral-700">
       <div><h2 class="font-semibold text-gray-900 dark:text-white">Configured coverage</h2><p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ filteredRecords().length }} matching records</p></div>
       <SearchFilter placeholder="Search shipping zones" class="w-full sm:w-80" @search="handleSearch" />

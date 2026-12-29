@@ -160,7 +160,7 @@ function errorMessages(): string[] {
 <Modal
   :isOpen="open()"
   :title="mode() === 'edit' ? 'Edit gift card' : 'Add gift card'"
-  description="Store fields declared by the GiftCard model."
+  description="The balance, recipient and delivery."
   size="xl"
   :closable="!busy()"
   @close="emit('close')"

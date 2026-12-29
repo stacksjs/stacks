@@ -126,7 +126,7 @@ function errorMessages(): string[] {
           <Input v-model:value="name" label="Name" :maxLength="50" :required="true" />
           <Input v-model:value="slug" label="Slug" :required="true" :spellcheck="false" :monospace="true" @input="markSlugTouched" @blur="normalizeSlug" />
           <div class="sm:col-span-2"><Textarea v-model:value="descriptionText" label="Description" :rows="3" /></div>
-          <div class="sm:col-span-2"><Input v-model:value="imageUrl" label="Image URL" placeholder="Optional persisted asset URL" hint="Use a stored asset URL. File uploads belong to the native storage workflow." /></div>
+          <div class="sm:col-span-2"><Input v-model:value="imageUrl" label="Image URL" placeholder="Image URL (optional)" hint="A link to an image. Upload files in MediaHQ." /></div>
           <Select v-model:value="parentCategoryId" label="Parent category" placeholder="" :options="[{ value: '', label: 'Root category' }, ...parentOptions().map(option => ({ value: option.id, label: option.name }))]" />
           <Input v-model:value="displayOrder" label="Display order" type="number" min="0" step="1" :required="true" />
           <div class="sm:col-span-2 p-3 border border-gray-200 rounded-lg dark:border-neutral-700">

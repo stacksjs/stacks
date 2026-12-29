@@ -55,10 +55,10 @@ const COLUMNS = [
 ]
 
 const ROW_ACTIONS = [
-  { action: 'approve', label: 'Approve review', icon: 'i-hugeicons-checkmark-circle-02', class: 'text-green-500', when: { key: 'approved', equals: false } },
-  { action: 'approve', label: 'Return review to pending', icon: 'i-hugeicons-cancel-circle', class: 'text-green-500', when: { key: 'approved', equals: true } },
-  { action: 'feature', label: 'Feature review', icon: 'i-hugeicons-star', class: 'text-amber-500', when: { key: 'featured', equals: false } },
-  { action: 'feature', label: 'Remove review from featured', icon: 'i-hugeicons-star-off', class: 'text-amber-500', when: { key: 'featured', equals: true } },
+  { action: 'approve', label: 'Approve review', icon: 'i-hugeicons-checkmark-circle-02', class: 'text-green-700 dark:text-green-400', when: { key: 'approved', equals: false } },
+  { action: 'approve', label: 'Return review to pending', icon: 'i-hugeicons-cancel-circle', class: 'text-green-700 dark:text-green-400', when: { key: 'approved', equals: true } },
+  { action: 'feature', label: 'Feature review', icon: 'i-hugeicons-star', class: 'text-amber-700 dark:text-amber-400', when: { key: 'featured', equals: false } },
+  { action: 'feature', label: 'Remove review from featured', icon: 'i-hugeicons-star-off', class: 'text-amber-700 dark:text-amber-400', when: { key: 'featured', equals: true } },
   { action: 'edit', label: 'Edit review' },
   { action: 'delete', label: 'Delete review' },
 ]
@@ -141,7 +141,7 @@ function changeSort(sort: { key: string, direction: string }): void {
         <p class="font-medium text-gray-900 text-sm dark:text-white" x-text="row.titleLabel"></p>
         <p class="mt-1 line-clamp-2 text-gray-500 text-sm dark:text-neutral-400" x-text="row.contentLabel"></p>
         <div class="flex flex-wrap gap-x-3 gap-y-1 items-center mt-2 text-gray-500 text-xs dark:text-neutral-500">
-          <span :aria-label="row.starsLabel" class="text-amber-500 text-sm" x-text="row.stars"></span>
+          <span :aria-label="row.starsLabel" class="text-amber-700 dark:text-amber-400 text-sm" x-text="row.stars"></span>
           <span x-text="row.helpfulLabel"></span>
           <span x-text="row.unhelpfulLabel"></span>
           <span x-text="row.dateLabel"></span>

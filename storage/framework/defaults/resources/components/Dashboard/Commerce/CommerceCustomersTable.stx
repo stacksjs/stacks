@@ -88,7 +88,7 @@ function changeSort(sort: { key: string, direction: string }): void {
   :current-page="currentPage()"
   :page-size="perPage()"
   empty-title="No customers found"
-  empty-description="Adjust the filters or add a native Customer record."
+  empty-description="Try other filters, or add a customer."
   @row-action="handleRowAction"
   @page-change="changePage"
   @page-size-change="changePageSize"

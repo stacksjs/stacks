@@ -39,7 +39,7 @@ function statusClass(status: string): string {
 }
 </script>
 
-<section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
+<section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
   <div class="px-5 py-4 border-b border-gray-100 dark:border-neutral-700">
     <h2 class="font-semibold text-base text-gray-900 dark:text-white">Recent orders</h2>
     <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Latest orders inside the selected range.</p>

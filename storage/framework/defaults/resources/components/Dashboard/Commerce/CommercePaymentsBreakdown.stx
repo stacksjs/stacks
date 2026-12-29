@@ -44,7 +44,7 @@ function money(value: number, currency: string): string {
 </script>
 
 <section aria-label="Payment breakdowns" class="grid gap-3 lg:grid-cols-3">
-  <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Statuses</h2>
     <div class="mt-4 space-y-3">
       <div :for="item in countRows('status')" :key="item.key">
@@ -54,7 +54,7 @@ function money(value: number, currency: string): string {
     </div>
   </article>
 
-  <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Methods</h2>
     <div class="mt-4 space-y-3">
       <div :for="item in countRows('method')" :key="item.key">
@@ -64,7 +64,7 @@ function money(value: number, currency: string): string {
     </div>
   </article>
 
-  <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <div class="flex items-start justify-between">
       <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Gross captured by currency</h2>
       <span class="text-gray-500 text-xs dark:text-neutral-500">Current view</span>

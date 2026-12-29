@@ -81,7 +81,7 @@ function errorMessages(): string[] {
 <Modal
   :isOpen="open()"
   :title="mode() === 'edit' ? 'Edit customer' : 'Add customer'"
-  description="Store fields declared by the native Customer model."
+  description="Contact details and status."
   size="lg"
   :closable="!busy()"
   @close="emit('close')"
@@ -97,7 +97,7 @@ function errorMessages(): string[] {
           <Select v-model:value="status" label="Status" placeholder="" :options="[{ value: 'Active', label: 'Active' }, { value: 'Inactive', label: 'Inactive' }]" />
           <Input v-model:value="totalSpent" :label="'Recorded spend (' + currency() + ')'" type="number" min="0" :step="moneyInputStep(currency())" :required="true" />
           <Input v-model:value="lastOrder" label="Last order" type="date" />
-          <div class="sm:col-span-2"><Input v-model:value="avatar" label="Avatar URL" type="url" placeholder="https://cdn.example.com/customers/avatar.jpg" :required="true" hint="Use a persisted HTTP asset URL. The dashboard uses initials when rendering the table." /></div>
+          <div class="sm:col-span-2"><Input v-model:value="avatar" label="Avatar URL" type="url" placeholder="https://cdn.example.com/customers/avatar.jpg" :required="true" hint="A link to a stored image. The customer table shows initials instead." /></div>
         </div>
     </form>
   <template #footer>

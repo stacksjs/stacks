@@ -29,7 +29,7 @@ interface ReviewEditPayload {
 const title = useReactiveProp('title', 'Product Reviews')
 const description = useReactiveProp(
   'description',
-  'Moderate native Review records and keep storefront feedback accurate.',
+  'What customers write about your products, and what shoppers see.',
 )
 const emptySummary: ReviewSummary = {
   total: 0,

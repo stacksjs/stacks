@@ -93,7 +93,7 @@ function submit(): void {
 <Modal
   :isOpen="open()"
   :title="mode() === 'edit' ? 'Edit shipping rate' : 'Add shipping rate'"
-  description="Connect a persisted method and zone to an exact weight band."
+  description="Set the price for a method, a zone and a weight range."
   size="md"
   :closable="!busy()"
   @close="emit('close')"

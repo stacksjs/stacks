@@ -189,13 +189,13 @@ effect(() => {
 </script>
 
 <div class="space-y-6">
-  <header class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
     <div class="flex gap-3 items-start">
       <Button variant="secondary" size="md" iconOnly ariaLabel="Back to products" @click="goBack()"><span aria-hidden="true" class="block h-4 w-4 i-hugeicons-arrow-left-02"></span></Button>
       <div>
         <p class="font-medium text-gray-500 text-xs tracking-wide uppercase dark:text-neutral-500">Product {{ productId() }}</p>
         <h1 class="mt-1 font-bold text-2xl text-gray-900 dark:text-white">{{ record()?.name || (loading() ? 'Loading product' : 'Product details') }}</h1>
-        <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Persisted Product fields and native commerce relationships.</p>
+        <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Product details, variants and units.</p>
       </div>
     </div>
     <div :if="record()" class="flex flex-wrap gap-2">
@@ -206,19 +206,19 @@ effect(() => {
   </header>
 
   <div :if="loading()"><SkeletonDetail label="Loading product" :sections="2" /></div>
-  <div :if="!loading() && loadError()" role="alert" class="p-8 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><div aria-hidden="true" class="mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-package-out-of-stock"></div><p class="font-semibold text-gray-900 dark:text-white">{{ loadError() }}</p><div class="flex gap-2 justify-center mt-4"><Button variant="secondary" @click="loadProduct()">Retry</Button><Button variant="outline" @click="goBack()">Return to products</Button></div></div>
+  <div :if="!loading() && loadError()" role="alert" data-dashboard-card="default" class="p-8 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><div aria-hidden="true" class="mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-package-out-of-stock"></div><p class="font-semibold text-gray-900 dark:text-white">{{ loadError() }}</p><div class="flex gap-2 justify-center mt-4"><Button variant="secondary" @click="loadProduct()">Retry</Button><Button variant="outline" @click="goBack()">Return to products</Button></div></div>
 
   <template :if="!loading() && record()">
     <section class="grid gap-3 grid-cols-2 lg:grid-cols-5" aria-label="Product summary">
-      <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Price</p><p class="mt-2 font-semibold text-gray-900 text-xl dark:text-white">{{ formatMoney(record()?.price || 0) }}</p></article>
-      <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Inventory</p><p class="mt-2 font-semibold text-gray-900 text-xl dark:text-white">{{ record()?.inventoryCount === null ? 'Not tracked' : (record()?.inventoryCount || 0).toLocaleString() }}</p></article>
-      <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Variants</p><p class="mt-2 font-semibold text-gray-900 text-xl dark:text-white">{{ variants().length }}</p></article>
-      <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Units</p><p class="mt-2 font-semibold text-gray-900 text-xl dark:text-white">{{ units().length }}</p></article>
-      <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Reviews</p><p class="mt-2 font-semibold text-gray-900 text-xl dark:text-white">{{ reviews().total }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">{{ reviews().averageRating }} average rating</p></article>
+      <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Price</p><p class="mt-2 font-semibold text-gray-900 text-xl dark:text-white">{{ formatMoney(record()?.price || 0) }}</p></article>
+      <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Inventory</p><p class="mt-2 font-semibold text-gray-900 text-xl dark:text-white">{{ record()?.inventoryCount === null ? 'Not tracked' : (record()?.inventoryCount || 0).toLocaleString() }}</p></article>
+      <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Variants</p><p class="mt-2 font-semibold text-gray-900 text-xl dark:text-white">{{ variants().length }}</p></article>
+      <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Units</p><p class="mt-2 font-semibold text-gray-900 text-xl dark:text-white">{{ units().length }}</p></article>
+      <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Reviews</p><p class="mt-2 font-semibold text-gray-900 text-xl dark:text-white">{{ reviews().total }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">{{ reviews().averageRating }} average rating</p></article>
     </section>
 
     <div class="grid gap-6 grid-cols-1 xl:grid-cols-3">
-      <section class="xl:col-span-2 p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <section data-dashboard-card="default" class="xl:col-span-2 p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
         <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div class="flex gap-2 items-center"><span :class="'inline-flex px-2 py-1 font-medium text-xs rounded-full ' + (record()?.isAvailable ? 'bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300' : 'bg-gray-100 text-gray-600 dark:bg-neutral-700 dark:text-neutral-300')">{{ record()?.isAvailable ? 'Available' : 'Unavailable' }}</span><span :if="record()?.inventoryCount === 0" class="inline-flex px-2 py-1 font-medium text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/40 rounded-full">Out of stock</span></div>
@@ -231,11 +231,11 @@ effect(() => {
           <div><dt class="text-gray-500 text-xs dark:text-neutral-500">Manufacturer</dt><dd class="mt-1 font-medium text-gray-800 text-sm dark:text-neutral-100">{{ record()?.manufacturerName || 'Unassigned manufacturer' }}</dd></div>
           <div><dt class="text-gray-500 text-xs dark:text-neutral-500">Preparation time</dt><dd class="mt-1 text-gray-700 text-sm dark:text-neutral-200">{{ record()?.preparationTime ? record()?.preparationTime + ' minutes' : 'Not recorded' }}</dd></div>
           <div><dt class="text-gray-500 text-xs dark:text-neutral-500">Created</dt><dd class="mt-1 text-gray-700 text-sm dark:text-neutral-200">{{ formatDate(record()?.createdAt || '') }}</dd></div>
-          <div class="sm:col-span-2"><dt class="text-gray-500 text-xs dark:text-neutral-500">Persisted image URL</dt><dd class="mt-1 break-all font-mono text-gray-600 text-xs dark:text-neutral-300">{{ record()?.imageUrl || 'No image URL recorded.' }}</dd></div>
+          <div class="sm:col-span-2"><dt class="text-gray-500 text-xs dark:text-neutral-500">Image URL</dt><dd class="mt-1 break-all font-mono text-gray-600 text-xs dark:text-neutral-300">{{ record()?.imageUrl || 'No image URL recorded.' }}</dd></div>
         </dl>
       </section>
 
-      <section class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <section data-dashboard-card="default" class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
         <h2 class="font-semibold text-gray-900 dark:text-white">Review state</h2>
         <dl class="mt-4 space-y-3">
           <div class="flex items-center justify-between"><dt class="text-gray-500 text-sm dark:text-neutral-400">Approved</dt><dd class="font-semibold text-gray-900 text-sm dark:text-white">{{ reviews().approved }}</dd></div>
@@ -246,16 +246,16 @@ effect(() => {
     </div>
 
     <div class="grid gap-6 grid-cols-1 xl:grid-cols-2">
-      <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
-        <header class="px-5 py-4 border-b border-gray-200 dark:border-neutral-700"><h2 class="font-semibold text-gray-900 dark:text-white">Product variants</h2><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Persisted ProductVariant relationships.</p></header>
+      <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+        <header class="px-5 py-4 border-b border-gray-200 dark:border-neutral-700"><h2 class="font-semibold text-gray-900 dark:text-white">Product variants</h2><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Variants of this product.</p></header>
         <div :if="variants().length === 0" class="px-5 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No variants are linked to this product.</div>
         <ul :if="variants().length > 0" class="divide-gray-100 divide-y dark:divide-neutral-700">
           <li :for="variant in variants()" :key="variant.id" class="px-5 py-4"><div class="flex gap-3 items-start justify-between"><div><p class="font-medium text-gray-900 text-sm dark:text-white">{{ variant.name || 'Unnamed variant' }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ variant.type || 'No type' }}<span :if="variant.description"> · {{ variant.description }}</span></p></div><span :if="variant.status" class="px-2 py-1 font-medium text-gray-600 text-xs dark:text-neutral-300 bg-gray-100 dark:bg-neutral-700 rounded-full">{{ variant.status }}</span></div><div :if="variant.options.length > 0" class="flex flex-wrap gap-1.5 mt-3"><span :for="option in variant.options" :key="option" class="px-2 py-1 text-blue-700 text-xs dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 rounded">{{ option }}</span></div></li>
         </ul>
       </section>
 
-      <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
-        <header class="px-5 py-4 border-b border-gray-200 dark:border-neutral-700"><h2 class="font-semibold text-gray-900 dark:text-white">Product units</h2><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Persisted ProductUnit relationships.</p></header>
+      <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+        <header class="px-5 py-4 border-b border-gray-200 dark:border-neutral-700"><h2 class="font-semibold text-gray-900 dark:text-white">Product units</h2><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Units of this product.</p></header>
         <div :if="units().length === 0" class="px-5 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No units are linked to this product.</div>
         <ul :if="units().length > 0" class="divide-gray-100 divide-y dark:divide-neutral-700">
           <li :for="unit in units()" :key="unit.id" class="flex gap-3 items-start justify-between px-5 py-4"><div><div class="flex gap-2 items-center"><p class="font-medium text-gray-900 text-sm dark:text-white">{{ unit.name || 'Unnamed unit' }}</p><span :if="unit.isDefault" class="px-2 py-0.5 font-medium text-green-700 text-xs dark:text-green-300 bg-green-50 dark:bg-green-950/40 rounded-full">Default</span></div><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ unit.type || 'No type' }}<span :if="unit.description"> · {{ unit.description }}</span></p></div><span class="font-mono text-gray-500 text-xs dark:text-neutral-400">{{ unit.abbreviation || 'n/a' }}</span></li>
@@ -264,8 +264,8 @@ effect(() => {
     </div>
 
     <div class="grid gap-6 grid-cols-1 xl:grid-cols-2">
-      <section class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><h2 class="font-semibold text-gray-900 dark:text-white">Allergens</h2><div :if="(record()?.allergens || []).length > 0" class="flex flex-wrap gap-2 mt-4"><span :for="allergen in (record()?.allergens || [])" :key="allergen" class="px-2.5 py-1 font-medium text-amber-700 text-xs dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded-full">{{ allergen }}</span></div><p :if="(record()?.allergens || []).length === 0" class="mt-4 text-gray-500 text-sm dark:text-neutral-400">No allergens recorded.</p></section>
-      <section class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><h2 class="font-semibold text-gray-900 dark:text-white">Nutritional information</h2><dl :if="nutritionEntries().length > 0" class="grid gap-3 grid-cols-2 mt-4"><div :for="item in nutritionEntries()" :key="item.label" class="p-3 bg-gray-50 dark:bg-neutral-900/50 rounded-md"><dt class="text-gray-500 text-xs dark:text-neutral-500">{{ item.label }}</dt><dd class="mt-1 font-medium text-gray-800 text-sm dark:text-neutral-100">{{ item.value }}</dd></div></dl><p :if="nutritionEntries().length === 0" class="mt-4 text-gray-500 text-sm dark:text-neutral-400">No nutritional information recorded.</p></section>
+      <section data-dashboard-card="default" class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><h2 class="font-semibold text-gray-900 dark:text-white">Allergens</h2><div :if="(record()?.allergens || []).length > 0" class="flex flex-wrap gap-2 mt-4"><span :for="allergen in (record()?.allergens || [])" :key="allergen" class="px-2.5 py-1 font-medium text-amber-700 text-xs dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded-full">{{ allergen }}</span></div><p :if="(record()?.allergens || []).length === 0" class="mt-4 text-gray-500 text-sm dark:text-neutral-400">No allergens recorded.</p></section>
+      <section data-dashboard-card="default" class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><h2 class="font-semibold text-gray-900 dark:text-white">Nutritional information</h2><dl :if="nutritionEntries().length > 0" class="grid gap-3 grid-cols-2 mt-4"><div :for="item in nutritionEntries()" :key="item.label" class="p-3 bg-gray-50 dark:bg-neutral-900/50 rounded-md"><dt class="text-gray-500 text-xs dark:text-neutral-500">{{ item.label }}</dt><dd class="mt-1 font-medium text-gray-800 text-sm dark:text-neutral-100">{{ item.value }}</dd></div></dl><p :if="nutritionEntries().length === 0" class="mt-4 text-gray-500 text-sm dark:text-neutral-400">No nutritional information recorded.</p></section>
     </div>
   </template>
 </div>

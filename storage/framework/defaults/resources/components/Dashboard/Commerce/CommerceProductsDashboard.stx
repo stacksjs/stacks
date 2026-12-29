@@ -101,7 +101,7 @@ function matchingLabel(): string {
 function metricCards(): Array<{ label: string, value: string, detail: string }> {
   const current = summary()
   return [
-    { label: 'Products', value: String(current.total), detail: 'Persisted Product records' },
+    { label: 'Products', value: String(current.total), detail: 'All products' },
     { label: 'Available', value: String(current.available), detail: 'Enabled for commerce' },
     { label: 'Unavailable', value: String(current.unavailable), detail: 'Not currently offered' },
     { label: 'Out of stock', value: String(current.outOfStock), detail: 'Zero recorded inventory' },
@@ -228,7 +228,7 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Products" description="Manage native Product records, commerce availability, inventory, and relationships.">
+  <PageHeader title="Products" description="Your products, their stock and whether they are for sale.">
   <div class="flex flex-wrap gap-2">
     <Button variant="secondary" :loading="loading()" @click="loadProducts()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
     <Button variant="secondary" :loading="exporting()" @click="exportFiltered()"><span :if="!exporting()" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>

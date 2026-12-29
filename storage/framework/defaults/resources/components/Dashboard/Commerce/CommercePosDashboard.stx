@@ -340,7 +340,7 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Point of sale" description="Create server-priced cash sales from native Product, Order, OrderItem, Payment, Customer, and TaxRate records.">
+  <PageHeader title="Point of sale" description="Ring up cash sales. Prices and taxes are worked out on the server.">
   <Button variant="secondary" :loading="loading()" @click="loadPos()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
   </PageHeader>
 

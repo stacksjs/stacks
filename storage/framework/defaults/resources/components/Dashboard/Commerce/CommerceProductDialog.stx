@@ -141,7 +141,7 @@ function errorMessages(): string[] {
 <Modal
   :isOpen="open()"
   :title="mode() === 'edit' ? 'Edit product' : 'Add product'"
-  description="Store fields and belongs-to relationships declared by the native Product model."
+  description="Name, price, stock and category."
   size="xl"
   :closable="!busy()"
   @close="emit('close')"
@@ -162,7 +162,7 @@ function errorMessages(): string[] {
           </div>
           <Select v-model:value="categoryId" label="Category" placeholder="" :options="[{ value: '', label: 'Unassigned category' }, ...categories().map(option => ({ value: option.id, label: option.label }))]" />
           <Select v-model:value="manufacturerId" label="Manufacturer" placeholder="" :options="[{ value: '', label: 'Unassigned manufacturer' }, ...manufacturers().map(option => ({ value: option.id, label: option.label }))]" />
-          <div class="sm:col-span-2"><Input v-model:value="imageUrl" label="Image URL" type="url" placeholder="Optional persisted asset URL" /></div>
+          <div class="sm:col-span-2"><Input v-model:value="imageUrl" label="Image URL" type="url" placeholder="Image URL (optional)" /></div>
           <div class="sm:col-span-2"><Input v-model:value="allergens" label="Allergens" placeholder="Comma-separated, for example: Gluten, Soy" /></div>
           <div class="sm:col-span-2"><Textarea v-model:value="nutritionalInfo" label="Nutritional information (JSON object)" :rows="4" :spellcheck="false" :monospace="true" :error="nutritionValid() ? '' : 'Enter a valid JSON object.'" /></div>
         </div>

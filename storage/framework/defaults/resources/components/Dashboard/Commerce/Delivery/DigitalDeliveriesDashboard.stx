@@ -54,7 +54,7 @@ function filteredRecords(): DigitalDeliveryRecord[] {
 
 function metricCards(): Array<{ label: string, value: string, detail: string }> {
   return [
-    { label: 'Methods', value: records().length.toLocaleString(), detail: 'Persisted digital delivery records' },
+    { label: 'Methods', value: records().length.toLocaleString(), detail: 'All digital delivery methods' },
     { label: 'Active', value: records().filter(record => record.status === 'active').length.toLocaleString(), detail: 'Available for fulfillment' },
     { label: 'Automatic', value: records().filter(record => record.automatic_delivery).length.toLocaleString(), detail: 'Delivered after payment' },
     { label: 'Login required', value: records().filter(record => record.requires_login).length.toLocaleString(), detail: 'Protected customer access' },
@@ -197,7 +197,7 @@ onMount(() => {
 
   <MetricCards label="Digital delivery metrics" columns="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4" :items="metricCards()" />
 
-  <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
+  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-4 border-b border-gray-200 dark:border-neutral-700">
       <div><h2 class="font-semibold text-gray-900 dark:text-white">Delivery methods</h2><p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ filteredRecords().length }} matching records</p></div>
       <SearchFilter placeholder="Search digital delivery" class="w-full sm:w-80" @search="handleSearch" />

@@ -173,7 +173,7 @@ function errorMessages(): string[] {
 <Modal
   :isOpen="open()"
   :title="mode() === 'edit' ? 'Edit waitlist party' : 'Add waitlist party'"
-  description="Save this party through the WaitlistRestaurant model API."
+  description="Add the party and its contact details."
   size="lg"
   :closable="!busy()"
   @close="emit('close')"

@@ -90,7 +90,7 @@ function changeSort(sort: { key: string, direction: string }): void {
   :current-page="currentPage()"
   :page-size="perPage()"
   empty-title="No product units found"
-  empty-description="Adjust the filters or add a ProductUnit record."
+  empty-description="Try other filters, or add a unit."
   @row-action="handleRowAction"
   @page-change="changePage"
   @page-size-change="changePageSize"

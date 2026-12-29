@@ -94,7 +94,7 @@ function matchingLabel(): string {
 function metricCards(): Array<{ label: string, value: string, detail: string }> {
   const current = summary()
   return [
-    { label: 'Customers', value: String(current.total), detail: 'Persisted Customer records' },
+    { label: 'Customers', value: String(current.total), detail: 'All customers' },
     { label: 'Active', value: String(current.active), detail: `${current.inactive} inactive` },
     { label: 'Recorded spend', value: formatMoney(current.totalSpent), detail: 'Across all customers' },
     { label: 'Average spend', value: formatMoney(current.averageSpent), detail: `Configured in ${currency()}` },
@@ -226,7 +226,7 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Customers" description="Manage native Customer records, contact details, status, and recorded spend.">
+  <PageHeader title="Customers" description="Your customers, how to reach them, and what they have spent.">
   <div class="flex flex-wrap gap-2">
     <Button variant="secondary" :loading="loading()" @click="loadCustomers()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
     <Button variant="secondary" :loading="exporting()" @click="exportFiltered()"><span :if="!exporting()" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>
