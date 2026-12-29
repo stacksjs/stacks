@@ -45,18 +45,26 @@ export function omit<O extends object, K extends keyof O>(obj: O, keys: readonly
  * pickBy({ a: 1, b: 2 }, value => value > 1) // { b: 2 }
  * ```
  */
+export type PickByValue<O extends object, V> = {
+  [K in keyof O as K extends string ? (Extract<O[K], V> extends never ? never : K) : never]?: Extract<O[K], V>
+}
+
+export type OmitByValue<O extends object, V> = {
+  [K in keyof O as K extends string ? (Exclude<O[K], V> extends never ? never : K) : never]?: Exclude<O[K], V>
+}
+
 export function pickBy<O extends object, V extends O[keyof O]>(
   obj: O,
   predicate: (value: O[keyof O], key: keyof O & string) => value is V,
-): Partial<Record<keyof O & string, V>>
+): PickByValue<O, V>
 export function pickBy<O extends object>(
   obj: O,
   predicate: (value: O[keyof O], key: keyof O & string) => boolean,
 ): Partial<O>
-export function pickBy<O extends object>(
+export function pickBy<O extends object, V = never>(
   obj: O,
   predicate: (value: O[keyof O], key: keyof O & string) => boolean,
-): Partial<O> {
+): Partial<O> | PickByValue<O, V> {
   return Object.fromEntries(
     Object.entries(obj).filter(([key, value]) => predicate(value as O[keyof O], key as keyof O & string)),
   ) as Partial<O>
@@ -77,15 +85,15 @@ export function pickBy<O extends object>(
 export function omitBy<O extends object, V extends O[keyof O]>(
   obj: O,
   predicate: (value: O[keyof O], key: keyof O & string) => value is V,
-): Partial<Record<keyof O & string, Exclude<O[keyof O], V>>>
+): OmitByValue<O, V>
 export function omitBy<O extends object>(
   obj: O,
   predicate: (value: O[keyof O], key: keyof O & string) => boolean,
 ): Partial<O>
-export function omitBy<O extends object>(
+export function omitBy<O extends object, V = never>(
   obj: O,
   predicate: (value: O[keyof O], key: keyof O & string) => boolean,
-): Partial<O> {
+): Partial<O> | OmitByValue<O, V> {
   return pickBy(obj, (value, key) => !predicate(value, key))
 }
 
@@ -127,11 +135,11 @@ export function mapValues<O extends object, R>(
  */
 export function mapKeys<O extends object, K extends PropertyKey>(
   obj: O,
-  transform: (key: keyof O & string, value: O[keyof O]) => K,
-): Record<K, O[keyof O]> {
+  transform: (key: `${Extract<keyof O, string | number>}`, value: O[Extract<keyof O, string | number>]) => K,
+): Record<K, O[Extract<keyof O, string | number>]> {
   return Object.fromEntries(
-    Object.entries(obj).map(([key, value]) => [transform(key as keyof O & string, value as O[keyof O]), value]),
-  ) as Record<K, O[keyof O]>
+    Object.entries(obj).map(([key, value]) => [transform(key as `${Extract<keyof O, string | number>}`, value as O[Extract<keyof O, string | number>]), value]),
+  ) as Record<K, O[Extract<keyof O, string | number>]>
 }
 
 /**
@@ -498,7 +506,7 @@ export interface FlattenObjectOptions {
  * ```
  */
 export function flattenObject(
-  obj: Readonly<Record<string, unknown>>,
+  obj: object,
   options?: FlattenObjectOptions | string,
 ): Record<string, unknown> {
   const delimiter = typeof options === 'string' ? options : (options?.delimiter ?? '.')

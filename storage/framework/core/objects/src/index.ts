@@ -33,6 +33,14 @@ export * from './transform'
  */
 export function objectMap<O extends object, NK extends PropertyKey = Extract<keyof O, string>, NV = O[keyof O]>(
   obj: O,
+  fn: (key: Extract<keyof O, string>, value: O[keyof O]) => [NK, NV],
+): Record<NK, NV>
+export function objectMap<O extends object, NK extends PropertyKey = Extract<keyof O, string>, NV = O[keyof O]>(
+  obj: O,
+  fn: (key: Extract<keyof O, string>, value: O[keyof O]) => [NK, NV] | undefined,
+): Partial<Record<NK, NV>>
+export function objectMap<O extends object, NK extends PropertyKey = Extract<keyof O, string>, NV = O[keyof O]>(
+  obj: O,
   fn: (key: Extract<keyof O, string>, value: O[keyof O]) => [NK, NV] | undefined,
 ): Partial<Record<NK, NV>> {
   return Object.fromEntries(
@@ -60,7 +68,9 @@ export function isKeyOf<T extends object>(obj: T, k: PropertyKey): k is keyof T 
  * @category Object
  */
 export type ObjectStringKey<T extends object> = `${Extract<keyof T, string | number>}`
-export type ObjectStringEntry<T extends object> = [ObjectStringKey<T>, T[Extract<keyof T, string | number>]]
+export type ObjectStringEntry<T extends object> = {
+  [K in Extract<keyof T, string | number>]: [`${K}`, T[K]]
+}[Extract<keyof T, string | number>]
 
 export function objectKeys<T extends object>(obj: T): Array<ObjectStringKey<T>> {
   return Object.keys(obj) as Array<ObjectStringKey<T>>
@@ -91,6 +101,23 @@ export function objectEntries<T extends object>(obj: T): Array<ObjectStringEntry
  *
  * @category Object
  */
+export function deepMerge<T extends object>(target: T): T
+export function deepMerge<T extends object, S extends object>(target: T, source: S): DeepMerge<T, S>
+export function deepMerge<T extends object, S1 extends object, S2 extends object>(
+  target: T,
+  source1: S1,
+  source2: S2,
+): DeepMerge<DeepMerge<T, S1>, S2>
+export function deepMerge<T extends object, S1 extends object, S2 extends object, S3 extends object>(
+  target: T,
+  source1: S1,
+  source2: S2,
+  source3: S3,
+): DeepMerge<DeepMerge<DeepMerge<T, S1>, S2>, S3>
+export function deepMerge<T extends object = object, S extends object = T>(
+  target: T,
+  ...sources: S[]
+): DeepMerge<T, S>
 export function deepMerge<T extends object = object, S extends object = T>(
   target: T,
   ...sources: S[]
