@@ -3,7 +3,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database/runtime'
 import type { NotificationUnsubscribe } from './email-body'
-import { setNotificationPreference } from './preferences'
+import { type NotificationCategory, setNotificationPreference } from './preferences'
 
 /**
  * Signed unsubscribe links for notification preferences.
@@ -25,7 +25,7 @@ export type UnsubscribeChannel = 'email' | 'sms'
 export interface ParsedUnsubscribeToken {
   userId: number
   channel: UnsubscribeChannel
-  category: string
+  category: NotificationCategory
 }
 
 const CHANNELS: readonly UnsubscribeChannel[] = ['email', 'sms']
@@ -74,7 +74,7 @@ function sign(payload: string): string {
 }
 
 /** A signed token that turns off `category` on `channel` for `userId`. */
-export function notificationUnsubscribeToken(userId: number, channel: UnsubscribeChannel, category = 'marketing'): string {
+export function notificationUnsubscribeToken(userId: number, channel: UnsubscribeChannel, category: NotificationCategory = 'marketing'): string {
   if (!Number.isSafeInteger(userId) || userId <= 0)
     throw new Error('An unsubscribe token needs a positive user id')
   if (!CHANNELS.includes(channel))
@@ -124,7 +124,7 @@ export function parseNotificationUnsubscribeToken(token: string): ParsedUnsubscr
 
 export interface UnsubscribeLinkOptions {
   channel?: UnsubscribeChannel
-  category?: string
+  category?: NotificationCategory
   /** Defaults to `APP_URL`. */
   baseUrl?: string
   /** The page that asks first. Default `/unsubscribe`. */
@@ -134,6 +134,11 @@ export interface UnsubscribeLinkOptions {
   /** Default `/settings`. Pass `false` to leave the link out. */
   preferencesPath?: string | false
   notice?: string
+}
+
+export interface UnsubscribeTokenRequest {
+  url: string
+  json?: () => Promise<unknown>
 }
 
 /**
@@ -159,7 +164,7 @@ export function notificationUnsubscribeLinks(userId: number, options: Unsubscrib
  * a mail client's one-click button POSTs `List-Unsubscribe=One-Click` as a
  * form to the `List-Unsubscribe` URL, so there it is in the query string.
  */
-export async function unsubscribeTokenFromRequest(request: { url: string, json?: () => Promise<unknown> }): Promise<string> {
+export async function unsubscribeTokenFromRequest(request: UnsubscribeTokenRequest): Promise<string> {
   const query = new URL(request.url, 'http://localhost').searchParams.get('token')
   if (query)
     return query

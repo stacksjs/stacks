@@ -9,15 +9,17 @@ import type {
   NotifyResult,
 } from './index'
 
+export type NotificationDeliveryStatus = 'sent' | 'failed'
+
 export interface NotificationDeliveryRecord {
   userId?: number
   channel: NotificationChannel
   recipient: string
   subject?: string
   body: string
-  status: 'sent' | 'failed'
+  status: NotificationDeliveryStatus
   error?: string
-  metadata?: Record<string, unknown>
+  metadata?: Readonly<Record<string, unknown>>
   sentAt: string
 }
 

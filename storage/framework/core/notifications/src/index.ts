@@ -36,7 +36,7 @@ import {
 const config = _notification as NotificationOptions | undefined
 
 export { alertBody, alertDestinations, alertHtml, alertOnFailure, alertSubject, sendAlert } from './alerts'
-export type { Alert, AlertDestinations, AlertResult, AlertState, SendAlertDeps } from './alerts'
+export type { Alert, AlertDestinations, AlertOnFailureOptions, AlertResult, AlertState, SendAlertDeps } from './alerts'
 
 export type NotificationChannel = 'email' | 'sms' | 'chat' | 'database' | 'push' | 'broadcast'
 
@@ -158,7 +158,7 @@ export interface NotificationPayload extends NotificationFrameLocale {
   codeLabel?: string
   /** Optional contextual note shown below the CTA. */
   footerNote?: string
-  data?: Record<string, unknown>
+  data?: Readonly<Record<string, unknown>>
   /** Where the notification leads. Emailed as a button under the body. */
   action?: NotificationAction
   /**
@@ -170,7 +170,7 @@ export interface NotificationPayload extends NotificationFrameLocale {
    */
   unsubscribe?: NotificationUnsubscribe
   /** Extra email headers. Values with line breaks are dropped by the mailer. */
-  headers?: Record<string, string>
+  headers?: Readonly<Record<string, string>>
   /**
    * The opt-out line a text ends with. A `marketing` text gets
    * "Reply STOP to opt out." by default (in the payload's `locale`); a string
@@ -858,9 +858,9 @@ export function notification(): ReturnType<typeof useNotification> {
 export { BroadcastNotificationDriver } from './drivers/broadcast'
 export type { BroadcastNotificationOptions, BroadcastNotificationResult } from './drivers/broadcast'
 export { makeDeliveryRecord, recordNotificationDelivery, resolveDeliveryRecipient } from './delivery'
-export type { NotificationDeliveryRecord } from './delivery'
+export type { NotificationDeliveryRecord, NotificationDeliveryStatus } from './delivery'
 export { DatabaseNotificationDriver, notificationChannel } from './drivers/database'
-export type { CreateNotificationOptions, DatabaseNotification } from './drivers/database'
+export type { CreateNotificationOptions, DatabaseNotification, UserNotificationChannel } from './drivers/database'
 export {
   bulkSetPreferences,
   filterChannelsByPreferences,
@@ -876,12 +876,12 @@ export type { BuiltinNotificationLocale, NotificationFrameStrings, NotificationL
 export { advanceSequence, isQuietTime, nextSendableTime, sequenceTimeline } from './sequences'
 export type { AdvanceSequenceOptions, QuietHours, SequenceAdvance, SequenceStepLike } from './sequences'
 export { notificationUnsubscribeLinks, notificationUnsubscribeToken, parseNotificationUnsubscribeToken, unsubscribeTokenFromRequest, unsubscribeWithToken } from './unsubscribe'
-export type { ParsedUnsubscribeToken, UnsubscribeChannel, UnsubscribeLinkOptions } from './unsubscribe'
+export type { ParsedUnsubscribeToken, UnsubscribeChannel, UnsubscribeLinkOptions, UnsubscribeTokenRequest } from './unsubscribe'
 export { accountNotificationTemplates, commerceNotificationTemplates, createNotificationTemplates, defineNotificationTemplates, interpolateNotificationText, notificationTemplateVariables, renderNotificationTemplate, resolveNotificationLocale, subscriptionNotificationTemplates } from './templates'
 export type { AccountNotificationPaths, AccountNotificationTemplateName, CommerceNotificationPaths, CommerceNotificationTemplateName, NotificationTemplateAction, NotificationTemplateCatalog, NotificationTemplateCatalogOptions, NotificationTemplateCopy, NotificationTemplateDefinition, NotificationTemplateVariables, RenderedNotificationTemplate, RenderNotificationTemplateOptions, SubscriptionNotificationPaths, SubscriptionNotificationTemplateName } from './templates'
 
 export { configureWebhooks, createWebhookEndpoint, databaseWebhookStore, defaultWebhookBackoff, deleteWebhookEndpoint, deliverWebhook, disableWebhookEndpoint, dispatchWebhook, enableWebhookEndpoint, findWebhookDelivery, findWebhookEndpoint, memoryWebhookStore, onWebhookEndpointDisabled, pruneWebhookDeliveries, redeliverWebhook, resetWebhooks, rotateWebhookSecret, sendTestWebhook, signingSecrets, updateWebhookEndpoint, WEBHOOK_TEST_EVENT, WebhookError, webhookDeliveries, webhookEndpoints, webhookEventCatalogue } from './webhooks'
-export type { DispatchWebhookOptions, WebhookAttemptOutcome, WebhookDelivery, WebhookDeliveryStatus, WebhookEndpoint, WebhookEndpointDisabledHandler, WebhookEndpointStatus, WebhookOwner, WebhookSettings, WebhookStore } from './webhooks'
+export type { ClaimPendingDeliveryOptions, DispatchWebhookOptions, WebhookAttemptOutcome, WebhookDelivery, WebhookDeliveryStatus, WebhookEndpoint, WebhookEndpointDisabledHandler, WebhookEndpointStatus, WebhookFailureRecordResult, WebhookOwner, WebhookOwnerType, WebhookSettings, WebhookStore } from './webhooks'
 export {
   assertCount,
   assertNothingSent,

@@ -21,13 +21,15 @@ export interface DatabaseNotification {
 export interface CreateNotificationOptions {
   userId: number
   type: string
-  data: Record<string, unknown>
+  data: Readonly<Record<string, unknown>>
   /** Stable producer key. Concurrent retries return the original inbox row. */
   idempotencyKey?: string
   broadcast?: boolean
 }
 
-export function notificationChannel(userId: number): string { return `private-user.${userId}` }
+export type UserNotificationChannel = `private-user.${number}`
+
+export function notificationChannel(userId: number): UserNotificationChannel { return `private-user.${userId}` }
 
 function publishNotification(userId: number, event: string, data: Record<string, unknown>): void {
   const publish = () => {

@@ -32,9 +32,12 @@ import { config } from '@stacksjs/config'
 import { assertPublicOutboundUrl, decrypt, encrypt, generateWebhookSecret, OutboundUrlError, signWebhook } from '@stacksjs/security'
 import type { OutboundUrlOptions } from '@stacksjs/security'
 
-/** Who an endpoint belongs to: a team, a user, an account. */
+/** Who an endpoint belongs to: a team, a user, an account, or a custom owner type. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type WebhookOwnerType = 'team' | 'user' | 'account' | 'organization' | (string & {})
+
 export interface WebhookOwner {
-  type: string
+  type: WebhookOwnerType
   id: string | number
 }
 
@@ -42,7 +45,7 @@ export type WebhookEndpointStatus = 'active' | 'disabled'
 
 export interface WebhookEndpoint {
   id: string
-  ownerType: string
+  ownerType: WebhookOwnerType
   ownerId: string
   url: string
   /** Event names the endpoint receives; `*` receives every event. */
@@ -89,6 +92,17 @@ export interface WebhookDelivery {
 /* Storage                                                                     */
 /* -------------------------------------------------------------------------- */
 
+export interface ClaimPendingDeliveryOptions {
+  nowMs?: number
+  staleBeforeMs?: number
+}
+
+export interface WebhookFailureRecordResult {
+  failureCount: number
+  disabled: boolean
+  disabledReason: string | null
+}
+
 export interface WebhookStore {
   insertEndpoint: (endpoint: WebhookEndpoint) => Promise<void>
   getEndpoint: (id: string) => Promise<WebhookEndpoint | null>
@@ -107,7 +121,7 @@ export interface WebhookStore {
   getDelivery: (id: string) => Promise<WebhookDelivery | null>
   updateDelivery: (id: string, patch: Partial<WebhookDelivery>) => Promise<void>
   /** Atomically transition a pending (or stale delivering) attempt to delivering so two workers cannot double-deliver. */
-  claimPendingDelivery?: (id: string, options?: { nowMs?: number, staleBeforeMs?: number }) => Promise<boolean>
+  claimPendingDelivery?: (id: string, options?: ClaimPendingDeliveryOptions) => Promise<boolean>
   /** Remove an unclaimed/un-enqueued attempt so retries are not silently suppressed. */
   deleteDelivery?: (id: string) => Promise<void>
   /** Atomically reset consecutive failure count to 0 after a successful delivery. */
@@ -121,7 +135,7 @@ export interface WebhookStore {
     id: string,
     disableAfterFailures: number,
     disabledAt: number,
-  ) => Promise<{ failureCount: number, disabled: boolean, disabledReason: string | null } | null>
+  ) => Promise<WebhookFailureRecordResult | null>
   /** An endpoint's attempts, newest first. */
   deliveriesOf: (endpointId: string, limit?: number) => Promise<WebhookDelivery[]>
   /** Whether a dispatch with this message id has queued a delivery. */

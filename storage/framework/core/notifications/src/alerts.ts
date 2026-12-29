@@ -31,13 +31,13 @@ export interface Alert {
   /** What raised it, e.g. `backup`, `cloudwatch`, `budget`, `host`. */
   source?: string
   /** The evidence: a message, stack trace, or the last lines of output. */
-  detail?: string | string[]
+  detail?: string | readonly string[]
   /** Where to read what to do: a runbook or a dashboard. */
   url?: string
   /** Optional label for the CTA button when `url` is provided (default: `'Open runbook'`). */
   actionLabel?: string
   /** Facts worth having at a glance (shown as aligned metadata rows in HTML and `name: value` lines in text). */
-  fields?: Record<string, string | number | boolean | null | undefined>
+  fields?: Readonly<Record<string, string | number | boolean | null | undefined>>
   /** Optional contextual footer note explaining why the recipient received this alert. */
   footerNote?: string
 }
@@ -52,8 +52,14 @@ export interface AlertResult {
 }
 
 export interface AlertDestinations {
-  email: string[]
+  email: readonly string[]
   discordWebhookUrl?: string
+}
+
+export interface AlertOnFailureOptions {
+  url?: string
+  source?: string
+  lines?: number
 }
 
 export interface SendAlertDeps {
@@ -178,7 +184,7 @@ export async function sendAlert(alert: Alert, deps: SendAlertDeps = {}): Promise
       if (!destinations.email.length) return
       try {
         const html = await alertHtml(alert, appName)
-        const sent = await (deps.sendEmail ?? defaultSendEmail)({ to: destinations.email, subject, text: body, html })
+        const sent = await (deps.sendEmail ?? defaultSendEmail)({ to: [...destinations.email], subject, text: body, html })
         if (!sent.success) throw new Error(sent.message || 'the mailer refused it')
         result.mailed = true
       }
@@ -212,7 +218,7 @@ export async function sendAlert(alert: Alert, deps: SendAlertDeps = {}): Promise
  *
  *   schedule.command('buddy db:backup').dailyAt('02:30').onFailure(alertOnFailure('Database backup'))
  */
-export function alertOnFailure(task: string, options: { url?: string, source?: string, lines?: number } = {}): (error: Error, output?: string) => Promise<void> {
+export function alertOnFailure(task: string, options: AlertOnFailureOptions = {}): (error: Error, output?: string) => Promise<void> {
   return async (error, output) => {
     const tail = (output ?? '').trimEnd().split('\n').filter(Boolean).slice(-(options.lines ?? 20))
     await sendAlert({

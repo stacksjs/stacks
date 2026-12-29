@@ -1,5 +1,8 @@
 import type { QueueConnectionName } from '@stacksjs/queue'
 import type {
+  Alert,
+  AlertDestinations,
+  BroadcastNotificationResult,
   BuiltinNotificationLocale,
   ChatNotificationDriver,
   ChatTransport,
@@ -7,17 +10,23 @@ import type {
   EmailNotificationDriver,
   EmailTransport,
   NotificationCategory,
+  NotificationDeliveryStatus,
   NotificationLocale,
   NotificationRecipient,
   NotifyResult,
+  ParsedUnsubscribeToken,
   QueuedNotificationDispatch,
   SmsNotificationDriver,
   SmsTransport,
+  UserNotificationChannel,
+  WebhookOwner,
+  WebhookOwnerType,
 } from '../src/index'
 import {
   configuredChatDriver,
   filterChannelsByPreferences,
   Notification,
+  notificationChannel,
   notify,
   notifyLater,
   notifyQueue,
@@ -35,6 +44,27 @@ type _ChatDriver = Expect<Equal<ChatNotificationDriver, 'slack' | 'discord' | 't
 type _SmsDriver = Expect<Equal<SmsNotificationDriver, 'twilio' | 'vonage'>>
 type _ConfiguredChat = Expect<Equal<ReturnType<typeof configuredChatDriver>, ChatNotificationDriver | undefined>>
 type _QueuedConn = Expect<Equal<QueuedNotificationDispatch['connection'], QueueConnectionName | undefined>>
+type _DeliveryStatus = Expect<Equal<NotificationDeliveryStatus, 'sent' | 'failed'>>
+type _UnsubCategory = Expect<Equal<ParsedUnsubscribeToken['category'], NotificationCategory>>
+type _OwnerType = Expect<Equal<WebhookOwner['type'], WebhookOwnerType>>
+
+// Discriminated BroadcastNotificationResult
+declare const broadcastRes: BroadcastNotificationResult
+if (broadcastRes.delivered) {
+  const _noReason: undefined = broadcastRes.reason
+  void _noReason
+}
+else {
+  const _reason: string = broadcastRes.reason
+  void _reason
+}
+
+// Template-literal user notification channel
+const _userCh: UserNotificationChannel = notificationChannel(42)
+const _alert: Alert = { title: 'Disk full', detail: ['99% used'] as const, fields: { host: 'web-1' } as const }
+const _dest: AlertDestinations = { email: ['ops@example.com'] as const }
+const _owner: WebhookOwner = { type: 'team', id: 7 }
+void [_userCh, _alert, _dest, _owner]
 
 const _emailDriver: EmailNotificationDriver = 'postmark'
 const _customEmailDriver: EmailNotificationDriver = 'custom-smtp'
@@ -65,7 +95,7 @@ const _direct = () => [useChat('teams'), useEmail('resend'), useSMS('vonage')]
 void _direct
 
 // notify / notifyQueue / notifyLater preserve the passed channel literal union
-const _defaultNotify = () => notify(_recipient, { body: 'hi' })
+const _defaultNotify = () => notify(_recipient, { body: 'hi', data: { id: 1 } as const, headers: { 'X-Test': '1' } as const })
 const _multiNotify = () => notify(_recipient, { body: 'hi' }, ['email', 'sms'])
 const _queuedNotify = () => notifyQueue(_recipient, { body: 'hi' }, ['push'])
 const _laterNotify = () => notifyLater(60, _recipient, { body: 'hi' }, ['database', 'broadcast'])
@@ -95,6 +125,9 @@ type _All = [
   _SmsDriver,
   _ConfiguredChat,
   _QueuedConn,
+  _DeliveryStatus,
+  _UnsubCategory,
+  _OwnerType,
   _EmailRet,
   _ChatRet,
   _SmsRet,

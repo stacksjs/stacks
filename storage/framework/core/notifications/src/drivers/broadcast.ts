@@ -31,7 +31,7 @@ export interface BroadcastNotificationOptions {
   /** Event name. Defaults to `'notification'`. */
   event?: string
   /** Free-form payload broadcast to subscribers of the channel. */
-  data?: Record<string, unknown>
+  data?: Readonly<Record<string, unknown>>
   /**
    * Treat the derived channel as `private-` if not already prefixed.
    * Default `true` when `userId` is provided, `false` otherwise.
@@ -39,12 +39,19 @@ export interface BroadcastNotificationOptions {
   private?: boolean
 }
 
-export interface BroadcastNotificationResult {
-  delivered: boolean
-  channel: string
-  event: string
-  reason?: string
-}
+export type BroadcastNotificationResult =
+  | {
+    delivered: true
+    channel: string
+    event: string
+    reason?: undefined
+  }
+  | {
+    delivered: false
+    channel: string
+    event: string
+    reason: string
+  }
 
 export const BroadcastNotificationDriver = {
   /**
