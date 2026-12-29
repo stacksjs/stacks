@@ -1,5 +1,6 @@
 import type {
   WafActiveMode,
+  WafDecision,
   WafHttpMethod,
   WafMode,
   WafOptions,
@@ -36,13 +37,29 @@ const _req: WafRequest = {
   method: 'POST',
   uri: '/api/items',
   protocol: 'HTTP/1.1',
-  headers: [['content-type', 'application/json']],
+  headers: [['content-type', 'application/json']] as const,
   clientAddress: '127.0.0.1',
   clientPort: 50000,
   serverAddress: '127.0.0.1',
   serverPort: 3000,
 }
 void _req
+
+// WafDecision discriminates on matched and enforced
+export function checkDecisionNarrowing(decision: WafDecision): void {
+  if (!decision.matched) {
+    type _UnmatchedEnforced = Expect<Equal<typeof decision.enforced, false>>
+    type _UnmatchedRule = Expect<Equal<typeof decision.ruleId, undefined>>
+    const _u: [_UnmatchedEnforced, _UnmatchedRule] = [true, true]
+    void _u
+  }
+
+  if (decision.enforced) {
+    type _EnforcedMatched = Expect<Equal<typeof decision.matched, true>>
+    const _e: _EnforcedMatched = true
+    void _e
+  }
+}
 
 // @ts-expect-error paranoia level must be 1..4
 const _badParanoia: WafParanoiaLevel = 5

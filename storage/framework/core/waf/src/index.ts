@@ -57,7 +57,7 @@ export interface WafRequest {
   /** Path and query, as sent: `/search?q=1`. */
   uri: string
   protocol?: WafProtocol
-  headers: Iterable<[string, string]>
+  headers: Iterable<readonly [string, string]>
   body?: string | Uint8Array
   /** The connection, as the engine's REMOTE_ADDR / SERVER_PORT rules see it. zig-waf refuses port 0. */
   clientAddress: string
@@ -66,15 +66,7 @@ export interface WafRequest {
   serverPort: number
 }
 
-export interface WafDecision {
-  /** A rule asked for a disruptive action. */
-  matched: boolean
-  /** The engine enforced it: always false in detection mode. */
-  enforced: boolean
-  /** The HTTP status the rule asked for, when it named one. */
-  status?: number
-  /** The rule that made the decision, e.g. 949110 for CRS's inbound anomaly score. */
-  ruleId?: number
+export interface WafTruncationFields {
   /** True when the request body exceeded `maxBodyBytes` in detection mode and was truncated. */
   bodyTruncated?: boolean
   /** Original body byte length when `bodyTruncated` is true. */
@@ -82,6 +74,27 @@ export interface WafDecision {
   /** Inspected body byte length when `bodyTruncated` is true. */
   inspectedBodyBytes?: number
 }
+
+export type WafDecision = (
+  | {
+    /** A rule asked for a disruptive action. */
+    matched: true
+    /** The engine enforced it: always false in detection mode. */
+    enforced: boolean
+    /** The HTTP status the rule asked for, when it named one. */
+    status?: number
+    /** The rule that made the decision, e.g. 949110 for CRS's inbound anomaly score. */
+    ruleId?: number
+  }
+  | {
+    /** No rule matched. */
+    matched: false
+    /** Always false when no rule matched. */
+    enforced: false
+    status?: undefined
+    ruleId?: undefined
+  }
+) & WafTruncationFields
 
 function validateNonNegativeInt(name: string, value: number | undefined, fallback: number): number {
   const n = value ?? fallback
@@ -102,7 +115,7 @@ function safePtr(buf: Uint8Array): ReturnType<typeof ptr> | null {
 
 export class Waf {
   readonly mode: WafActiveMode
-  readonly warnings: string[]
+  readonly warnings: readonly string[]
   readonly maxBodyBytes: number
   private handle: bigint
   private readonly lib: ZigWafLibrary
