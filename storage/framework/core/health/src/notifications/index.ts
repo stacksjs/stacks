@@ -3,17 +3,15 @@ import type {
   HealthReport,
   HealthStatus,
   HealthStatusChangeEvent,
+  OpenHealthCheckName,
 } from '../types'
 import { Health, type HealthRegistry } from '../registry'
 
 export type HealthNotificationSeverity = 'warning' | 'failed' | 'recovered'
 
-export interface HealthNotificationPayload {
-  checkName: string
+export interface HealthNotificationPayloadBase {
+  checkName: OpenHealthCheckName
   label: string
-  severity: HealthNotificationSeverity
-  previousStatus: HealthStatus | null
-  currentStatus: HealthStatus
   summary: string
   message: string
   channels: string[]
@@ -21,6 +19,23 @@ export interface HealthNotificationPayload {
   report: HealthReport
   timestamp: string
 }
+
+export type HealthNotificationPayload
+  = | (HealthNotificationPayloadBase & {
+      severity: 'warning'
+      previousStatus: HealthStatus | null
+      currentStatus: 'warning'
+    })
+    | (HealthNotificationPayloadBase & {
+      severity: 'failed'
+      previousStatus: HealthStatus | null
+      currentStatus: 'failed'
+    })
+    | (HealthNotificationPayloadBase & {
+      severity: 'recovered'
+      previousStatus: 'warning' | 'failed'
+      currentStatus: 'ok'
+    })
 
 export type HealthNotifyCallback = (payload: HealthNotificationPayload) => void | Promise<void>
 
@@ -87,7 +102,7 @@ export class HealthNotifier {
   /**
    * Check whether a given health check is currently inside its alert throttle window.
    */
-  isThrottled(checkName: string): boolean {
+  isThrottled(checkName: OpenHealthCheckName): boolean {
     if (this.throttleMs <= 0)
       return false
     const last = this.lastAlertAt.get(checkName)
@@ -99,7 +114,7 @@ export class HealthNotifier {
   /**
    * Clear throttle state for a specific check or all checks.
    */
-  resetThrottle(checkName?: string): void {
+  resetThrottle(checkName?: OpenHealthCheckName): void {
     if (checkName !== undefined) {
       this.lastAlertAt.delete(checkName)
     }
@@ -117,40 +132,60 @@ export class HealthNotifier {
   async handleStatusChange(event: HealthStatusChangeEvent): Promise<HealthNotificationPayload[]> {
     const dispatched: HealthNotificationPayload[] = []
     for (const change of event.changedChecks) {
-      let severity: HealthNotificationSeverity | null = null
-
-      if (change.currentStatus === 'warning' || change.currentStatus === 'failed') {
-        if (this.isThrottled(change.name))
-          continue
-        severity = change.currentStatus
-      }
-      else if (
-        change.currentStatus === 'ok'
-        && (change.previousStatus === 'warning' || change.previousStatus === 'failed')
-        && this.notifyOnRecovery
-      ) {
-        severity = 'recovered'
-      }
-
-      if (!severity)
-        continue
-
-      const payload: HealthNotificationPayload = {
+      const base: HealthNotificationPayloadBase = {
         checkName: change.name,
         label: change.result.label,
-        severity,
-        previousStatus: change.previousStatus,
-        currentStatus: change.currentStatus,
         summary: change.result.shortSummary,
-        message: buildNotificationMessage(severity, change.result, change.previousStatus),
+        message: '',
         channels: [...this.channels],
         result: change.result,
         report: event.report,
         timestamp: event.report.timestamp,
       }
 
+      let payload: HealthNotificationPayload | null = null
+
+      if (change.currentStatus === 'warning') {
+        if (this.isThrottled(change.name))
+          continue
+        payload = {
+          ...base,
+          severity: 'warning',
+          previousStatus: change.previousStatus,
+          currentStatus: 'warning',
+          message: buildNotificationMessage('warning', change.result, change.previousStatus),
+        }
+      }
+      else if (change.currentStatus === 'failed') {
+        if (this.isThrottled(change.name))
+          continue
+        payload = {
+          ...base,
+          severity: 'failed',
+          previousStatus: change.previousStatus,
+          currentStatus: 'failed',
+          message: buildNotificationMessage('failed', change.result, change.previousStatus),
+        }
+      }
+      else if (
+        change.currentStatus === 'ok'
+        && (change.previousStatus === 'warning' || change.previousStatus === 'failed')
+        && this.notifyOnRecovery
+      ) {
+        payload = {
+          ...base,
+          severity: 'recovered',
+          previousStatus: change.previousStatus,
+          currentStatus: 'ok',
+          message: buildNotificationMessage('recovered', change.result, change.previousStatus),
+        }
+      }
+
+      if (!payload)
+        continue
+
       // Reserve the cooldown during delivery, but never erase a newer attempt.
-      const reservation = severity === 'recovered' ? undefined : { time: this.nowFn() }
+      const reservation = payload.severity === 'recovered' ? undefined : { time: this.nowFn() }
       if (reservation)
         this.lastAlertAt.set(change.name, reservation)
       try {

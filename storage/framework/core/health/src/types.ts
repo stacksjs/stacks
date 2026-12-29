@@ -79,15 +79,17 @@ export interface HealthRegistryOptions {
   cacheTtlMs?: number
 }
 
+export interface HealthCheckChange {
+  name: OpenHealthCheckName
+  previousStatus: HealthStatus | null
+  currentStatus: HealthStatus
+  result: HealthCheckResult
+}
+
 export interface HealthStatusChangeEvent {
   previousStatus: HealthStatus | null
   currentStatus: HealthStatus
-  changedChecks: Array<{
-    name: OpenHealthCheckName
-    previousStatus: HealthStatus | null
-    currentStatus: HealthStatus
-    result: HealthCheckResult
-  }>
+  changedChecks: HealthCheckChange[]
   report: HealthReport
 }
 

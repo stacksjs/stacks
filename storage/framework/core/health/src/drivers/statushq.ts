@@ -23,12 +23,19 @@ export interface StatusHqHeartbeatOptions {
   fetch?: (input: string, init?: RequestInit) => Promise<Response>
 }
 
-export interface StatusHqHeartbeatResult {
-  ok: boolean
-  url: string
-  status?: number
-  error?: string
-}
+export type StatusHqHeartbeatResult
+  = | {
+      ok: true
+      url: string
+      status: number
+      error?: undefined
+    }
+    | {
+      ok: false
+      url: string
+      status?: number
+      error: string
+    }
 
 /**
  * Build the StatusHQ heartbeat ping URL for a monitor token.

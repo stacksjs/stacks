@@ -24,7 +24,7 @@ export interface OhDearHealthReport {
 
 export type OhDearHeaderSource =
   | Request
-  | { headers: Headers | Record<string, string | string[] | undefined> }
+  | { headers: Headers | Readonly<Record<string, string | readonly string[] | undefined>> }
 
 export interface OhDearResponseOptions {
   /** Shared secret configured in Oh Dear's application health check settings. */
