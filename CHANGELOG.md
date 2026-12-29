@@ -1,5 +1,96 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.23...v0.76.24)
+
+## ✨ Features
+
+- **sms**: narrow E.164, templates, keywords, and intent replies ([b9decf5](https://github.com/stacksjs/stacks/commit/b9decf5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **logging**: narrow Log.struct, dd, parsers, and traceparent ([fb4b4c9](https://github.com/stacksjs/stacks/commit/fb4b4c9)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **email**: narrow Mail, Mailable, delivery errors, and webhooks ([9ac4508](https://github.com/stacksjs/stacks/commit/9ac4508)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **realtime**: narrow channels, emit, replay, and invalidations ([66fde3b](https://github.com/stacksjs/stacks/commit/66fde3b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: name the current page in the top bar ([30f196b](https://github.com/stacksjs/stacks/commit/30f196b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: give the sidebar its own controls and search ([dd04d6d](https://github.com/stacksjs/stacks/commit/dd04d6d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: start dashboards on the Studio theme ([f9e84b5](https://github.com/stacksjs/stacks/commit/f9e84b5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: add a badges style for theme navigation ([c5df375](https://github.com/stacksjs/stacks/commit/c5df375)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **utils**: narrow Context stacks, CircuitBreaker, and Uri ([6ba1c04](https://github.com/stacksjs/stacks/commit/6ba1c04)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **storage**: narrow builtin disks, error statuses, and calendar dates ([a872354](https://github.com/stacksjs/stacks/commit/a872354)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **feature-flags**: narrow registry values and event listeners ([4213d6f](https://github.com/stacksjs/stacks/commit/4213d6f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cloud**: add Fastly CDN driver and runtime purge support ([cbe6f77](https://github.com/stacksjs/stacks/commit/cbe6f77)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#265](https://github.com/stacksjs/stacks/issues/265))
+- **strings**: narrow template-literal helpers and Str facade ([3b367d8](https://github.com/stacksjs/stacks/commit/3b367d8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cloud**: add Laravel Forge driver and SSH target bridge ([7af927d](https://github.com/stacksjs/stacks/commit/7af927d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#303](https://github.com/stacksjs/stacks/issues/303))
+- **objects**: narrow objectEntries, pickBy/omitBy, and deepMerge ([42d3587](https://github.com/stacksjs/stacks/commit/42d3587)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cloud**: add AWS Shield Advanced driver and capability entry ([a5882c0](https://github.com/stacksjs/stacks/commit/a5882c0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#664](https://github.com/stacksjs/stacks/issues/664))
+- **dashboard**: open the panel as a Mac app with its own name and icon ([a04d05f](https://github.com/stacksjs/stacks/commit/a04d05f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **mobile**: add CarPlay and Android Auto template surface (#878) ([49c8391](https://github.com/stacksjs/stacks/commit/49c8391)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#878](https://github.com/stacksjs/stacks/issues/878))
+- **desktop**: add visionOS and tvOS targets and focus engine ([04fa4d1](https://github.com/stacksjs/stacks/commit/04fa4d1)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#874](https://github.com/stacksjs/stacks/issues/874), [#875](https://github.com/stacksjs/stacks/issues/875))
+- **cache**: narrow standalone store mget and scheduler types ([461f173](https://github.com/stacksjs/stacks/commit/461f173)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **collections**: narrow LazyCollection predicates and array helpers ([3a26aea](https://github.com/stacksjs/stacks/commit/3a26aea)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **http**: narrow header maps and notification channel results ([dd2dcdc](https://github.com/stacksjs/stacks/commit/dd2dcdc)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: narrow Model.search(), incrementEach/decrementEach, value() ([f14d0fc](https://github.com/stacksjs/stacks/commit/f14d0fc)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **search-engine**: derive SearchIndexRegistry from models, narrow i18n ([1f42c91](https://github.com/stacksjs/stacks/commit/1f42c91)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: narrow state machines on models and string-named observers ([7256e81](https://github.com/stacksjs/stacks/commit/7256e81)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: verify backing actions for apiResources and singletons ([e9054ff](https://github.com/stacksjs/stacks/commit/e9054ff)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **testing**: narrow BusFakeHandle, FakeQueue, seed/truncate, headers ([c305683](https://github.com/stacksjs/stacks/commit/c305683)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: add build:react and build:svelte CLI commands (#3772) ([064cd65](https://github.com/stacksjs/stacks/commit/064cd65)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3772](https://github.com/stacksjs/stacks/issues/3772), [#1251](https://github.com/stacksjs/stacks/issues/1251), [#1277](https://github.com/stacksjs/stacks/issues/1277))
+- **ui**: add React and Svelte component adapter generators ([441740b](https://github.com/stacksjs/stacks/commit/441740b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#1251](https://github.com/stacksjs/stacks/issues/1251), [#1277](https://github.com/stacksjs/stacks/issues/1277))
+- **registry**: add Marketplace catalog and signed licensing (#963) ([b820216](https://github.com/stacksjs/stacks/commit/b820216)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#963](https://github.com/stacksjs/stacks/issues/963))
+- **email**: add end-to-end encrypted email support (#361) ([6b10d7d](https://github.com/stacksjs/stacks/commit/6b10d7d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#361](https://github.com/stacksjs/stacks/issues/361))
+- **ai**: add Photo AI uniform portrait and team avatar generator (#847) ([9e1505c](https://github.com/stacksjs/stacks/commit/9e1505c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#847](https://github.com/stacksjs/stacks/issues/847))
+- **actions**: wire model-narrowed requests on default CRUD actions ([8acde7a](https://github.com/stacksjs/stacks/commit/8acde7a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: scaffold model-aware actions, controllers, and stubs ([ccf2ca0](https://github.com/stacksjs/stacks/commit/ccf2ca0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **validation**: narrow Controller.validate, FormRequest, RequestLike ([57742b9](https://github.com/stacksjs/stacks/commit/57742b9)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: narrow RequestInstance json, boundModels, and route.model ([f7d59ab](https://github.com/stacksjs/stacks/commit/f7d59ab)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: narrow inline request input, getModel, validate, user ([76c23ce](https://github.com/stacksjs/stacks/commit/76c23ce)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **actions**: infer request fields from string model names ([dd3ae7b](https://github.com/stacksjs/stacks/commit/dd3ae7b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **types**: derive model-aware RequestInstance, getModel, and gates ([18c4add](https://github.com/stacksjs/stacks/commit/18c4add)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cache**: narrow mget result keys to requested literals ([12c262f](https://github.com/stacksjs/stacks/commit/12c262f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **events**: narrow glob listener payloads and event names ([f24d227](https://github.com/stacksjs/stacks/commit/f24d227)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: narrow ScopedStacksRouter and RequestInstance params ([fc3bcaa](https://github.com/stacksjs/stacks/commit/fc3bcaa)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **queue**: enforce typed Job payloads across dispatch and chains ([def2cd1](https://github.com/stacksjs/stacks/commit/def2cd1)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: narrow whereNotNull, casts, accessors, and eager with ([8c02109](https://github.com/stacksjs/stacks/commit/8c02109)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **actions**: infer validated requests and remove obsolete casts ([ac5d445](https://github.com/stacksjs/stacks/commit/ac5d445)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **routes**: eliminate remaining any across routes, resources, stores ([2565e44](https://github.com/stacksjs/stacks/commit/2565e44)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: infer aggregate aliases and export DatabaseExecutor ([d8c4ca8](https://github.com/stacksjs/stacks/commit/d8c4ca8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **dashboard**: keep a client's panel in the standard Stacks design ([f03947d](https://github.com/stacksjs/stacks/commit/f03947d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cli**: wait on Windows process handles during owned disposal ([e708cb3](https://github.com/stacksjs/stacks/commit/e708cb3)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3143](https://github.com/stacksjs/stacks/issues/3143), [#2991](https://github.com/stacksjs/stacks/issues/2991))
+- **desktop**: resolve unified home release archives (#3770) ([fa7cd8c](https://github.com/stacksjs/stacks/commit/fa7cd8c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3770](https://github.com/stacksjs/stacks/issues/3770))
+- **orm**: normalize SQL attribute type aliases in model inference ([8292960](https://github.com/stacksjs/stacks/commit/8292960)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ♻️ Code Refactoring
+
+- **database**: remove remaining any from migrations and buddy ([e4d1d7c](https://github.com/stacksjs/stacks/commit/e4d1d7c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **actions**: infer RequestInstance in dashboard actions ([f63e07e](https://github.com/stacksjs/stacks/commit/f63e07e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **actions**: infer RequestInstance in non-dashboard actions ([9ec9fcb](https://github.com/stacksjs/stacks/commit/9ec9fcb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: remove redundant transaction and query casts ([68d6e5f](https://github.com/stacksjs/stacks/commit/68d6e5f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- **dashboard**: show the Studio theme and the badges style ([05ee877](https://github.com/stacksjs/stacks/commit/05ee877)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **desktop**: list visionOS and tvOS in the support table ([9b62ad6](https://github.com/stacksjs/stacks/commit/9b62ad6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: restore and validate Product Hunt launch kit ([2fd6206](https://github.com/stacksjs/stacks/commit/2fd6206)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#249](https://github.com/stacksjs/stacks/issues/249))
+
+## ✅ Tests
+
+- **dashboard**: start the appearance checks from Studio ([d22ec5e](https://github.com/stacksjs/stacks/commit/d22ec5e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **email**: read the webhook status from the matching result ([41172ce](https://github.com/stacksjs/stacks/commit/41172ce)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: probe the Laravel Forge API for shutdown ([4435ee7](https://github.com/stacksjs/stacks/commit/4435ee7)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- record the Laravel Forge API version ([c74016b](https://github.com/stacksjs/stacks/commit/c74016b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- follow the inferred requests and typed transactions ([c15de82](https://github.com/stacksjs/stacks/commit/c15de82)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: give the adapter build a manifest of its own ([137d06c](https://github.com/stacksjs/stacks/commit/137d06c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: follow the renamed request types and built declarations ([633a4ef](https://github.com/stacksjs/stacks/commit/633a4ef)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **actions**: report remaining fixture entries on disposal failure ([fe744f0](https://github.com/stacksjs/stacks/commit/fe744f0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#2991](https://github.com/stacksjs/stacks/issues/2991))
+
+## 🔧 Chores
+
+- **deps**: update non-major deps, actions, and Pantry 0.11.239 ([2d1d0d0](https://github.com/stacksjs/stacks/commit/2d1d0d0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#1911](https://github.com/stacksjs/stacks/issues/1911), [#2854](https://github.com/stacksjs/stacks/issues/2854), [#2855](https://github.com/stacksjs/stacks/issues/2855))
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.22...v0.76.23)
 
 ## ✨ Features
