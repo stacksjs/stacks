@@ -238,6 +238,19 @@ html[data-dashboard-layout] [data-dashboard-content] :is(.overflow-x-auto, .over
   position: relative;
 }
 
+/* A phone's toasts sit along the bottom: at the top they cover the page title.
+   Over an open dialog they go back up, clear of its Save and Cancel. */
+@media (max-width: 1023px) {
+  html[data-dashboard-layout] [data-dashboard-toasts] {
+    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  html[data-dashboard-layout]:has(dialog[open]) [data-dashboard-toasts] {
+    top: 4rem;
+    bottom: auto;
+  }
+}
+
 /* Two metric cards to a row on a phone: an odd one out takes the whole row. */
 @media (max-width: 639px) {
   html[data-dashboard-layout] [data-dashboard-content] .grid.grid-cols-2 > [data-dashboard-card]:last-child:nth-child(odd) {
