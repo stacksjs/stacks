@@ -48,8 +48,9 @@ describe('afterSignIn', () => {
 describe('the pages', () => {
   it('send a password, sign-in link, provider or new account to enrollment when the answer says so', () => {
     const login = read(`${AUTH}/LoginDashboard.stx`)
-    // The password sign-in and the provider hand-off; a code or a passkey is already a second factor.
-    expect(login.match(/navigate\(afterSignIn\(result, safeRedirect\(\)\)/g)?.length).toBe(2)
+    // Every sign-in path: password, 2FA code, passkey, and provider hand-off.
+    // A 2FA code or passkey satisfies MFA, but can still carry password_change_required.
+    expect(login.match(/navigate\(afterSignIn\(result, safeRedirect\(\)\)/g)?.length).toBe(4)
     expect(read(`${AUTH}/RegisterDashboard.stx`)).toContain('navigate(afterSignIn(result, safeRedirect())')
     expect(read(`${AUTH}/MagicLink.stx`)).toContain('navigate(afterSignIn(body, redirectTarget())')
   })
