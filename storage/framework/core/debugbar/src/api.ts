@@ -4,7 +4,7 @@
  * Every function here is a no-op outside a collected request, so calls can be
  * left in code that also runs in production, in a queue worker or in a test.
  */
-import type { MeasureEntry, MessageEntry, MessageLevel } from './types'
+import type { MeasureEntry, MeasureGroup, MessageEntry, MessageLevel } from './types'
 import { currentCollection } from './context'
 import { redact } from './redact'
 
@@ -94,7 +94,7 @@ export function stopMeasure(name: string): void {
 }
 
 /** Add a span whose start and duration are already known, in milliseconds. */
-export function addMeasure(label: string, start: number, duration: number, group: string = 'measure'): void {
+export function addMeasure(label: string, start: number, duration: number, group: MeasureGroup = 'measure'): void {
   currentCollection()?.push<MeasureEntry>('measures', { label, start, duration, group })
 }
 

@@ -93,6 +93,8 @@ export type {
   JobExecutionInput,
   ScheduledTaskInput,
   TelescopeDashboardFilters,
+  TelescopeDashboardStatusFilter,
+  TelescopeDashboardTypeFilter,
 } from './telescope'
 export type * from './types'
 export { createViewsDebugbar } from './views'

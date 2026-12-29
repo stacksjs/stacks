@@ -6,6 +6,7 @@
  * capped maps), automatic PII/secret redaction, and optional SQLite
  * persistence.
  */
+import type { DebugbarHttpMethod } from './types'
 import { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
 import os from 'node:os'
@@ -34,7 +35,7 @@ export interface PulseOptions {
 }
 
 export interface PulseRequestInput {
-  method: string
+  method: DebugbarHttpMethod
   path: string
   status: number
   durationMs: number
@@ -49,7 +50,7 @@ export interface PulseQueryInput {
 }
 
 export interface PulseOutboundHttpInput {
-  method: string
+  method: DebugbarHttpMethod
   url: string
   status: number
   durationMs: number
@@ -79,7 +80,7 @@ export interface PulseExceptionInput {
 }
 
 export interface PulseSlowRequest {
-  method: string
+  method: DebugbarHttpMethod
   path: string
   status: number
   durationMs: number
@@ -96,7 +97,7 @@ export interface PulseSlowQuery {
 }
 
 export interface PulseSlowOutboundHttp {
-  method: string
+  method: DebugbarHttpMethod
   url: string
   host: string
   status: number

@@ -277,9 +277,9 @@ export interface DebugbarSecurityOptions {
   /** Authorization callback required when `allowRemote: true` (unless `allowedIps` is set). */
   authorize?: DebugbarAuthorizeFn
   /** Explicit IP allow-list permitted when `allowRemote: true`. */
-  allowedIps?: string[]
+  allowedIps?: readonly string[]
   /** Reverse-proxy peer IPs whose `X-Forwarded-Host` header may be trusted. */
-  trustedProxies?: string[]
+  trustedProxies?: readonly string[]
   /** Rotate `.token` on every server boot (default: `true`). */
   rotateOnBoot?: boolean
 }

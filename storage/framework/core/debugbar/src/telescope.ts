@@ -9,12 +9,15 @@
 import type {
   DebugbarEntryStatus,
   DebugbarEntryType,
+  DebugbarHttpMethod,
+  DebugbarLogLevel,
   DebugbarRecord,
   DebugbarSummary,
   ExceptionEntry,
   LogEntry,
   QueriesSection,
   QueryEntry,
+  QueryKind,
 } from './types'
 import type { DebugbarStore } from './storage'
 import { readdir, readFile, unlink } from 'node:fs/promises'
@@ -53,18 +56,18 @@ function getCachedStore(directory: string, maxRequests: number): DebugbarStore {
 
 export interface ExecutionQueryInput {
   sql: string
-  params?: unknown[]
+  params?: readonly unknown[]
   duration?: number
   durationMs?: number
   rows?: number
-  kind?: string
+  kind?: QueryKind
   source?: string
   error?: string
   start?: number
 }
 
 export interface ExecutionLogInput {
-  level: string
+  level: DebugbarLogLevel
   message: string
   context?: unknown
   at?: number
@@ -79,9 +82,9 @@ export interface JobExecutionInput {
   durationMs: number
   attempts?: number
   error?: string | Error
-  tags?: string[]
-  queries?: ExecutionQueryInput[]
-  logs?: ExecutionLogInput[]
+  tags?: readonly string[]
+  queries?: readonly ExecutionQueryInput[]
+  logs?: readonly ExecutionLogInput[]
   startedAt?: string | number | Date
   storageDir?: string
   maxRequests?: number
@@ -95,7 +98,7 @@ export interface ScheduledTaskInput {
   durationMs: number
   output?: string
   error?: string | Error
-  tags?: string[]
+  tags?: readonly string[]
   startedAt?: string | number | Date
   storageDir?: string
   maxRequests?: number
@@ -103,13 +106,13 @@ export interface ScheduledTaskInput {
 
 export interface CommandExecutionInput {
   name: string
-  args?: string[]
+  args?: readonly string[]
   exitCode: number
   durationMs: number
   output?: string
   error?: string | Error
   status?: DebugbarEntryStatus
-  tags?: string[]
+  tags?: readonly string[]
   startedAt?: string | number | Date
   storageDir?: string
   maxRequests?: number
@@ -123,22 +126,22 @@ export interface ExecutionMeta {
   attempts?: number
   expression?: string
   command?: string
-  args?: string[]
-  method?: string
+  args?: readonly string[]
+  method?: DebugbarHttpMethod
   url?: string
   path?: string
-  tags?: string[]
-  queries?: ExecutionQueryInput[]
-  logs?: ExecutionLogInput[]
+  tags?: readonly string[]
+  queries?: readonly ExecutionQueryInput[]
+  logs?: readonly ExecutionLogInput[]
   startedAt?: string | number | Date
   storageDir?: string
   maxRequests?: number
 }
 
 export interface DebugbarQueryOptions {
-  type?: DebugbarEntryType | DebugbarEntryType[]
-  tag?: string | string[]
-  status?: DebugbarEntryStatus | DebugbarEntryStatus[]
+  type?: DebugbarEntryType | readonly DebugbarEntryType[]
+  tag?: string | readonly string[]
+  status?: DebugbarEntryStatus | readonly DebugbarEntryStatus[]
   hasExceptions?: boolean
   search?: string
   since?: string | number | Date
@@ -167,9 +170,12 @@ export interface DebugbarPruneResult {
   remaining: number
 }
 
+export type TelescopeDashboardTypeFilter = DebugbarEntryType | 'all' | 'exceptions'
+export type TelescopeDashboardStatusFilter = DebugbarEntryStatus | 'all'
+
 export interface TelescopeDashboardFilters {
-  type?: DebugbarEntryType | 'all' | 'exceptions'
-  status?: DebugbarEntryStatus | 'all'
+  type?: TelescopeDashboardTypeFilter
+  status?: TelescopeDashboardStatusFilter
   tag?: string
   search?: string
   baseUrl?: string
@@ -215,7 +221,7 @@ function toTimestampMs(value?: string | number | Date): number | undefined {
   return Number.isNaN(parsed) ? undefined : parsed
 }
 
-function normalizeTags(tags?: string[]): string[] {
+function normalizeTags(tags?: readonly string[]): string[] {
   if (!Array.isArray(tags))
     return []
   const seen = new Set<string>()
@@ -250,7 +256,7 @@ function memoryMb(): number {
   return Math.round(process.memoryUsage().rss / 1048576 * 10) / 10
 }
 
-function buildQueriesSection(queries?: ExecutionQueryInput[]): QueriesSection | undefined {
+function buildQueriesSection(queries?: readonly ExecutionQueryInput[]): QueriesSection | undefined {
   if (!Array.isArray(queries) || queries.length === 0)
     return undefined
   const statements: QueryEntry[] = queries.map((query, index) => ({
@@ -269,7 +275,7 @@ function buildQueriesSection(queries?: ExecutionQueryInput[]): QueriesSection | 
   })
 }
 
-function buildLogsSection(logs?: ExecutionLogInput[]): LogEntry[] | undefined {
+function buildLogsSection(logs?: readonly ExecutionLogInput[]): LogEntry[] | undefined {
   if (!Array.isArray(logs) || logs.length === 0)
     return undefined
   return logs.map((entry, index) => ({
