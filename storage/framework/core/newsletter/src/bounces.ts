@@ -6,6 +6,7 @@ import { normalizeEmail, subscriberIdsForEmail, unsubscribeAll } from './subscri
 
 export type BounceType = 'hard' | 'soft'
 export type NewsletterWebhookProvider = 'ses' | 'sendgrid' | 'mailgun'
+export type NewsletterWebhookEventType = 'bounce' | 'complaint' | 'unsubscribe' | 'delivered' | 'open' | 'click' | 'dropped'
 
 export interface BounceCounterStore {
   increment: (email: string) => Promise<number> | number
@@ -120,16 +121,27 @@ export interface RecordBounceOptions {
   store?: BounceCounterStore
 }
 
-export interface RecordBounceResult {
-  email: string
-  type: BounceType
-  softBounceCount: number
-  thresholdReached: boolean
-  status: 'bounced' | 'soft_bounced'
-  updatedMemberships: number
-  updatedSubscribers: number
-  reason?: string
-}
+export type RecordBounceResult =
+  | {
+    email: string
+    type: 'soft'
+    softBounceCount: number
+    thresholdReached: false
+    status: 'soft_bounced'
+    updatedMemberships: 0
+    updatedSubscribers: 0
+    reason?: string
+  }
+  | {
+    email: string
+    type: BounceType
+    softBounceCount: number
+    thresholdReached: true
+    status: 'bounced'
+    updatedMemberships: number
+    updatedSubscribers: number
+    reason?: string
+  }
 
 export interface RecordComplaintOptions {
   reason?: string
@@ -334,7 +346,7 @@ export async function recordComplaint(email: string, options: RecordComplaintOpt
 
 export interface NormalizedWebhookEvent {
   provider: NewsletterWebhookProvider
-  event: 'bounce' | 'complaint' | 'unsubscribe' | 'delivered' | 'open' | 'click' | 'dropped'
+  event: NewsletterWebhookEventType
   email: string
   bounceType?: BounceType
   reason?: string
@@ -667,7 +679,7 @@ function constantTimeEqualHex(a: string, b: string): boolean {
 }
 
 function readWebhookHeader(
-  headers: Record<string, string | undefined> | Headers | undefined,
+  headers: Readonly<Record<string, string | undefined>> | Headers | undefined,
   name: string,
 ): string | undefined {
   if (!headers)
@@ -682,6 +694,11 @@ function readWebhookHeader(
   return undefined
 }
 
+export interface VerifyMailgunSignatureOptions {
+  toleranceSeconds?: number
+  nowMs?: number
+}
+
 /**
  * Verify a Mailgun webhook `signature` block (`{ timestamp, token, signature }`)
  * using HMAC-SHA256 with constant-time comparison and replay tolerance.
@@ -689,7 +706,7 @@ function readWebhookHeader(
 export function verifyMailgunWebhookSignature(
   payload: unknown,
   signingKey: string,
-  options: { toleranceSeconds?: number, nowMs?: number } = {},
+  options: VerifyMailgunSignatureOptions = {},
 ): boolean {
   if (!signingKey)
     return false
@@ -728,7 +745,7 @@ export interface IngestWebhookSignatureContext {
   provider: NewsletterWebhookProvider
   payload: unknown
   rawBody?: string
-  headers?: Record<string, string | undefined> | Headers
+  headers?: Readonly<Record<string, string | undefined>> | Headers
 }
 
 export interface IngestWebhookOptions {
@@ -747,7 +764,7 @@ export interface IngestWebhookOptions {
   /** Raw request body forwarded to signature verification. */
   rawBody?: string
   /** Request headers forwarded to signature verification. */
-  headers?: Record<string, string | undefined> | Headers
+  headers?: Readonly<Record<string, string | undefined>> | Headers
   /** Replay tolerance in seconds for built-in signature verification. Default 900. */
   toleranceSeconds?: number
   /** Clock override for deterministic replay-window tests. */

@@ -23,7 +23,17 @@ function stableHash(value: string): number {
   return hash >>> 0
 }
 
-export function allocateDeliveryVariant(recipientKey: string, variants: DeliveryVariant[]): DeliveryVariant {
+export interface DeliveryIdempotencyKeyInput {
+  teamId: string | number
+  campaignId: string | number
+  channel: DeliveryChannel
+  recipient: string
+  occurrence?: string
+}
+
+export type DeliveryIdempotencyKey = `delivery:${string}`
+
+export function allocateDeliveryVariant<T extends DeliveryVariant>(recipientKey: string, variants: readonly T[]): T {
   if (variants.length === 0)
     throw new Error('At least one delivery variant is required')
 
@@ -42,7 +52,7 @@ export function allocateDeliveryVariant(recipientKey: string, variants: Delivery
   // floating-point rounding can never select a 0-allocation variant.
   const bucket = (stableHash(recipientKey) / 0x100000000) * total
   let cursor = 0
-  let lastPositive: DeliveryVariant | undefined
+  let lastPositive: T | undefined
   for (const variant of variants) {
     if (variant.allocation <= 0)
       continue
@@ -55,20 +65,14 @@ export function allocateDeliveryVariant(recipientKey: string, variants: Delivery
   return lastPositive!
 }
 
-export function deliveryIdempotencyKey(input: {
-  teamId: string | number
-  campaignId: string | number
-  channel: DeliveryChannel
-  recipient: string
-  occurrence?: string
-}): string {
+export function deliveryIdempotencyKey(input: DeliveryIdempotencyKeyInput): DeliveryIdempotencyKey {
   return [
     'delivery', input.teamId, input.campaignId, input.channel,
     input.recipient.trim().toLowerCase(), input.occurrence || 'once',
-  ].join(':')
+  ].join(':') as DeliveryIdempotencyKey
 }
 
-export function assertUsageAvailable(limits: UsageLimit[]): void {
+export function assertUsageAvailable(limits: readonly UsageLimit[]): void {
   const exceeded = limits.find((entry) => {
     const requested = entry.requested ?? 1
     if (!Number.isFinite(entry.used) || !Number.isFinite(requested) || requested < 0)

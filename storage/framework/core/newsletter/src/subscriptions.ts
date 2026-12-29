@@ -613,15 +613,17 @@ export async function sendConfirmationEmail(
  * row was waiting too). Confirming twice is harmless and says `alreadyConfirmed`.
  * A token that has since unsubscribed, bounced, complained, or expired is refused.
  */
+export interface ConfirmOptions {
+  secret?: string
+  nowMs?: number
+  allowLegacyUuid?: boolean
+  /** Request the confirmed membership's unsubscribe link token for the welcome email. */
+  includeUnsubscribeToken?: boolean
+}
+
 export async function confirm(
   token: string,
-  options: {
-    secret?: string
-    nowMs?: number
-    allowLegacyUuid?: boolean
-    /** Request the confirmed membership's unsubscribe link token for the welcome email. */
-    includeUnsubscribeToken?: boolean
-  } = {},
+  options: ConfirmOptions = {},
 ): Promise<ConfirmResult> {
   if (!token)
     return { ok: false }

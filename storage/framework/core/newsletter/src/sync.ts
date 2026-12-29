@@ -1,3 +1,4 @@
+import type { CampaignRecipientStatus } from './types'
 import { db, getDatabaseDialect, sqlDateTime, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { emailAddress, normalizeEmail, subscribe } from './subscriptions'
 
@@ -26,6 +27,16 @@ export interface SyncContact {
   source?: string
 }
 
+export interface SyncSkippedAddresses {
+  unsubscribed: string[]
+  suppressed: string[]
+  invalid: string[]
+}
+
+export interface SyncListOptions {
+  source?: string
+}
+
 export interface SyncListResult {
   /** Newly subscribed. */
   added: number
@@ -38,7 +49,7 @@ export interface SyncListResult {
   /** Not a usable email address. */
   invalid: number
   /** The addresses skipped, for a caller that wants to show them. */
-  skipped: { unsubscribed: string[], suppressed: string[], invalid: string[] }
+  skipped: SyncSkippedAddresses
 }
 
 export function looksLikeEmail(value: string): boolean {
@@ -54,7 +65,7 @@ export interface SyncContactState {
   /** On the email suppression list (bounced, complained, unsubscribed there). */
   suppressed: boolean
   /** The pivot row's status, or null when the address is not on the list. */
-  listStatus: string | null
+  listStatus: CampaignRecipientStatus | null
 }
 
 /**
@@ -92,7 +103,7 @@ export function syncDecision(email: string, state: SyncContactState): SyncDecisi
 export async function syncListSubscribers(
   list: string | number,
   contacts: readonly SyncContact[],
-  options: { source?: string } = {},
+  options: SyncListOptions = {},
 ): Promise<SyncListResult> {
   const result: SyncListResult = {
     added: 0,

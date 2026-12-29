@@ -24,6 +24,11 @@ export interface UnsubscribeHeaderOptions {
   mailto?: string
 }
 
+export interface UnsubscribeHeaders extends Record<string, string> {
+  'List-Unsubscribe': string
+  'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+}
+
 /**
  * Build the headers for an outbound campaign email.
  *
@@ -33,7 +38,7 @@ export interface UnsubscribeHeaderOptions {
 // eslint-disable-next-line no-control-regex
 const UNSAFE_HEADER_VALUE = /[\x00-\x1F\x7F<>]/
 
-export function buildUnsubscribeHeaders(opts: UnsubscribeHeaderOptions): Record<string, string> {
+export function buildUnsubscribeHeaders(opts: UnsubscribeHeaderOptions): UnsubscribeHeaders {
   if (!opts.url || UNSAFE_HEADER_VALUE.test(opts.url))
     throw new Error('[newsletter] List-Unsubscribe URL must be a valid absolute http/https URL without control or angle-bracket characters')
 

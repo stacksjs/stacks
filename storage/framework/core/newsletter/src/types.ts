@@ -214,25 +214,42 @@ export interface SubscribeResult {
   suppressed?: boolean
 }
 
-export interface ConfirmResult {
-  /** False for a token that names no membership, expired, or one that has since unsubscribed. */
-  ok: boolean
-  email?: string
-  listId?: number
-  /** Only available on first confirmation when requested for the welcome email. */
-  unsubscribeToken?: string
-  /** True when the membership was already confirmed; nothing changed. */
-  alreadyConfirmed?: boolean
-  /** True when an expiring HMAC double opt-in token was rejected due to expiry. */
-  expired?: boolean
-}
+export type ConfirmResult =
+  | {
+    /** True when the membership is now (or was already) confirmed. */
+    ok: true
+    email: string
+    listId: number
+    /** Only available on first confirmation when requested for the welcome email. */
+    unsubscribeToken?: string
+    /** True when the membership was already confirmed; nothing changed. */
+    alreadyConfirmed?: boolean
+    expired?: undefined
+  }
+  | {
+    /** False for a token that names no membership, expired, or one that has since unsubscribed. */
+    ok: false
+    /** True when an expiring HMAC double opt-in token was rejected due to expiry. */
+    expired?: boolean
+    email?: undefined
+    listId?: undefined
+    unsubscribeToken?: undefined
+    alreadyConfirmed?: undefined
+  }
 
-export interface UnsubscribeResult {
-  ok: boolean
-  email?: string
-  listId?: number
-  alreadyUnsubscribed?: boolean
-}
+export type UnsubscribeResult =
+  | {
+    ok: true
+    email?: string
+    listId: number
+    alreadyUnsubscribed?: boolean
+  }
+  | {
+    ok: false
+    email?: undefined
+    listId?: undefined
+    alreadyUnsubscribed?: undefined
+  }
 
 export interface SendCampaignOptions {
   /**

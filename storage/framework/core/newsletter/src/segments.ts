@@ -24,7 +24,7 @@ function normalizeTagList(tags: readonly string[] | undefined): string[] {
   return [...new Set(tags.map(tag => String(tag).trim().toLowerCase()).filter(Boolean))]
 }
 
-function getNestedValue(attributes: Record<string, unknown> | undefined, field: string): unknown {
+function getNestedValue(attributes: Readonly<Record<string, unknown>> | undefined, field: string): unknown {
   if (!attributes)
     return undefined
   if (Object.hasOwn(attributes, field))
@@ -43,7 +43,7 @@ function getNestedValue(attributes: Record<string, unknown> | undefined, field: 
 
 /** Evaluate a single attribute predicate against a subscriber's custom attributes. */
 export function evaluateAttributePredicate(
-  attributes: Record<string, unknown> | undefined,
+  attributes: Readonly<Record<string, unknown>> | undefined,
   predicate: SegmentAttributePredicate,
 ): boolean {
   const actual = getNestedValue(attributes, predicate.field)
@@ -83,13 +83,15 @@ export function evaluateAttributePredicate(
   }
 }
 
-/** Merge shorthand options (`tags`, `excludeListIds`, `excludeTags`) with a `SegmentFilter`. */
-export function normalizeSegmentFilter(input: {
+export interface NormalizeSegmentFilterInput {
   tags?: readonly string[]
   segment?: SegmentFilter
   excludeListIds?: readonly number[]
   excludeTags?: readonly string[]
-} = {}): SegmentFilter {
+}
+
+/** Merge shorthand options (`tags`, `excludeListIds`, `excludeTags`) with a `SegmentFilter`. */
+export function normalizeSegmentFilter(input: NormalizeSegmentFilterInput = {}): SegmentFilter {
   const base = input.segment ?? {}
   const tags = normalizeTagList([...(base.tags ?? []), ...(input.tags ?? [])])
   const excludeTags = normalizeTagList([...(base.excludeTags ?? []), ...(input.excludeTags ?? [])])
@@ -206,7 +208,7 @@ export function parseSegmentDefinition(raw: unknown, strict = false): SegmentFil
 export function matchesSegment(
   recipient: CampaignRecipient,
   filter: SegmentFilter,
-  excludedSubscriberIds?: Set<number>,
+  excludedSubscriberIds?: ReadonlySet<number>,
 ): boolean {
   if (excludedSubscriberIds?.has(recipient.subscriberId))
     return false
@@ -259,28 +261,28 @@ export function matchesSegment(
 
 /** Filter an in-memory recipient array with a `SegmentFilter` and optional exclusion set. */
 export function filterRecipientsBySegment(
-  recipients: CampaignRecipient[],
+  recipients: readonly CampaignRecipient[],
   filter: SegmentFilter,
-  excludedSubscriberIds?: Set<number>,
+  excludedSubscriberIds?: ReadonlySet<number>,
 ): CampaignRecipient[] {
   return recipients.filter(recipient => matchesSegment(recipient, filter, excludedSubscriberIds))
 }
 
 export interface SubscriberMetadataRecord {
-  tags?: string[]
-  attributes?: Record<string, unknown>
+  tags?: readonly string[]
+  attributes?: Readonly<Record<string, unknown>>
 }
 
 export interface ResolveCampaignRecipientsOptions {
-  tags?: string[]
+  tags?: readonly string[]
   segment?: SegmentFilter
-  excludeListIds?: number[]
-  excludeTags?: string[]
+  excludeListIds?: readonly number[]
+  excludeTags?: readonly string[]
   /**
    * Optional per-subscriber tags/attributes lookup keyed by numeric subscriberId
    * or normalized email address (merged with any JSON metadata stored on the row).
    */
-  subscriberMetadata?: Map<number | string, SubscriberMetadataRecord> | Record<string, SubscriberMetadataRecord>
+  subscriberMetadata?: ReadonlyMap<number | string, SubscriberMetadataRecord> | Readonly<Record<string, SubscriberMetadataRecord>>
 }
 
 function parseRowTags(value: unknown): string[] {
@@ -315,6 +317,12 @@ function parseRowObject(value: unknown): Record<string, unknown> {
   return {}
 }
 
+function isReadonlyMetadataMap(
+  source: ReadonlyMap<number | string, SubscriberMetadataRecord> | Readonly<Record<string, SubscriberMetadataRecord>>,
+): source is ReadonlyMap<number | string, SubscriberMetadataRecord> {
+  return source instanceof Map || typeof (source as { get?: unknown }).get === 'function'
+}
+
 function lookupExternalMetadata(
   source: ResolveCampaignRecipientsOptions['subscriberMetadata'],
   subscriberId: number,
@@ -322,7 +330,7 @@ function lookupExternalMetadata(
 ): SubscriberMetadataRecord | undefined {
   if (!source)
     return undefined
-  if (source instanceof Map)
+  if (isReadonlyMetadataMap(source))
     return source.get(subscriberId) ?? source.get(email) ?? source.get(String(subscriberId))
   const idKey = String(subscriberId)
   if (Object.hasOwn(source, email))
