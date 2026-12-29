@@ -174,6 +174,9 @@ export async function command(args: string[], options: CommandOptions = {}): Pro
   }
 }
 
+/** A large database on a busy host outlasts the default command limit. Restores get the same two hours. */
+const DUMP_TIMEOUT_MS = 7_200_000
+
 /**
  * Write a database dump that never takes the last 2 GiB of its filesystem.
  *
@@ -192,7 +195,7 @@ export async function atomicDump(target: string, args: string[], validate?: (fil
     const position = args[0] === 'runuser' ? args.indexOf('--') + 1 : 0
     const bounded = [...args.slice(0, position), 'prlimit', `--fsize=${limit}:${limit}`, '--', ...args.slice(position)]
     try {
-      await command(bounded, { output: partial })
+      await command(bounded, { output: partial, timeoutMs: DUMP_TIMEOUT_MS })
     }
     catch (error) {
       if (Bun.file(partial).size >= limit)
