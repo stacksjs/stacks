@@ -1,4 +1,4 @@
-import type { GeocodeOptions, GeocodingDriver, GeocodingOperation, GeocodingResult, GeocodingSuggestion, LatLng, StructuredAddress, VerifiedAddress } from '../types'
+import type { GeocodeOptions, GeocodingDriver, GeocodingResult, GeocodingSuggestion, LatLng, StructuredAddress, VerifiedAddress } from '../types'
 import { assertValidLatLng } from '../http'
 
 /** A place the fake driver knows. */
@@ -11,9 +11,20 @@ export interface FakePlace {
   verified?: Omit<VerifiedAddress, 'source'>
 }
 
+export type FakeGeocodingCall =
+  | { readonly operation: 'search', readonly input: string, readonly options: GeocodeOptions }
+  | { readonly operation: 'suggest', readonly input: string, readonly options: GeocodeOptions }
+  | { readonly operation: 'retrieve', readonly input: string, readonly options: GeocodeOptions }
+  | { readonly operation: 'reverse', readonly input: LatLng, readonly options: GeocodeOptions }
+  | { readonly operation: 'verify', readonly input: StructuredAddress, readonly options: GeocodeOptions }
+
+export interface FakeGeocodingDriverOptions {
+  name?: string
+}
+
 export interface FakeGeocodingDriver extends GeocodingDriver {
   /** Every call, in order, with the options it got. */
-  readonly calls: Array<{ operation: GeocodingOperation, input: unknown, options: GeocodeOptions }>
+  readonly calls: readonly FakeGeocodingCall[]
 }
 
 function distance(a: LatLng, b: LatLng): number {
@@ -32,8 +43,8 @@ function distance(a: LatLng, b: LatLng): number {
  * operation, and a record of each call. `search`/`suggest` match on the text,
  * `reverse` answers the nearest place, `verify` matches the address line.
  */
-export function fakeGeocodingDriver(places: readonly FakePlace[] = [], options: { name?: string } = {}): FakeGeocodingDriver {
-  const calls: FakeGeocodingDriver['calls'] = []
+export function fakeGeocodingDriver(places: readonly FakePlace[] = [], options: FakeGeocodingDriverOptions = {}): FakeGeocodingDriver {
+  const calls: FakeGeocodingCall[] = []
   const matching = (query: string) => places.filter(place => place.result.text.toLowerCase().includes(query.trim().toLowerCase()))
   return {
     name: options.name ?? 'fake',

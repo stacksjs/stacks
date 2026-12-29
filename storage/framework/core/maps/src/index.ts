@@ -1,5 +1,5 @@
 export { fakeGeocodingDriver } from './drivers/fake'
-export type { FakeGeocodingDriver, FakePlace } from './drivers/fake'
+export type { FakeGeocodingCall, FakeGeocodingDriver, FakeGeocodingDriverOptions, FakePlace } from './drivers/fake'
 export { MAPSHQ_API_URL, mapshqDriver } from './drivers/mapshq'
 export type { MapsHqDriverOptions } from './drivers/mapshq'
 export { nominatimDriver, nominatimPrecision } from './drivers/nominatim'
@@ -20,6 +20,6 @@ export {
   pointInRing,
   ringRelation,
 } from './geometry'
-export type { ExportKmlPolygon, ExportWaypoint, LonLat } from './geometry'
+export type { ExportKmlPolygon, ExportWaypoint, LonLat, RingRelation } from './geometry'
 export type { MapsConfig, MapsOptions } from '@stacksjs/types'
 export type * from './types'

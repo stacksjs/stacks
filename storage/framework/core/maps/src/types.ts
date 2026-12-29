@@ -11,13 +11,23 @@ export interface LatLng {
 
 export type PlaceType = 'country' | 'region' | 'district' | 'postcode' | 'place' | 'address' | 'poi'
 
+/** `[west, south, east, north]`. */
+export type BoundingBox = [west: number, south: number, east: number, north: number]
+
+/** Readonly `[west, south, east, north]` bounds accepted by geocode queries. */
+export type ReadonlyBoundingBox = readonly [west: number, south: number, east: number, north: number]
+
+export type GeocodingPrecision = 'rooftop' | 'street' | 'postal' | 'locality' | 'unknown'
+
+export type GeocodingDriverName = 'mapshq' | 'nominatim' | 'photon'
+
 /** A place a geocoder found. */
 export interface GeocodingResult {
   /** The display label. */
   text: string
   center: LatLng
   /** `[west, south, east, north]`. */
-  bbox?: [number, number, number, number]
+  bbox?: BoundingBox
   placeType?: PlaceType
   /**
    * What the provider adds. Drivers that can tell put `precision` here:
@@ -71,11 +81,11 @@ export interface GeocodeOptions {
   /** BCP 47, e.g. `en` or `de`. */
   language?: string
   /** ISO 3166-1 alpha-2 codes to search within. */
-  countries?: string[]
+  countries?: readonly string[]
   /** Rank results near this point first. */
   proximity?: LatLng
   /** `[west, south, east, north]` to search within. */
-  bbox?: [number, number, number, number]
+  bbox?: ReadonlyBoundingBox
   /** Abort the request. */
   signal?: AbortSignal
   /** Groups one typing session's suggestions with the retrieve that ends it (hosted providers bill by session). */

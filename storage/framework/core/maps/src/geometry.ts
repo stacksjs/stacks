@@ -4,6 +4,8 @@
 
 export type LonLat = readonly [lon: number, lat: number]
 
+export type RingRelation = 'inside' | 'intersects' | 'disjoint'
+
 const EARTH_RADIUS_M = 6_371_008.8
 
 function toRad(deg: number): number {
@@ -124,7 +126,7 @@ export function pointInRing(point: LonLat, ring: readonly LonLat[]): boolean {
 /**
  * Classifies whether `inner` lies strictly inside `outer`, intersects it, or is disjoint.
  */
-export function ringRelation(inner: readonly LonLat[], outer: readonly LonLat[]): 'inside' | 'intersects' | 'disjoint' {
+export function ringRelation(inner: readonly LonLat[], outer: readonly LonLat[]): RingRelation {
   if (inner.length < 3 || outer.length < 3)
     return 'disjoint'
   const insideCount = inner.filter(pt => pointInRing(pt, outer)).length
