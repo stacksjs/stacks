@@ -19,7 +19,11 @@ a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !im
   .email-code { font-size: 18px !important; letter-spacing: 0.04em !important; }
   .email-kv-label { width: 100px !important; }
 }
+.email-list { padding-left: 30px !important; }
+.email-list li { padding-left: 2px !important; }
 @media (prefers-color-scheme: dark) {
+  .email-brand-icon { background-color: #ffffff !important; border-color: #27272a !important; }
+  .email-brand-chip { background-color: #27272a !important; border-color: #3f3f46 !important; color: #f4f4f5 !important; }
   .email-body, .email-outer { background-color: #09090b !important; }
   .email-card { background-color: #141417 !important; border-color: #27272a !important; }
   .email-card-footer { background-color: #111114 !important; border-top-color: #27272a !important; }
@@ -49,6 +53,8 @@ a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !im
 [data-ogsc] .email-heading, [data-ogsc] .email-brand-name, [data-ogsc] .email-kv-value { color: #f4f4f5 !important; }
 [data-ogsc] .email-text, [data-ogsc] .email-list { color: #d4d4d8 !important; }
 [data-ogsc] .email-muted, [data-ogsc] .email-eyebrow, [data-ogsc] .email-kv-label { color: #a1a1aa !important; }
+[data-ogsc] .email-brand-icon { background-color: #ffffff !important; border-color: #27272a !important; }
+[data-ogsc] .email-brand-chip { background-color: #27272a !important; border-color: #3f3f46 !important; color: #f4f4f5 !important; }
 </style>
 
 </head>
@@ -66,10 +72,11 @@ a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !im
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">
                   <tr>
                     <td style="vertical-align:middle;">
-                      <span style="display:inline-block;width:9px;height:9px;border-radius:5px;background-color:{{COLOR}};vertical-align:middle;margin-right:9px;"></span>
                       
-                        <a class="email-brand-name" href="{{APP_URL}}" style="color:#18181b;text-decoration:none;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:-apple-system,BlinkMacSystemFont,&#39;Segoe UI&#39;,Roboto,&#39;Helvetica Neue&#39;,Arial,sans-serif;">{{APP}}</a>
-                      
+                        <span style="display:inline-block;width:9px;height:9px;border-radius:5px;background-color:{{COLOR}};vertical-align:middle;margin-right:9px;"></span>
+                        
+                          <a class="email-brand-name" href="{{APP_URL}}" style="color:#18181b;text-decoration:none;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:-apple-system,BlinkMacSystemFont,&#39;Segoe UI&#39;,Roboto,&#39;Helvetica Neue&#39;,Arial,sans-serif;">{{APP}}</a>
+
                     </td>
                     
                   </tr>
