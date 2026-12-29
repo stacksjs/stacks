@@ -47,6 +47,8 @@ export type {
   CemType,
   CustomElementsManifest,
   FrameworkAdapterOptions,
+  FrameworkScaffoldOptions,
+  FrameworkScaffoldReport,
   GeneratedAdapterPackage,
   UiComponentDescriptor,
   UiComponentEvent,

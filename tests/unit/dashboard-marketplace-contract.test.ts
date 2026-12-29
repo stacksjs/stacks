@@ -25,11 +25,18 @@ describe('Dashboard Marketplace API & storefront contract (#3773, #963)', () => 
     expect(routes).toContain("guard(route.post('/marketplace/verify-license', 'Actions/Dashboard/Marketplace/MarketplaceVerifyLicenseAction')")
 
     const view = readFileSync(join(root, 'storage/framework/defaults/views/dashboard/marketplace/index.stx'), 'utf8')
+    expect(view).toContain('<MarketplaceDashboard />')
     expect(view).not.toContain('\u2014')
     expect(view).not.toContain('\u2013')
-    expect(view).not.toMatch(/\b(?:document|window)\./)
-    expect(view).not.toMatch(/\bvar\s+/)
-    expect(view).toContain('/api/dashboard/marketplace')
+
+    const component = readFileSync(join(root, 'storage/framework/defaults/resources/components/Dashboard/Marketplace/MarketplaceDashboard.stx'), 'utf8')
+    expect(component).not.toContain('\u2014')
+    expect(component).not.toContain('\u2013')
+    expect(component).not.toMatch(/\b(?:document|window)\./)
+    expect(component).not.toMatch(/\bvar\s+/)
+    expect(component).not.toMatch(/(?<![.\w])fetch\s*\(/)
+    expect(component).toContain('dashboardApi')
+    expect(component).toContain('/api/dashboard/marketplace')
   })
 
   test('supports search, paid checkout intent, fail-closed install, and signed Ed25519 license verification', () => {

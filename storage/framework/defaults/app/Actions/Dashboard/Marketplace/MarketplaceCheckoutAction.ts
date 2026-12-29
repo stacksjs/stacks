@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
-import { readDashboardJsonBody } from '../dashboard-request'
+import { dashboardRequestValue } from '../dashboard-request'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 import { buildMarketplaceCheckoutIntent } from './marketplace-service'
 
@@ -9,17 +9,13 @@ export default new Action({
   description: 'Prepare a checkout intent for a paid Stacks Marketplace listing via @stacksjs/payments',
   method: 'POST',
   async handle(request) {
-    const denied = requireDashboardAdmin(request)
+    const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied
 
     try {
-      const body = await readDashboardJsonBody(request)
-      if (!body.ok)
-        return body.response
-
-      const listingId = String(body.data.listingId ?? '').trim()
-      const buyerEmail = String(body.data.email ?? '').trim()
+      const listingId = dashboardRequestValue(request, 'listingId')
+      const buyerEmail = dashboardRequestValue(request, 'email')
       if (!listingId)
         return response.json({ error: 'listingId is required.' }, 422)
 
@@ -30,7 +26,7 @@ export default new Action({
       return response.json({ checkout: result.checkout })
     }
     catch (error) {
-      return dashboardOperationalError('Failed to prepare marketplace checkout.', error)
+      return dashboardOperationalError(error, 'Failed to prepare marketplace checkout.', 'MarketplaceCheckout')
     }
   },
 })

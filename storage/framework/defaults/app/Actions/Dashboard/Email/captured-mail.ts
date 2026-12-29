@@ -36,6 +36,9 @@ function inspectEncryptedCapture(html: string, text: string): {
 
     try {
       const envelope = parseArmoredEncryptedEmail(candidate)
+      if (!envelope)
+        return { isEncrypted: true }
+
       return {
         isEncrypted: true,
         encryptionAlgorithm: envelope.cipher,

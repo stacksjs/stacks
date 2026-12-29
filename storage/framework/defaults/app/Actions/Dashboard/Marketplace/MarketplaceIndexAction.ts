@@ -13,7 +13,7 @@ export default new Action({
   description: 'List and search Stacks Marketplace listings for the admin dashboard storefront',
   method: 'GET',
   async handle(request) {
-    const denied = requireDashboardAdmin(request)
+    const denied = await requireDashboardAdmin(request)
     if (denied)
       return denied
 
@@ -43,7 +43,7 @@ export default new Action({
       return response.json(data)
     }
     catch (error) {
-      return dashboardOperationalError('Failed to load marketplace catalog.', error)
+      return dashboardOperationalError(error, 'Failed to load marketplace catalog.', 'MarketplaceIndex')
     }
   },
 })

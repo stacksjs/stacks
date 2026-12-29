@@ -70,7 +70,7 @@ export function buildMarketplaceCheckoutIntent(
   listingId: string,
   buyerEmail: string,
   customCatalogPath?: string,
-): { ok: true, checkout: MarketplaceCheckoutIntent } | { ok: false, status: number, error: string } {
+): { ok: true, checkout: MarketplaceCheckoutIntent } | { ok: false, status: 400 | 404 | 422, error: string } {
   const catalog = loadDashboardMarketplaceCatalog(customCatalogPath)
   const listing = catalog.get(listingId)
   if (!listing)

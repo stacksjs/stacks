@@ -3112,6 +3112,34 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/dashboard/marketplace
+   */
+  getDashboardMarketplace(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/dashboard/marketplace", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/dashboard/marketplace/checkout
+   */
+  postDashboardMarketplaceCheckout(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/marketplace/checkout", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/dashboard/marketplace/install
+   */
+  postDashboardMarketplaceInstall(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/marketplace/install", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/dashboard/marketplace/verify-license
+   */
+  postDashboardMarketplaceVerifyLicense(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/marketplace/verify-license", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/dashboard/models
    */
   getDashboardModels(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {

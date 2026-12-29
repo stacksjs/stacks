@@ -171,7 +171,7 @@ export function marketplace(buddy: CLI): void {
         }
       }
       catch (error) {
-        log.error('Marketplace search failed', error)
+        await log.error('Marketplace search failed', error)
         process.exitCode = ExitCode.FatalError
       }
     })
@@ -203,7 +203,7 @@ export function marketplace(buddy: CLI): void {
           process.exitCode = ExitCode.FatalError
       }
       catch (error) {
-        log.error('Marketplace install failed', error)
+        await log.error('Marketplace install failed', error)
         process.exitCode = ExitCode.FatalError
       }
     })
@@ -231,7 +231,7 @@ export function marketplace(buddy: CLI): void {
           process.exitCode = ExitCode.FatalError
       }
       catch (error) {
-        log.error('Marketplace license verification failed', error)
+        await log.error('Marketplace license verification failed', error)
         process.exitCode = ExitCode.FatalError
       }
     })
