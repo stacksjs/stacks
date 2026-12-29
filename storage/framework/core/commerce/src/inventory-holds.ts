@@ -58,17 +58,26 @@ export interface ConfirmInventoryHoldOptions extends InventoryHoldOptions {
   decrementStock?: boolean
 }
 
+export type PhysicalStockLevel = number | 'untracked' | null
+
+export type ReserveInventoryFailureReason = 'product-not-found' | 'insufficient-stock'
+export type ConfirmInventoryHoldFailureReason = 'not-found' | 'expired' | 'invalid-status' | 'stock-decrement-failed'
+export type ReleaseInventoryHoldFailureReason = 'not-found' | 'invalid-status'
+
 export type ReserveInventoryResult =
-  | { ok: true, hold: InventoryHold, availableAfter: number }
-  | { ok: false, reason: 'product-not-found' | 'insufficient-stock', available: number }
+  | { ok: true, hold: InventoryHold, availableAfter: number, reason?: undefined, available?: undefined }
+  | { ok: false, reason: ReserveInventoryFailureReason, available: number, hold?: undefined, availableAfter?: undefined }
 
 export type ConfirmInventoryHoldResult =
-  | { ok: true, hold: InventoryHold }
-  | { ok: false, reason: 'not-found' | 'expired' | 'invalid-status' | 'stock-decrement-failed', status?: InventoryHoldStatus }
+  | { ok: true, hold: InventoryHold, reason?: undefined, status?: undefined }
+  | { ok: false, reason: 'invalid-status', status: InventoryHoldStatus, hold?: undefined }
+  | { ok: false, reason: 'expired', status: 'expired', hold?: undefined }
+  | { ok: false, reason: 'not-found' | 'stock-decrement-failed', status?: undefined, hold?: undefined }
 
 export type ReleaseInventoryHoldResult =
-  | { ok: true, hold: InventoryHold }
-  | { ok: false, reason: 'not-found' | 'invalid-status', status?: InventoryHoldStatus }
+  | { ok: true, hold: InventoryHold, reason?: undefined, status?: undefined }
+  | { ok: false, reason: 'invalid-status', status: InventoryHoldStatus, hold?: undefined }
+  | { ok: false, reason: 'not-found', status?: undefined, hold?: undefined }
 
 export interface ReleaseExpiredHoldsResult {
   released: number
@@ -88,7 +97,7 @@ export interface InventoryHoldStore {
   /** The database table the holds are kept in, for a store that has one. */
   readonly table?: string
   /** Units on hand, `'untracked'` for a product sold without counting stock, null for no such product. */
-  getPhysicalStock: (productId: number) => Promise<number | 'untracked' | null>
+  getPhysicalStock: (productId: number) => Promise<PhysicalStockLevel>
   /** Return true only after deduction. False or rejection must leave stock unchanged.
    * Stores that cannot guarantee this must implement atomic confirmHold instead. */
   decrementPhysicalStock?: (productId: number, quantity: number) => Promise<boolean>
@@ -174,7 +183,7 @@ export interface MemoryInventoryHoldStore extends InventoryHoldStore {
   clear: () => void
 }
 
-export function createMemoryInventoryHoldStore(initialStock: Record<number, number> = {}): MemoryInventoryHoldStore {
+export function createMemoryInventoryHoldStore(initialStock: Readonly<Record<number, number>> = {}): MemoryInventoryHoldStore {
   const stock = new Map<number, number>()
   const holds = new Map<string, InventoryHold>()
 

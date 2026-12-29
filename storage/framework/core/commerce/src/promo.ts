@@ -7,6 +7,9 @@
  */
 import type { MarketplaceDiscount } from './marketplace-pricing'
 
+// eslint-disable-next-line ts/no-empty-object-type
+export type PromoDiscountType = 'percentage' | 'fixed_amount' | (string & {})
+
 export interface PromoCodeRecord {
   id: number | string
   code: string
@@ -17,7 +20,7 @@ export interface PromoCodeRecord {
   usage_limit?: number | null
   usage_count?: number | null
   min_order_amount?: number | null
-  discount_type?: string | null
+  discount_type?: PromoDiscountType | null
   discount_value?: number | null
   max_discount_amount?: number | null
 }
@@ -30,11 +33,24 @@ export type PromoEvaluation =
     couponId: number
     code: string
     discount: MarketplaceDiscount
+    reason?: undefined
+    minimumCents?: undefined
   }
   | {
     ok: false
-    reason: PromoRejectionReason
-    minimumCents?: number
+    reason: 'below_minimum'
+    minimumCents: number
+    couponId?: undefined
+    code?: undefined
+    discount?: undefined
+  }
+  | {
+    ok: false
+    reason: Exclude<PromoRejectionReason, 'below_minimum'>
+    minimumCents?: undefined
+    couponId?: undefined
+    code?: undefined
+    discount?: undefined
   }
 
 /** Normalize user-entered promo codes to trimmed, uppercase ASCII tokens (max 40 chars). */

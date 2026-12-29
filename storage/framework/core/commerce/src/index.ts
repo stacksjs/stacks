@@ -281,6 +281,7 @@ export {
   setInventoryHoldStore,
 } from './inventory-holds'
 export type {
+  ConfirmInventoryHoldFailureReason,
   ConfirmInventoryHoldOptions,
   ConfirmInventoryHoldResult,
   InventoryHold,
@@ -288,8 +289,11 @@ export type {
   InventoryHoldStatus,
   InventoryHoldStore,
   MemoryInventoryHoldStore,
+  PhysicalStockLevel,
   ReleaseExpiredHoldsResult,
+  ReleaseInventoryHoldFailureReason,
   ReleaseInventoryHoldResult,
+  ReserveInventoryFailureReason,
   ReserveInventoryInput,
   ReserveInventoryResult,
 } from './inventory-holds'
@@ -531,12 +535,17 @@ export {
 export type {
   MembershipPassAdjustment,
   MembershipPassBenefits,
+  MembershipPassEvaluationInput,
   MerchantReferralConfig,
+  MerchantReferralDisqualificationReason,
   MerchantReferralEvaluation,
+  MerchantReferralInput,
   PunchCardEvaluation,
   PunchCardState,
+  ReferralIneligibilityReason,
   ReferralRewardConfig,
   ReferralRewardEvaluation,
+  ReferralRewardInput,
 } from './loyalty'
 export {
   evaluateSurplusBag,
@@ -556,7 +565,11 @@ export {
 } from './kitchen-status'
 export type {
   EffectiveKitchenTiming,
+  EvaluateKitchenTimingOptions,
+  KitchenBusyLevel,
   KitchenStatusSnapshot,
+  UnacknowledgedOrderEscalationInput,
+  UnacknowledgedOrderEscalationResult,
 } from './kitchen-status'
 export { parseRawMenuText } from './menu-import'
 export type {

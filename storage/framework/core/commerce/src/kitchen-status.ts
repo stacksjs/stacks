@@ -10,11 +10,39 @@ export interface KitchenStatusSnapshot {
   activeOrderCount: number
 }
 
-export interface EffectiveKitchenTiming {
-  paused: boolean
-  pausedUntilIso: string | null
-  effectivePrepMinutes: number
-  busyLevel: 'normal' | 'busy' | 'slammed'
+export type KitchenBusyLevel = 'normal' | 'busy' | 'slammed'
+
+export type EffectiveKitchenTiming =
+  | {
+    paused: true
+    pausedUntilIso: string
+    effectivePrepMinutes: number
+    busyLevel: KitchenBusyLevel
+  }
+  | {
+    paused: false
+    pausedUntilIso: null
+    effectivePrepMinutes: number
+    busyLevel: KitchenBusyLevel
+  }
+
+export interface EvaluateKitchenTimingOptions {
+  now?: Date
+  autoQueueThreshold?: number
+  minutesPerQueuedOrder?: number
+  maxPrepMinutes?: number
+}
+
+export interface UnacknowledgedOrderEscalationInput {
+  placedAtIso: string
+  acknowledgedAtIso?: string | null
+  now?: Date
+  thresholdSeconds?: number
+}
+
+export interface UnacknowledgedOrderEscalationResult {
+  escalate: boolean
+  elapsedSeconds: number
 }
 
 /**
@@ -33,7 +61,7 @@ export function isKitchenPaused(pausedUntilIso: string | null | undefined, now: 
  */
 export function evaluateKitchenTiming(
   snapshot: KitchenStatusSnapshot,
-  opts: { now?: Date, autoQueueThreshold?: number, minutesPerQueuedOrder?: number, maxPrepMinutes?: number } = {},
+  opts: EvaluateKitchenTimingOptions = {},
 ): EffectiveKitchenTiming {
   const now = opts.now ?? new Date()
   const paused = isKitchenPaused(snapshot.pausedUntilIso, now)
@@ -47,15 +75,24 @@ export function evaluateKitchenTiming(
   const queueBump = overflow * perQueued
   const effectivePrepMinutes = Math.min(maxPrep, base + manualBump + queueBump)
   const totalBump = manualBump + queueBump
-  const busyLevel: EffectiveKitchenTiming['busyLevel'] = totalBump >= 20
+  const busyLevel: KitchenBusyLevel = totalBump >= 20
     ? 'slammed'
     : totalBump >= 10
       ? 'busy'
       : 'normal'
 
+  if (paused && snapshot.pausedUntilIso) {
+    return {
+      paused: true,
+      pausedUntilIso: snapshot.pausedUntilIso,
+      effectivePrepMinutes,
+      busyLevel,
+    }
+  }
+
   return {
-    paused,
-    pausedUntilIso: paused ? snapshot.pausedUntilIso : null,
+    paused: false,
+    pausedUntilIso: null,
     effectivePrepMinutes,
     busyLevel,
   }
@@ -73,12 +110,9 @@ export function pauseUntilForMinutes(minutes: number, now: Date = new Date()): s
  * Whether a paid incoming `PENDING` order has waited too long without kitchen
  * acknowledgement and needs escalation (push/SMS/auto-cancel alert).
  */
-export function shouldEscalateUnacknowledgedOrder(input: {
-  placedAtIso: string
-  acknowledgedAtIso?: string | null
-  now?: Date
-  thresholdSeconds?: number
-}): { escalate: boolean, elapsedSeconds: number } {
+export function shouldEscalateUnacknowledgedOrder(
+  input: UnacknowledgedOrderEscalationInput,
+): UnacknowledgedOrderEscalationResult {
   if (input.acknowledgedAtIso)
     return { escalate: false, elapsedSeconds: 0 }
 

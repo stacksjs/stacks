@@ -94,18 +94,20 @@ export interface MembershipPassAdjustment {
   effectivePlatformFeePercent: number
 }
 
+export interface MembershipPassEvaluationInput {
+  subtotalCents: number
+  platformFeePercent: number
+  priorityFeeCents?: number
+  pass: MembershipPassBenefits | null | undefined
+}
+
 /**
  * Evaluate transparent co-op membership pass benefits on an order.
  * Only platform-retained service fees (and optional priority upgrade perks)
  * are waived; merchant food revenue and courier base pay are never reduced.
  */
 export function evaluateMembershipPass(
-  input: {
-    subtotalCents: number
-    platformFeePercent: number
-    priorityFeeCents?: number
-    pass: MembershipPassBenefits | null | undefined
-  },
+  input: MembershipPassEvaluationInput,
 ): MembershipPassAdjustment {
   const safeFeePercent = Math.max(0, finiteOrZero(input.platformFeePercent))
   const pass = input.pass
@@ -146,20 +148,31 @@ export interface ReferralRewardConfig {
   minimumFirstOrderCents: number
 }
 
-export interface ReferralRewardEvaluation {
-  eligible: boolean
-  reason?: 'already_ordered' | 'below_minimum' | 'self_referral'
-  referrerCreditCents: number
-  refereeCreditCents: number
-}
+export type ReferralIneligibilityReason = 'already_ordered' | 'below_minimum' | 'self_referral'
 
-export function evaluateReferralReward(input: {
+export type ReferralRewardEvaluation =
+  | {
+    eligible: true
+    reason?: undefined
+    referrerCreditCents: number
+    refereeCreditCents: number
+  }
+  | {
+    eligible: false
+    reason: ReferralIneligibilityReason
+    referrerCreditCents: 0
+    refereeCreditCents: 0
+  }
+
+export interface ReferralRewardInput {
   referrerCustomerId: number
   refereeCustomerId: number
   refereePriorCompletedOrders: number
   orderSubtotalCents: number
   config: ReferralRewardConfig
-}): ReferralRewardEvaluation {
+}
+
+export function evaluateReferralReward(input: ReferralRewardInput): ReferralRewardEvaluation {
   if (input.referrerCustomerId === input.refereeCustomerId) {
     return { eligible: false, reason: 'self_referral', referrerCreditCents: 0, refereeCreditCents: 0 }
   }
@@ -184,24 +197,35 @@ export interface MerchantReferralConfig {
   minimumFirstOrderCents?: number
 }
 
-export interface MerchantReferralEvaluation {
-  qualified: boolean
-  reason?: 'self_referral' | 'already_qualified' | 'below_minimum'
-  referrerBonusCents: number
-  refereeBonusCents: number
+export type MerchantReferralDisqualificationReason = 'self_referral' | 'already_qualified' | 'below_minimum'
+
+export type MerchantReferralEvaluation =
+  | {
+    qualified: true
+    reason?: undefined
+    referrerBonusCents: number
+    refereeBonusCents: number
+  }
+  | {
+    qualified: false
+    reason: MerchantReferralDisqualificationReason
+    referrerBonusCents: 0
+    refereeBonusCents: 0
+  }
+
+export interface MerchantReferralInput {
+  referrerBusinessId: number
+  referredBusinessId: number
+  alreadyQualified: boolean
+  firstOrderSubtotalCents: number
+  config: MerchantReferralConfig
 }
 
 /**
  * Evaluate a B2B restaurant-to-restaurant referral once the referred merchant
  * completes its first qualifying order.
  */
-export function evaluateMerchantReferral(input: {
-  referrerBusinessId: number
-  referredBusinessId: number
-  alreadyQualified: boolean
-  firstOrderSubtotalCents: number
-  config: MerchantReferralConfig
-}): MerchantReferralEvaluation {
+export function evaluateMerchantReferral(input: MerchantReferralInput): MerchantReferralEvaluation {
   if (input.referrerBusinessId === input.referredBusinessId)
     return { qualified: false, reason: 'self_referral', referrerBonusCents: 0, refereeBonusCents: 0 }
   if (input.alreadyQualified)

@@ -1,5 +1,10 @@
+export interface RefundAllocation {
+  cash: number
+  credit: number
+}
+
 /** Allocate a requested refund against its original cash and account-credit tenders. */
-export function allocateRefund(amount: number, cashRemaining: number, creditRemaining: number): { cash: number, credit: number } {
+export function allocateRefund(amount: number, cashRemaining: number, creditRemaining: number): RefundAllocation {
   if (![amount, cashRemaining, creditRemaining].every(value => Number.isSafeInteger(value) && value >= 0) || amount < 1 || amount > cashRemaining + creditRemaining)
     throw new Error('Refund amount exceeds remaining refundable amount')
   const cash = Math.min(amount, cashRemaining)
