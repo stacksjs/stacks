@@ -69,6 +69,21 @@ export type SmsSendInput = Omit<SmsMessage, 'to' | 'mediaUrls'> & {
   bypassCompliance?: boolean
 }
 
+export interface SmsSendOptions extends SmsSendComplianceOptions {
+  provider?: SmsProvider
+}
+
+export interface SmsNumberVerification {
+  valid: boolean
+  carrier?: string
+  type?: string
+}
+
+export interface SmsAccountBalance {
+  balance: number
+  currency: string
+}
+
 export interface SmsComplianceSendResult extends SmsSendResult {
   blocked?: boolean
   blockedReason?: SmsBlockedReason
@@ -290,7 +305,7 @@ async function evaluateCompliance(
  */
 export async function send(
   message: SmsSendInput,
-  options: SmsSendComplianceOptions & { provider?: SmsProvider } = {},
+  options: SmsSendOptions = {},
 ): Promise<SmsComplianceSendResult> {
   const snapshot = snapshotMessage(message)
   await ensureConfig()
@@ -364,7 +379,7 @@ export async function getStatus(messageId: string): Promise<SmsStatusUpdate | nu
 /**
  * Verify a phone number format and carrier
  */
-export async function verifyNumber(phoneNumber: string): Promise<{ valid: boolean, carrier?: string, type?: string }> {
+export async function verifyNumber(phoneNumber: string): Promise<SmsNumberVerification> {
   await ensureConfig()
   const driver = getDefaultDriver()
   if (driver.verify) {
@@ -376,7 +391,7 @@ export async function verifyNumber(phoneNumber: string): Promise<{ valid: boolea
 /**
  * Get account balance
  */
-export async function getBalance(): Promise<{ balance: number, currency: string } | null> {
+export async function getBalance(): Promise<SmsAccountBalance | null> {
   await ensureConfig()
   const driver = getDefaultDriver()
   if (driver.getBalance) {

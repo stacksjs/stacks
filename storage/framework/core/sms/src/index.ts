@@ -26,8 +26,14 @@ export {
 } from './whatsapp-cloud'
 export type {
   WhatsAppCloudConfig,
+  WhatsAppCloudIdentity,
   WhatsAppCloudResult,
+  WhatsAppSendTemplateOptions,
+  WhatsAppSendTextOptions,
+  WhatsAppTemplateButtonSubType,
   WhatsAppTemplateComponent,
+  WhatsAppTemplateComponentType,
   WhatsAppTemplateMessage,
   WhatsAppTemplateParameter,
+  WhatsAppWebhookChallengeResult,
 } from './whatsapp-cloud'

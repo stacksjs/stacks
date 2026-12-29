@@ -6,37 +6,88 @@ export interface WhatsAppCloudConfig {
   apiVersion: string
 }
 
-export interface WhatsAppCloudResult {
-  outcome: 'accepted' | 'rejected' | 'unknown'
-  messageId?: string
-  error?: string
-  httpStatus?: number
+export type WhatsAppCloudResult
+  = | {
+      outcome: 'accepted'
+      messageId: string
+      httpStatus: number
+      error?: undefined
+    }
+    | {
+      outcome: 'rejected' | 'unknown'
+      messageId?: undefined
+      error: string
+      httpStatus?: number
+    }
+
+export type WhatsAppWebhookChallengeResult
+  = | { verified: true, challenge: string }
+    | { verified: false, challenge?: undefined }
+
+export interface WhatsAppCloudIdentity {
+  id: string
+  displayPhoneNumber?: string
+  verifiedName?: string
 }
 
-export interface WhatsAppTemplateParameter {
-  type: 'text' | 'currency' | 'date_time' | 'image' | 'document' | 'video'
-  text?: string
-  parameter_name?: string
-  currency?: { fallback_value: string, code: string, amount_1000: number }
-  date_time?: { fallback_value: string }
-  image?: { link?: string, id?: string }
-  document?: { link?: string, id?: string, filename?: string }
-  video?: { link?: string, id?: string }
+export interface WhatsAppSendTextOptions {
+  replyTo?: string
+  callbackData?: string
 }
+
+export interface WhatsAppSendTemplateOptions {
+  callbackData?: string
+}
+
+export type WhatsAppTemplateParameter
+  = | {
+      type: 'text'
+      text: string
+      parameter_name?: string
+    }
+    | {
+      type: 'currency'
+      currency: { fallback_value: string, code: string, amount_1000: number }
+      parameter_name?: string
+    }
+    | {
+      type: 'date_time'
+      date_time: { fallback_value: string }
+      parameter_name?: string
+    }
+    | {
+      type: 'image'
+      image: { link?: string, id?: string }
+      parameter_name?: string
+    }
+    | {
+      type: 'document'
+      document: { link?: string, id?: string, filename?: string }
+      parameter_name?: string
+    }
+    | {
+      type: 'video'
+      video: { link?: string, id?: string }
+      parameter_name?: string
+    }
+
+export type WhatsAppTemplateComponentType = 'header' | 'body' | 'button'
+
+export type WhatsAppTemplateButtonSubType = 'quick_reply' | 'url' | 'copy_code'
 
 export interface WhatsAppTemplateComponent {
-  type: 'header' | 'body' | 'button'
-  sub_type?: 'quick_reply' | 'url' | 'copy_code'
+  type: WhatsAppTemplateComponentType
+  sub_type?: WhatsAppTemplateButtonSubType
   index?: string | number
-  parameters: WhatsAppTemplateParameter[]
+  parameters: readonly WhatsAppTemplateParameter[]
 }
 
 export interface WhatsAppTemplateMessage {
   name: string
   languageCode: string
-  components?: WhatsAppTemplateComponent[]
+  components?: readonly WhatsAppTemplateComponent[]
   /** Convenience shorthand: ordered text parameters mapped to a `body` component. */
-  bodyParams?: string[]
+  bodyParams?: readonly string[]
 }
 
 /**
@@ -69,7 +120,7 @@ export function verifyWhatsAppWebhookSignature(
 export function verifyWhatsAppWebhookChallenge(
   requestOrUrl: Request | URL | string,
   verifyToken: string,
-): { verified: boolean, challenge?: string } {
+): WhatsAppWebhookChallengeResult {
   if (!verifyToken)
     return { verified: false }
   const url = requestOrUrl instanceof URL
@@ -95,7 +146,7 @@ export function verifyWhatsAppWebhookChallenge(
 export function buildWhatsAppTemplatePayload(
   to: string,
   template: WhatsAppTemplateMessage,
-  options: { callbackData?: string } = {},
+  options: WhatsAppSendTemplateOptions = {},
 ): Record<string, unknown> {
   const components: WhatsAppTemplateComponent[] = [...(template.components ?? [])]
   if (template.bodyParams?.length) {
@@ -135,7 +186,7 @@ export class WhatsAppCloudClient {
     return `https://graph.facebook.com/${this.config.apiVersion}/${this.config.phoneNumberId}${suffix}`
   }
 
-  async identity(): Promise<{ id: string, displayPhoneNumber?: string, verifiedName?: string }> {
+  async identity(): Promise<WhatsAppCloudIdentity> {
     const response = await this.fetcher(this.endpoint('?fields=id,display_phone_number,verified_name'), {
       headers: { Authorization: `Bearer ${this.config.accessToken}` }, redirect: 'error', signal: AbortSignal.timeout(15000),
     })
@@ -150,7 +201,7 @@ export class WhatsAppCloudClient {
   }
 
   /** Session text replies only; templates and consent/window decisions are deliberately explicit caller policy. */
-  async sendText(to: string, text: string, options: { replyTo?: string, callbackData?: string } = {}): Promise<WhatsAppCloudResult> {
+  async sendText(to: string, text: string, options: WhatsAppSendTextOptions = {}): Promise<WhatsAppCloudResult> {
     if (!/^\+?[1-9]\d{6,14}$/.test(to) || !text || text.length > 4096 || (options.callbackData?.length ?? 0) > 512)
       return { outcome: 'rejected', error: 'Valid international recipient and text of 1–4096 characters required' }
     let response: Response
@@ -188,7 +239,7 @@ export class WhatsAppCloudClient {
   async sendTemplate(
     to: string,
     template: WhatsAppTemplateMessage,
-    options: { callbackData?: string } = {},
+    options: WhatsAppSendTemplateOptions = {},
   ): Promise<WhatsAppCloudResult> {
     if (!/^\+?[1-9]\d{6,14}$/.test(to))
       return { outcome: 'rejected', error: 'Valid international recipient is required' }

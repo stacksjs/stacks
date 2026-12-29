@@ -16,10 +16,25 @@ import { smsDefaultCountryCode } from './sms'
  */
 
 
-export interface InboundSmsResult {
-  kind: InboundSmsKind
-  /** A reply the webhook should send back, when compliance requires one. */
-  reply?: string
+export type InboundSmsResult
+  = | {
+      kind: Exclude<InboundSmsKind, 'message'>
+      /** A compliance reply the webhook should send back. */
+      reply: string
+    }
+    | {
+      kind: 'message'
+      reply?: undefined
+    }
+
+export interface HandleInboundSmsInput {
+  from: string
+  body: string
+}
+
+export interface HandleInboundSmsOptions {
+  appName?: string
+  helpContact?: string
 }
 
 export function normalizePhone(raw: string, defaultCountryCode?: string): string {
@@ -156,12 +171,14 @@ export async function isPhoneOptedOut(phone: string): Promise<boolean> {
  * `handleTwilioInbound` does this and the signature check in one call. The
  * reply is in the language of the keyword (STOPP gets German).
  */
-export async function handleInboundSms(input: { from: string, body: string }, options: { appName?: string, helpContact?: string } = {}): Promise<InboundSmsResult> {
+export async function handleInboundSms(input: HandleInboundSmsInput, options: HandleInboundSmsOptions = {}): Promise<InboundSmsResult> {
   const { kind, locale } = matchSmsKeyword(input.body)
+  if (kind === 'message')
+    return { kind: 'message' }
   if (kind === 'stop')
     await optOutPhone(input.from)
   if (kind === 'start')
     await optInPhone(input.from)
   const reply = inboundSmsReply(kind, { ...options, locale })
-  return reply ? { kind, reply } : { kind }
+  return { kind, reply }
 }

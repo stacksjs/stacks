@@ -35,13 +35,19 @@ export const SMS_KEYWORDS: Readonly<Record<string, SmsKeywordSet>> = {
 /** The keywords Twilio (and US carriers) handle themselves, replies included. */
 export const PROVIDER_HANDLED_LOCALE = 'en'
 
-export interface SmsKeywordMatch {
-  kind: InboundSmsKind
-  /** The language of the keyword that matched; absent for an ordinary message. */
-  locale?: string
-  /** The keyword, lower-cased. */
-  keyword?: string
-}
+export type SmsKeywordMatch
+  = | {
+      kind: SmsKeywordAction
+      /** The language of the keyword that matched. */
+      locale?: string
+      /** The keyword, lower-cased. */
+      keyword?: string
+    }
+    | {
+      kind: 'message'
+      locale?: undefined
+      keyword?: undefined
+    }
 
 /**
  * The first word of a message, lower-cased and without the punctuation around

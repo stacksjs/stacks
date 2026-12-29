@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import process from 'node:process'
 import { verifyTwilioWebhook } from './compliance'
-import { type InboundSmsKind, inboundSmsReply, matchSmsKeyword, PROVIDER_HANDLED_LOCALE, type SmsKeywordMatch } from './keywords'
+import { type InboundSmsKind, inboundSmsReply, matchSmsKeyword, PROVIDER_HANDLED_LOCALE, type SmsKeywordAction, type SmsKeywordMatch } from './keywords'
 import { normalizePhone, optInPhone, optOutPhone } from './opt-out'
 
 /**
@@ -38,6 +38,8 @@ export interface InboundSmsMessage {
   locale?: string
 }
 
+export type TwilioInboundReplyMode = boolean | 'unhandled'
+
 export interface TwilioInboundOptions {
   /** Defaults to `TWILIO_AUTH_TOKEN`. Without one every request is refused (503). */
   authToken?: string
@@ -56,7 +58,7 @@ export interface TwilioInboundOptions {
    * say), so every keyword gets exactly one confirmation. `true` replies to
    * all of them, for where Twilio's handling is disabled.
    */
-  reply?: boolean | 'unhandled'
+  reply?: TwilioInboundReplyMode
   appName?: string
   helpContact?: string
   /** STOP or START was recorded for `phone`. Update the app's own consent here. */
@@ -134,11 +136,11 @@ function signedUrl(request: Request, publicUrl?: string): string {
  * configured there); otherwise `SMS_KEYWORDS` decides, in every language it
  * has, and only the English ones are Twilio's.
  */
-export function inboundSmsKind(fields: Record<string, string | undefined>): SmsKeywordMatch & { providerHandled: boolean } {
+export function inboundSmsKind(fields: Readonly<Record<string, string | undefined>>): SmsKeywordMatch & { providerHandled: boolean } {
   const optOutType = String(fields.OptOutType || '').toUpperCase()
   const match = matchSmsKeyword(fields.Body ?? '')
   if (optOutType === 'STOP' || optOutType === 'START' || optOutType === 'HELP') {
-    const kind = optOutType.toLowerCase() as InboundSmsKind
+    const kind = optOutType.toLowerCase() as SmsKeywordAction
     // Twilio recognised it, so Twilio has confirmed it, whatever the word.
     return { ...(match.kind === kind ? match : { keyword: match.keyword }), kind, providerHandled: true }
   }
@@ -247,10 +249,15 @@ function timingSafeHexEquals(expectedHex: string, actualHex: string): boolean {
   return timingSafeEqual(expected, actual)
 }
 
+export interface VonageSignatureVerifyOptions {
+  method?: VonageSignatureMethod
+  allowWeakMd5?: boolean
+}
+
 /**
  * Parse a Vonage inbound SMS webhook payload (`msisdn`, `to`, `text`, `messageId`, ...).
  */
-export function parseVonageInbound(fields: Record<string, string | undefined>): VonageInboundMessage {
+export function parseVonageInbound(fields: Readonly<Record<string, string | undefined>>): VonageInboundMessage {
   const body = fields.text ?? ''
   const match = matchSmsKeyword(body)
   return {
@@ -271,9 +278,9 @@ export function parseVonageInbound(fields: Record<string, string | undefined>): 
  * with `_`, concatenates `&key=value`, and compares the HMAC (default SHA-256).
  */
 export function verifyVonageSignature(
-  params: Record<string, string | undefined>,
+  params: Readonly<Record<string, string | undefined>>,
   signatureSecret: string,
-  options: { method?: VonageSignatureMethod, allowWeakMd5?: boolean } = {},
+  options: VonageSignatureVerifyOptions = {},
 ): boolean {
   const sig = params.sig ?? ''
   if (!sig || !signatureSecret)

@@ -1,9 +1,16 @@
 import type {
+  InboundSmsResult,
+  SmsAccountBalance,
   SmsBlockedReason,
   SmsComplianceSendResult,
+  SmsKeywordMatch,
+  SmsNumberVerification,
   SmsQuietHoursConfig,
   SmsSendInput,
   SmsTimezone,
+  WhatsAppCloudResult,
+  WhatsAppTemplateParameter,
+  WhatsAppWebhookChallengeResult,
 } from '../src/index'
 import {
   classifySmsIntent,
@@ -66,6 +73,55 @@ if (_classified.intent !== 'message') {
   const _kwCheck: _Kw = true
   void _kwCheck
 }
+
+// Discriminated WhatsAppCloudResult, WhatsAppWebhookChallengeResult, InboundSmsResult, SmsKeywordMatch
+export function checkSmsDiscriminants(
+  wa: WhatsAppCloudResult,
+  challenge: WhatsAppWebhookChallengeResult,
+  inbound: InboundSmsResult,
+  kw: SmsKeywordMatch,
+): void {
+  if (wa.outcome === 'accepted') {
+    const _id: string = wa.messageId
+    const _status: number = wa.httpStatus
+    const _noErr: undefined = wa.error
+    void [_id, _status, _noErr]
+  }
+  else {
+    const _err: string = wa.error
+    const _noId: undefined = wa.messageId
+    void [_err, _noId]
+  }
+
+  if (challenge.verified) {
+    const _ch: string = challenge.challenge
+    void _ch
+  }
+  else {
+    const _noCh: undefined = challenge.challenge
+    void _noCh
+  }
+
+  if (inbound.kind !== 'message') {
+    const _reply: string = inbound.reply
+    void _reply
+  }
+  else {
+    const _noReply: undefined = inbound.reply
+    void _noReply
+  }
+
+  if (kw.kind === 'message') {
+    const _noLocale: undefined = kw.locale
+    const _noKw: undefined = kw.keyword
+    void [_noLocale, _noKw]
+  }
+}
+
+const _waTextParam: WhatsAppTemplateParameter = { type: 'text', text: '123456' }
+declare const _numVerify: SmsNumberVerification
+declare const _balance: SmsAccountBalance
+void [_waTextParam, _numVerify, _balance]
 
 type _All = [
   _BlockedReason,
