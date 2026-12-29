@@ -1,6 +1,8 @@
 import type { applyCasts, dropHiddenInputs, stampOwnership, toSnakeCaseKeys } from '../src/auto-crud'
-import { defineModel } from '../src/define-model'
-import { observe } from '../src/observers'
+// eslint-disable-next-line pickier/no-import-dist
+import { defineModel } from '../dist/define-model'
+// eslint-disable-next-line pickier/no-import-dist
+import { observe } from '../dist/observers'
 import type {
   createModelStateMachineHelper,
   ModelStateMachineMethods,

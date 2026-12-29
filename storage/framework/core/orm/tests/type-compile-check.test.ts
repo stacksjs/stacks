@@ -471,32 +471,32 @@ describe('RequestInstance<TFields> is generic with model-aware narrowing', () =>
    */
   test('get() narrows the key across fields AND path params', () => {
     const content = readFileSync(requestFile, 'utf-8')
-    expect(content).toContain('get<K extends KnownInputKeys<TFields, TParams>>(key: K')
+    expect(content).toContain('get<K extends KnownInputKeys<ResolveRequestFields<TFields>, TParams>>(key: K')
   })
 
   test('input() narrows the key across fields AND path params', () => {
     const content = readFileSync(requestFile, 'utf-8')
-    expect(content).toContain('input<K extends KnownInputKeys<TFields, TParams>>(key: K')
+    expect(content).toContain('input<K extends KnownInputKeys<ResolveRequestFields<TFields>, TParams>>(key: K')
   })
 
   test('validate() returns Promise<TFields>', () => {
     const content = readFileSync(requestFile, 'utf-8')
-    expect(content).toContain('(rules?: RequestValidationRules, messages?: Record<string, string>): Promise<TFields>')
+    expect(content).toContain('(rules?: RequestValidationRules, messages?: Record<string, string>): Promise<ResolveRequestFields<TFields>>')
   })
 
   test('all() returns TFields', () => {
     const content = readFileSync(requestFile, 'utf-8')
-    expect(content).toContain('all: () => TFields')
+    expect(content).toContain('all: () => ResolveRequestFields<TFields>')
   })
 
   test('safe() returns SafeData<TFields>', () => {
     const content = readFileSync(requestFile, 'utf-8')
-    expect(content).toContain('safe: () => SafeData<TFields>')
+    expect(content).toContain('safe: () => SafeData<ResolveRequestFields<TFields>>')
   })
 
   test('keys() returns model field names', () => {
     const content = readFileSync(requestFile, 'utf-8')
-    expect(content).toContain('keys: () => [keyof TFields & string] extends [never] ? string[] : (keyof TFields & string)[]')
+    expect(content).toContain('keys: () => [keyof ResolveRequestFields<TFields> & string] extends [never] ? string[] : (keyof ResolveRequestFields<TFields> & string)[]')
   })
 
   test('file methods are NOT narrowed (independent of model)', () => {

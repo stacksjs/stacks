@@ -12,7 +12,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 
 const rootDir = resolve(import.meta.dir, '../../../../..')
 const coreOrmDir = join(rootDir, 'storage/framework/core/orm/src')
@@ -142,15 +142,15 @@ describe('RequestInstance<TFields> narrowing structure', () => {
   const content = readFileSync(requestFile, 'utf-8')
 
   test('validate() return type is TFields (not any)', () => {
-    expect(content).toContain('(): Promise<TFields>')
+    expect(content).toContain('(): Promise<ResolveRequestFields<TFields>>')
   })
 
   test('getValidated() return type is TFields (not any)', () => {
-    expect(content).toContain('getValidated: () => TFields')
+    expect(content).toContain('getValidated: () => ResolveRequestFields<TFields>')
   })
 
   test('merge() accepts Partial<TFields> (not Record<string, any>)', () => {
-    expect(content).toContain('merge(data: Partial<TFields>): void')
+    expect(content).toContain('merge(data: Partial<ResolveRequestFields<TFields>>): void')
   })
 })
 
@@ -182,7 +182,7 @@ describe('Action class InferRequest type resolution', () => {
   test('falls back to bare RequestInstance when model is a string', () => {
     // Default TModel = string. Header is multi-line, so match the
     // structural shape rather than a single-line regex.
-    expect(content).toMatch(/class Action<\s*TModel\s*=\s*string/)
+    expect(content).toMatch(/class Action<\s*TModel extends ActionModelTarget\s*=\s*string/)
   })
 })
 
@@ -259,9 +259,17 @@ describe('core type utilities avoid unnecessary any', () => {
   })
 })
 
-// ─── 7. Action files use model: ModelObject (not string) ──────────────
+// ─── 7. Action files name a model that exists ─────────────────────────
 
-describe('action files with model property use object references', () => {
+/*
+ * `model: Post` and `model: 'Comment'` both narrow the request. The name is
+ * for a model a global already shadows (`Comment` is a DOM type), and any
+ * string is accepted at compile time, so a misspelt one is caught here.
+ */
+describe('action files with a model property name a real model', () => {
+  const modelsDir = join(rootDir, 'storage/framework/defaults/app/Models')
+  const modelNames = new Set(readdirSync(modelsDir, { recursive: true }).map(file => basename(String(file), '.ts')))
+
   // Check default action files that have model property
   if (existsSync(defaultActionsDir)) {
     const actionSubdirs = ['Cms', 'Commerce']
@@ -274,15 +282,9 @@ describe('action files with model property use object references', () => {
         const content = readFileSync(join(dir, file), 'utf-8')
         // If file has model property, it should be a reference not a string
         if (content.includes('model:')) {
-          test(`${subdir}/${file}: model property is a reference (not a string literal)`, () => {
-            // model: Post (not model: 'Post')
-            const modelMatch = content.match(/model:\s*(\S+)/)
-            if (modelMatch && modelMatch[1]) {
-              const value = modelMatch[1].replace(/,?\s*$/, '')
-              // Should not be a quoted string
-              expect(value).not.toMatch(/^'/)
-              expect(value).not.toMatch(/^"/)
-            }
+          test(`${subdir}/${file}: model property is a known model`, () => {
+            const name = content.match(/^\s*model:\s*(['"]?)(\w+)\1,/m)?.[2]
+            expect(modelNames).toContain(name)
           })
         }
       }
