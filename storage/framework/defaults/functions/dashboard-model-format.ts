@@ -44,10 +44,23 @@ export interface ModelFormattedValue {
   tone?: ModelBadgeTone
 }
 
+/**
+ * A label inside a sentence: "Search social posts". Words an app wrote with
+ * their own capitals keep them, so "Other Clio leads" reads "other Clio leads".
+ */
+export function midSentence(label: string): string {
+  const words = label.split(' ')
+  const plain = (word: string) => /^[A-Z][a-z]*$/.test(word)
+  // "Social Posts" is a title, every word of it raised. In "Other Clio leads"
+  // only the first is, and the others that are raised are names.
+  const isTitle = words.every(word => /^[^a-z]/.test(word))
+  return words.map((word, index) => plain(word) && (isTitle || index === 0) ? word.toLowerCase() : word).join(' ')
+}
+
 /** Columns whose value is one word out of a few: drawn as a pill. */
 export const MODEL_BADGE_COLUMNS: ReadonlySet<string> = new Set(['status', 'state', 'type', 'role', 'source', 'plan', 'category', 'kind', 'channel', 'driver', 'priority', 'visibility', 'guard_name', 'provider', 'locale', 'currency'])
 
-const POSITIVE: ReadonlySet<string> = new Set(['active', 'approved', 'completed', 'delivered', 'done', 'enabled', 'healthy', 'live', 'paid', 'published', 'resolved', 'sent', 'subscribed', 'succeeded', 'success', 'synced', 'verified'])
+const POSITIVE: ReadonlySet<string> = new Set(['accepted', 'active', 'approved', 'completed', 'delivered', 'done', 'enabled', 'healthy', 'live', 'paid', 'published', 'resolved', 'sent', 'subscribed', 'succeeded', 'success', 'synced', 'verified'])
 const NEGATIVE: ReadonlySet<string> = new Set(['banned', 'blocked', 'bounced', 'canceled', 'cancelled', 'declined', 'disabled', 'error', 'expired', 'failed', 'inactive', 'rejected', 'revoked', 'suspended', 'unsubscribed'])
 const PENDING: ReadonlySet<string> = new Set(['draft', 'in_progress', 'invited', 'pending', 'processing', 'queued', 'review', 'scheduled', 'trialing', 'unverified'])
 

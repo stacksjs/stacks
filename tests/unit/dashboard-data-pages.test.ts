@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { statsOnly } from '../../storage/framework/defaults/app/Actions/Dashboard/Data/data-records'
-import { MODEL_BADGE_COLUMNS, modelBadgeTone, modelCellDisplay } from '../../storage/framework/defaults/functions/dashboard-model-format'
+import { midSentence, MODEL_BADGE_COLUMNS, modelBadgeTone, modelCellDisplay } from '../../storage/framework/defaults/functions/dashboard-model-format'
 import { DASHBOARD_LOADER_DELAY, dashboardLoaderTimer, dashboardReloadingClass } from '../../storage/framework/defaults/functions/dashboard-loading'
 import { modelNameFromSlug, modelRecordSections } from '../../storage/framework/defaults/functions/dashboard-model-record'
 
@@ -217,7 +217,7 @@ describe('while a page is being asked for', () => {
       expect(read(`${models}/${page}.stx`)).toContain('const modelName = derived(() => record()?.modelName || modelNameFromSlug(slug()))')
     expect(read(`${models}/ModelRecordCreate.stx`)).toContain('const modelName = derived(() => form()?.modelName || modelNameFromSlug(slug()))')
     // The list's search box is worded once, from the page's heading.
-    expect(script).toContain('const searchPlaceholder = derived(() => `Search ${(heading() || listLabel() || modelName() || \'records\').toLowerCase()}`)')
+    expect(script).toContain('const searchPlaceholder = derived(() => `Search ${midSentence(heading() || listLabel() || modelName() || \'records\')}`)')
   })
 })
 
@@ -240,7 +240,7 @@ describe('a status reads as one in a list', () => {
   })
 
   it('coloured by what the word says, and only when it says it', () => {
-    for (const word of ['active', 'Subscribed', 'PAID', 'published', 'verified'])
+    for (const word of ['accepted', 'active', 'Subscribed', 'PAID', 'published', 'verified'])
       expect(modelBadgeTone(word)).toBe('positive')
     for (const word of ['inactive', 'unsubscribed', 'bounced', 'failed', 'Cancelled', 'suspended'])
       expect(modelBadgeTone(word)).toBe('negative')
@@ -249,6 +249,11 @@ describe('a status reads as one in a list', () => {
     // A role or a plan is a word out of a few too, and says neither.
     for (const word of ['admin', 'member', 'pro', 'email', '', null, undefined, 7])
       expect(modelBadgeTone(word)).toBe('neutral')
+  })
+
+  it('a label inside a sentence keeps the names in it', () => {
+    expect(['Inquiries', 'Social Posts', 'Other Clio leads', 'API Keys', 'Mailing list', 'records'].map(midSentence))
+      .toEqual(['inquiries', 'social posts', 'other Clio leads', 'API keys', 'mailing list', 'records'])
   })
 
   it('the list and the record\'s page draw the pill with one component', () => {

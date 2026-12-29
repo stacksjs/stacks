@@ -25,7 +25,7 @@ import { deleteModelRecord, modelActionAsks, modelActionIconClass, modelActionNo
 import type { ModelBulkResult } from '@stacksjs/defaults/functions/dashboard-model-bulk'
 import { deleteModelRecords, modelBulkActionConfirm, modelBulkActionScope, modelBulkActions, modelBulkDeleteConfirm, modelBulkDeleteTargets, modelBulkNotice, modelBulkTargets, runModelActionOnEach } from '@stacksjs/defaults/functions/dashboard-model-bulk'
 import type { ModelFieldDisplay, ModelFormattedValue } from '@stacksjs/defaults/functions/dashboard-model-format'
-import { modelCellDisplay, modelColumnIsNumeric } from '@stacksjs/defaults/functions/dashboard-model-format'
+import { midSentence, modelCellDisplay, modelColumnIsNumeric } from '@stacksjs/defaults/functions/dashboard-model-format'
 import { dashboardLoaderTimer, dashboardReloadingClass } from '@stacksjs/defaults/functions/dashboard-loading'
 import { parseDashboardDate } from '@stacksjs/defaults/functions/dashboard-dates'
 import type { ModelListFilter, ModelListFilterValue, ModelListFilterValues } from '@stacksjs/defaults/functions/dashboard-model-filters'
@@ -283,8 +283,8 @@ const deleteDescription = derived(() => {
 const bodyClass = derived(() => dashboardReloadingClass(loading(), 'divide-black/5 divide-y dark:divide-white/8'))
 // A hosting page's heading is known from the first paint, so the box does not
 // change its wording when the answer comes.
-const searchPlaceholder = derived(() => `Search ${(heading() || listLabel() || modelName() || 'records').toLowerCase()}`)
-const loadingLabel = derived(() => `Loading ${(title() || 'records').toLowerCase()}`)
+const searchPlaceholder = derived(() => `Search ${midSentence(heading() || listLabel() || modelName() || 'records')}`)
+const loadingLabel = derived(() => `Loading ${midSentence(title() || 'records')}`)
 
 function formatDate(value: unknown): string {
   const date = parseDashboardDate(value)
