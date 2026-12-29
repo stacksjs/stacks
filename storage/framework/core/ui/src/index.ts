@@ -12,7 +12,7 @@ export {
   renderFontHead,
   renderFontPreloads,
 } from './fonts'
-export type { FontEntry } from './fonts'
+export type { FontDisplay, FontEntry, FontFormat, FontStyle, FontWeight } from './fonts'
 
 // Pagination view helpers — pure functions consumed by the
 // <Pagination> stx component (defaults/resources/components/Pagination.stx).
@@ -22,7 +22,7 @@ export {
   paginatorVariant,
   urlForPage,
 } from './pagination'
-export type { PaginatorView } from './pagination'
+export type { PageSequenceItem, PaginatorVariant, PaginatorView } from './pagination'
 
 // Zero-config React (#1251) and Svelte (#1277) component adapter generators
 // built directly from Stacks Custom Elements Manifests (`custom-elements.json`).
@@ -40,9 +40,12 @@ export {
 } from './frameworks'
 export type {
   CemDeclaration,
+  CemDeclarationKind,
   CemEvent,
   CemMember,
+  CemMemberKind,
   CemModule,
+  CemModuleKind,
   CemSlot,
   CemType,
   CustomElementsManifest,
@@ -50,6 +53,7 @@ export type {
   FrameworkOnboardingOptions,
   FrameworkOnboardingResult,
   GeneratedAdapterPackage,
+  UiAdapterFramework,
   UiComponentDescriptor,
   UiComponentEvent,
   UiComponentProp,

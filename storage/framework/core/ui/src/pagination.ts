@@ -14,6 +14,10 @@
  * page numbers.
  */
 
+export type PageSequenceItem = number | '…'
+
+export type PaginatorVariant = 'full' | 'simple' | 'cursor' | 'unknown'
+
 /**
  * Subset of {@link Paginator} fields that the view-side helpers actually
  * touch. Keeping this minimal keeps the helper decoupled from the orm.
@@ -53,7 +57,7 @@ export function buildPageSequence(
   current: number,
   last: number,
   window: number = 2,
-): Array<number | '…'> {
+): PageSequenceItem[] {
   if (!Number.isFinite(last)) return []
   const totalPages = Math.floor(last)
   if (totalPages <= 1) return []
@@ -61,7 +65,7 @@ export function buildPageSequence(
   const safeCurrent = Number.isFinite(current)
     ? Math.min(totalPages, Math.max(1, Math.floor(current)))
     : 1
-  const out: Array<number | '…'> = []
+  const out: PageSequenceItem[] = []
   // Window bounds, clamped to [2, totalPages-1] so we don't double-emit 1 or last.
   const lo = Math.max(2, safeCurrent - safeWindow)
   const hi = Math.min(totalPages - 1, safeCurrent + safeWindow)
@@ -124,7 +128,7 @@ export function urlForPage(view: PaginatorView, page: number): string {
  * `isSimplePaginator` / `isCursorPaginator` in `@stacksjs/orm` but
  * lives here so the view layer doesn't need to import the orm.
  */
-export function paginatorVariant(p: unknown): 'full' | 'simple' | 'cursor' | 'unknown' {
+export function paginatorVariant(p: unknown): PaginatorVariant {
   if (p === null || typeof p !== 'object' || Array.isArray(p)) return 'unknown'
   const v = p as Record<string, unknown>
   if ('next_cursor' in v) return 'cursor'

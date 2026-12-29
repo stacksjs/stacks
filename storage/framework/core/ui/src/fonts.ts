@@ -23,6 +23,12 @@
  * interpolate; the FontEntry shape is config-only).
  */
 
+export type FontFormat = 'woff2' | 'woff' | 'truetype' | 'opentype'
+export type FontStyle = 'normal' | 'italic' | 'oblique'
+export type FontDisplay = 'auto' | 'swap' | 'block' | 'fallback' | 'optional'
+// eslint-disable-next-line ts/no-empty-object-type
+export type FontWeight = number | 'normal' | 'bold' | 'lighter' | 'bolder' | (string & {})
+
 /** One configured web font. */
 export interface FontEntry {
   /**
@@ -44,20 +50,20 @@ export interface FontEntry {
    *
    * @default 'woff2'
    */
-  format?: 'woff2' | 'woff' | 'truetype' | 'opentype'
+  format?: FontFormat
   /**
    * `font-weight` to apply on the `@font-face` block. Accepts CSS
    * keywords (`'normal'` / `'bold'`) or numeric weights (100-900).
    *
    * @default 'normal'
    */
-  weight?: number | string
+  weight?: FontWeight
   /**
    * `font-style` on the `@font-face` block.
    *
    * @default 'normal'
    */
-  style?: 'normal' | 'italic' | 'oblique'
+  style?: FontStyle
   /**
    * `font-display` strategy. `'swap'` is the right default for the CLS
    * goal — see https://web.dev/font-display. `'optional'` is stricter
@@ -67,7 +73,7 @@ export interface FontEntry {
    *
    * @default 'swap'
    */
-  display?: 'auto' | 'swap' | 'block' | 'fallback' | 'optional'
+  display?: FontDisplay
   /**
    * Whether to emit a `<link rel="preload" as="font">` tag. Defaults
    * to `true` for the first 2 fonts (the typical "above-the-fold"
@@ -86,7 +92,7 @@ export interface FontEntry {
 }
 
 /** Map `format` shorthand to the MIME-style label CSS expects. */
-const FORMAT_LABEL: Record<NonNullable<FontEntry['format']>, string> = {
+const FORMAT_LABEL: Record<FontFormat, string> = {
   woff2: 'woff2',
   woff: 'woff',
   truetype: 'truetype',
@@ -94,7 +100,7 @@ const FORMAT_LABEL: Record<NonNullable<FontEntry['format']>, string> = {
 }
 
 /** Map `format` shorthand to the `<link>` MIME type. */
-const FORMAT_MIME: Record<NonNullable<FontEntry['format']>, string> = {
+const FORMAT_MIME: Record<FontFormat, string> = {
   woff2: 'font/woff2',
   woff: 'font/woff',
   truetype: 'font/ttf',
@@ -110,7 +116,7 @@ const FORMAT_MIME: Record<NonNullable<FontEntry['format']>, string> = {
  * Output is a single string with one tag per line, ready to drop into
  * a stx layout's `<head>` via `{{ renderFontPreloads(fonts) }}`.
  */
-export function renderFontPreloads(fonts: FontEntry[] = []): string {
+export function renderFontPreloads(fonts: readonly FontEntry[] = []): string {
   return fonts
     .filter(font => font.preload !== false)
     .map((font) => {
@@ -128,7 +134,7 @@ export function renderFontPreloads(fonts: FontEntry[] = []): string {
  * Wrap the result in `<style>` tags when inlining into a layout's
  * `<head>`, or write to a separate CSS file and `<link>` it.
  */
-export function renderFontFaceCss(fonts: FontEntry[] = []): string {
+export function renderFontFaceCss(fonts: readonly FontEntry[] = []): string {
   return fonts
     .map((font) => {
       const fmt = font.format ?? 'woff2'
@@ -162,7 +168,7 @@ export function renderFontFaceCss(fonts: FontEntry[] = []): string {
  * </head>
  * ```
  */
-export function renderFontHead(fonts: FontEntry[] = []): string {
+export function renderFontHead(fonts: readonly FontEntry[] = []): string {
   if (fonts.length === 0) return ''
   const preloads = renderFontPreloads(fonts)
   const faces = renderFontFaceCss(fonts)

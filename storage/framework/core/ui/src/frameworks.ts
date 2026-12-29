@@ -19,12 +19,20 @@ import { dirname, isAbsolute, relative, resolve } from 'node:path'
 // Custom Elements Manifest Types
 // ============================================================================
 
+export type UiAdapterFramework = 'react' | 'svelte'
+// eslint-disable-next-line ts/no-empty-object-type
+export type CemMemberKind = 'field' | 'method' | (string & {})
+// eslint-disable-next-line ts/no-empty-object-type
+export type CemDeclarationKind = 'class' | 'mixin' | 'function' | 'variable' | (string & {})
+// eslint-disable-next-line ts/no-empty-object-type
+export type CemModuleKind = 'javascript-module' | (string & {})
+
 export interface CemType {
   readonly text?: string
 }
 
 export interface CemMember {
-  readonly kind?: string
+  readonly kind?: CemMemberKind
   readonly name: string
   readonly type?: CemType
   readonly default?: string
@@ -45,7 +53,7 @@ export interface CemSlot {
 }
 
 export interface CemDeclaration {
-  readonly kind?: string
+  readonly kind?: CemDeclarationKind
   readonly name: string
   readonly customElement?: boolean
   readonly tagName?: string
@@ -57,7 +65,7 @@ export interface CemDeclaration {
 }
 
 export interface CemModule {
-  readonly kind?: string
+  readonly kind?: CemModuleKind
   readonly path: string
   readonly declarations?: readonly CemDeclaration[]
 }
@@ -97,8 +105,8 @@ export interface FrameworkAdapterOptions {
   readonly componentPrefix?: string
 }
 
-export interface GeneratedAdapterPackage {
-  readonly framework: 'react' | 'svelte'
+export interface GeneratedAdapterPackage<TFramework extends UiAdapterFramework = UiAdapterFramework> {
+  readonly framework: TFramework
   readonly components: readonly string[]
   readonly files: Readonly<Record<string, string>>
 }
@@ -351,7 +359,7 @@ export function generateReactDeclarations(descriptors: readonly UiComponentDescr
 export function generateReactPackage(
   manifestInput: string | CustomElementsManifest,
   options: FrameworkAdapterOptions = {},
-): GeneratedAdapterPackage {
+): GeneratedAdapterPackage<'react'> {
   const descriptors = parseCustomElementsManifest(manifestInput)
   const files: Record<string, string> = {}
   const exportLines: string[] = []
@@ -477,7 +485,7 @@ export function generateSvelteDeclarations(descriptors: readonly UiComponentDesc
 export function generateSveltePackage(
   manifestInput: string | CustomElementsManifest,
   options: FrameworkAdapterOptions = {},
-): GeneratedAdapterPackage {
+): GeneratedAdapterPackage<'svelte'> {
   const descriptors = parseCustomElementsManifest(manifestInput)
   const files: Record<string, string> = {}
   const exportLines: string[] = []
@@ -553,8 +561,8 @@ export interface FrameworkOnboardingOptions {
   readonly version?: string
 }
 
-export interface FrameworkOnboardingResult {
-  readonly framework: 'react' | 'svelte'
+export interface FrameworkOnboardingResult<TFramework extends UiAdapterFramework = UiAdapterFramework> {
+  readonly framework: TFramework
   readonly outDir: string
   readonly packageName: string
   readonly manifestUsed: string | null
@@ -562,10 +570,10 @@ export interface FrameworkOnboardingResult {
   readonly files: ReadonlyArray<{ path: string, bytes: number, sha256: string }>
 }
 
-async function scaffoldFrameworkIntegration(
-  framework: 'react' | 'svelte',
+async function scaffoldFrameworkIntegration<TFramework extends UiAdapterFramework>(
+  framework: TFramework,
   options: FrameworkOnboardingOptions,
-): Promise<FrameworkOnboardingResult> {
+): Promise<FrameworkOnboardingResult<TFramework>> {
   const packageName = (options.packageName?.trim() || (framework === 'react' ? '@stacksjs/ui-react' : '@stacksjs/ui-svelte'))
   const elementsImport = options.elementsImport ?? '@stacksjs/components/bundle'
   const version = options.version ?? '0.1.0'
@@ -726,12 +734,12 @@ async function scaffoldFrameworkIntegration(
 
 export async function scaffoldReactIntegration(
   options: FrameworkOnboardingOptions,
-): Promise<FrameworkOnboardingResult> {
+): Promise<FrameworkOnboardingResult<'react'>> {
   return scaffoldFrameworkIntegration('react', options)
 }
 
 export async function scaffoldSvelteIntegration(
   options: FrameworkOnboardingOptions,
-): Promise<FrameworkOnboardingResult> {
+): Promise<FrameworkOnboardingResult<'svelte'>> {
   return scaffoldFrameworkIntegration('svelte', options)
 }
