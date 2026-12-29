@@ -924,7 +924,7 @@ Purge cached responses from the CDN by URL, tag, prefix or everything
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--url` | Full URLs to purge (comma-separated, repeatable) | value, optional | - |
-| `--tag` | Cache tags to purge, as `.cache({ tags })` set them (Cloudflare) | value, optional | - |
+| `--tag` | Cache tags to purge, as `.cache({ tags })` set them (Cloudflare, Fastly surrogate keys) | value, optional | - |
 | `--prefix` | Path prefixes to purge, e.g. /v1/suggest (CloudFront) | value, optional | - |
 | `--all` | Purge everything the CDN has cached for the app | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |

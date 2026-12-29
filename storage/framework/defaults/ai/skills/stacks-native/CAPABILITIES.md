@@ -909,6 +909,25 @@ Retained evidence:
 
 - [storage/framework/core/cloud/tests/forge.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cloud/tests/forge.test.ts)
 
+## deploy: fastly
+
+Status: **experimental**. Topology: managed-service.
+
+Implementation: [storage/framework/core/cloud/src/drivers/fastly.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cloud/src/drivers/fastly.ts).
+
+Prerequisites:
+
+- Fastly account, FASTLY_API_KEY, and FASTLY_SERVICE_ID (or declarative reconcileService)
+
+Limitations:
+
+- Fronts origins on any cloud or SSH provider independently of the compute provider.
+- No live Fastly account is exercised in CI; verified via REST and purge contract tests.
+
+Retained evidence:
+
+- [storage/framework/core/cloud/tests/fastly.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cloud/tests/fastly.test.ts)
+
 ## Optional application bundles
 
 Installable bundle names: `dashboard`, `commerce`, `cms`, `forms`, `marketing`, `monitoring`, `realtime`, `queue`.

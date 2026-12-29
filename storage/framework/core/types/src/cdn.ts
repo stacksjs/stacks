@@ -6,15 +6,16 @@ export interface CdnOptions {
    * CDN service. This value may be overridden when interacting with the CDN service.
    *
    * @default "cloudfront"
-   * @example "cloudfront"
+   * @example "fastly"
    *
-   * CloudFront is the only implemented driver. Fastly is requested in
-   * stacksjs/stacks#265 and does not exist yet, so naming it here configures
-   * nothing.
+   * Supported runtime purge / reconciliation drivers:
+   * - `cloudfront` (via `CLOUDFRONT_DISTRIBUTION_ID`)
+   * - `cloudflare` (via `infrastructure.compute.proxy.cdn` or proxied `infrastructure.dns`)
+   * - `fastly` (via `FastlyCdnClient` / `fastlyPurger` with `FASTLY_API_KEY` + `FASTLY_SERVICE_ID`)
    *
    * @see https://stacks.js.org/docs/cdn
    */
-  driver: string
+  driver: 'cloudfront' | 'cloudflare' | 'fastly' | (string & {})
 }
 
 export type CdnConfig = Partial<CdnOptions>

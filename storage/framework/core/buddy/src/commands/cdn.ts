@@ -9,7 +9,7 @@ import { resultFailed } from '../result'
 export function cdn(buddy: CLI): void {
   const descriptions = {
     url: 'Full URLs to purge (comma-separated, repeatable)',
-    tag: 'Cache tags to purge, as `.cache({ tags })` set them (Cloudflare)',
+    tag: 'Cache tags to purge, as `.cache({ tags })` set them (Cloudflare, Fastly surrogate keys)',
     prefix: 'Path prefixes to purge, e.g. /v1/suggest (CloudFront)',
     all: 'Purge everything the CDN has cached for the app',
     verbose: 'Enable verbose output',

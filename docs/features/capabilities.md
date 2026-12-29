@@ -188,6 +188,7 @@ is a driver you cannot select.
 | `ts-cloud-ssh` | **experimental** | ssh-box-systemd-rpx | - | `deploy-ssh-target.test.ts` |
 | `aws-shield-advanced` | **experimental** | managed-service | - | `aws-shield.test.ts` |
 | `forge` | **experimental** | managed-service | - | `forge.test.ts` |
+| `fastly` | **experimental** | managed-service | - | `fastly.test.ts` |
 
 **Limitations**
 
@@ -199,6 +200,8 @@ is a driver you cannot select.
 - **`aws-shield-advanced`** - No live AWS Shield Advanced subscription ($3,000/month) is exercised in CI; verified via signed JSON-RPC contract tests.
 - **`forge`** - Forge owns server provisioning and PHP-oriented deploy scripts; use toSshDeployTarget() with ts-cloud-ssh for declarative Stacks deploys.
 - **`forge`** - No live Laravel Forge account is exercised in CI; verified via REST v1 contract tests.
+- **`fastly`** - Fronts origins on any cloud or SSH provider independently of the compute provider.
+- **`fastly`** - No live Fastly account is exercised in CI; verified via REST and purge contract tests.
 
 <!-- capability-matrix:end -->
 

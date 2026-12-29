@@ -22,6 +22,7 @@
  */
 
 import { existsSync } from 'node:fs'
+import { createFastlyCdnClient, fastlyPurger } from './drivers/fastly'
 
 export interface CdnPurgeRequest {
   /** Full URLs to drop. */
@@ -118,10 +119,12 @@ export function cloudflarePurger(options: CloudflarePurgerOptions): CdnPurger {
     name: 'cloudflare',
     async purge(request) {
       const results: CdnPurgeBatchResult[] = []
+
       if (request.everything) {
         results.push(await call('everything', [], { purgeEverything: true }))
         return results
       }
+
       for (const batch of chunk(request.urls ?? [], size))
         results.push(await call('url', batch, { files: batch }))
       for (const batch of chunk(request.tags ?? [], size))
@@ -173,6 +176,7 @@ export function cloudfrontPurger(options: CloudFrontPurgerOptions): CdnPurger {
       })
       if (!invalidation.Id?.trim())
         return { kind, items, ok: false, error: 'CloudFront returned no invalidation ID.' }
+
       return { kind, items, ok: true, id: invalidation.Id }
     }
     catch (error) {
@@ -183,21 +187,26 @@ export function cloudfrontPurger(options: CloudFrontPurgerOptions): CdnPurger {
     name: 'cloudfront',
     async purge(request) {
       const results: CdnPurgeBatchResult[] = []
+
       if (request.everything) {
         results.push(await call('everything', [], ['/*']))
         return results
       }
+
       for (const [kind, items] of [['url', request.urls], ['prefix', request.prefixes]] as const) {
         if (!items?.length)
           continue
+
         const blank = items.filter(item => !item.trim())
         if (blank.length)
           results.push({ kind, items: blank, ok: false, error: 'CloudFront invalidation paths cannot be blank.' })
+
         for (const batch of chunk(items.filter(item => item.trim()), size)) {
           const paths = batch.map(pathOf)
           results.push(await call(kind, batch, kind === 'prefix' ? paths.map(path => `${path.replace(/\*+$/, '')}*`) : paths))
         }
       }
+
       if (request.tags?.length)
         results.push({ kind: 'tag', items: request.tags, ok: false, error: 'CloudFront cannot invalidate by cache tag; purge by URL or prefix.' })
       return results
@@ -318,14 +327,18 @@ export async function purgeCloudflareDnsCache(
     return { attempted: false, purged: false }
 
   let attempted = false
+
   try {
     let client: CloudflarePurgeClient | undefined = options.createClient?.(target)
+
     if (!client) {
       const cloud = await import('@stacksjs/ts-cloud') as CdnPurgeProviders
       if (typeof cloud.CloudflareProvider !== 'function')
         return { attempted: false, purged: false, zone: target.zone, hosts: target.hosts, error: 'Installed @stacksjs/ts-cloud does not export CloudflareProvider.' }
+
       client = new cloud.CloudflareProvider(target.apiToken, { zoneId: target.zoneId, accountId: target.accountId })
     }
+
     attempted = true
     const ok = await client.purgeCache(target.zone, { purgeEverything: true })
     if (!ok) {
@@ -337,6 +350,7 @@ export async function purgeCloudflareDnsCache(
         error: 'Cloudflare refused the purge (check that CLOUDFLARE_API_TOKEN has Zone > Cache Purge > Purge).',
       }
     }
+
     return { attempted: true, purged: true, zone: target.zone, hosts: target.hosts }
   }
   catch (err) {
@@ -348,7 +362,7 @@ let configured: CdnPurger | null | undefined
 /** Why `configured` is null, when the config asked for a CDN this process cannot reach. */
 let unavailable: string | undefined
 
-const NO_CDN = 'No CDN is configured: set up Cloudflare CDN or proxied Cloudflare DNS in config/cloud.ts, or CLOUDFRONT_DISTRIBUTION_ID.'
+const NO_CDN = 'No CDN is configured: set up Cloudflare CDN or proxied Cloudflare DNS in config/cloud.ts, CLOUDFRONT_DISTRIBUTION_ID, or FASTLY_API_KEY + FASTLY_SERVICE_ID.'
 
 /** Use this purger for `purgeCdn` (tests, or an app wiring its own). `null` resets to config. */
 export function useCdnPurger(purger: CdnPurger | null): void {
@@ -390,6 +404,7 @@ export function cdnPurgerFromConfig(tsCloud: unknown, env: Record<string, string
     const { plan, errors } = providers.resolveCloudflareCdnPlan(tsCloud, { env: key => env[key] })
     if (plan)
       return { purger: cloudflarePurger({ client: new providers.CloudflareProvider(plan.apiToken, { zoneId: plan.zoneId, accountId: plan.accountId }), zone: plan.zone }), reason: null }
+
     if (errors.length > 0)
       reasons.push(`The Cloudflare CDN in config/cloud.ts (infrastructure.compute.proxy.cdn) cannot be purged from this process: ${errors.join(' ')}`)
   }
@@ -398,6 +413,7 @@ export function cdnPurgerFromConfig(tsCloud: unknown, env: Record<string, string
     const { target, error } = resolveCloudflareDnsPurgeTarget(tsCloud, env, { forDeploy: false })
     if (target)
       return { purger: cloudflarePurger({ client: new providers.CloudflareProvider(target.apiToken, { zoneId: target.zoneId, accountId: target.accountId }), zone: target.zone }), reason: null }
+
     if (error && reasons.length === 0)
       reasons.push(`The Cloudflare zone in config/cloud.ts (infrastructure.dns) cannot be purged from this process: ${error}`)
   }
@@ -406,12 +422,34 @@ export function cdnPurgerFromConfig(tsCloud: unknown, env: Record<string, string
   if (distributionId && typeof providers.CloudFrontClient === 'function')
     return { purger: cloudfrontPurger({ client: new providers.CloudFrontClient(), distributionId }), reason: null }
 
+  const fastlyConfig = (tsCloud as { infrastructure?: { cdn?: Record<string, unknown> } } | null | undefined)?.infrastructure?.cdn
+  const fastlyDeclared = fastlyConfig?.provider === 'fastly' || fastlyConfig?.driver === 'fastly'
+  const fastlyApiKey = (typeof fastlyConfig?.apiKey === 'string' ? fastlyConfig.apiKey.trim() : '') || (env.FASTLY_API_KEY ?? '').trim()
+  const fastlyServiceId = (typeof fastlyConfig?.serviceId === 'string' ? fastlyConfig.serviceId.trim() : '') || (env.FASTLY_SERVICE_ID ?? '').trim()
+
+  if (fastlyApiKey && fastlyServiceId) {
+    return {
+      purger: fastlyPurger({
+        client: createFastlyCdnClient({ apiKey: fastlyApiKey }),
+        serviceId: fastlyServiceId,
+        soft: fastlyConfig?.softPurge === true,
+      }),
+      reason: null,
+    }
+  }
+
+  if (fastlyDeclared) {
+    const missing = [!fastlyApiKey ? 'FASTLY_API_KEY' : null, !fastlyServiceId ? 'FASTLY_SERVICE_ID' : null].filter(Boolean).join(' and ')
+    reasons.push(`The Fastly CDN in config/cloud.ts (infrastructure.cdn) cannot be purged from this process: missing ${missing}.`)
+  }
+
   if (reasons.length === 0)
     return { purger: null, reason: null }
 
   // The token is missing on the server for a reason, so say what it is
   // rather than leave the next reader to find it in deploy-only-env.ts.
-  const tokenMissing = !(env.CLOUDFLARE_API_TOKEN ?? '').trim()
+  const hasCloudflareReason = reasons.some(reason => reason.includes('Cloudflare'))
+  const tokenMissing = hasCloudflareReason && !(env.CLOUDFLARE_API_TOKEN ?? '').trim()
   const hint = tokenMissing
     ? ' `buddy deploy` keeps CLOUDFLARE_API_TOKEN off the server (a deploy-only key); an app that purges at run time needs a token there, named in `deployOnlyEnv.keep` in config/cloud.ts.'
     : ''
@@ -422,11 +460,13 @@ export function cdnPurgerFromConfig(tsCloud: unknown, env: Record<string, string
 export async function resolveCdnPurger(): Promise<CdnPurger | null> {
   if (configured !== undefined)
     return configured
+
   const cloud = await import('@stacksjs/ts-cloud') as CdnPurgeProviders
   let tsCloud: unknown
   let loadError: string | undefined
   const { path } = await import('@stacksjs/path')
   const configFile = path.projectPath('config/cloud.ts')
+
   // No config/cloud.ts is an app without one, not a failure; one that throws
   // on import is, and hides whatever CDN it describes.
   if (existsSync(configFile)) {
@@ -450,12 +490,14 @@ export async function resolveCdnPurger(): Promise<CdnPurger | null> {
  */
 export async function purgeCdn(request: CdnPurgeRequest): Promise<CdnPurgeResult> {
   const purger = await resolveCdnPurger()
+
   if (!purger) {
     const [kind, items]: [CdnPurgeKind, string[]] = request.everything
       ? ['everything', []]
       : request.urls?.length ? ['url', request.urls] : request.tags?.length ? ['tag', request.tags] : ['prefix', request.prefixes ?? []]
     return { provider: 'none', ok: false, results: [{ kind, items, ok: false, error: unavailable ?? NO_CDN }] }
   }
+
   const results = await purger.purge(request)
   if (results.length === 0) {
     return {
@@ -464,5 +506,6 @@ export async function purgeCdn(request: CdnPurgeRequest): Promise<CdnPurgeResult
       results: [{ kind: 'url', items: [], ok: false, error: 'Empty purge request: specify everything, urls, tags, or prefixes.' }],
     }
   }
+
   return { provider: purger.name, ok: results.every(result => result.ok), results }
 }
