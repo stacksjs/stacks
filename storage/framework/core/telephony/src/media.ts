@@ -1,13 +1,15 @@
 import { TelephonyError } from './errors.ts'
 import { sid } from './validation.ts'
 
+export type MediaTrack = 'inbound' | 'outbound'
+export type DtmfDigit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '*' | '#'
 export interface MediaLimits { maxMessageBytes?: number, maxAudioBytes?: number }
 export type MediaEvent = { event: 'connected', protocol: 'Call', version: '1.0.0' }
-  | { event: 'start', sequenceNumber: number, streamSid: string, accountSid: string, callSid: string, tracks: ('inbound' | 'outbound')[], customParameters: Record<string, string> }
-  | { event: 'media', sequenceNumber: number, streamSid: string, track: 'inbound' | 'outbound', chunk: number, timestamp: number, audio: Uint8Array }
+  | { event: 'start', sequenceNumber: number, streamSid: string, accountSid: string, callSid: string, tracks: MediaTrack[], customParameters: Record<string, string> }
+  | { event: 'media', sequenceNumber: number, streamSid: string, track: MediaTrack, chunk: number, timestamp: number, audio: Uint8Array }
   | { event: 'stop', sequenceNumber: number, streamSid: string, accountSid: string, callSid: string }
   | { event: 'mark', sequenceNumber: number, streamSid: string, name: string }
-  | { event: 'dtmf', sequenceNumber: number, streamSid: string, digit: string }
+  | { event: 'dtmf', sequenceNumber: number, streamSid: string, digit: DtmfDigit }
 
 function badMedia(): never { throw new TelephonyError('invalid_media', 'Invalid, out-of-order or oversized Media Stream event.') }
 function record(value: unknown): Record<string, unknown> {
@@ -73,7 +75,7 @@ export function parseMediaEvent(json: string, limits: MediaLimits = {}): MediaEv
   if (row.event === 'dtmf') {
     const dtmf = record(row.dtmf)
     if (dtmf.track !== 'inbound_track' || typeof dtmf.digit !== 'string' || !/^[0-9*#]$/.test(dtmf.digit)) badMedia()
-    return { event: 'dtmf', sequenceNumber, streamSid, digit: dtmf.digit }
+    return { event: 'dtmf', sequenceNumber, streamSid, digit: dtmf.digit as DtmfDigit }
   }
   return badMedia()
 }
@@ -92,7 +94,7 @@ export class MediaStreamSession {
   private audioBytes: number = 0
   private readonly maxTotal: number
   private readonly options: MediaSessionOptions
-  private tracks: ('inbound' | 'outbound')[] = []
+  private tracks: MediaTrack[] = []
   constructor(options: MediaSessionOptions) {
     sid(options.accountSid, 'AC')
     sid(options.callSid, 'CA')
@@ -146,13 +148,18 @@ export function markMediaMessage(streamSid: string, name: string): string {
   return JSON.stringify({ event: 'mark', streamSid: sid(streamSid, 'MZ'), mark: { name } })
 }
 
+export interface AudioQueueOptions {
+  maxBytes?: number
+  maxFrames?: number
+}
+
 /** Explicit backpressure: overflow throws without dropping accepted audio. The caller must pause or close the stream. */
 export class AudioQueue {
   private readonly frames: Uint8Array[] = []
   private bytes: number = 0
   private readonly maxBytes: number
   private readonly maxFrames: number
-  constructor(options: { maxBytes?: number, maxFrames?: number } = {}) {
+  constructor(options: AudioQueueOptions = {}) {
     this.maxBytes = limit(options.maxBytes, 64000)
     this.maxFrames = limit(options.maxFrames, 400, 10000)
   }

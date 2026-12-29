@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { TelephonyError } from './errors.ts'
-import type { CallStatus } from './types.ts'
+import type { CallDirection, CallStatus } from './types.ts'
 import { callStatuses, sid } from './validation.ts'
 
 export interface TwilioSignatureInput {
@@ -12,6 +12,10 @@ export interface TwilioSignatureInput {
   authToken: string
   /** Explicitly allow ws:// URLs for local development Media Streams (default: false). */
   allowInsecureWs?: boolean
+}
+
+export interface ParseVoiceWebhookInput extends TwilioSignatureInput {
+  accountSid: string
 }
 /** Twilio's HMAC-SHA1 form signature contract; this does not prevent replay. */
 export function verifyTwilioSignature(input: TwilioSignatureInput): boolean {
@@ -33,12 +37,12 @@ export interface VoiceWebhook {
   from: string
   to: string
   status: CallStatus
-  direction?: string
+  direction?: CallDirection
   sequenceNumber?: number
 }
 
 /** Verify before trusting fields. Bind the account here; bind CallSid to the application workspace before any action. */
-export function parseVoiceWebhook(input: TwilioSignatureInput & { accountSid: string }): VoiceWebhook {
+export function parseVoiceWebhook(input: ParseVoiceWebhookInput): VoiceWebhook {
   if (!verifyTwilioSignature(input) || input.fields.get('AccountSid') !== input.accountSid) throw new TelephonyError('invalid_signature', 'Voice callback authentication failed.')
   const one = (key: string, required: boolean = true): string | undefined => {
     const values = input.fields.getAll(key)

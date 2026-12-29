@@ -3,11 +3,20 @@ import { TelephonyError } from './errors.ts'
 import type { TelephonyErrorCode } from './errors.ts'
 import type { WriteOptions } from './types.ts'
 
-export type OperationOutcome = { state: 'succeeded', value: unknown } | { state: 'uncertain' } | { state: 'rejected', code: TelephonyErrorCode, status?: number, providerCode?: number, retryAfter?: string, retryAfterSeconds?: number }
-export type OperationRecord = { fingerprint: string } & ({ state: 'pending' } | OperationOutcome)
+export type OperationOutcome<TValue = unknown> =
+  | { state: 'succeeded', value: TValue }
+  | { state: 'uncertain' }
+  | { state: 'rejected', code: TelephonyErrorCode, status?: number, providerCode?: number, retryAfter?: string, retryAfterSeconds?: number }
+
+export type OperationRecord<TValue = unknown> = { fingerprint: string } & ({ state: 'pending' } | OperationOutcome<TValue>)
+
+export type OperationClaimResult<TValue = unknown> =
+  | { acquired: true, record: { fingerprint: string, state: 'pending' } }
+  | { acquired: false, record: OperationRecord<TValue> }
+
 /** claim must atomically reserve a key or return its existing record. Never expire pending/uncertain writes automatically. */
 export interface OperationJournal {
-  claim: (key: string, fingerprint: string) => Promise<{ acquired: boolean, record: OperationRecord }>
+  claim: (key: string, fingerprint: string) => Promise<OperationClaimResult>
   settle: (key: string, outcome: OperationOutcome) => Promise<void>
 }
 /** Bounded, process-local test/development journal. Production needs a durable atomic implementation. */
@@ -17,7 +26,7 @@ export class MemoryOperationJournal implements OperationJournal {
     if (!Number.isSafeInteger(capacity) || capacity < 1) throw new TelephonyError('configuration', 'Journal capacity must be a positive integer.')
   }
 
-  async claim(key: string, fingerprint: string): Promise<{ acquired: boolean, record: OperationRecord }> {
+  async claim(key: string, fingerprint: string): Promise<OperationClaimResult> {
     const existing = this.records.get(key)
     if (existing) return { acquired: false, record: structuredClone(existing) }
     if (this.records.size >= this.capacity) {
@@ -34,7 +43,7 @@ export class MemoryOperationJournal implements OperationJournal {
       if (!evicted)
         throw new TelephonyError('capacity', 'Operation journal capacity reached.')
     }
-    const record: OperationRecord = { fingerprint, state: 'pending' }
+    const record: { fingerprint: string, state: 'pending' } = { fingerprint, state: 'pending' }
     this.records.set(key, record)
     return { acquired: true, record: structuredClone(record) }
   }
@@ -52,15 +61,15 @@ export async function executeWrite<T>(journal: OperationJournal, scope: string, 
   if (typeof key !== 'string' || !/^[\w:.-]{1,200}$/.test(key)) throw new TelephonyError('validation', 'A stable operation key is required.')
   const fingerprint = createHash('sha256').update(description).digest('hex')
   const scopedKey = `${scope}:${key}`
-  let claim: { acquired: boolean, record: OperationRecord }
+  let claim: OperationClaimResult
   try { claim = await journal.claim(scopedKey, fingerprint) }
   catch (error) {
     if (error instanceof TelephonyError && error.code === 'capacity') throw error
     throw new TelephonyError('transport', 'Operation journal is unavailable. No provider request was sent.', { operationKey: key })
   }
-  const { acquired, record } = claim
-  if (record.fingerprint !== fingerprint) throw new TelephonyError('operation_conflict', 'Operation key was already used with different input.', { operationKey: key })
-  if (!acquired) {
+  if (claim.record.fingerprint !== fingerprint) throw new TelephonyError('operation_conflict', 'Operation key was already used with different input.', { operationKey: key })
+  if (!claim.acquired) {
+    const { record } = claim
     if (record.state === 'succeeded') return structuredClone(record.value) as T
     if (record.state === 'rejected') throw new TelephonyError(record.code, 'Provider rejected this operation.', { status: record.status, providerCode: record.providerCode, retryAfter: record.retryAfter, retryAfterSeconds: record.retryAfterSeconds, operationKey: key })
     throw new TelephonyError(record.state === 'pending' ? 'operation_pending' : 'write_uncertain', 'Reconcile the existing operation before attempting another write.', { operationKey: key })

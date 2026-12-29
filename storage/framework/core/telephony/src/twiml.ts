@@ -1,7 +1,10 @@
+import type { DtmfDigit } from './media.ts'
 import type { WebhookHttpMethod } from './types.ts'
 import { invalid, phone, secureUrl } from './validation.ts'
 
 export type GatherInputMode = 'dtmf' | 'speech'
+export type GatherSpeechTimeout = number | 'auto'
+export type DtmfFinishKey = '' | DtmfDigit
 export type RecordTrimMode = 'trim-silence' | 'do-not-trim'
 export type DialStatusCallbackEvent = 'initiated' | 'ringing' | 'answered' | 'completed'
 export type RejectReason = 'busy' | 'rejected'
@@ -20,10 +23,10 @@ export interface GatherStep {
   method?: WebhookHttpMethod
   numDigits?: number
   timeout?: number
-  finishOnKey?: string
+  finishOnKey?: DtmfFinishKey
   language?: string
   hints?: string
-  speechTimeout?: number | 'auto'
+  speechTimeout?: GatherSpeechTimeout
   say?: string
   play?: string
   steps?: ReadonlyArray<{ type: 'say', text: string } | PlayStep>
@@ -59,14 +62,14 @@ export interface DialClientStep {
   statusCallback?: string
   statusCallbackMethod?: WebhookHttpMethod
   statusCallbackEvent?: ReadonlyArray<DialStatusCallbackEvent>
-  parameters?: Record<string, string>
+  parameters?: Readonly<Record<string, string>>
 }
 
 export type VoiceStep = { type: 'say', text: string }
   | { type: 'hangup' }
   | { type: 'reject', reason?: RejectReason }
   | { type: 'dial', number: string }
-  | { type: 'stream', url: string, parameters?: Record<string, string> }
+  | { type: 'stream', url: string, parameters?: Readonly<Record<string, string>> }
   | PlayStep
   | GatherStep
   | RecordStep
