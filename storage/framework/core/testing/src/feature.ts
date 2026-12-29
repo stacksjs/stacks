@@ -234,6 +234,39 @@ export type KnownTestHeaderName =
   // eslint-disable-next-line ts/no-empty-object-type
   | (string & {})
 
+/** Common HTTP status codes for `assertStatus()` autocomplete while staying open to any numeric code. */
+export type KnownTestStatusCode =
+  | 200
+  | 201
+  | 202
+  | 204
+  | 301
+  | 302
+  | 303
+  | 304
+  | 307
+  | 308
+  | 400
+  | 401
+  | 403
+  | 404
+  | 405
+  | 409
+  | 410
+  | 413
+  | 415
+  | 419
+  | 422
+  | 429
+  | 500
+  | 502
+  | 503
+  | 504
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (number & {})
+
+export type TestHeadersInit = Partial<Record<KnownTestHeaderName, string>>
+
 export interface FeatureTestResponse {
   status: number
   /** `true` for a 2xx status, matching `Response.ok`. */
@@ -241,7 +274,7 @@ export interface FeatureTestResponse {
   headers: Headers
   text: () => Promise<string>
   json: <T = unknown>() => Promise<T>
-  assertStatus: (expected: number) => FeatureTestResponse
+  assertStatus: (expected: KnownTestStatusCode) => FeatureTestResponse
   assertOk: () => FeatureTestResponse
   assertCreated: () => FeatureTestResponse
   assertAccepted: () => FeatureTestResponse
@@ -272,7 +305,7 @@ export interface FeatureTestResponse {
 
 export interface FeatureTestClient {
   actingAs: (user: ActingUser) => FeatureTestClient
-  withHeaders: (headers: Record<string, string>) => FeatureTestClient
+  withHeaders: (headers: TestHeadersInit) => FeatureTestClient
   /**
    * The full request, for anything the verb shorthands cannot express -
    * a query string, a multipart body, or a method they do not cover.
@@ -298,7 +331,7 @@ export type QueryValue = string | number | boolean | null | undefined | Array<st
  */
 export interface RequestOptions {
   /** Extra headers. An explicit `Authorization` wins over `actingAs`. */
-  headers?: Record<string, string>
+  headers?: TestHeadersInit
   /** Appended to the path as a query string; arrays repeat the key. */
   query?: Record<string, QueryValue>
   /** JSON body. Objects are serialized; a string is sent as-is. */
@@ -800,7 +833,7 @@ function buildResponse(res: Response): FeatureTestResponse {
 
 export function featureTest(baseUrl: string = 'http://localhost'): FeatureTestClient {
   let actingUser: ActingUser | null = null
-  let extraHeaders: Record<string, string> = {}
+  let extraHeaders: TestHeadersInit = {}
 
   /**
    * Bearer token minted for `actingUser`, cached for the life of the client so
@@ -856,6 +889,8 @@ export function featureTest(baseUrl: string = 'http://localhost'): FeatureTestCl
     const headers: Record<string, string> = {}
     for (const given of [{ Accept: 'application/json' }, extraHeaders, spec.headers ?? {}]) {
       for (const [name, value] of Object.entries(given)) {
+        if (value === undefined)
+          continue
         const earlier = Object.keys(headers).find(key => key.toLowerCase() === name.toLowerCase())
         if (earlier)
           delete headers[earlier]

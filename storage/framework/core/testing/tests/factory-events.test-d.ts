@@ -1,12 +1,13 @@
 import type { KnownDisks } from '@stacksjs/storage'
 import { Storage } from '@stacksjs/storage'
-import { assertEventDispatched, defineFactoryState, factory, getDispatchedEvents } from '@stacksjs/testing'
+import { assertEventDispatched, busFake, defineFactoryState, factory, featureTest, getDispatchedEvents } from '@stacksjs/testing'
 import {
   assertDatabaseCount,
   assertDatabaseHas,
   assertDatabaseMissing,
   assertNotSoftDeleted,
   assertSoftDeleted,
+  useRefreshDatabase,
 } from '@stacksjs/testing/database'
 
 type Assert<T extends true> = T
@@ -60,6 +61,22 @@ export async function typedTestingAndStorage(): Promise<void> {
   type PublicDiskKnown = Assert<'public' extends keyof KnownDisks ? true : false>
   const disk = Storage.disk('local')
   const pub = Storage.disk('public')
+
+  // RefreshDatabaseHandle.seed / truncate narrow against DatabaseSchema
+  const dbHandle = useRefreshDatabase({ registerHooks: false })
+  await dbHandle.seed('users', { email: 'seeded@example.com' })
+  await dbHandle.truncate(['users'])
+  // @ts-expect-error `users` has no `emial` column in seed()
+  await dbHandle.seed('users', { emial: 'typo@example.com' })
+
+  // BusFakeHandle narrows job names and payloads
+  const bus = busFake()
+  bus.assertDispatched('ExampleJob')
+  bus.assertNotDispatched('ExampleJob', j => Boolean(j.name))
+
+  // FeatureTestClient headers and assertStatus autocomplete known values while staying open
+  const res = await featureTest().withHeaders({ Authorization: 'Bearer tok', 'X-Custom': '1' }).get('/health')
+  res.assertStatus(200)
 
   void [email, disk, pub]
 }

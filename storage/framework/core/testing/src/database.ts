@@ -798,16 +798,23 @@ export interface RefreshDatabaseHandle {
    * Insert one or more rows into `table` (including composite-key pivot tables
    * without an `id` column), normalizing JS booleans to `0`/`1` on SQLite.
    */
-  seed: <T extends Record<string, unknown> = Record<string, unknown>>(
-    table: string,
-    rows: T | readonly T[],
-    options?: SeedOptions,
-  ) => Promise<T[]>
+  seed: {
+    <TTable extends TableName, TRow extends TableCriteria<TTable> = TableCriteria<TTable>>(
+      table: TTable,
+      rows: TRow | readonly TRow[],
+      options?: SeedOptions,
+    ): Promise<TRow[]>
+    <TRow extends Record<string, unknown> = Record<string, unknown>>(
+      table: TableName,
+      rows: TRow | readonly TRow[],
+      options?: SeedOptions,
+    ): Promise<TRow[]>
+  }
   /**
    * Truncate the listed tables, or every user table in the active database
    * (excluding `migrations` and internal SQLite tables).
    */
-  truncate: (tables?: readonly string[]) => Promise<void>
+  truncate: (tables?: readonly TableName[]) => Promise<void>
 }
 
 const SAFE_SQL_IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -851,7 +858,7 @@ export function useRefreshDatabase(options: UseRefreshDatabaseOptions = {}): Ref
     }
   }
 
-  async function truncate(tables?: readonly string[]): Promise<void> {
+  async function truncate(tables?: readonly TableName[]): Promise<void> {
     const driver = currentDriver() || 'sqlite'
     let targetTables: string[]
     if (tables && tables.length > 0) {
@@ -911,18 +918,18 @@ export function useRefreshDatabase(options: UseRefreshDatabaseOptions = {}): Ref
     }
   }
 
-  async function seed<T extends Record<string, unknown> = Record<string, unknown>>(
-    table: string,
-    rows: T | readonly T[],
+  const seed = (async (
+    table: TableName,
+    rows: Record<string, unknown> | readonly Record<string, unknown>[],
     seedOptions: SeedOptions = {},
-  ): Promise<T[]> {
+  ): Promise<Record<string, unknown>[]> => {
     const safeTable = assertSafeIdentifier(table, 'table')
-    const list = (Array.isArray(rows) ? rows : [rows]) as T[]
+    const list = (Array.isArray(rows) ? rows : [rows]) as Record<string, unknown>[]
     if (list.length === 0)
       return []
 
     const driver = currentDriver() || 'sqlite'
-    const inserted: T[] = []
+    const inserted: Record<string, unknown>[] = []
 
     for (const row of list) {
       const entries = Object.entries(row).filter(([, value]) => value !== undefined)
@@ -979,7 +986,7 @@ export function useRefreshDatabase(options: UseRefreshDatabaseOptions = {}): Ref
         if (hasSingleIdPk) {
           const [rowidRow] = await sqliteRows<{ id: number }>('SELECT last_insert_rowid() AS id')
           if (rowidRow && typeof rowidRow.id === 'number' && rowidRow.id > 0) {
-            inserted.push({ ...row, id: rowidRow.id } as T)
+            inserted.push({ ...row, id: rowidRow.id })
             continue
           }
         }
@@ -988,7 +995,7 @@ export function useRefreshDatabase(options: UseRefreshDatabaseOptions = {}): Ref
     }
 
     return inserted
-  }
+  }) as RefreshDatabaseHandle['seed']
 
   if (registerHooks) {
     try {

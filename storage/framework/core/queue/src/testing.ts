@@ -9,7 +9,7 @@ import type { QueueConnectionName } from './index'
 import type { JobName, JobPayload } from './job'
 
 // eslint-disable-next-line ts/no-empty-object-type
-type OpenJobName = JobName | (string & {})
+export type OpenJobName = JobName | (string & {})
 
 // eslint-disable-next-line ts/no-empty-object-type
 type OpenQueueConnectionName = QueueConnectionName | (string & {})
@@ -19,7 +19,7 @@ type OpenQueueConnectionName = QueueConnectionName | (string & {})
  * payload, and for every job until `generate:types` has run: lets ordinary
  * assertions read `job.data.userId` without leaking `any`.
  */
-type RecordedPayload<N extends JobName> = unknown extends JobPayload<N> ? Record<string, unknown> : JobPayload<N>
+export type RecordedPayload<N extends JobName> = unknown extends JobPayload<N> ? Record<string, unknown> : JobPayload<N>
 
 /**
  * Dispatched job record for assertions
@@ -137,13 +137,20 @@ export class FakeQueue {
   }
 
   /**
-   * Check if a job was not dispatched
+   * Check if a job was not dispatched (or no dispatched job matched `callback`).
    */
-  assertNotDispatched(name: OpenJobName): void {
+  assertNotDispatched<N extends JobName>(name: N, callback?: (job: DispatchedJob<RecordedPayload<N>>) => boolean): void
+  assertNotDispatched(name: OpenJobName, callback?: (job: DispatchedJob) => boolean): void
+  assertNotDispatched(name: string, callback?: (job: DispatchedJob) => boolean): void {
     const jobs = this.dispatched(name)
+    const matching = callback ? jobs.filter(callback) : jobs
 
-    if (jobs.length > 0) {
-      throw new Error(`Expected job "${name}" to not be dispatched, but it was dispatched ${jobs.length} time(s).`)
+    if (matching.length > 0) {
+      throw new Error(
+        callback
+          ? `Expected job "${name}" matching predicate not to be dispatched, but ${matching.length} matched.`
+          : `Expected job "${name}" to not be dispatched, but it was dispatched ${jobs.length} time(s).`,
+      )
     }
   }
 
@@ -214,14 +221,16 @@ export class FakeQueue {
   /**
    * Simulate processing a job
    */
-  async processJob<T = unknown>(name: string, handler: (data: T) => Promise<unknown>): Promise<void> {
+  async processJob<N extends JobName>(name: N, handler: (data: RecordedPayload<N>) => Promise<unknown>): Promise<void>
+  async processJob<T = unknown>(name: OpenJobName, handler: (data: T) => Promise<unknown>): Promise<void>
+  async processJob(name: string, handler: (data: never) => Promise<unknown>): Promise<void> {
     const job = this.dispatchedJobs.find(j => j.name === name)
     if (!job) {
       throw new Error(`No dispatched job found with name "${name}"`)
     }
 
     try {
-      await handler(job.data as T)
+      await handler(job.data as never)
       this.processedJobs.push(job)
     }
     catch (error) {
@@ -233,6 +242,8 @@ export class FakeQueue {
   /**
    * Get processed jobs
    */
+  processed<N extends JobName>(name: N): DispatchedJob<RecordedPayload<N>>[]
+  processed(name?: OpenJobName): DispatchedJob[]
   processed(name?: string): DispatchedJob[] {
     if (name) {
       return this.processedJobs.filter(j => j.name === name)
@@ -243,6 +254,8 @@ export class FakeQueue {
   /**
    * Get failed jobs
    */
+  failed<N extends JobName>(name: N): Array<{ job: DispatchedJob<RecordedPayload<N>>, error: Error }>
+  failed(name?: OpenJobName): Array<{ job: DispatchedJob, error: Error }>
   failed(name?: string): Array<{ job: DispatchedJob, error: Error }> {
     if (name) {
       return this.failedJobs.filter(f => f.job.name === name)

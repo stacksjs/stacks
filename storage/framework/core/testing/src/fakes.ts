@@ -16,6 +16,9 @@ import type {
   DispatchedChain,
   DispatchedJob,
   FakeQueue,
+  JobName,
+  OpenJobName,
+  RecordedPayload,
 } from '@stacksjs/queue'
 import type { DiskName, FakeStorageDisk } from '@stacksjs/storage'
 import { afterEach } from 'bun:test'
@@ -206,19 +209,31 @@ export function restoreNotifications(): void {
 // =============================================================================
 
 export interface BusFakeHandle {
-  assertDispatched: (name: string, callback?: (job: DispatchedJob) => boolean) => void
-  assertNotDispatched: (name: string, callback?: (job: DispatchedJob) => boolean) => void
-  assertDispatchedTimes: (name: string, times: number) => void
+  assertDispatched: {
+    <N extends JobName>(name: N, callback?: (job: DispatchedJob<RecordedPayload<N>>) => boolean): void
+    (name: OpenJobName, callback?: (job: DispatchedJob) => boolean): void
+  }
+  assertNotDispatched: {
+    <N extends JobName>(name: N, callback?: (job: DispatchedJob<RecordedPayload<N>>) => boolean): void
+    (name: OpenJobName, callback?: (job: DispatchedJob) => boolean): void
+  }
+  assertDispatchedTimes: (name: OpenJobName, times: number) => void
   assertNothingDispatched: () => void
-  assertChained: (expectedChain: Array<string | { name?: string }>, callback?: (chain: DispatchedChain) => boolean) => void
+  assertChained: (expectedChain: ReadonlyArray<OpenJobName | { name?: string }>, callback?: (chain: DispatchedChain) => boolean) => void
   assertNothingChained: () => void
   assertBatched: (callback?: (batch: DispatchedBatchRecord) => boolean) => void
   assertBatchCount: (count: number) => void
   assertNothingBatched: () => void
-  assertPushed: (name: string, callback?: (job: DispatchedJob) => boolean) => void
-  assertPushedOn: (queue: string, name: string) => void
-  assertPushedWithDelay: (name: string, delay: number) => void
-  dispatched: (name?: string) => DispatchedJob[]
+  assertPushed: {
+    <N extends JobName>(name: N, callback?: (job: DispatchedJob<RecordedPayload<N>>) => boolean): void
+    (name: OpenJobName, callback?: (job: DispatchedJob) => boolean): void
+  }
+  assertPushedOn: (queue: string, name: OpenJobName) => void
+  assertPushedWithDelay: (name: OpenJobName, delay: number) => void
+  dispatched: {
+    <N extends JobName>(name: N): DispatchedJob<RecordedPayload<N>>[]
+    (name?: OpenJobName): DispatchedJob[]
+  }
   chained: () => DispatchedChain[]
   batched: () => DispatchedBatchRecord[]
   restore: () => void
@@ -239,20 +254,10 @@ function requireFakeQueue(): FakeQueue {
 
 function createBusFakeHandle(): BusFakeHandle {
   return {
-    assertDispatched: (name, callback) => requireFakeQueue().assertDispatched(name, callback),
-    assertNotDispatched: (name, callback) => {
-      const queue = requireFakeQueue()
-      if (!callback) {
-        queue.assertNotDispatched(name)
-        return
-      }
-      const matching = queue.dispatched(name).filter(callback)
-      if (matching.length > 0) {
-        throw new Error(
-          `Expected job "${name}" matching predicate not to be dispatched, but ${matching.length} matched.`,
-        )
-      }
-    },
+    assertDispatched: ((name: OpenJobName, callback?: (job: DispatchedJob) => boolean) =>
+      requireFakeQueue().assertDispatched(name, callback)) as BusFakeHandle['assertDispatched'],
+    assertNotDispatched: ((name: OpenJobName, callback?: (job: DispatchedJob) => boolean) =>
+      requireFakeQueue().assertNotDispatched(name, callback)) as BusFakeHandle['assertNotDispatched'],
     assertDispatchedTimes: (name, times) => requireFakeQueue().assertDispatchedTimes(name, times),
     assertNothingDispatched: () => requireFakeQueue().assertNothingDispatched(),
     assertChained: (expectedChain, callback) => requireFakeQueue().assertChained(expectedChain, callback),
@@ -260,10 +265,11 @@ function createBusFakeHandle(): BusFakeHandle {
     assertBatched: callback => requireFakeQueue().assertBatched(callback),
     assertBatchCount: count => requireFakeQueue().assertBatchCount(count),
     assertNothingBatched: () => requireFakeQueue().assertNothingBatched(),
-    assertPushed: (name, callback) => requireFakeQueue().assertPushed(name, callback),
+    assertPushed: ((name: OpenJobName, callback?: (job: DispatchedJob) => boolean) =>
+      requireFakeQueue().assertPushed(name, callback)) as BusFakeHandle['assertPushed'],
     assertPushedOn: (queueName, name) => requireFakeQueue().assertPushedOn(queueName, name),
     assertPushedWithDelay: (name, delay) => requireFakeQueue().assertPushedWithDelay(name, delay),
-    dispatched: name => requireFakeQueue().dispatched(name),
+    dispatched: ((name?: OpenJobName) => requireFakeQueue().dispatched(name)) as BusFakeHandle['dispatched'],
     chained: () => requireFakeQueue().chained(),
     batched: () => requireFakeQueue().batched(),
     restore: () => restoreBus(),

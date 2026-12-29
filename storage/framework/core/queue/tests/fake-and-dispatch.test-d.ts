@@ -26,5 +26,9 @@ export function checkFakeQueueNarrowing(fake: FakeQueue): void {
   fake.assertDispatched('ExampleJob')
   fake.assertDispatched('AdHocTestJob', j => Boolean(j.name))
   fake.assertDispatched('AdHocTestJob', j => j.data.userId === 1)
+  fake.assertNotDispatched('ExampleJob', j => Boolean(j.name))
   fake.assertChained(['ExampleJob', 'AdHocTestJob'] as const)
+  const processed = fake.processed('ExampleJob')
+  const failed = fake.failed('ExampleJob')
+  void [processed, failed]
 }

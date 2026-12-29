@@ -299,6 +299,8 @@ export {
   type DispatchedChain,
   type DispatchedChainStep,
   type DispatchedJob,
+  type OpenJobName,
+  type RecordedPayload,
 } from './testing'
 
 // =============================================================================
