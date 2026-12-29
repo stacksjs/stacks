@@ -43,7 +43,7 @@ export interface SchedulerLockHandle {
   release: () => Promise<void>
 }
 
-interface LockFileBody {
+export interface LockFileBody {
   token: string
   acquiredAt: number
   monotonicStart: number
@@ -131,12 +131,12 @@ export function lockFileName(taskName: string): string {
  *                  `null` falls back to file-lock-only
  * @param lockDir - file-lock directory; default is the project's `storage/framework/locks`
  */
-interface LockSession {
+export interface LockSession {
   unsafe: (sql: string) => Promise<unknown>
   release?: () => void | Promise<void>
 }
 
-interface LockableDb extends LockSession {
+export interface LockableDb extends LockSession {
   reserve?: () => LockSession | Promise<LockSession>
 }
 

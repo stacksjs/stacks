@@ -26,7 +26,9 @@ export const SCHEDULER_CLAIMS_TABLE = 'scheduler_claims'
 /** How long a claim row is kept before the winner of a later slot prunes it. */
 export const SCHEDULER_CLAIM_RETENTION_MS: number = 24 * 60 * 60 * 1000
 
-type AdminDb = { unsafe: (sql: string) => Promise<unknown> }
+export interface SchedulerClaimDb {
+  unsafe: (sql: string) => Promise<unknown>
+}
 
 /** The table's DDL, the same on PostgreSQL and MySQL. */
 export function schedulerClaimsTableSql(): string {
@@ -38,7 +40,7 @@ export function schedulerClaimsTableSql(): string {
     + ')'
 }
 
-const tablesReady = new WeakMap<AdminDb, Promise<void>>()
+const tablesReady = new WeakMap<SchedulerClaimDb, Promise<void>>()
 
 /**
  * Create the claims table once per connection. Two servers booting together
@@ -46,7 +48,7 @@ const tablesReady = new WeakMap<AdminDb, Promise<void>>()
  * on its catalog's unique index, so a failure is retried once. A failure that
  * survives the retry is not remembered: the next tick tries again.
  */
-function ensureClaimsTable(adminDb: AdminDb): Promise<void> {
+function ensureClaimsTable(adminDb: SchedulerClaimDb): Promise<void> {
   let ready = tablesReady.get(adminDb)
   if (!ready) {
     ready = (async () => {
@@ -73,7 +75,7 @@ export async function claimSchedulerSlot(
   taskName: string,
   slot: number,
   dialect: Dialect | null,
-  adminDb: AdminDb | null,
+  adminDb: SchedulerClaimDb | null,
 ): Promise<boolean> {
   if (!adminDb || (dialect !== 'postgres' && dialect !== 'mysql'))
     return true

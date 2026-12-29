@@ -1,4 +1,4 @@
-import type { CatchCallbackFn } from '@stacksjs/cron'
+import type { CatchCallbackFn, CronExpression } from '@stacksjs/cron'
 
 // IANA Timezone
 export type Timezone =
@@ -117,20 +117,34 @@ export interface ScheduledJob {
   evenInMaintenanceMode?: boolean
 }
 
+export type ScheduledJobRunStatus = 'running' | 'success' | 'failed'
+
+export interface ScheduledJobLastRun {
+  startedAt: string
+  finishedAt?: string
+  durationMs?: number
+  status: ScheduledJobRunStatus
+  error?: string
+  lastSuccessAt?: string
+}
+
+export interface StatusHqPingOptions {
+  baseUrl?: string
+  reportStart?: boolean
+}
+
+export interface RunMissedOptions {
+  since: Date | number
+  max?: number
+}
+
 export interface ScheduledJobSnapshot {
   name: string
   pattern?: string
   timezone?: Timezone
   nextRun: Date | null
   enabled: boolean
-  lastRun?: {
-    startedAt: string
-    finishedAt?: string
-    durationMs?: number
-    status: 'running' | 'success' | 'failed'
-    error?: string
-    lastSuccessAt?: string
-  }
+  lastRun?: ScheduledJobLastRun
   environments?: ScheduleEnvironment[]
   evenInMaintenanceMode?: boolean
 }
@@ -187,7 +201,7 @@ export interface BaseSchedule<TContext = unknown> {
    * (`/ping/{token}/start`, `/ping/{token}`, `/ping/{token}/fail`).
    * A blank token is a no-op so env-driven tokens stay safe in local dev.
    */
-  pingStatusHq: (token: string | undefined, options?: { baseUrl?: string, reportStart?: boolean }) => this
+  pingStatusHq: (token: string | undefined, options?: StatusHqPingOptions) => this
   /** Capture task output and email it to `addresses` upon completion. */
   emailOutputTo: (addresses: string | readonly string[]) => this
   /** Capture task output and email it to `addresses` only when the task fails. */
@@ -210,7 +224,7 @@ export interface TimedSchedule<TContext = unknown> extends BaseSchedule<TContext
    * Fire the task once for each slot missed since `since`, keeping the most
    * recent `max` (default 100). Resolves to the number of runs that succeeded.
    */
-  runMissed: (opts: { since: Date | number, max?: number }) => Promise<number>
+  runMissed: (opts: RunMissedOptions) => Promise<number>
 }
 
 // Interface for schedule before timing is set
@@ -240,7 +254,7 @@ export interface UntimedSchedule<TContext = unknown> extends BaseSchedule<TConte
   /** Every day at "HH:MM". */
   dailyAt: (time: ScheduleTime) => TimedSchedule<TContext>
   /** Any cron expression, five fields or six with leading seconds; validated here. */
-  cron: (expression: string) => TimedSchedule<TContext>
+  cron: (expression: CronExpression) => TimedSchedule<TContext>
   /** Monday to Friday, at midnight unless `.at()` says otherwise. */
   weekdays: () => TimedSchedule<TContext>
 }

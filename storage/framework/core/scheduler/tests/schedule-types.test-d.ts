@@ -1,5 +1,16 @@
+import type { CronExpression } from '@stacksjs/cron'
 import type { EmailMessage } from '@stacksjs/types'
-import type { ScheduledJob, ScheduledJobSnapshot, ScheduleEnvironment, ScheduleTime } from '../src/index'
+import type {
+  RunMissedOptions,
+  ScheduledJob,
+  ScheduledJobLastRun,
+  ScheduledJobRunStatus,
+  ScheduledJobSnapshot,
+  ScheduledTaskObservabilityStatus,
+  ScheduleEnvironment,
+  ScheduleTime,
+  StatusHqPingOptions,
+} from '../src/index'
 import { Schedule, schedule } from '../src/index'
 
 type Expect<T extends true> = T
@@ -35,10 +46,20 @@ export const callbackScheduleInfersContext = (): void => {
   // @ts-expect-error - 7 is not a valid DayOfWeek (0-6)
   schedule.job('SendEmail').onDays([7])
 
-  // ScheduledJob and listJobs() preserve ScheduleEnvironment[]
+  // ScheduledJob and listJobs() preserve ScheduleEnvironment[] and ScheduledJobLastRun
   type _JobEnvs = Expect<Equal<ScheduledJob['environments'], ScheduleEnvironment[] | undefined>>
   type _SnapshotEnvs = Expect<Equal<ScheduledJobSnapshot['environments'], ScheduleEnvironment[] | undefined>>
+  type _SnapshotLastRun = Expect<Equal<ScheduledJobSnapshot['lastRun'], ScheduledJobLastRun | undefined>>
+  type _RunStatus = Expect<Equal<ScheduledJobRunStatus, 'running' | 'success' | 'failed'>>
+  type _ObsStatus = Expect<Equal<ScheduledTaskObservabilityStatus, 'ok' | 'failed'>>
   type _ListJobsRet = Expect<Equal<ReturnType<typeof Schedule.listJobs>, ScheduledJobSnapshot[]>>
+
+  // cron() accepts CronExpression (nicknames and 5/6-field expressions)
+  const expr: CronExpression = '@hourly'
+  const pingOpts: StatusHqPingOptions = { reportStart: true }
+  const missedOpts: RunMissedOptions = { since: new Date(), max: 10 }
+  const _timed = schedule.job('SendEmail').cron(expr).pingStatusHq('tok', pingOpts)
+  void [_timed.runMissed(missedOpts)]
 
   // Readonly arrays accepted by emailOutputTo, emailOutputOnFailure, and notification
   const recipients = ['ops@example.com', 'oncall@example.com'] as const
@@ -50,6 +71,6 @@ export const callbackScheduleInfersContext = (): void => {
     .emailOutputTo(recipients)
     .emailOutputOnFailure(recipients)
 
-  type _All = [_JobEnvs, _SnapshotEnvs, _ListJobsRet]
+  type _All = [_JobEnvs, _SnapshotEnvs, _SnapshotLastRun, _RunStatus, _ObsStatus, _ListJobsRet]
   void (undefined as unknown as _All)
 }

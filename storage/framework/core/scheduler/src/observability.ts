@@ -61,6 +61,8 @@ interface DebugbarModule {
   }
 }
 
+export type ScheduledTaskObservabilityStatus = 'ok' | 'failed'
+
 export interface ScheduledTaskScopeMeta {
   taskName: string
   expression?: string
@@ -70,7 +72,7 @@ export interface ScheduledTaskObservabilityInput {
   name: string
   expression?: string
   command?: string
-  status: 'ok' | 'failed'
+  status: ScheduledTaskObservabilityStatus
   durationMs: number
   output?: string
   error?: string | Error

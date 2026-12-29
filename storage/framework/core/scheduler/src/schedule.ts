@@ -1,8 +1,9 @@
-import type { CatchCallbackFn } from '@stacksjs/cron'
+import type { CatchCallbackFn, CronExpression } from '@stacksjs/cron'
 import type { Job } from '@stacksjs/queue'
 import type { SchedulableActions, SchedulableJobs } from './index'
 import type {
   DayOfWeek,
+  RunMissedOptions,
   ScheduledJob,
   ScheduledJobSnapshot,
   ScheduleEnvironment,
@@ -12,6 +13,7 @@ import type {
   ScheduleMailPayload,
   SchedulePredicate,
   ScheduleTime,
+  StatusHqPingOptions,
   TimedSchedule,
   Timezone,
   UntimedSchedule,
@@ -527,7 +529,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
    * have run at second 0 of every minute. An expression that cannot be parsed,
    * or that never matches, throws here rather than never firing.
    */
-  cron(expression: string): TimedSchedule<TContext> {
+  cron(expression: CronExpression): TimedSchedule<TContext> {
     const fields = String(expression).trim().split(/\s+/).filter(Boolean)
     if (fields.length === 6) {
       const [seconds, ...rest] = fields as [string, ...string[]]
@@ -887,7 +889,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
    * monitor (`/ping/{token}/start`, `/ping/{token}`, `/ping/{token}/fail`).
    * An empty token is a no-op so env-driven tokens stay safe in local dev.
    */
-  pingStatusHq(token: string | undefined, options: { baseUrl?: string, reportStart?: boolean } = {}): this {
+  pingStatusHq(token: string | undefined, options: StatusHqPingOptions = {}): this {
     const trimmed = token?.trim()
     if (!trimmed)
       return this
@@ -1081,7 +1083,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
    *   .runMissed({ since: lastSavedRunAt, max: 60 })
    * ```
    */
-  async runMissed(opts: { since: Date | number, max?: number }): Promise<number> {
+  async runMissed(opts: RunMissedOptions): Promise<number> {
     if (!this.cronPattern || this.intervalMs !== null) {
       log.warn('[scheduler] runMissed() requires a cron-based schedule; interval-based tasks (everySecond) have no concept of missed slots')
       return 0
