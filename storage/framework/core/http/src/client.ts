@@ -65,8 +65,8 @@ export type HttpStatusCode =
   // eslint-disable-next-line ts/no-empty-object-type
   | (number & {})
 
-/** Common HTTP request header names with literal autocomplete. */
-export type KnownHttpRequestHeader =
+/** Standard HTTP request header names (literal subset). */
+type KnownHttpRequestHeaderLiteral =
   | 'Accept'
   | 'Accept-Encoding'
   | 'Accept-Language'
@@ -86,11 +86,19 @@ export type KnownHttpRequestHeader =
   | 'X-Forwarded-For'
   | 'X-Request-Id'
   | 'X-Requested-With'
+
+/** Common HTTP request header names with literal autocomplete. */
+export type KnownHttpRequestHeader =
+  | KnownHttpRequestHeaderLiteral
   // eslint-disable-next-line ts/no-empty-object-type
   | (string & {})
 
-/** Common HTTP response header names with literal autocomplete. */
-export type KnownHttpResponseHeader =
+/** Outbound request headers map with known-header autocomplete while permitting any custom header. */
+export type HttpRequestHeadersInit =
+  Partial<Record<KnownHttpRequestHeaderLiteral, string>> & Record<string, string | undefined>
+
+/** Standard HTTP response header names (literal subset). */
+type KnownHttpResponseHeaderLiteral =
   | 'Cache-Control'
   | 'Content-Disposition'
   | 'Content-Encoding'
@@ -110,8 +118,16 @@ export type KnownHttpResponseHeader =
   | 'X-RateLimit-Remaining'
   | 'X-RateLimit-Reset'
   | 'X-Request-Id'
+
+/** Common HTTP response header names with literal autocomplete. */
+export type KnownHttpResponseHeader =
+  | KnownHttpResponseHeaderLiteral
   // eslint-disable-next-line ts/no-empty-object-type
   | (string & {})
+
+/** Response headers map with known-header autocomplete while permitting any custom header. */
+export type HttpResponseHeadersInit =
+  Partial<Record<KnownHttpResponseHeaderLiteral, string>> & Record<string, string | undefined>
 
 export interface HttpInterceptor {
   isActive: () => boolean
@@ -122,7 +138,7 @@ export interface HttpAttachment {
   name: string
   contents: string | Blob | Uint8Array | File
   filename?: string
-  headers?: Record<string, string>
+  headers?: HttpRequestHeadersInit
 }
 
 export interface MutableRequestContext {
@@ -510,7 +526,7 @@ function injectActiveTraceHeaders(headers: Record<string, string>): void {
   }
 }
 
-function normalizeHeaders(headers: Headers | Record<string, string>): Record<string, string> {
+function normalizeHeaders(headers: Headers | HttpRequestHeadersInit | HttpResponseHeadersInit): Record<string, string> {
   const out: Record<string, string> = {}
   if (headers instanceof Headers) {
     headers.forEach((value, key) => {
@@ -518,8 +534,23 @@ function normalizeHeaders(headers: Headers | Record<string, string>): Record<str
     })
   }
   else {
-    for (const [key, value] of Object.entries(headers))
-      out[key.toLowerCase()] = value
+    for (const [key, value] of Object.entries(headers)) {
+      if (value !== undefined)
+        out[key.toLowerCase()] = value
+    }
+  }
+  return out
+}
+
+function toHeaders(headers?: Headers | HttpResponseHeadersInit): Headers {
+  if (headers instanceof Headers)
+    return new Headers(headers)
+  const out = new Headers()
+  if (headers) {
+    for (const [key, value] of Object.entries(headers)) {
+      if (value !== undefined)
+        out.set(key, value)
+    }
   }
   return out
 }
@@ -540,7 +571,7 @@ export class HttpRequest {
   constructor(options: {
     url: string
     method: HttpMethod
-    headers: Headers | Record<string, string>
+    headers: Headers | HttpRequestHeadersInit
     body?: string | Uint8Array | FormData
     data?: Record<string, unknown>
     attachments?: HttpAttachment[]
@@ -683,15 +714,13 @@ export class HttpResponse {
 
   constructor(options: {
     status: HttpStatusCode
-    headers?: Headers | Record<string, string>
+    headers?: Headers | HttpResponseHeadersInit
     body?: Uint8Array | string | null
     url?: string
     sinkPath?: string
   }) {
     this._status = options.status
-    this._headers = options.headers instanceof Headers
-      ? new Headers(options.headers)
-      : new Headers(options.headers ?? {})
+    this._headers = toHeaders(options.headers)
     this._url = options.url ?? ''
     this._sinkPath = options.sinkPath
 
@@ -729,8 +758,8 @@ export class HttpResponse {
     })
   }
 
-  static create(body?: unknown, status: HttpStatusCode = 200, headers: Record<string, string> = {}): HttpResponse {
-    const normalizedHeaders = new Headers(headers)
+  static create(body?: unknown, status: HttpStatusCode = 200, headers: HttpResponseHeadersInit = {}): HttpResponse {
+    const normalizedHeaders = toHeaders(headers)
     let rawBody: Uint8Array | string | null = null
 
     if (body === undefined || body === null) {
@@ -965,17 +994,17 @@ export class ResponseSequence {
   private readonly items: SequenceItem[] = []
   private emptyHandler?: () => HttpResponse | Promise<HttpResponse>
 
-  push(body?: unknown, status: HttpStatusCode = 200, headers: Record<string, string> = {}): this {
+  push(body?: unknown, status: HttpStatusCode = 200, headers: HttpResponseHeadersInit = {}): this {
     this.items.push({ kind: 'response', response: HttpResponse.create(body, status, headers) })
     return this
   }
 
-  pushString(body: string, status: HttpStatusCode = 200, headers: Record<string, string> = {}): this {
+  pushString(body: string, status: HttpStatusCode = 200, headers: HttpResponseHeadersInit = {}): this {
     this.items.push({ kind: 'response', response: HttpResponse.create(body, status, headers) })
     return this
   }
 
-  pushStatus(status: HttpStatusCode, headers: Record<string, string> = {}): this {
+  pushStatus(status: HttpStatusCode, headers: HttpResponseHeadersInit = {}): this {
     this.items.push({ kind: 'response', response: HttpResponse.create(null, status, headers) })
     return this
   }
@@ -1125,7 +1154,7 @@ registerGlobalInterceptor()
 export interface SendOptions {
   query?: Record<string, unknown>
   body?: unknown
-  headers?: Record<string, string>
+  headers?: HttpRequestHeadersInit
 }
 
 // Keep the attempt timeout active through body consumption while separating
@@ -1243,13 +1272,15 @@ export class PendingRequest {
     return this
   }
 
-  withHeaders(headers: Record<string, string>): this {
-    for (const [key, value] of Object.entries(headers))
-      this._headers[key.toLowerCase()] = value
+  withHeaders(headers: HttpRequestHeadersInit): this {
+    for (const [key, value] of Object.entries(headers)) {
+      if (value !== undefined)
+        this._headers[key.toLowerCase()] = value
+    }
     return this
   }
 
-  replaceHeaders(headers: Record<string, string>): this {
+  replaceHeaders(headers: HttpRequestHeadersInit): this {
     this._headers = {}
     return this.withHeaders(headers)
   }
@@ -1303,7 +1334,7 @@ export class PendingRequest {
     name: string,
     contents: string | Blob | Uint8Array | File,
     filename?: string,
-    headers?: Record<string, string>,
+    headers?: HttpRequestHeadersInit,
   ): this {
     this._bodyFormat = 'multipart'
     delete this._headers['content-type']
@@ -1893,7 +1924,7 @@ export class Pool {
   }
 
   baseUrl(url: string): PendingRequest { return this.unnamed().baseUrl(url) }
-  withHeaders(headers: Record<string, string>): PendingRequest { return this.unnamed().withHeaders(headers) }
+  withHeaders(headers: HttpRequestHeadersInit): PendingRequest { return this.unnamed().withHeaders(headers) }
   withToken(token: string, type?: HttpTokenType): PendingRequest { return this.unnamed().withToken(token, type) }
   withBasicAuth(user: string, pass: string): PendingRequest { return this.unnamed().withBasicAuth(user, pass) }
   maxRetryAfter(ms: number): PendingRequest { return this.unnamed().maxRetryAfter(ms) }
@@ -1944,8 +1975,8 @@ export class Http {
   static maxRetryAfter(ms: number): PendingRequest { return new PendingRequest().maxRetryAfter(ms) }
   static timeout(seconds: number): PendingRequest { return new PendingRequest().timeout(seconds) }
   static connectTimeout(seconds: number): PendingRequest { return new PendingRequest().connectTimeout(seconds) }
-  static withHeaders(headers: Record<string, string>): PendingRequest { return new PendingRequest().withHeaders(headers) }
-  static replaceHeaders(headers: Record<string, string>): PendingRequest { return new PendingRequest().replaceHeaders(headers) }
+  static withHeaders(headers: HttpRequestHeadersInit): PendingRequest { return new PendingRequest().withHeaders(headers) }
+  static replaceHeaders(headers: HttpRequestHeadersInit): PendingRequest { return new PendingRequest().replaceHeaders(headers) }
   static withToken(token: string, type: HttpTokenType = 'Bearer'): PendingRequest { return new PendingRequest().withToken(token, type) }
   static withBasicAuth(username: string, password: string): PendingRequest { return new PendingRequest().withBasicAuth(username, password) }
   static withQueryParameters(params: Record<string, unknown>): PendingRequest { return new PendingRequest().withQueryParameters(params) }
@@ -1954,7 +1985,7 @@ export class Http {
   static asJson(): PendingRequest { return new PendingRequest().asJson() }
   static asForm(): PendingRequest { return new PendingRequest().asForm() }
   static asMultipart(): PendingRequest { return new PendingRequest().asMultipart() }
-  static attach(name: string, contents: string | Blob | Uint8Array | File, filename?: string, headers?: Record<string, string>): PendingRequest {
+  static attach(name: string, contents: string | Blob | Uint8Array | File, filename?: string, headers?: HttpRequestHeadersInit): PendingRequest {
     return new PendingRequest().attach(name, contents, filename, headers)
   }
 
@@ -1995,7 +2026,7 @@ export class Http {
   }
 
   // --- Response factory ---
-  static response(body?: unknown, status: HttpStatusCode = 200, headers: Record<string, string> = {}): HttpResponse {
+  static response(body?: unknown, status: HttpStatusCode = 200, headers: HttpResponseHeadersInit = {}): HttpResponse {
     return HttpResponse.create(body, status, headers)
   }
 

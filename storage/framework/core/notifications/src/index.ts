@@ -17,7 +17,8 @@ import {
   notificationEmailMessage,
   notificationSmsBody,
 } from './email-body'
-import { filterChannelsByPreferences } from './preferences'
+import { filterChannelsByPreferences, type NotificationCategory } from './preferences'
+import type { NotificationLocale } from './frame-strings'
 import {
   assertCount,
   assertNothingSent,
@@ -87,7 +88,7 @@ export interface NotifyOptions {
    * with the lookup error, and the send can be retried later. An
    * uncategorized send goes out anyway.
    */
-  category?: string
+  category?: NotificationCategory
   /**
    * Queue name to dispatch on when using `notifyQueue` / `notifyLater` or
    * `payload.shouldQueue`. Defaults to `'notifications'`.
@@ -120,8 +121,8 @@ export type NotifyQueueOptions = NotifyOptions
  * or `recipient.locale`.
  */
 export interface HasLocalePreference {
-  locale?: string
-  preferredLocale?: () => string | undefined | Promise<string | undefined>
+  locale?: NotificationLocale
+  preferredLocale?: () => NotificationLocale | undefined | Promise<NotificationLocale | undefined>
 }
 
 /** Minimal transport contract used by `notify()` — anything that exposes a
@@ -236,9 +237,9 @@ export interface NotificationRecipient extends HasLocalePreference {
   broadcastChannel?: string
 }
 
-export type NotifyResult =
-  | { channel: NotificationChannel, success: true, error?: undefined }
-  | { channel: NotificationChannel, success: false, error?: Error }
+export type NotifyResult<C extends NotificationChannel = NotificationChannel> =
+  | { channel: C, success: true, error?: undefined }
+  | { channel: C, success: false, error?: Error }
 
 export function ensureSuccessfulEmailResult(result: EmailResult): void {
   if (!result.success)
@@ -410,10 +411,10 @@ export function useNotification(typeParam?: string, driverParam?: string): Email
  * await notify({ userId: 7, email: 'a@x' }, { body: 'Sale!' }, ['email'], { category: 'marketing' })
  * ```
  */
-export interface QueuedNotificationDispatch {
+export interface QueuedNotificationDispatch<C extends NotificationChannel = NotificationChannel> {
   recipient: NotificationRecipient
   payload: NotificationPayload
-  channels: NotificationChannel[]
+  channels: C[]
   queue: string
   connection?: QueueConnectionName
   delay?: number
@@ -511,13 +512,13 @@ async function dispatchToQueue(dispatch: QueuedNotificationDispatch): Promise<vo
  * `payload.viaQueues` (e.g. `{ email: 'emails', sms: 'sms' }`), grouping
  * channels that share the same target queue into one job dispatch.
  */
-export async function notifyQueue(
+export async function notifyQueue<const C extends NotificationChannel = 'email'>(
   recipient: NotificationRecipient,
   payload: NotificationPayload,
-  channels: readonly NotificationChannel[] = ['email'],
+  channels: readonly C[] = ['email'] as unknown as readonly C[],
   options: NotifyQueueOptions = {},
-): Promise<NotifyResult[]> {
-  const effectiveChannels = [...new Set(channels)]
+): Promise<NotifyResult<C>[]> {
+  const effectiveChannels: C[] = [...new Set(channels)]
   const localizedPayload = await resolveRecipientLocale(recipient, payload)
   const viaQueues = resolveViaQueues(localizedPayload, options)
   const defaultQueue = options.queue || localizedPayload.queue || 'notifications'
@@ -525,7 +526,7 @@ export async function notifyQueue(
   const delay = options.delay ?? localizedPayload.delay
 
   const queuesByChannel: Partial<Record<NotificationChannel, string>> = {}
-  const grouped = new Map<string, NotificationChannel[]>()
+  const grouped = new Map<string, C[]>()
 
   for (const ch of effectiveChannels) {
     const targetQueue = viaQueues[ch] || defaultQueue
@@ -549,7 +550,7 @@ export async function notifyQueue(
     return effectiveChannels.map(channel => ({ channel, success: true }))
   }
 
-  const results: NotifyResult[] = []
+  const results: NotifyResult<C>[] = []
 
   for (const [queueName, queueChannels] of grouped.entries()) {
     try {
@@ -595,25 +596,25 @@ export async function notifyQueue(
 /**
  * Queue a notification for delivery after `delaySeconds`.
  */
-export async function notifyLater(
+export async function notifyLater<const C extends NotificationChannel = 'email'>(
   delaySeconds: number,
   recipient: NotificationRecipient,
   payload: NotificationPayload,
-  channels: readonly NotificationChannel[] = ['email'],
+  channels: readonly C[] = ['email'] as unknown as readonly C[],
   options: NotifyQueueOptions = {},
-): Promise<NotifyResult[]> {
+): Promise<NotifyResult<C>[]> {
   return notifyQueue(recipient, payload, channels, {
     ...options,
     delay: delaySeconds,
   })
 }
 
-async function notifyImpl(
+async function notifyImpl<const C extends NotificationChannel = 'email'>(
   recipient: NotificationRecipient,
   payload: NotificationPayload,
-  channels: readonly NotificationChannel[] = ['email'],
+  channels: readonly C[] = ['email'] as unknown as readonly C[],
   options: NotifyOptions = {},
-): Promise<NotifyResult[]> {
+): Promise<NotifyResult<C>[]> {
   // Auto-resolve recipient's preferred locale when payload.locale isn't set
   const localizedPayload = await resolveRecipientLocale(recipient, payload)
 
@@ -771,7 +772,7 @@ async function notifyImpl(
     }),
   )
 
-  const mappedResults = results.map((result, index) => {
+  const mappedResults: NotifyResult<C>[] = results.map((result, index) => {
     const channel = effectiveChannels[index]
     if (!channel)
       throw new Error(`Missing notification channel for result ${index}`)
@@ -785,14 +786,14 @@ async function notifyImpl(
     }
 
     if (result.status === 'fulfilled') {
-      return { channel, success: true } satisfies NotifyResult
+      return { channel, success: true } satisfies NotifyResult<C>
     }
 
     return {
       channel,
       success: false,
       error: result.reason instanceof Error ? result.reason : new Error(String(result.reason)),
-    } satisfies NotifyResult
+    } satisfies NotifyResult<C>
   })
 
   await Promise.all(mappedResults.map(result =>
@@ -803,12 +804,12 @@ async function notifyImpl(
 }
 
 export interface NotifyFunction {
-  (
+  <const C extends NotificationChannel = 'email'>(
     recipient: NotificationRecipient,
     payload: NotificationPayload,
-    channels?: readonly NotificationChannel[],
+    channels?: readonly C[],
     options?: NotifyOptions,
-  ): Promise<NotifyResult[]>
+  ): Promise<NotifyResult<C>[]>
   queue: typeof notifyQueue
   later: typeof notifyLater
 }
@@ -867,11 +868,11 @@ export {
   setNotificationPreference,
   wherePreferenceCategory,
 } from './preferences'
-export type { NotificationPreferenceRow, PreferenceChannel } from './preferences'
+export type { NotificationCategory, NotificationPreferenceRow, PreferenceChannel } from './preferences'
 export { DEFAULT_SMS_OPT_OUT, DEFAULT_UNSUBSCRIBE_NOTICE, emailInlineCodeParts, emailParagraphs, listUnsubscribeHeaders, normalizeNotificationFields, notificationEmailHtml, notificationEmailMessage, notificationEmailText, notificationSmsBody, SMS_SENDER_MAX_LENGTH, smsSenderPrefix } from './email-body'
 export type { EmailBodyPart, NotificationAction, NotificationDetailRow, NotificationEmailPayload, NotificationEmailTemplate, NotificationFieldsInput, NotificationFrameLocale, NotificationLevel, NotificationUnsubscribe } from './email-body'
 export { NOTIFICATION_FRAME_STRINGS, notificationFrameStrings, notificationLanguageTag } from './frame-strings'
-export type { NotificationFrameStrings } from './frame-strings'
+export type { BuiltinNotificationLocale, NotificationFrameStrings, NotificationLocale } from './frame-strings'
 export { advanceSequence, isQuietTime, nextSendableTime, sequenceTimeline } from './sequences'
 export type { AdvanceSequenceOptions, QuietHours, SequenceAdvance, SequenceStepLike } from './sequences'
 export { notificationUnsubscribeLinks, notificationUnsubscribeToken, parseNotificationUnsubscribeToken, unsubscribeTokenFromRequest, unsubscribeWithToken } from './unsubscribe'

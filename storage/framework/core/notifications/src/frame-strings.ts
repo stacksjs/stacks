@@ -55,13 +55,20 @@ export const NOTIFICATION_FRAME_STRINGS: Readonly<Record<'en' | 'de', Readonly<N
   }),
 })
 
+/** Built-in notification frame languages shipped by Stacks. */
+export type BuiltinNotificationLocale = keyof typeof NOTIFICATION_FRAME_STRINGS
+
+/** Locale tag accepted by notification frame localization, with autocomplete for built-in languages. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type NotificationLocale = BuiltinNotificationLocale | (string & {})
+
 /**
  * The frame for one reader: the built-in language closest to `locale` (`de-AT`
  * is `de`, anything without one is `en`), with `overrides` on top. An app
  * that speaks a language Stacks does not ship passes the whole set as
  * `overrides`; a key it leaves out (or leaves empty) stays English.
  */
-export function notificationFrameStrings(locale?: string | null, overrides?: Partial<NotificationFrameStrings> | null): NotificationFrameStrings {
+export function notificationFrameStrings(locale?: NotificationLocale | null, overrides?: Partial<NotificationFrameStrings> | null): NotificationFrameStrings {
   const language = resolveNotificationLocale(Object.keys(NOTIFICATION_FRAME_STRINGS), locale, 'en') as keyof typeof NOTIFICATION_FRAME_STRINGS
   const strings: NotificationFrameStrings = { ...NOTIFICATION_FRAME_STRINGS[language] }
   for (const [key, value] of Object.entries(overrides ?? {})) {
@@ -74,7 +81,7 @@ export function notificationFrameStrings(locale?: string | null, overrides?: Par
 const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i
 
 /** The email's `<html lang>`: the reader's language tag as given, `en` when there is none (or it is not one). */
-export function notificationLanguageTag(locale?: string | null): string {
+export function notificationLanguageTag(locale?: NotificationLocale | null): string {
   const tag = String(locale ?? '').trim().replace(/_/g, '-')
   return LANGUAGE_TAG.test(tag) ? tag : 'en'
 }

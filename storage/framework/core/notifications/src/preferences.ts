@@ -32,19 +32,30 @@ import type { NotificationChannel } from './index'
  * your DB doesn't allow `NULL` to participate in `UNIQUE`, treat
  * `category IS NULL` as a sentinel "global" category instead.
  */
+/** Common notification preference categories with literal autocomplete while permitting custom categories. */
+export type NotificationCategory =
+  | 'marketing'
+  | 'transactional'
+  | 'system'
+  | 'security'
+  | 'billing'
+  | 'digest'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 export interface NotificationPreferenceRow {
   id: number
   user_id: number
-  channel: NotificationChannel | 'push'
+  channel: NotificationChannel
   enabled: boolean | 0 | 1
   /** Optional sub-category — when omitted the row applies to *all* notifications on that channel. */
-  category?: string | null
+  category?: NotificationCategory | null
   created_at: string
   updated_at: string
 }
 
 /** All channels that can be filtered through preferences. */
-export type PreferenceChannel = NotificationChannel | 'push'
+export type PreferenceChannel = NotificationChannel
 
 const TABLE = 'notification_preferences'
 
@@ -82,7 +93,7 @@ export function wherePreferenceCategory<T extends PreferenceCategoryQuery<T>>(qu
  */
 export async function getNotificationPreferences(
   userId: number,
-  category?: string,
+  category?: NotificationCategory,
 ): Promise<Map<PreferenceChannel, boolean>> {
   try {
     return await readNotificationPreferences(userId, category)
@@ -96,7 +107,7 @@ export async function getNotificationPreferences(
 /** {@link getNotificationPreferences}, throwing when the rows cannot be read. */
 async function readNotificationPreferences(
   userId: number,
-  category?: string,
+  category?: NotificationCategory,
 ): Promise<Map<PreferenceChannel, boolean>> {
   const map = new Map<PreferenceChannel, boolean>()
   // Table is now part of `DatabaseSchema` via
@@ -129,7 +140,7 @@ export async function setNotificationPreference(
   userId: number,
   channel: PreferenceChannel,
   enabled: boolean,
-  category?: string,
+  category?: NotificationCategory,
 ): Promise<void> {
   await db.transaction(async (trx) => {
     await lockRow(trx, 'users', { id: userId })
@@ -137,7 +148,7 @@ export async function setNotificationPreference(
   })
 }
 
-async function writeNotificationPreference(userId: number, channel: PreferenceChannel, enabled: boolean, category?: string): Promise<void> {
+async function writeNotificationPreference(userId: number, channel: PreferenceChannel, enabled: boolean, category?: NotificationCategory): Promise<void> {
   if (!Number.isSafeInteger(userId) || userId <= 0 || typeof enabled !== 'boolean')
     throw new Error('A notification preference needs a valid user id and enabled boolean')
   const now = sqlDateTime()
@@ -198,7 +209,7 @@ async function writeNotificationPreference(userId: number, channel: PreferenceCh
  */
 export async function bulkSetPreferences(
   userId: number,
-  prefs: Array<{ channel: PreferenceChannel, enabled: boolean, category?: string }>,
+  prefs: ReadonlyArray<{ channel: PreferenceChannel, enabled: boolean, category?: NotificationCategory }>,
 ): Promise<void> {
   await db.transaction(async (trx) => {
     await lockRow(trx, 'users', { id: userId })
@@ -226,10 +237,10 @@ export async function bulkSetPreferences(
  * // -> ['email', 'push']  (user disabled sms)
  * ```
  */
-export async function filterChannelsByPreferences<T extends PreferenceChannel>(
+export async function filterChannelsByPreferences<const T extends PreferenceChannel>(
   userId: number,
-  channels: T[],
-  category?: string,
+  channels: readonly T[],
+  category?: NotificationCategory,
 ): Promise<T[]> {
   const prefs = await readNotificationPreferences(userId, category)
   // Also overlay any "global" (no-category) prefs underneath the

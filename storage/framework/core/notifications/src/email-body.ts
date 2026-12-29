@@ -1,6 +1,6 @@
 import type { EmailMessage } from '@stacksjs/types'
 import { templateByName } from '@stacksjs/email'
-import { NOTIFICATION_FRAME_STRINGS, type NotificationFrameStrings, notificationFrameStrings, notificationLanguageTag } from './frame-strings'
+import { NOTIFICATION_FRAME_STRINGS, type NotificationFrameStrings, type NotificationLocale, notificationFrameStrings, notificationLanguageTag } from './frame-strings'
 
 /**
  * One run of a notification email paragraph: text, a link, inline code,
@@ -75,7 +75,7 @@ export interface NotificationFrameLocale {
    * strings, falling back `de-AT` → `de` → `en`, and becomes the email's
    * `<html lang>`.
    */
-  locale?: string | null
+  locale?: NotificationLocale | null
   /** Frame strings that replace the built-in ones: a few, or a whole language Stacks does not ship. */
   strings?: Partial<NotificationFrameStrings>
 }

@@ -23,6 +23,8 @@ export type {
   HttpContentType,
   HttpInterceptor,
   HttpMethod,
+  HttpRequestHeadersInit,
+  HttpResponseHeadersInit,
   HttpStatusCode,
   HttpTokenType,
   KnownHttpRequestHeader,
@@ -39,6 +41,7 @@ export type {
 export { retryAfterMilliseconds } from './retry-after'
 export { createHttpTransferObservation } from './transfer-observation'
 export type { HttpTransferBucket, HttpTransferObservation, HttpTransferReason, HttpTransferReport } from './transfer-observation'
+import type { HttpMethod } from './client'
 import { retryAfterMilliseconds } from './retry-after'
 
 export enum Response {
@@ -212,7 +215,7 @@ function observe<T>(receiver: HttpTransferObserver | undefined, callback: () => 
  */
 export async function fetchWithBudget(
   input: RequestInfo | URL,
-  init: RequestInit & { timeoutMs?: number, retry?: number, observer?: HttpTransferObserver } = {},
+  init: Omit<RequestInit, 'method'> & { method?: HttpMethod, timeoutMs?: number, retry?: number, observer?: HttpTransferObserver } = {},
 ): Promise<globalThis.Response> {
   const { timeoutMs = 30_000, retry = 0, observer, ...rest } = init
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647)
