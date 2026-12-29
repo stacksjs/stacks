@@ -40,7 +40,7 @@ export default new Action({
     const data = {
       title: String(request.get('title') ?? ''),
       body: String(request.get('body') ?? ''),
-      status: 'pending',
+      status: 'pending' as const,
       commentables_id: rawTargetId,
       commentables_type: rawType,
       user_id: Number(user.id),
