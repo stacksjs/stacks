@@ -3,7 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assertIsolatedOk, runIsolated } from '@stacksjs/testing/isolated'
-import { dashboardCraftCommand, resolveDashboardCraftExecutable } from '../src/dev/dashboard-native'
+import { dashboardCraftCommand, dashboardWindowTitle, resolveDashboardCraftExecutable } from '../src/dev/dashboard-native'
+import { dashboardExitReason } from '../src/dev/dashboard-supervisor'
 
 describe('dashboard native Craft resolution', () => {
   it('skips resolution only through the explicit headless flag', () => {
@@ -57,6 +58,22 @@ describe('dashboard native Craft resolution', () => {
     const titleIdx = command.indexOf('--title')
     expect(titleIdx).toBeGreaterThan(-1)
     expect(command[titleIdx + 1]).toBe('Stacks Admin Panel')
+  })
+
+  it('says when the panel was stopped from outside rather than failing', () => {
+    expect(dashboardExitReason(137)).toContain('stopped by the system')
+    expect(dashboardExitReason(1)).toBe('code 1')
+  })
+
+  it('names the window after the app\'s own brand, as its pages are', () => {
+    expect(dashboardWindowTitle({ brand: { name: 'Acme Law' } }, 'acme')).toBe('Acme Law')
+    expect(dashboardWindowTitle({ brand: { logo: '/logo.svg' } }, 'Acme')).toBe('Acme')
+  })
+
+  it('keeps the framework\'s name on the window of an app without a brand', () => {
+    expect(dashboardWindowTitle({}, 'Acme')).toBe('Acme - Stacks Admin Panel')
+    expect(dashboardWindowTitle({ brand: {} }, '')).toBe('Stacks Admin Panel')
+    expect(dashboardWindowTitle(undefined, 'Stacks')).toBe('Stacks Admin Panel')
   })
 
   it('uses a project-specific window title when provided', () => {

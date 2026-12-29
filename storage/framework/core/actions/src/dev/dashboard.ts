@@ -10,7 +10,7 @@ import { resolveComponentsLibraryRoot } from './defaults-resources'
 import { dashboardGitHubIssuesRoutes } from './dashboard-github-issues'
 import { createIdleExit, projectSwitcherRoutes } from './dashboard-projects'
 import { isAllowedDashboardHost, resolveAllowedDashboardOrigins, shouldDelegateDashboardRequest } from './dashboard-request-routing'
-import { openDashboardNativeWindow } from './dashboard-native'
+import { openDashboardNativeWindow, resolveDashboardWindowTitle } from './dashboard-native'
 import { dashboardHttpsAnswers, dashboardOriginUrl, dashboardPendingHeader, dashboardReadyHeader, dashboardReadyPath, resolveDashboardDomain, startDashboardReverseProxy, stopDashboardReverseProxy } from './dashboard-proxy'
 import { writeDashboardManifest } from '../dashboard-manifest'
 import { discoverProjectModels, findAvailablePort, pruneCsslessRenderCacheEntries, waitForServer } from './dashboard-utils'
@@ -587,7 +587,7 @@ else {
   }
 
   if (process.env.STACKS_NO_NATIVE !== '1')
-    console.log(`  ${green('➜')}  ${bold('Window')}:  ${dim('Stacks Admin Panel')} ${dim('1400×900')}`)
+    console.log(`  ${green('➜')}  ${bold('Window')}:  ${dim(await resolveDashboardWindowTitle())} ${dim('1400×900')}`)
   console.log(`  ${green('➜')}  ${bold('Models')}:  ${dim(`${discoveredModels.length} discovered`)}`)
 
   if (preferredPort > 0 && dashboardPort !== preferredPort) {
