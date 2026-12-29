@@ -30,10 +30,15 @@
 /** How a check reads: what kind of route it is, in one word. */
 export type RouteCheckKind = 'page' | 'public' | 'guard' | 'validation'
 
+export type RouteCheckSendMode = 'empty-json'
+
+export type RouteValidationMode = 'required' | 'optional'
+
 /**
  * A status a check accepts: a class (`2xx`, `3xx`, `4xx`) or one code (`401`).
  */
-export type ExpectedStatus = string
+// eslint-disable-next-line ts/no-empty-object-type
+export type ExpectedStatus = `${1 | 2 | 3 | 4 | 5}xx` | (string & {})
 
 export interface RouteCheck {
   /**
@@ -46,7 +51,7 @@ export interface RouteCheck {
   kind: RouteCheckKind
   expect: ExpectedStatus[]
   /** Send `{}` as JSON. Only ever on a route that must refuse it. */
-  send?: 'empty-json'
+  send?: RouteCheckSendMode
   /** The route's name, where it has one. */
   name?: string
   /**
@@ -93,7 +98,7 @@ export interface ManifestRoute {
    * fails that validation. `required` means it does: only then is it safe to
    * send one.
    */
-  validation?: 'required' | 'optional'
+  validation?: RouteValidationMode
   monitor?: RouteMonitorOption
 }
 
@@ -250,8 +255,10 @@ export function buildRouteManifest(routes: readonly ManifestRoute[], pages: read
   return { version: 1, checks: [...checks.values()].sort(order), skipped: skipped.sort(order) }
 }
 
+export type RouteManifestSummary = Record<RouteCheckKind | 'skipped' | 'total', number>
+
 /** The manifest as counts, for a line in a terminal. */
-export function summarizeRouteManifest(manifest: RouteManifest): Record<RouteCheckKind | 'skipped' | 'total', number> {
+export function summarizeRouteManifest(manifest: Pick<RouteManifest, 'checks' | 'skipped'>): RouteManifestSummary {
   const count = (kind: RouteCheckKind): number => manifest.checks.filter(check => check.kind === kind).length
   return {
     total: manifest.checks.length,

@@ -26,11 +26,18 @@ function staleClaimCutoff(staleBeforeMs: number): string {
  * copy of this table therefore yields neither a code that can be polled nor
  * the keys an approved one is waiting to hand over.
  */
+export type ConnectCodeStatus = 'pending' | 'approving' | 'approved' | 'locked'
+
+export interface ConnectCodeClaimOptions {
+  now?: number
+  staleBefore?: number
+}
+
 export interface ConnectCodeRecord {
   codeHash: string
   /** The app the CLI named, shown on the approve page. */
   app: string
-  status: 'pending' | 'approving' | 'approved' | 'locked'
+  status: ConnectCodeStatus
   sealedGrant: string | null
   /** Epoch milliseconds. */
   expiresAt: number
@@ -43,7 +50,7 @@ export interface ConnectCodeStore {
    * Atomically claim a PENDING record (or reclaim a stale APPROVING record older than `staleBefore`)
    * before provisioning resources, preventing concurrent replays from double-provisioning.
    */
-  claim?: (codeHash: string, options?: { now?: number, staleBefore?: number }) => Promise<string | null>
+  claim?: (codeHash: string, options?: ConnectCodeClaimOptions) => Promise<string | null>
   /** Finalize a claimed record to APPROVED with its sealed grant. */
   completeApproval?: (codeHash: string, claimToken: string, sealedGrant: string) => Promise<boolean>
   /** Release an in-flight claim back to PENDING if provisioning failed. */

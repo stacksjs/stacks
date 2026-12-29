@@ -36,7 +36,7 @@ export interface HqServiceConfig {
 }
 
 export interface HqClientOptions {
-  services: Partial<Record<HqServiceName, HqServiceConfig | null | undefined>>
+  services: Partial<Readonly<Record<HqServiceName, HqServiceConfig | null | undefined>>>
   /** Default 3 seconds. A dashboard panel is not worth waiting longer for. */
   timeoutMs?: number
   /** Maximum JSON response body size in bytes. Default 5 MiB. */
@@ -44,7 +44,7 @@ export interface HqClientOptions {
   /** Allow private/internal/loopback HQ service hosts (disabled by default for SSRF safety). */
   allowPrivateHosts?: boolean
   /** Optional DNS resolver override for deterministic SSRF tests. */
-  resolve?: (hostname: string) => Promise<string[]>
+  resolve?: (hostname: string) => Promise<readonly string[]>
   fetch?: (input: string, init?: RequestInit) => Promise<Response>
 }
 
@@ -67,14 +67,17 @@ export interface HqUnavailable {
   reason: HqUnavailableReason
   status?: number
   message: string
+  data?: undefined
 }
 
-export type HqResult<T> = { ok: true, data: T } | HqUnavailable
+export type HqResult<T>
+  = | { ok: true, data: T, unavailable?: false, reason?: undefined, status?: undefined, message?: undefined }
+    | HqUnavailable
 
 /** LogHQ `GET /api/projects/{project}/logs`. */
 export interface LogQuery {
   /** One level, or several: `['error', 'critical']`. */
-  level?: string | string[]
+  level?: string | readonly string[]
   channel?: string
   environment?: string
   trace?: string
@@ -111,6 +114,11 @@ export interface LogReader {
   list: (query?: LogQuery) => Promise<HqResult<LogPage>>
 }
 
+export interface IssueTagFilter {
+  readonly key: string
+  readonly value: string | number
+}
+
 /** BugHQ `GET /api/projects/{project}/issues`. */
 export interface IssueQuery {
   /** e.g. `unresolved`, `resolved`. Omit for every status. */
@@ -119,7 +127,7 @@ export interface IssueQuery {
    * Filter by a `key:value` tag string, multiple tag strings, or an object
    * `{ key: 'team', value: 42 }` matching `setErrorTag('team', 42)`.
    */
-  tag?: string | string[] | { key: string, value: string | number }
+  tag?: string | readonly string[] | IssueTagFilter
   /** Only return issues seen since this ISO timestamp or date. */
   since?: string
   /** With `tag`: the window of events, in days (BugHQ takes 1 to 90, 14 by default). */
@@ -154,15 +162,22 @@ export interface AnalyticsQuery {
   to?: string
 }
 
+export interface AnalyticsTopPage {
+  path: string
+  pageviews: number
+}
+
 export interface AnalyticsSummary {
   pageviews: number
   visitors: number
-  topPages: { path: string, pageviews: number }[]
+  topPages: AnalyticsTopPage[]
 }
 
 export interface AnalyticsReader {
   summary: (query?: AnalyticsQuery) => Promise<HqResult<AnalyticsSummary>>
 }
+
+export type UptimeMonitorStatus = 'up' | 'down' | 'paused' | 'unknown'
 
 /** StatusHQ `GET /api/v1/monitors`. */
 export interface UptimeMonitor {
@@ -170,7 +185,7 @@ export interface UptimeMonitor {
   name: string
   url: string | null
   /** A degraded monitor is `down` here; `degraded` tells the two apart. */
-  status: 'up' | 'down' | 'paused' | 'unknown'
+  status: UptimeMonitorStatus
   /** Only part of what the monitor checks is failing, e.g. 2 of an app's 359 routes. */
   degraded: boolean
   /** Over the service's default window, 0 to 100. */
@@ -250,7 +265,7 @@ export interface MapsReader {
  */
 export function resolveMapsHqUrl(
   explicitUrl?: string,
-  env: Record<string, string | undefined> = typeof process !== 'undefined' ? process.env : {},
+  env: Readonly<Record<string, string | undefined>> = typeof process !== 'undefined' ? process.env : {},
 ): string {
   const raw = explicitUrl?.trim()
     || env.MAPSHQ_URL?.trim()
@@ -266,7 +281,7 @@ export function resolveMapsHqUrl(
  */
 export function resolveMapsHqApiUrl(
   explicitUrl?: string,
-  env: Record<string, string | undefined> = typeof process !== 'undefined' ? process.env : {},
+  env: Readonly<Record<string, string | undefined>> = typeof process !== 'undefined' ? process.env : {},
 ): string {
   const raw = explicitUrl?.trim()
     || env.MAPSHQ_API_URL?.trim()
@@ -711,7 +726,7 @@ export function createHqClient(options: HqClientOptions): HqClient {
       if (!allowPrivateHosts && (options.resolve || usingNativeFetch)) {
         const host = parsedTarget.hostname.replace(/^\[|\]$/g, '')
         if (!isIP(host.split('%')[0]!)) {
-          let addresses: string[]
+          let addresses: readonly string[]
           try {
             addresses = await (options.resolve ?? resolveHqSystemDns)(host)
           }
@@ -802,7 +817,7 @@ export function createHqClient(options: HqClientOptions): HqClient {
     logs: {
       list: (query = {}) => {
         const params = new URLSearchParams()
-        const level = Array.isArray(query.level) ? query.level.join(',') : query.level
+        const level = typeof query.level === 'string' ? query.level : query.level?.join(',')
         const fields: [string, string | number | undefined][] = [
           ['level', level],
           ['channel', query.channel],
@@ -851,24 +866,27 @@ export function createHqClient(options: HqClientOptions): HqClient {
         if (query.status)
           params.set('status', query.status)
         let hasTag = false
-        if (Array.isArray(query.tag)) {
+        if (typeof query.tag === 'string') {
+          const trimmed = query.tag.trim()
+          if (trimmed) {
+            params.set('tag', trimmed)
+            hasTag = true
+          }
+        }
+        else if (query.tag && 'key' in query.tag) {
+          const key = query.tag.key.trim()
+          if (key) {
+            params.set('tag', `${key}:${query.tag.value}`)
+            hasTag = true
+          }
+        }
+        else if (Array.isArray(query.tag)) {
           for (const entry of query.tag) {
             const trimmed = entry.trim()
             if (trimmed) {
               params.append('tag', trimmed)
               hasTag = true
             }
-          }
-        }
-        else if (typeof query.tag === 'string' && query.tag.trim()) {
-          params.set('tag', query.tag.trim())
-          hasTag = true
-        }
-        else if (query.tag && typeof query.tag === 'object') {
-          const key = query.tag.key.trim()
-          if (key) {
-            params.set('tag', `${key}:${query.tag.value}`)
-            hasTag = true
           }
         }
         if (query.since)

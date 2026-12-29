@@ -23,8 +23,13 @@ export type { UsageReport } from './types'
  * identity crosses from one service to another.
  */
 
+export interface ConnectProject {
+  id: string
+  name: string
+}
+
 export interface ConnectGrant {
-  project: { id: string, name: string }
+  project: ConnectProject
   /** The key the app's SDK writes with. */
   ingestKey: string
   /** The key the app's dashboard reads with. Server-side only. */
@@ -41,14 +46,16 @@ export interface ConnectGrant {
  * its adapter, and has no usage route.
  */
 export interface LicenseGrant {
-  project: { id: string, name: string }
+  project: ConnectProject
   /** The licence the app stores. What it means, and whether anything checks it, is the service's own. */
   licenseKey: string
   dashboardUrl: string
 }
 
+export type HqGrant = ConnectGrant | LicenseGrant
+
 /** Whether an approved connect carried a licence rather than keys. */
-export function isLicenseGrant(grant: ConnectGrant | LicenseGrant): grant is LicenseGrant {
+export function isLicenseGrant(grant: HqGrant): grant is LicenseGrant {
   return typeof (grant as LicenseGrant).licenseKey === 'string'
 }
 
@@ -90,7 +97,7 @@ export interface HqServiceAdapter<User = unknown> {
   /** Resolve a presented read key, or `null`. Compare in constant time. Omit, with `usage`, on a licence-only service. */
   authenticateReadKey?: (readKey: string) => Promise<ReadPrincipal | null>
   /** The principal's standing on every meter this service has. */
-  usage?: (principal: ReadPrincipal) => Promise<MeterReading[]>
+  usage?: (principal: ReadPrincipal) => Promise<readonly MeterReading[]>
 }
 
 export interface HqServiceOptions {
@@ -123,7 +130,7 @@ export interface HqRequest {
   json?: () => Promise<unknown>
   /** Pre-parsed JSON body attached by `@stacksjs/router` after reading the stream. */
   jsonBody?: unknown
-  params?: Record<string, string | undefined>
+  params?: Readonly<Record<string, string | undefined>>
   /** Param accessor on `@stacksjs/router`'s `EnhancedRequest`. */
   getParam?: (name: string) => string | undefined
 }
@@ -134,9 +141,16 @@ export type ConnectPollResponse
     | ({ status: 'approved' } & ConnectGrant)
     | ({ status: 'approved' } & LicenseGrant)
 
+export type ApproveFailureReason = 'expired' | 'already_approved' | 'confirmation_mismatch' | 'too_many_attempts'
+
 export type ApproveResult
-  = | { ok: true, project: ConnectGrant['project'] }
-    | { ok: false, reason: 'expired' | 'already_approved' | 'confirmation_mismatch' | 'too_many_attempts' }
+  = | { ok: true, project: ConnectProject, reason?: undefined }
+    | { ok: false, reason: ApproveFailureReason, project?: undefined }
+
+export interface ConnectDescription {
+  app: string
+  expiresAt: number
+}
 
 export interface HqRoute {
   method: 'GET' | 'POST'
@@ -151,7 +165,7 @@ export interface HqService<User = unknown> {
   /** `GET /api/cli/connect/{code}`. The code is read from `request.params`, else the last path segment. */
   pollConnect: (request: HqRequest, code?: string) => Promise<Response>
   /** What the approve page shows before the user confirms. `null` once expired, approved or unknown. */
-  describeConnect: (code: string) => Promise<{ app: string, expiresAt: number } | null>
+  describeConnect: (code: string) => Promise<ConnectDescription | null>
   /**
    * Call from the approve page's action, with the signed-in user and the
    * confirmation code they typed off their terminal. Nothing is provisioned

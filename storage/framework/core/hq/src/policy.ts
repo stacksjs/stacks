@@ -88,6 +88,12 @@ function unlimited(limit: number | null | undefined): limit is null | undefined 
 }
 
 /** The last count a policy takes in full: the limit plus its grace. */
+// eslint-disable-next-line pickier/no-unused-vars
+export function graceCeiling(limit: number, policy?: MeterPolicy | MeterPolicyName): number
+// eslint-disable-next-line pickier/no-unused-vars
+export function graceCeiling(limit: null, policy?: MeterPolicy | MeterPolicyName): null
+// eslint-disable-next-line pickier/no-unused-vars
+export function graceCeiling(limit: number | null, policy?: MeterPolicy | MeterPolicyName): number | null
 export function graceCeiling(limit: number | null, policy?: MeterPolicy | MeterPolicyName): number | null {
   if (unlimited(limit))
     return null
@@ -123,7 +129,7 @@ export function evaluate(
     return { state: 'ok', allowed: true, used: total, limit: null, ceiling: null }
 
   const allowance = count(limit)
-  const ceiling = graceCeiling(allowance, resolved) as number
+  const ceiling = graceCeiling(allowance, resolved)
   const base = { used: total, limit: allowance, ceiling }
 
   const overage = total > allowance ? { overage: total - allowance } : {}
@@ -143,6 +149,33 @@ export function evaluate(
   return { ...base, state: 'ok', allowed: true }
 }
 
+export interface QuotaExceededErrorDetails {
+  meter: string
+  used: number
+  limit: number
+  upgradeUrl?: string | null
+}
+
+export interface QuotaExceededErrorJson {
+  error: 'quota_exceeded'
+  meter: string
+  used: number
+  limit: number
+  upgradeUrl: string | null
+}
+
+export interface EnforceQuotaOptions {
+  policy?: MeterPolicy | MeterPolicyName
+  upgradeUrl?: string | null
+}
+
+export interface QuotaExceededResponseOptions {
+  period?: PeriodSpec
+  now?: Date
+  upgradeUrl?: string | null
+  headers?: Readonly<Record<string, string>>
+}
+
 /** A send refused because the account is past its allowance and its grace. */
 export class QuotaExceededError extends Error {
   readonly code = 'quota_exceeded' as const
@@ -151,7 +184,7 @@ export class QuotaExceededError extends Error {
   readonly limit: number
   readonly upgradeUrl: string | null
 
-  constructor(details: { meter: string, used: number, limit: number, upgradeUrl?: string | null }) {
+  constructor(details: QuotaExceededErrorDetails) {
     super(`Usage limit exceeded for ${details.meter}: ${details.used} of ${details.limit}`)
     this.name = 'QuotaExceededError'
     this.meter = details.meter
@@ -160,7 +193,7 @@ export class QuotaExceededError extends Error {
     this.upgradeUrl = details.upgradeUrl ?? null
   }
 
-  toJSON(): { error: 'quota_exceeded', meter: string, used: number, limit: number, upgradeUrl: string | null } {
+  toJSON(): QuotaExceededErrorJson {
     return { error: this.code, meter: this.meter, used: this.used, limit: this.limit, upgradeUrl: this.upgradeUrl }
   }
 }
@@ -173,12 +206,12 @@ export function enforceQuota(
   meter: string,
   used: number,
   limit: number | null,
-  options: { policy?: MeterPolicy | MeterPolicyName, upgradeUrl?: string | null } = {},
-): UsageEvaluation {
+  options: EnforceQuotaOptions = {},
+): UsageEvaluation & { allowed: true } {
   const evaluation = evaluate(used, limit, options.policy ?? HARD_SEND)
   if (!evaluation.allowed)
     throw new QuotaExceededError({ meter, used: evaluation.used, limit: evaluation.limit ?? 0, upgradeUrl: options.upgradeUrl })
-  return evaluation
+  return evaluation as UsageEvaluation & { allowed: true }
 }
 
 /** What `quotaExceededResponse` needs: an error, or a refused admission with its meter. */
@@ -196,7 +229,7 @@ export type QuotaRefusal = QuotaExceededError | (UsageEvaluation & { meter: stri
  */
 export function quotaExceededResponse(
   refusal: QuotaRefusal,
-  options: { period?: PeriodSpec, now?: Date, upgradeUrl?: string | null, headers?: Record<string, string> } = {},
+  options: QuotaExceededResponseOptions = {},
 ): Response {
   const now = options.now ?? new Date()
   const used = refusal.used

@@ -1,17 +1,21 @@
+import type { HqServiceName } from './registry'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { chmod, mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
-export type HQServiceId = 'bughq' | 'loghq' | 'analyticshq' | 'commshq' | 'statushq' | 'hqsupport' | (string & {})
+// eslint-disable-next-line ts/no-empty-object-type
+export type HQServiceId = HqServiceName | 'hqsupport' | (string & {})
+
+export type DiscoveredProfileSource = 'saved' | 'stacks' | 'env'
 
 export interface ServiceDiscoverySpec {
   service: HQServiceId
   defaultUrl: string
   defaultName: string
-  urlKeys: string[]
-  readKeyKeys: string[]
-  projectKeys?: string[]
+  urlKeys: readonly string[]
+  readKeyKeys: readonly string[]
+  projectKeys?: readonly string[]
   requireProject?: boolean
   /** Optional bearer token required on `Authorization: Bearer <token>` for local desktop RPC calls. */
   agentToken?: string
@@ -28,7 +32,7 @@ export interface DiscoveredProfile {
   readKey: string
   hasReadKey?: boolean
   project?: string
-  source: 'saved' | 'stacks' | 'env'
+  source: DiscoveredProfileSource
   localPath?: string
   envFile?: string
   updatedAt: string

@@ -89,8 +89,16 @@ export function isAnchoredPeriod(value: unknown): value is string {
   return Number(match[3]) <= daysIn(Number(match[1]), Number(match[2]) - 1)
 }
 
+export type PeriodName = 'month' | 'day'
+
+export interface AnchoredPeriodSpec {
+  anchorDay: number
+}
+
+export type CustomPeriodFn = (now: Date) => string
+
 /** How a counter divides time. */
-export type PeriodSpec = 'month' | 'day' | { anchorDay: number } | ((now: Date) => string)
+export type PeriodSpec = PeriodName | AnchoredPeriodSpec | CustomPeriodFn
 
 /** The period `at` falls in under `spec`. */
 export function periodFor(spec: PeriodSpec | undefined, at: Date = new Date()): string {
@@ -108,6 +116,12 @@ export function periodFor(spec: PeriodSpec | undefined, at: Date = new Date()): 
  * a refusal's `Retry-After` counts down to. Undefined for a custom function,
  * whose boundaries this cannot know.
  */
+// eslint-disable-next-line pickier/no-unused-vars
+export function nextPeriodStart(spec?: PeriodName | AnchoredPeriodSpec, at?: Date): Date
+// eslint-disable-next-line pickier/no-unused-vars
+export function nextPeriodStart(spec: CustomPeriodFn, at?: Date): undefined
+// eslint-disable-next-line pickier/no-unused-vars
+export function nextPeriodStart(spec: PeriodSpec | undefined, at?: Date): Date | undefined
 export function nextPeriodStart(spec: PeriodSpec | undefined, at: Date = new Date()): Date | undefined {
   if (spec === undefined || spec === 'month')
     return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1))

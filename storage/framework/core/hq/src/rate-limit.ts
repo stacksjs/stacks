@@ -1,8 +1,6 @@
-export interface MemoryRateLimitResult {
-  ok: boolean
-  remaining: number
-  retryAfter: number
-}
+export type MemoryRateLimitResult
+  = | { ok: true, remaining: number, retryAfter: 0 }
+    | { ok: false, remaining: 0, retryAfter: number }
 
 export interface MemoryRateLimiterOptions {
   /** Maximum distinct keys retained simultaneously. Default 10,000. */

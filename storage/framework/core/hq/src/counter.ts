@@ -31,6 +31,16 @@ export interface CounterDelta extends CounterKey {
   delta: number
 }
 
+export type SharedFailureMode = 'open' | 'closed'
+
+export interface CountedAdmission {
+  owner: string
+  periods: string[]
+  shared?: true
+  quantity?: number
+  block?: true
+}
+
 export interface CounterStore {
   /**
    * Add `delta` to the stored total, on the store's side rather than as a
@@ -73,7 +83,7 @@ export interface CounterOptions {
    * process's own view, `'closed'` refuses. Default: open for policies that
    * never refuse (soft-ingest, overage), closed for the ones that do.
    */
-  sharedFailure?: 'open' | 'closed'
+  sharedFailure?: SharedFailureMode
   /**
    * How many consecutive failed flushes to re-queue a key's delta before
    * dropping it to keep memory bounded. Defaults to `0` (drop immediately).
@@ -109,7 +119,7 @@ export interface Admission extends UsageEvaluation {
    * Plain data, so a process other than the one that admitted (a queue
    * worker finishing the work) can store it and release what went unspent.
    */
-  counted?: { owner: string, periods: string[], shared?: true, quantity?: number, block?: true }
+  counted?: CountedAdmission
 }
 
 export interface UsageCounter {
