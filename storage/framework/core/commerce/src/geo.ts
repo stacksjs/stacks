@@ -20,6 +20,15 @@ export interface BoundingBox {
   crossesAntimeridian: boolean
 }
 
+export function parseCoordinates(latitude: unknown, longitude: unknown): Coordinates | null {
+  const parse = (value: unknown): number => typeof value === 'number' || (typeof value === 'string' && /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(value.trim()))
+    ? Number(value)
+    : Number.NaN
+  const lat = parse(latitude)
+  const lon = parse(longitude)
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { latitude: lat, longitude: lon } : null
+}
+
 function toRadians(degrees: number): number {
   return (degrees * Math.PI) / 180
 }

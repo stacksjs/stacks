@@ -12,7 +12,7 @@ import {
   fetchWaitingWithQuotedTimes,
 } from '../waitlists/restaurant/fetch'
 import { bulkStore, store } from '../waitlists/restaurant/store'
-import { update, updateStatus } from '../waitlists/restaurant/update'
+import { transitionStatus, update, updateStatus } from '../waitlists/restaurant/update'
 
 beforeEach(async () => {
   await refreshDatabase()
@@ -48,8 +48,10 @@ describe('Restaurant Waitlist Module', () => {
 
       expect(created.check_in_time).toBe('2026-07-30 03:00:00')
 
+      expect(await transitionStatus(created.id, ['waiting'], 'seated')).toBe(true)
       const seated = await updateStatus(created.id, 'seated')
       expect(seated?.seated_at).toBeTruthy()
+      expect(await transitionStatus(created.id, ['waiting'], 'cancelled')).toBe(false)
 
       const pinned = await update(created.id, {
         seated_at: '2026-01-02 03:04:05',

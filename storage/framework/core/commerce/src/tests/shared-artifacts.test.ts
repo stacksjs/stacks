@@ -6,6 +6,12 @@ test('published narrow commerce entries retain runtime, declarations and pure br
   const built = Bun.spawnSync({ cmd: [process.execPath, 'build.ts'], cwd: directory, stdout: 'pipe', stderr: 'pipe' })
   expect(built.exitCode, new TextDecoder().decode(built.stderr)).toBe(0)
   for (const [entry, name] of [
+    ['reservations', 'reservationSlotsForDay'],
+    ['multi-cart', 'summarizeMerchantCarts'],
+    ['surplus', 'pickupWindowPassed'],
+    ['kitchen-status', 'evaluateKitchenTiming'],
+    ['ranking', 'scoreDiscoveryCandidate'],
+    ['money', 'formatCurrency'],
     ['inventory', 'restockedQuantity'],
     ['tax-input', 'parseSalesTaxSetup'],
     ['splits', 'allocateByWeight'],

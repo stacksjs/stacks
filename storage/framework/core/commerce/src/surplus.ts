@@ -5,6 +5,9 @@
  * discounts, compute savings percentages, and validate reservation windows.
  */
 
+import { isCalendarDate } from '@stacksjs/datetime/calendar'
+import { localTime } from './hours'
+
 export interface SurplusBagPolicy {
   /** Minimum discount off original value required to qualify as a rescue bag (default 30%). */
   minDiscountPercent?: number
@@ -26,7 +29,7 @@ export interface SurplusBagDraft {
 
 export type SurplusBagValidation =
   | { ok: true, savingsPercent: number, originalPriceCents: number, rescuePriceCents: number, quantityTotal: number }
-  | { ok: false, reason: string }
+  | { ok: false, code: 'quantity' | 'price' | 'pickup' | 'original' | 'discount', reason: string }
 
 export function evaluateSurplusBag(
   draft: SurplusBagDraft,
@@ -34,20 +37,30 @@ export function evaluateSurplusBag(
 ): SurplusBagValidation {
   const minOriginal = Math.max(100, Math.round(policy.minOriginalPriceCents ?? 300))
   const minRescue = Math.max(50, Math.round(policy.minRescuePriceCents ?? 100))
-  const minDiscount = Math.max(1, Math.min(90, Math.round(policy.minDiscountPercent ?? 30)))
+  const minDiscount = Math.max(1, Math.min(95, Math.round(policy.minDiscountPercent ?? 30) || 30))
 
   const original = Math.round(Number(draft.originalPriceCents) || 0)
   const rescue = Math.round(Number(draft.rescuePriceCents) || 0)
-  const qty = Math.max(1, Math.min(100, Math.round(Number(draft.quantityTotal) || 1)))
+  const qty = draft.quantityTotal
+  if (!Number.isSafeInteger(qty) || qty < 1 || qty > 100)
+    return { ok: false, code: 'quantity', reason: 'Quantity must be between 1 and 100.' }
+  if (!Number.isSafeInteger(draft.originalPriceCents) || !Number.isSafeInteger(draft.rescuePriceCents))
+    return { ok: false, code: 'price', reason: 'Prices must be whole minor units.' }
+  if (draft.pickupStart != null || draft.pickupEnd != null) {
+    const start = parsePickupMinutes(draft.pickupStart ?? '')
+    const end = parsePickupMinutes(draft.pickupEnd ?? '')
+    if (start === null || end === null || start >= end)
+      return { ok: false, code: 'pickup', reason: 'Choose a pickup end after the start on the same day.' }
+  }
 
   if (original < minOriginal)
-    return { ok: false, reason: `Original value must be at least ${(minOriginal / 100).toFixed(2)}.` }
+    return { ok: false, code: 'original', reason: `Original value must be at least ${(minOriginal / 100).toFixed(2)}.` }
   if (rescue < minRescue || rescue >= original)
-    return { ok: false, reason: 'Rescue price must be lower than the original value.' }
+    return { ok: false, code: 'price', reason: 'Rescue price must be lower than the original value.' }
 
   const savingsPercent = Math.max(1, Math.min(95, Math.round(((original - rescue) / original) * 100)))
-  if (savingsPercent < minDiscount)
-    return { ok: false, reason: `Rescue bags must offer at least ${minDiscount}% off.` }
+  if (BigInt(original - rescue) * 100n < BigInt(minDiscount) * BigInt(original))
+    return { ok: false, code: 'discount', reason: `Rescue bags must offer at least ${minDiscount}% off.` }
 
   return {
     ok: true,
@@ -70,6 +83,15 @@ export function parsePickupMinutes(hhmm: string): number | null {
   if (h < 0 || h > 23 || m < 0 || m > 59)
     return null
   return h * 60 + m
+}
+
+/** Pickup windows end at the start of the closing minute, in the merchant zone. */
+export function pickupWindowPassed(date: string, end: string, timeZone: string, now = new Date()): boolean {
+  const minute = parsePickupMinutes(end)
+  if (!isCalendarDate(date) || minute === null)
+    return true
+  const clock = localTime(now, timeZone)
+  return clock.date > date || (clock.date === date && clock.minuteOfDay >= minute)
 }
 
 /**

@@ -114,6 +114,21 @@ export function toggleModifierChoice(
   return chosen.length >= group.max ? null : [...chosen, optionId]
 }
 
+export function stepModifierChoice(
+  group: { min: number, max: number, allowsQuantity?: boolean },
+  chosen: number[],
+  optionId: number,
+  step: 1 | -1 = 1,
+): number[] | null {
+  if (!group.allowsQuantity || group.max <= 1)
+    return toggleModifierChoice(group, chosen, optionId)
+  if (step === -1) {
+    const index = chosen.lastIndexOf(optionId)
+    return index < 0 ? null : chosen.toSpliced(index, 1)
+  }
+  return chosen.length < group.max ? [...chosen, optionId] : null
+}
+
 /** Return the first required modifier group that has fewer than `min` choices, or null. */
 export function firstUnansweredModifierGroup<TGroup extends ModifierGroup>(
   item: { groups?: TGroup[] },

@@ -1,5 +1,5 @@
 import type { ModelRow, UpdateModelData, WaitlistRestaurant } from '@stacksjs/orm'
-import { db } from '@stacksjs/database/runtime'
+import { db, mutationCount } from '@stacksjs/database/runtime'
 import { asModelRow } from '../../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { fetchById } from './fetch'
@@ -48,6 +48,20 @@ export async function update(id: number, data: WaitlistRestaurantUpdate): Promis
 
     throw error
   }
+}
+
+type RestaurantStatus = 'waiting' | 'seated' | 'cancelled' | 'no_show'
+
+/** Change status only if the row still has an expected state. Never overwrites a later action. */
+export async function transitionStatus(id: number, from: readonly RestaurantStatus[], to: RestaurantStatus): Promise<boolean> {
+  if (!from.length)
+    return false
+  const result = await db.updateTable('waitlist_restaurants')
+    .set({ ...restaurantWaitlistWriteData({ status: to }), updated_at: formatDate(new Date()) })
+    .where('id', '=', id)
+    .where('status', 'in', [...from])
+    .execute()
+  return mutationCount(result) > 0
 }
 
 /**

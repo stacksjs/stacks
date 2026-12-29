@@ -10,7 +10,7 @@
  */
 
 import type { Coordinates } from './geo'
-import { distanceInMeters } from './geo'
+import { distanceInMeters, parseCoordinates } from './geo'
 
 export type DeliveryPinPoint = Coordinates
 
@@ -32,12 +32,10 @@ function readBoundedPin(
     return null
 
   const candidate = value as { latitude?: unknown, longitude?: unknown }
-  const latitude = Number(candidate.latitude)
-  const longitude = Number(candidate.longitude)
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
-    || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+  const point = parseCoordinates(candidate.latitude, candidate.longitude)
+  if (!point)
     return null
-  }
+  const { latitude, longitude } = point
 
   // Six decimal places is ~10cm precision, avoiding noisy floating-point tails.
   const placed: DeliveryPinPoint = {
@@ -89,7 +87,7 @@ export function parseStoredPins(value: unknown): {
 
   const readPair = (pair: unknown): DeliveryPinPoint | null =>
     Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)
-      ? { latitude: Number(pair[0]), longitude: Number(pair[1]) }
+      ? parseCoordinates(pair[0], pair[1])
       : null
 
   return {

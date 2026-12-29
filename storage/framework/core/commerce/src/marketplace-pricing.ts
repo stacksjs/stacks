@@ -171,6 +171,21 @@ export function calculateDistanceDeliveryFee(
   return Math.min(raw, maxCents)
 }
 
+/** Estimate a handoff before checkout. Unknown distance cannot establish a fee. */
+export function estimateHandoff(
+  prepMinutes: number,
+  mode: 'pickup' | 'delivery',
+  distanceMeters: number | null,
+  options: { minimumMinutes?: number, minutesPerKm?: number, fallbackMinutes?: number, schedule?: Partial<DeliveryFeeSchedule> } = {},
+): { minutes: number, feeCents: number | null } {
+  if (mode === 'pickup')
+    return { minutes: prepMinutes, feeCents: 0 }
+  if (distanceMeters === null || !Number.isFinite(distanceMeters) || distanceMeters < 0)
+    return { minutes: prepMinutes + (options.fallbackMinutes ?? 12), feeCents: null }
+  const travel = Math.max(options.minimumMinutes ?? 6, Math.round(distanceMeters / 1000 * (options.minutesPerKm ?? 3.5)))
+  return { minutes: prepMinutes + travel, feeCents: calculateDistanceDeliveryFee(distanceMeters, options.schedule) }
+}
+
 /** Price a multi-party marketplace order and compute exact revenue splits. */
 export function priceMarketplaceOrder(input: MarketplacePricingInput): MarketplacePricing {
   const schedule: DeliveryFeeSchedule = {

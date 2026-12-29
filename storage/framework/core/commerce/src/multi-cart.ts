@@ -17,6 +17,8 @@ export interface MerchantCartLine {
 }
 
 export interface MerchantCartSnapshot {
+  fulfilment?: 'delivery' | 'pickup'
+  attemptPending?: boolean
   slug: string
   businessName?: string
   photo?: string
@@ -26,6 +28,8 @@ export interface MerchantCartSnapshot {
 }
 
 export interface MerchantCartSummary {
+  fulfilment?: 'delivery' | 'pickup'
+  attemptPending: boolean
   slug: string
   businessName: string
   photo: string
@@ -37,9 +41,9 @@ export interface MerchantCartSummary {
   lineSummary: string
 }
 
-function lineQuantity(line: MerchantCartLine): number {
+export function lineQuantity(line: MerchantCartLine): number {
   const quantity = Number(line?.quantity ?? 0)
-  return Number.isFinite(quantity) ? Math.max(0, Math.round(quantity)) : 0
+  return Number.isSafeInteger(Math.round(quantity)) ? Math.max(0, Math.round(quantity)) : 0
 }
 
 /** Build a concise single-line preview of the dishes inside a merchant cart. */
@@ -66,6 +70,10 @@ export interface SummarizeCartsOptions {
 
 export const DEFAULT_CART_MAX_AGE_MS: number = 24 * 60 * 60 * 1000
 
+export function cartIsCurrent(savedAt: unknown, now = Date.now(), maxAge = DEFAULT_CART_MAX_AGE_MS): boolean {
+  return typeof savedAt === 'number' && Number.isFinite(savedAt) && (maxAge <= 0 || (savedAt > 0 && now - savedAt <= maxAge))
+}
+
 /** Summarize, prune, and sort active multi-merchant carts from newest to oldest. */
 export function summarizeMerchantCarts(
   carts: MerchantCartSnapshot[],
@@ -79,8 +87,9 @@ export function summarizeMerchantCarts(
     const slug = String(cart.slug ?? '').trim()
     if (!slug)
       continue
-    const savedAt = Number(cart.savedAt)
-    if (!Number.isFinite(savedAt) || (maxAge > 0 && now - savedAt > maxAge))
+    const savedAt = Number.isFinite(cart.savedAt) ? cart.savedAt : 0
+    const attemptPending = cart.attemptPending === true
+    if (!attemptPending && !cartIsCurrent(cart.savedAt, now, maxAge))
       continue
 
     const lines = Array.isArray(cart.lines) ? cart.lines : []
@@ -94,15 +103,20 @@ export function summarizeMerchantCarts(
       const rawDelta = Number(line?.modifierDeltaCents ?? 0)
       const unit = Number.isFinite(rawUnit) ? Math.max(0, Math.round(rawUnit)) : 0
       const delta = Number.isFinite(rawDelta) ? Math.round(rawDelta) : 0
+      const total = Math.max(0, unit + delta) * qty
+      if (!Number.isSafeInteger(total + subtotalCents) || !Number.isSafeInteger(qty + itemCount))
+        continue
       itemCount += qty
-      subtotalCents += Math.max(0, unit + delta) * qty
+      subtotalCents += total
     }
 
-    if (itemCount <= 0)
+    if (!attemptPending && itemCount <= 0)
       continue
 
     summaries.push({
       slug,
+      fulfilment: cart.fulfilment,
+      attemptPending,
       businessName: String(cart.businessName ?? '').trim() || slug,
       photo: String(cart.photo ?? ''),
       currency: String(cart.currency ?? 'usd'),

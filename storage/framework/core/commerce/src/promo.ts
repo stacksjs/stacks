@@ -5,6 +5,8 @@
  * in one framework primitive while letting each application localize rejection
  * messages for its own buyers.
  */
+import { addDays, isCalendarDate } from '@stacksjs/datetime/calendar'
+import { zonedTimeToUtc } from '@stacksjs/datetime/zone'
 import type { MarketplaceDiscount } from './marketplace-pricing'
 
 // eslint-disable-next-line ts/no-empty-object-type
@@ -60,7 +62,7 @@ export function normalizePromoCode(value: unknown): string {
     : ''
 }
 
-function parsePromoBoundary(value: string | number | Date | null | undefined, bound: 'start' | 'end'): number {
+function parsePromoBoundary(value: string | number | Date | null | undefined, bound: 'start' | 'end', timeZone: string): number {
   if (value == null || value === '')
     return Number.NaN
   if (value instanceof Date)
@@ -74,10 +76,12 @@ function parsePromoBoundary(value: string | number | Date | null | undefined, bo
     const n = Number(text)
     return Math.abs(n) < 1e12 ? n * 1000 : n
   }
-  // Date-only strings (`YYYY-MM-DD`) span the full UTC calendar day so an
-  // end_date of '2026-12-31' stays valid through 23:59:59.999Z instead of expiring 24h early.
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text))
-    return Date.parse(bound === 'start' ? `${text}T00:00:00.000Z` : `${text}T23:59:59.999Z`)
+  // An impossible date must never turn into an unbounded promotion.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    if (!isCalendarDate(text))
+      return bound === 'start' ? Number.MAX_SAFE_INTEGER : Number.MIN_SAFE_INTEGER
+    return bound === 'start' ? zonedTimeToUtc(text, timeZone).valueOf() : zonedTimeToUtc(addDays(text, 1), timeZone).valueOf() - 1
+  }
   // SQL space-separated timestamps (`YYYY-MM-DD HH:MM:SS`) are UTC, never local server TZ.
   if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(text))
     return Date.parse(`${text.replace(' ', 'T')}Z`)
@@ -91,12 +95,13 @@ export function evaluatePromoEligibility(
   coupon: PromoCodeRecord | null | undefined,
   subtotalCents: number,
   now: Date = new Date(),
+  timeZone = 'UTC',
 ): PromoEvaluation {
   if (!coupon || (coupon.is_active !== true && Number(coupon.is_active) !== 1) || coupon.status === 'Expired')
     return { ok: false, reason: 'unknown' }
 
-  const starts = parsePromoBoundary(coupon.start_date, 'start')
-  const ends = parsePromoBoundary(coupon.end_date, 'end')
+  const starts = parsePromoBoundary(coupon.start_date, 'start', timeZone)
+  const ends = parsePromoBoundary(coupon.end_date, 'end', timeZone)
   if ((Number.isFinite(starts) && now.valueOf() < starts) || (Number.isFinite(ends) && now.valueOf() > ends))
     return { ok: false, reason: 'expired' }
 

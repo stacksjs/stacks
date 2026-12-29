@@ -35,6 +35,7 @@ export {
 
 // Functions from update.ts
 export {
+  transitionStatus,
   update,
   updatePartySize,
   updateQueuePosition,
