@@ -132,6 +132,16 @@ export function zoneOffsetMinutes(instant: Date, timeZone: IanaTimeZone): number
  * // '2026-10-02T00:00:00.000Z'
  */
 export function zonedTimeToUtc(wallClock: string, timeZone: IanaTimeZone): Date {
+  const { valid, fallback } = resolveWallClock(wallClock, timeZone)
+  return new Date(valid[0] ?? fallback)
+}
+
+/** Real instants for a local reading in chronological order. A skipped time has none. */
+export function possibleInstants(wallClock: string, timeZone: IanaTimeZone): Date[] {
+  return resolveWallClock(wallClock, timeZone).valid.map(ms => new Date(ms))
+}
+
+function resolveWallClock(wallClock: string, timeZone: IanaTimeZone): { valid: number[], fallback: number } {
   const match = WALL_CLOCK.exec(wallClock.trim())
   if (!match)
     throw new TypeError(`zonedTimeToUtc expects a wall-clock time like 2026-10-01T20:00:00, got "${wallClock}"`)
@@ -155,12 +165,8 @@ export function zonedTimeToUtc(wallClock: string, timeZone: IanaTimeZone): Date 
     const instant = local - offset * 60_000
     return zoneOffsetMinutes(new Date(instant), timeZone) === offset ? instant : null
   }
-  const valid = [shows(before), shows(after)].filter((instant): instant is number => instant !== null)
-  if (valid.length)
-    return new Date(Math.min(...valid))
-
-  // Neither offset shows it: the reading fell in a spring-forward gap.
-  return new Date(local - before * 60_000)
+  const valid = [...new Set([before, after])].map(shows).filter((instant): instant is number => instant !== null)
+  return { valid: valid.sort((a, b) => a - b), fallback: local - before * 60_000 }
 }
 
 /**

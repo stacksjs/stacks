@@ -19,7 +19,7 @@ export type { NaturalDateOptions } from './natural'
 export { format as dateFormat } from './format'
 
 // Wall-clock time in a named zone <-> the real instant (event feeds, schema.org).
-export { isoInZone, zonedTimeToUtc, zoneOffsetMinutes } from './zone'
+export { isoInZone, possibleInstants, zonedTimeToUtc, zoneOffsetMinutes } from './zone'
 export type { IanaTimeZone } from './zone'
 export { addCalendarMonths, addDays, daysBetween, isCalendarDate, isTimeZone, minutesUntil, startOfIsoWeek, todayIn } from './calendar'
 export type { CalendarDate } from './calendar'

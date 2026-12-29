@@ -355,7 +355,8 @@ database modules: webhook-tables
 
 datetime skill: `stacks-datetime`
 datetime exports: CarbonInterval, CarbonPeriod, DateInterval, DatePeriod, DateTime, addCalendarMonths, addDays, dateFormat, daysBetween, format, isCalendarDate
-datetime exports: isTimeZone, isoInZone, localDateTime, minutesUntil, now, parse, parseNaturalDate, startOfIsoWeek, todayIn, zoneOffsetMinutes, zonedTimeToUtc
+datetime exports: isTimeZone, isoInZone, localDateTime, minutesUntil, now, parse, parseNaturalDate, possibleInstants, startOfIsoWeek, todayIn, zoneOffsetMinutes
+datetime exports: zonedTimeToUtc
 datetime modules: calendar, format, interval, local, natural, now, parse, period, schedule, zone
 
 ## @stacksjs/debugbar
