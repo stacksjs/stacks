@@ -412,6 +412,8 @@ export async function bundleForHomeApp(
   const built = await Bun.build({
     entrypoints: [entrypoint],
     target: 'browser',
+    // Home runs what a package made for Bun, not what it made for browsers.
+    conditions: ['bun'],
     format: 'esm',
     minify: options.minify ?? true,
     define: {
@@ -481,6 +483,48 @@ export async function bundleForHomeApp(
 export function compressHomeAppBundleZstd(bundleJs: string | Uint8Array): Uint8Array {
   const input = typeof bundleJs === 'string' ? Buffer.from(bundleJs, 'utf8') : Buffer.from(bundleJs)
   return Bun.zstdCompressSync(input, { level: 19 })
+}
+
+/** The published Home runtime for a Node platform and architecture. */
+export function homeAppTarget(platform: string = process.platform, arch: string = process.arch): HomeAppTarget {
+  const target = `${platform === 'win32' ? 'windows' : platform}-${arch}`
+  if (!(target in HOME_APP_ASSETS))
+    throw new Error(`Home has no published runtime for ${target}. Use the Bun runtime there: DESKTOP_RUNTIME=bun.`)
+  return target as HomeAppTarget
+}
+
+export interface BuildHomeAppLauncherOptions {
+  /** The app's own `app/Desktop/launcher.ts`. */
+  readonly entry: string
+  /** Where the executable goes. */
+  readonly outfile: string
+  /** The directory that becomes the app's resources. */
+  readonly resourcesDir: string
+  readonly root: string
+  readonly minify?: boolean
+  /** A Home executable to use in place of the published one. */
+  readonly runtime?: string
+}
+
+/**
+ * Package an app's own launcher on Home: the runtime is copied as published, so
+ * signing covers it unmodified, and finds the launcher in the app's resources.
+ */
+export async function buildHomeAppLauncher(options: BuildHomeAppLauncherOptions): Promise<{ executableBytes: number, bundleBytes: number }> {
+  const runtime = options.runtime ?? await resolveHomeAppRuntime(homeAppTarget(), { root: options.root })
+  const bundle = compressHomeAppBundleZstd(await bundleForHomeApp(options.entry, options.outfile, {
+    root: options.root,
+    minify: options.minify,
+    // The launcher is the app's code, so nothing it imports is left out.
+    prunePackages: [],
+    packageShims: { 'hash-wasm': HOME_APP_DEFAULT_PACKAGE_SHIMS['hash-wasm']! },
+  }))
+  fs.mkdirSync(options.resourcesDir, { recursive: true })
+  fs.writeFileSync(path.join(options.resourcesDir, 'launcher.bundle.js.zst'), bundle)
+  fs.mkdirSync(path.dirname(options.outfile), { recursive: true })
+  fs.copyFileSync(runtime, options.outfile)
+  fs.chmodSync(options.outfile, 0o755)
+  return { executableBytes: fs.statSync(options.outfile).size, bundleBytes: bundle.length }
 }
 
 /**

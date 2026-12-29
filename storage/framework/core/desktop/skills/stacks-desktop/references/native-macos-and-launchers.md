@@ -130,6 +130,14 @@ also makes the `.app` and `.dmg`. Store packaging uses
 its inherited helper. The network server entitlement is for a launcher that
 actually listens for the window's local requests.
 
+`runtime: 'home'` ships the launcher on the Home runtime instead of a compiled
+copy of Bun: the published `home` executable, unmodified, and the launcher as
+`launcher.bundle.js.zst` in the app's resources. The app gets smaller. To run
+the app's other scripts, a helper starts the same executable with
+`HOME_BE_TOOL=1`, as it would with `BUN_BE_BUN=1` for Bun. `DESKTOP_RUNTIME=bun`
+or `DESKTOP_RUNTIME=home` overrides the config for one build, and
+`HOME_APP_RUNTIME` names a Home executable to use instead of the published one.
+
 `DESKTOP_BUN_EXECUTABLE` selects the runtime embedded by Bun's compiler.
 For App Store distribution, preflight rejects executables dynamically linked
 to Apple's system ICU library. Use a runtime linked to upstream ICU. The

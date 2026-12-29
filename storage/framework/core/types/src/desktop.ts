@@ -60,6 +60,12 @@ export interface DesktopConfig {
 export interface DesktopLauncherConfig {
   appName: string
   bundleId: string
+  /**
+   * What runs the launcher. `bun` compiles it into a copy of Bun. `home` ships
+   * the smaller Home runtime unmodified, with the launcher as a compressed
+   * script in the app's resources. `DESKTOP_RUNTIME` overrides it. Default: `bun`.
+   */
+  runtime?: 'bun' | 'home'
   views?: {
     /** URL prefixes to ship, such as ['/app']. Their referenced assets are included. */
     routes: string[]

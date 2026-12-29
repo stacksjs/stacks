@@ -1,15 +1,17 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deflateRawSync } from 'node:zlib'
 import {
+  buildHomeAppLauncher,
   extractHomeAppBinary,
   HOME_APP_ASSETS,
   HOME_APP_REPO,
   HOME_APP_TAG,
   HOME_APP_VERSION,
+  homeAppTarget,
   resolveHomeAppRuntime,
   sha256File,
 } from '../src/home-app'
@@ -253,5 +255,49 @@ describe('home-app runtime metadata and archive resolution (#3770)', () => {
       env: {},
       fetch: async () => new Response('Not Found', { status: 404 }),
     })).rejects.toThrow(/HTTP 404.*DESKTOP_AGENT_RUNTIME=bun/)
+  })
+})
+
+describe('an app launcher on Home', () => {
+  test('names the published runtime for a platform', () => {
+    expect(homeAppTarget('darwin', 'arm64')).toBe('darwin-arm64')
+    expect(homeAppTarget('win32', 'x64')).toBe('windows-x64')
+    expect(() => homeAppTarget('darwin', 'x64')).toThrow('DESKTOP_RUNTIME=bun')
+  })
+
+  test('ships the runtime unmodified beside a script that keeps every import', async () => {
+    const root = makeTempDir()
+    const add = (file: string, text: string) => {
+      mkdirSync(join(root, file, '..'), { recursive: true })
+      writeFileSync(join(root, file), text)
+    }
+    // The agents Stacks writes leave this package out. An app that imports it needs it.
+    add('node_modules/@stacksjs/database/package.json', JSON.stringify({ name: '@stacksjs/database', exports: { bun: './bun.js', browser: './browser.js' } }))
+    add('node_modules/@stacksjs/database/bun.js', 'module.exports.migrate = name => `migrated ${name}`')
+    add('node_modules/@stacksjs/database/browser.js', 'throw new Error("made for browsers")')
+    add('launcher.ts', `
+      import { basename } from 'node:path'
+      const { migrate } = require('@stacksjs/database')
+      globalThis.launched = await Promise.resolve(migrate(basename('/data/app.sqlite')))
+    `)
+    add('home', 'the runtime')
+
+    const outfile = join(root, 'dist/stacks-desktop')
+    const built = await buildHomeAppLauncher({ entry: join(root, 'launcher.ts'), outfile, resourcesDir: join(root, 'dist/resources'), root, runtime: join(root, 'home') })
+    expect(readFileSync(outfile, 'utf8')).toBe('the runtime')
+    expect(statSync(outfile).mode & 0o111).not.toBe(0)
+    expect(built.executableBytes).toBe('the runtime'.length)
+
+    const script = new TextDecoder().decode(Bun.zstdDecompressSync(readFileSync(join(root, 'dist/resources/launcher.bundle.js.zst'))))
+    const scope = globalThis as { launched?: string, __home_require?: NodeJS.Require }
+    scope.__home_require = require
+    try {
+      await (0, eval)(script)
+      expect(scope.launched).toBe('migrated app.sqlite')
+    }
+    finally {
+      delete scope.launched
+      delete scope.__home_require
+    }
   })
 })

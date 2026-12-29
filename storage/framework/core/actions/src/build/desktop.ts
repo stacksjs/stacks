@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import { corePath, projectPath, storagePath } from '@stacksjs/path'
-import { assertDesktopReleaseChannel, desktopLauncherCompileArgs, hasUserlandDesktopLauncher, isCraftActivationScript, loadDesktopConfig, resolveCraftExecutable, resolveDesktopLauncher } from '@stacksjs/desktop-build'
+import { assertDesktopReleaseChannel, buildHomeAppLauncher, desktopLauncherCompileArgs, hasUserlandDesktopLauncher, isCraftActivationScript, loadDesktopConfig, resolveCraftExecutable, resolveDesktopLauncher } from '@stacksjs/desktop-build'
 import { runBuildStep } from './run-build-step'
 
 const outputDir = storagePath('framework/desktop-dist')
@@ -91,9 +91,20 @@ if (existsSync(join(desktopSource, 'package.json')) && existsSync(join(desktopSo
 const minify = process.env.DESKTOP_MINIFY !== 'false'
 const launcherEntry = resolveDesktopLauncher(projectPath())
 const launcherOutfile = join(outputDir, launcherName)
+const runtime = process.env.DESKTOP_RUNTIME ?? local?.runtime
 const useZigJs = process.env.DESKTOP_RUNTIME === 'zig-js'
   || (process.platform === 'darwin' && process.env.DESKTOP_RUNTIME !== 'bun' && !process.env.DESKTOP_BUN_EXECUTABLE && Boolean(process.env.ZIG_JS_RUNTIME))
-if (useZigJs) {
+if (runtime === 'home') {
+  const built = await buildHomeAppLauncher({
+    entry: launcherEntry,
+    outfile: launcherOutfile,
+    resourcesDir: join(outputDir, 'resources'),
+    root: projectPath(),
+    minify,
+  })
+  log.info(`Packaged the desktop launcher on Home (${(built.executableBytes / 1024 / 1024).toFixed(1)} MB runtime, ${(built.bundleBytes / 1024).toFixed(1)} KB script)`)
+}
+else if (useZigJs) {
   const { compileWithZigJsRuntime } = await import('./zig-js-compile')
   const built = await compileWithZigJsRuntime({
     entry: launcherEntry,
