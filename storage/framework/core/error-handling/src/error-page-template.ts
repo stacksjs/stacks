@@ -37,7 +37,7 @@ interface RequestContext {
 interface RoutingContext {
   controller?: string
   routeName?: string
-  middleware?: string[]
+  middleware?: readonly string[]
 }
 
 interface UserContext {

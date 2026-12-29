@@ -14,6 +14,13 @@ import { HttpError, type HttpErrorStatus, resolveErrorStatus } from './http-erro
 export { HttpError } from './http-error'
 export type { HttpErrorStatus } from './http-error'
 
+export type HttpErrorFormat = 'problem' | 'json' | 'html'
+
+export interface HttpErrorHandlerOptions {
+  isDevelopment?: boolean
+  config?: ErrorPageConfig
+}
+
 const ERROR_RESPONSE_HEADERS: Readonly<Record<string, string>> = {
   'Cache-Control': 'private, no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -38,7 +45,7 @@ function readAcceptHeader(request?: Request | RequestContext): string {
   return ''
 }
 
-function negotiateExplicitAcceptFormat(request?: Request | RequestContext): 'problem' | 'json' | 'html' {
+function negotiateExplicitAcceptFormat(request?: Request | RequestContext): HttpErrorFormat {
   const accept = readAcceptHeader(request)
   if (!accept)
     return 'html'
@@ -115,10 +122,7 @@ export class HttpErrorHandler {
   private isDevelopment: boolean
   private rawRequest?: Request | RequestContext
 
-  constructor(options?: {
-    isDevelopment?: boolean
-    config?: ErrorPageConfig
-  }) {
+  constructor(options?: HttpErrorHandlerOptions) {
     const env = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').trim().toLowerCase()
     const debugFlag = (process.env.APP_DEBUG ?? '').trim().toLowerCase()
     const debugDisabled = debugFlag === 'false' || debugFlag === '0'
@@ -293,10 +297,7 @@ export class HttpErrorHandler {
 /**
  * Create a new HTTP error handler
  */
-export function createHttpErrorHandler(options?: {
-  isDevelopment?: boolean
-  config?: ErrorPageConfig
-}): HttpErrorHandler {
+export function createHttpErrorHandler(options?: HttpErrorHandlerOptions): HttpErrorHandler {
   return new HttpErrorHandler(options)
 }
 
@@ -306,10 +307,8 @@ export function createHttpErrorHandler(options?: {
 export async function renderHttpError(
   error: Error,
   request?: Request,
-  options?: {
+  options?: HttpErrorHandlerOptions & {
     status?: HttpErrorStatus
-    isDevelopment?: boolean
-    config?: ErrorPageConfig
   },
 ): Promise<Response> {
   const handler = createHttpErrorHandler({
@@ -327,10 +326,7 @@ export async function renderHttpError(
 /**
  * Express/Hono style error middleware
  */
-export function errorMiddleware(options?: {
-  isDevelopment?: boolean
-  config?: ErrorPageConfig
-}): (error: Error, request: Request) => Promise<Response> {
+export function errorMiddleware(options?: HttpErrorHandlerOptions): (error: Error, request: Request) => Promise<Response> {
   return async (error: Error, request: Request): Promise<Response> => {
     const handler = createHttpErrorHandler(options)
     handler.setRequest(request)

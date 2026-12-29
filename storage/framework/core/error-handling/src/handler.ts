@@ -22,6 +22,13 @@ import { captureError } from './reporters'
  */
 export interface ErrorContext extends ErrorReportContext {}
 
+export type ErrorHandlerOptions = Partial<LogErrorOptions> & {
+  skipFileWrite?: boolean
+  skipCapture?: boolean
+}
+
+export type HandleErrorOptions = Error | Partial<LogErrorOptions> | ErrorContext
+
 type ErrorMessage = string
 
 function safeStringifyValue(value: unknown): string {
@@ -41,7 +48,7 @@ export class ErrorHandler {
   static isTestEnvironment = false
   static shouldExitProcess = false
 
-  static handle(err: Error | ErrorMessage | unknown, options?: Partial<LogErrorOptions> & { skipFileWrite?: boolean, skipCapture?: boolean }): Error {
+  static handle(err: Error | ErrorMessage | unknown, options?: ErrorHandlerOptions): Error {
     const shouldExit = !this.isTestEnvironment && options?.shouldExit === true
     if (options?.silent !== true)
       this.writeErrorToConsole(err, shouldExit)
@@ -145,7 +152,7 @@ export class ErrorHandler {
   }
 }
 
-interface WriteOptions {
+export interface WriteLogOptions {
   logFile?: string
 }
 
@@ -157,7 +164,7 @@ export function setLogPath(path: string): void {
   defaultLogPath = path
 }
 
-export async function writeToLogFile(message: string, options?: WriteOptions): Promise<void> {
+export async function writeToLogFile(message: string, options?: WriteLogOptions): Promise<void> {
   const timestamp = new Date().toISOString()
   const formattedMessage = `[${timestamp}] ${message}\n`
 
@@ -226,8 +233,11 @@ function redactAndSerializeContext(value: unknown): unknown {
   return redactSensitiveData(serializableContext(value))
 }
 
+export function handleError(err: unknown, cause: Error): Error
+export function handleError(err: unknown, options?: Partial<LogErrorOptions> | ErrorContext): Error
+export function handleError(err: unknown, options?: unknown): Error
 export function handleError(
-  err: string | Error | object | unknown,
+  err: unknown,
   options?: unknown,
 ): Error {
   let errorMessage: string

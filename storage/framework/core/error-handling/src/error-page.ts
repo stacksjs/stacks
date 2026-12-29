@@ -5,22 +5,30 @@
  * database queries, and request context.
  */
 
+import type { EditorName } from './error-page-template'
+import type { HttpErrorStatus } from './http-error'
+
+export type ErrorPageTheme = 'light' | 'dark' | 'auto'
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type ErrorPageEditor = EditorName | (string & {})
+
 // Types
 export interface ErrorPageConfig {
   appName?: string
-  theme?: 'light' | 'dark' | 'auto'
+  theme?: ErrorPageTheme
   showEnvironment?: boolean
   showQueries?: boolean
   showRequest?: boolean
   enableCopyMarkdown?: boolean
   snippetLines?: number
-  basePaths?: string[]
+  basePaths?: readonly string[]
   /**
    * Editor used to generate clickable deep-links on code frame headers
    * (`vscode`, `vscode-insiders`, `cursor`, `zed`, `phpstorm`, `webstorm`,
    * `sublime`, `idea`). Falls back to `process.env.STACKS_EDITOR` then `'vscode'`.
    */
-  editor?: string
+  editor?: ErrorPageEditor
   /**
    * Show frames from `@stacksjs/*` packages. Default: `false` — the
    * dev page hides framework internals so user code is visible at the
@@ -46,7 +54,7 @@ export interface RequestContext {
 export interface RoutingContext {
   controller?: string
   routeName?: string
-  middleware?: string[]
+  middleware?: readonly string[]
 }
 
 export interface UserContext {
@@ -91,7 +99,7 @@ export interface JobContext {
 
 export interface ErrorPageData {
   error: Error
-  status: number
+  status: HttpErrorStatus
   stack: StackFrame[]
   request?: RequestContext
   routing?: RoutingContext

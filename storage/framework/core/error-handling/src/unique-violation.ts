@@ -1,4 +1,8 @@
-interface UniqueViolation { code?: string, errno?: number | string, message?: string }
+export interface DatabaseConstraintError {
+  code?: string
+  errno?: number | string
+  message?: string
+}
 
 /**
  * Whether a driver error carries this Postgres SQLSTATE.
@@ -8,7 +12,7 @@ interface UniqueViolation { code?: string, errno?: number | string, message?: st
  * so a check on `code` alone only ever matched through the message text, and
  * the server writes that in whatever language `lc_messages` names.
  */
-function hasSqlState(e: UniqueViolation | undefined, state: string): boolean {
+function hasSqlState(e: DatabaseConstraintError | undefined, state: string): boolean {
   return e?.code === state || e?.errno === state
 }
 
@@ -32,8 +36,8 @@ function hasSqlState(e: UniqueViolation | undefined, state: string): boolean {
  * Exported for direct unit testing and for callers that map duplicates to
  * their own error (e.g. `register()`'s 409) instead of swallowing them.
  */
-export function isUniqueViolation(err: unknown): boolean {
-  const e = err as UniqueViolation
+export function isUniqueViolation(err: unknown): err is DatabaseConstraintError {
+  const e = err as DatabaseConstraintError
   return e?.code === 'SQLITE_CONSTRAINT_UNIQUE'
     || e?.code === 'SQLITE_CONSTRAINT_PRIMARYKEY'
     || (e?.code === 'SQLITE_CONSTRAINT' && (!e?.message || /unique|primary key/i.test(e.message)))
@@ -52,8 +56,8 @@ export function isUniqueViolation(err: unknown): boolean {
  * A required column that a request left out is the caller's mistake, not a
  * server fault, so write paths answer it with a 422 instead of a 500.
  */
-export function isNotNullViolation(err: unknown): boolean {
-  const e = err as UniqueViolation
+export function isNotNullViolation(err: unknown): err is DatabaseConstraintError {
+  const e = err as DatabaseConstraintError
   return e?.code === 'SQLITE_CONSTRAINT_NOTNULL'
     || hasSqlState(e, '23502')
     || e?.errno === 1048
@@ -79,8 +83,8 @@ export function isNotNullViolation(err: unknown): boolean {
  * foreign key failure under the same `SQLITE_CONSTRAINT` family
  * `isUniqueViolation` accepts as a whole.
  */
-export function isForeignKeyViolation(err: unknown): boolean {
-  const e = err as UniqueViolation
+export function isForeignKeyViolation(err: unknown): err is DatabaseConstraintError {
+  const e = err as DatabaseConstraintError
   return e?.code === 'SQLITE_CONSTRAINT_FOREIGNKEY'
     || hasSqlState(e, '23503')
     || hasSqlState(e, '23001')

@@ -151,6 +151,10 @@ export function parseStackLine(rawLine: string): RawParsedStackLine | null {
   return null
 }
 
+export interface ParseStackTraceOptions {
+  includeFrameworkFrames?: boolean
+}
+
 /**
  * Parse a JS/Bun stack trace into structured frames.
  * Filters out framework/runtime frames by default, falling back to all frames
@@ -158,8 +162,8 @@ export function parseStackLine(rawLine: string): RawParsedStackLine | null {
  */
 export function parseStackTrace(
   stack: string | undefined,
-  basePaths?: string[],
-  options: { includeFrameworkFrames?: boolean } = {},
+  basePaths?: readonly string[],
+  options: ParseStackTraceOptions = {},
 ): ParsedFrame[] {
   if (!stack) return []
 
@@ -224,7 +228,7 @@ export function formatFrameLocation(frame: Pick<ParsedFrame, 'function' | 'file'
  * Prefers the first application frame (skipping native and framework frames)
  * and guarantees balanced formatting.
  */
-export function summarizeErrorLocation(errorOrStack: Error | string | undefined, basePaths?: string[]): string | undefined {
+export function summarizeErrorLocation(errorOrStack: Error | string | undefined, basePaths?: readonly string[]): string | undefined {
   const stack = typeof errorOrStack === 'string' ? errorOrStack : errorOrStack?.stack
   if (!stack) return undefined
 

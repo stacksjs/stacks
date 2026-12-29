@@ -6,11 +6,13 @@ export interface ErrorSolutionLink {
 export interface ErrorSolution {
   title: string
   description: string
-  links?: ErrorSolutionLink[]
+  links?: readonly ErrorSolutionLink[]
   command?: string
 }
 
-export type ErrorSolutionMatcher = (error: Error) => ErrorSolution | ErrorSolution[] | null | undefined
+export type ErrorSolutionMatcher = (error: Error) => ErrorSolution | readonly ErrorSolution[] | null | undefined
+
+export type ErrorSolutionDisposer = () => void
 
 const customSolutionMatchers: ErrorSolutionMatcher[] = []
 
@@ -91,7 +93,7 @@ const BUILTIN_SOLUTION_MATCHERS: readonly ErrorSolutionMatcher[] = [
  * Register a custom error solution matcher for the Ignition dev error page.
  * Returns a disposer function that removes the matcher.
  */
-export function registerErrorSolution(matcher: ErrorSolutionMatcher): () => void {
+export function registerErrorSolution(matcher: ErrorSolutionMatcher): ErrorSolutionDisposer {
   customSolutionMatchers.push(matcher)
   return () => {
     const idx = customSolutionMatchers.indexOf(matcher)
@@ -114,9 +116,9 @@ export function resolveErrorSolutions(error: Error): ErrorSolution[] {
   const solutions: ErrorSolution[] = []
   const seenTitles = new Set<string>()
 
-  const append = (result: ErrorSolution | ErrorSolution[] | null | undefined) => {
+  const append = (result: ErrorSolution | readonly ErrorSolution[] | null | undefined) => {
     if (!result) return
-    const list = Array.isArray(result) ? result : [result]
+    const list: readonly ErrorSolution[] = Array.isArray(result) ? result : [result]
     for (const item of list) {
       if (item && item.title && !seenTitles.has(item.title)) {
         seenTitles.add(item.title)

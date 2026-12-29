@@ -40,6 +40,8 @@ export type {
   EnvironmentContext,
   ErrorPageConfig,
   ErrorPageData,
+  ErrorPageEditor,
+  ErrorPageTheme,
   HttpError as HttpErrorInfo,
   HttpStatusCode,
   JobContext,

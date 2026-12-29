@@ -15,7 +15,7 @@ export interface LotteryLike {
 
 export type ThrottleDecision = boolean | number | LotteryLike | null | undefined
 export type ThrottleCallback<T extends Error = Error> = (error: T) => ThrottleDecision
-export type ErrorMapCallback<T extends Error = Error> = (error: T) => Error
+export type ErrorMapCallback<T extends Error = Error, R extends Error = Error> = (error: T) => R
 export type RenderableCallback<T extends Error = Error> = (error: T, request?: Request) => Response | undefined | null | Promise<Response | undefined | null>
 export type ReportableCallback<T extends Error = Error> = (error: T, context?: Record<string, unknown>) => boolean | void | Promise<boolean | void>
 export type ContextCallback = (error?: Error) => Record<string, unknown> | undefined | null
@@ -27,7 +27,7 @@ export type ShouldRenderJsonCallback = (request: Request | undefined, error: Err
 export interface ProblemDetails {
   type: string
   title: string
-  status: number
+  status: HttpErrorStatus
   detail: string
   instance?: string
   errors?: unknown
@@ -46,7 +46,7 @@ export interface ProblemDetailsOptions {
   /** Include exception detail text for 5xx errors (default: `true`). */
   includeDetail?: boolean
   /** Additional RFC 9457 extension members merged into the JSON body. */
-  extensions?: Record<string, unknown>
+  extensions?: Readonly<Record<string, unknown>>
 }
 
 const DEFAULT_DONT_FLASH: readonly string[] = [
@@ -58,12 +58,19 @@ const DEFAULT_DONT_FLASH: readonly string[] = [
 const EXCEPTIONS_SINGLETON_KEY = Symbol.for('@stacksjs/error-handling:exceptions')
 const DONT_FLASH_SYMBOL = Symbol.for('stacks.exceptions.dontFlash')
 
-export interface PreparedExceptionReport {
-  shouldReport: boolean
-  halted: boolean
-  error: Error
-  context: Record<string, unknown>
-}
+export type PreparedExceptionReport =
+  | {
+      shouldReport: false
+      halted: false
+      error: Error
+      context: Record<string, never>
+    }
+  | {
+      shouldReport: true
+      halted: boolean
+      error: Error
+      context: Record<string, unknown>
+    }
 
 const DOCS_BASE = 'https://stacksjs.com/docs/errors'
 
@@ -428,7 +435,7 @@ class ExceptionsConfigurator {
   /**
    * Map a domain error class to an HTTP or custom error before reporting/rendering.
    */
-  map<T extends Error>(fromClass: ErrorConstructor<T>, mapFn: ErrorMapCallback<T>): this {
+  map<T extends Error, R extends Error = Error>(fromClass: ErrorConstructor<T>, mapFn: ErrorMapCallback<T, R>): this {
     this.mappings.push({ from: fromClass, mapFn })
     return this
   }
@@ -592,7 +599,7 @@ class ExceptionsConfigurator {
    */
   prepareReport(
     err: unknown,
-    context?: Record<string, unknown>,
+    context?: ErrorReportContext,
     options: { skipMap?: boolean } = {},
   ): PreparedExceptionReport {
     const mapped = options.skipMap ? normalizeError(err) : this.mapError(err)
@@ -643,7 +650,7 @@ class ExceptionsConfigurator {
    *
    * Returns `true` if the error passed filters and was reported, `false` if skipped.
    */
-  report(err: unknown, context?: Record<string, unknown>): boolean {
+  report(err: unknown, context?: ErrorReportContext): boolean {
     const prepared = this.prepareReport(err, context)
     if (!prepared.shouldReport)
       return false
@@ -662,7 +669,7 @@ class ExceptionsConfigurator {
    * Async counterpart to `report()` that awaits async `reportable` callbacks
    * and honors `Promise<false>` to halt subsequent reportables and default capture.
    */
-  async reportAsync(err: unknown, context?: Record<string, unknown>): Promise<boolean> {
+  async reportAsync(err: unknown, context?: ErrorReportContext): Promise<boolean> {
     const mapped = this.mapError(err)
 
     if (!this.shouldReport(mapped))
@@ -805,6 +812,8 @@ class ExceptionsConfigurator {
     return this
   }
 }
+
+export type { ExceptionsConfigurator }
 
 /**
  * Laravel 11-style declarative exception configurator.

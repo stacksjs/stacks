@@ -3,6 +3,13 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 
 export type ErrorContextUser = ErrorReportUser
 
+export type ErrorTagValue = string | number | boolean
+
+export interface ErrorContextInitial {
+  tags?: Readonly<Record<string, ErrorTagValue>>
+  user?: ErrorContextUser | null
+}
+
 export interface ErrorContextSnapshot {
   tags: Record<string, string>
   user: ErrorContextUser | null
@@ -71,7 +78,7 @@ export const errorContext = {
   /** Run `fn` inside a fresh isolated error-context scope (inheriting a copy of any outer scope). */
   run<T>(
     fn: () => T,
-    initial?: { tags?: Record<string, string | number | boolean>, user?: ErrorContextUser | null },
+    initial?: ErrorContextInitial,
   ): T {
     const state = cloneState(getActiveState(false))
     if (initial?.tags) {
@@ -87,7 +94,7 @@ export const errorContext = {
   },
 
   /** Attach or overwrite a single tag on the current request/async scope. */
-  setTag(key: string, value: string | number | boolean): void {
+  setTag(key: string, value: ErrorTagValue): void {
     const trimmed = key.trim()
     if (!trimmed)
       return
@@ -98,7 +105,7 @@ export const errorContext = {
   },
 
   /** Attach multiple tags on the current request/async scope (`null`/`undefined` removes a key). */
-  setTags(tags: Record<string, string | number | boolean | null | undefined>): void {
+  setTags(tags: Readonly<Record<string, ErrorTagValue | null | undefined>>): void {
     const state = getActiveState(true)
     if (!state)
       return
@@ -174,7 +181,7 @@ const TAG_KEY = /^[\w.-]{1,64}$/
  * Keys are 1-64 word characters, dots or dashes; values are cut to 200
  * characters. Never put a secret or personal data in a tag.
  */
-export function setErrorTag(key: string, value: string | number | boolean): boolean {
+export function setErrorTag(key: string, value: ErrorTagValue): boolean {
   if (!TAG_KEY.test(key))
     return false
   const state = getActiveState(true)
