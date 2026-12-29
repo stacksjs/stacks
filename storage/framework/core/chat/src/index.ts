@@ -103,9 +103,9 @@ export { createMessenger, messagingChannel, MessagingError } from '@stacksjs/orm
 export type { Messenger, MessagingOptions, DirectConversation, DirectMessage, DirectMessageAttachment } from '@stacksjs/orm'
 
 export { MetaMessagingClient } from './meta'
-export type { MetaMessagingConfig, MetaSendResult } from './meta'
+export type { MetaApiVersion, MetaIdentity, MetaMessagingConfig, MetaMessagingProvider, MetaSendResult } from './meta'
 export { ChatTransportError } from './transport'
-export type { ChatTransportOptions, DeliveryOutcome } from './transport'
+export type { ChatTransportFailureOutcome, ChatTransportOptions, DeliveryOutcome } from './transport'
 export {
   createChatCommandRouter,
   verifyDiscordInteraction,
@@ -122,6 +122,7 @@ export type {
   ChatInteractionKind,
   ChatInteractionReply,
   ChatPlatform,
+  ChatReplyValue,
   DiscordRequestHandlerOptions,
   SlackRequestHandlerOptions,
 } from './inbound'

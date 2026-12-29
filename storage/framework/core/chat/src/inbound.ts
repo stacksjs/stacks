@@ -45,16 +45,18 @@ export type ChatInteractionContext = ChatCommandContext | ChatActionContext
 export interface ChatInteractionReply {
   text?: string
   ephemeral?: boolean
-  blocks?: unknown[]
-  embeds?: unknown[]
+  blocks?: readonly unknown[]
+  embeds?: readonly unknown[]
   /** Pass a custom platform-native JSON payload directly. */
-  raw?: Record<string, unknown>
+  raw?: Readonly<Record<string, unknown>>
   status?: number
 }
 
-export type ChatCommandHandler = (ctx: ChatCommandContext) => Promise<string | ChatInteractionReply | Response | void> | string | ChatInteractionReply | Response | void
-export type ChatActionHandler = (ctx: ChatActionContext) => Promise<string | ChatInteractionReply | Response | void> | string | ChatInteractionReply | Response | void
-export type ChatFallbackHandler = (ctx: ChatInteractionContext) => Promise<string | ChatInteractionReply | Response | void> | string | ChatInteractionReply | Response | void
+export type ChatReplyValue = string | ChatInteractionReply | Response | void
+
+export type ChatCommandHandler = (ctx: ChatCommandContext) => Promise<ChatReplyValue> | ChatReplyValue
+export type ChatActionHandler = (ctx: ChatActionContext) => Promise<ChatReplyValue> | ChatReplyValue
+export type ChatFallbackHandler = (ctx: ChatInteractionContext) => Promise<ChatReplyValue> | ChatReplyValue
 
 export interface SlackRequestHandlerOptions {
   signingSecret: string

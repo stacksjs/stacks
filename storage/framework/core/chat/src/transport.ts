@@ -1,13 +1,15 @@
 /** A failed acknowledgement is different from a provider rejection. */
 export type DeliveryOutcome = 'accepted' | 'rejected' | 'unknown'
 
+export type ChatTransportFailureOutcome = Exclude<DeliveryOutcome, 'accepted'>
+
 export interface ChatTransportOptions {
   /** Scoped transport, useful for proxies and protocol fixtures; never changes another driver. */
   fetch?: typeof fetch
 }
 
 export class ChatTransportError extends Error {
-  constructor(message: string, public readonly outcome: 'rejected' | 'unknown', public readonly httpStatus?: number, public readonly retryAfterMs?: number) {
+  constructor(message: string, public readonly outcome: ChatTransportFailureOutcome, public readonly httpStatus?: number, public readonly retryAfterMs?: number) {
     super(message)
     this.name = 'ChatTransportError'
   }

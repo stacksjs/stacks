@@ -1,22 +1,39 @@
 import type { ChatTransportOptions } from './transport'
 import { chatJson, chatRequest, ChatTransportError } from './transport'
 
+export type MetaMessagingProvider = 'messenger' | 'instagram' | 'instagram-facebook'
+
+export type MetaApiVersion = `v${number}.${number}`
+
+export interface MetaIdentity {
+  id: string
+  name?: string
+}
+
 export interface MetaMessagingConfig {
   accessToken: string
   accountId: string
   /** Pin the provider version approved for this application, for example v27.0. */
-  apiVersion: string
+  apiVersion: MetaApiVersion
   /** Instagram Login uses graph.instagram.com; Facebook Login uses graph.facebook.com. */
-  provider: 'messenger' | 'instagram' | 'instagram-facebook'
+  provider: MetaMessagingProvider
 }
 
-export interface MetaSendResult {
-  outcome: 'accepted' | 'rejected' | 'unknown'
-  messageId?: string
-  recipientId?: string
-  error?: string
-  httpStatus?: number
-}
+export type MetaSendResult =
+  | {
+    outcome: 'accepted'
+    messageId: string
+    recipientId?: string
+    httpStatus: number
+    error?: undefined
+  }
+  | {
+    outcome: 'rejected' | 'unknown'
+    error: string
+    httpStatus?: number
+    messageId?: undefined
+    recipientId?: undefined
+  }
 
 /** Scoped text replies. Account permissions, consent and messaging windows remain caller policy. */
 export class MetaMessagingClient {
@@ -38,7 +55,7 @@ export class MetaMessagingClient {
   }
 
   /** Verify the token can read this exact configured account. Does not imply app-review approval. */
-  async identity(): Promise<{ id: string, name?: string }> {
+  async identity(): Promise<MetaIdentity> {
     const response = await chatRequest(this.fetcher, this.endpoint(`${this.config.accountId}?fields=id,name`), {
       headers: { Authorization: `Bearer ${this.config.accessToken}` },
     })
