@@ -60,17 +60,17 @@ To make a theme, choose **Download starter theme**, edit the JSON file, and
 choose **Install theme**. Install selects the theme immediately. Installing
 another file with the same custom ID updates that theme. Select an installed
 theme to export it or remove it. Removing the active theme returns you to
-The Original. Resetting appearance keeps your installed themes available.
+the default, Studio. Resetting appearance keeps your installed themes available.
 
 Theme files use version 1 of the format:
 
 | Field | Value |
 | --- | --- |
 | `version` | `1` |
-| `id` | A unique ID of up to 48 lowercase letters, digits and hyphens. Start with a letter. `original` and `system-cleaner` are reserved. |
+| `id` | A unique ID of up to 48 lowercase letters, digits and hyphens. Start with a letter. `original` and the IDs of the bundled themes are reserved. |
 | `name`, `description` | The visible name (up to 64 characters) and an optional description (up to 180 characters). |
 | `layout` | `flush` or `inset`. Both use the full-width content area on mobile. |
-| `navigation` | `plain` or `tiles` for the expandable sidebar, or `sections` for direct section links and card indexes. |
+| `navigation` | `plain`, `tiles`, or `badges` for the expandable sidebar, or `sections` for direct section links and card indexes. |
 | `overview` | `panel` for a gradient header, or `immersive` to extend the gradient behind the entire overview. Defaults to `panel`. |
 | `radius` | A whole number from 0 to 24, in pixels. |
 | `light`, `dark` | Both palettes from the starter file, with six-digit hex colors. |

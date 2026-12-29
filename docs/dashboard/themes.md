@@ -11,10 +11,11 @@ Open **Settings → Appearance**. Choose **Auto** to follow your operating syste
 
 ## Bundled themes
 
-The pickers group bundled and custom themes. Search by name or description to narrow the list.
+The pickers group bundled and custom themes. Search by name or description to narrow the list. A dashboard uses Studio until you or [the app](/bootcamp/dashboard) choose another theme.
 
 | Theme | Light | Dark |
 | --- | --- | --- |
+| Studio | ![Studio, light appearance](/images/dashboard/themes/stacks-studio-light.webp) | ![Studio, dark appearance](/images/dashboard/themes/stacks-studio-dark.webp) |
 | The Original | ![The Original, light appearance](/images/dashboard/themes/original-light.webp) | ![The Original, dark appearance](/images/dashboard/themes/original-dark.webp) |
 | System Cleaner | ![System Cleaner, light appearance](/images/dashboard/themes/system-cleaner-light.webp) | ![System Cleaner, dark appearance](/images/dashboard/themes/system-cleaner-dark.webp) |
 | Limestone | ![Limestone, light appearance](/images/dashboard/themes/stacks-limestone-light.webp) | ![Limestone, dark appearance](/images/dashboard/themes/stacks-limestone-dark.webp) |
@@ -35,7 +36,7 @@ The pickers group bundled and custom themes. Search by name or description to na
 - Select **New theme** to start with The Original or **Duplicate** to start with an existing theme. Bundled themes can be duplicated.
 - Make changes in the editor. You can see colors and layout in the dashboard while you edit. Dark and light palettes each have their own fields. Contrast warnings show which foreground and background combinations fall below a 4.5:1 ratio.
 - Choose **Save theme** to keep the changes, or **Cancel** to restore your saved appearance.
-- In **Custom themes**, choose **Edit** to revise a saved theme, **Export theme** to download its JSON, or **Delete theme** to remove it. Any side using a deleted theme returns to The Original.
+- In **Custom themes**, choose **Edit** to revise a saved theme, **Export theme** to download its JSON, or **Delete theme** to remove it. Any side using a deleted theme returns to the dashboard's default theme.
 - Choose **Import theme** to open a JSON file or **Paste JSON** to enter it directly. An import can be up to 16,384 bytes. Importing a custom theme with an existing ID replaces that theme. Give the import a unique ID to keep both. You can keep up to 24 custom themes.
 
 ## Theme file format
@@ -49,7 +50,7 @@ A theme is a JSON object. Both palettes must provide all the color fields listed
 | `name` | Name | Nonblank string, at most 64 characters before trimming. |
 | `description` | Description | Optional string, at most 180 characters before trimming. |
 | `layout` | Layout | `flush` or `inset`. |
-| `navigation` | Navigation | `plain`, `tiles`, or `sections`. |
+| `navigation` | Navigation | `plain`, `tiles`, `badges`, or `sections`. `badges` also draws the page's cards as borderless washes. |
 | `overview` | Overview | `panel` or `immersive`. Defaults to `panel` when omitted. |
 | `radius` | Corner radius (px) | Integer from 0 to 24. |
 | `light` | Light palette | Object with every palette field. |
