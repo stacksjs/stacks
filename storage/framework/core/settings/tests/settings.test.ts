@@ -279,7 +279,9 @@ describe('@stacksjs/settings', () => {
       tenantScoped: true,
     })
 
+    // @ts-expect-error tenant-scoped definitions require tenantId at compile time too
     await expect(Settings.get(TenantSettings, 'brandName')).rejects.toThrow(SettingsError)
+    // @ts-expect-error tenant-scoped definitions require tenantId at compile time too
     await expect(Settings.set(TenantSettings, { brandName: 'No Tenant' })).rejects.toThrow(SettingsError)
 
     await Settings.set(TenantSettings, { brandName: 'Alpha', webhookKey: 'wh_alpha' }, { tenantId: 'tenant-a' })

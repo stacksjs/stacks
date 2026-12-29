@@ -61,7 +61,7 @@ export interface SettingsCustomSchema<T extends Record<string, unknown> = Record
   defaults: T
   parse?: (input: unknown) => T
   safeParse?: (input: unknown) => { success: true, data: T } | { success: false, error: unknown }
-  validate?: (input: unknown) => T | { valid: boolean, errors?: unknown, data?: T }
+  validate?: (input: unknown) => T | { valid: true, data?: T } | { valid: false, errors?: unknown }
 }
 
 export type SettingsSchemaInput<T extends Record<string, unknown>> =
@@ -95,26 +95,27 @@ export type InferSettingsValues<S> =
       ? { -readonly [K in keyof S]: InferFieldValue<S[K]> }
       : Record<string, unknown>
 
-export interface DefineSettingsOptions<S> {
+export interface DefineSettingsOptions<S, TenantScoped extends boolean = false> {
   schema: S
   /** Field names transparently encrypted with AES-256-GCM before storage. */
   encrypted?: ReadonlyArray<Extract<keyof InferSettingsValues<S>, string>>
   /** Cache TTL in milliseconds (0 disables caching; default: 60_000). */
   cacheTtl?: number
   /** When true, every read/write/forget requires a `tenantId`. */
-  tenantScoped?: boolean
+  tenantScoped?: TenantScoped
 }
 
 export interface SettingsDefinition<
   Group extends string = string,
   T extends Record<string, unknown> = Record<string, unknown>,
+  TenantScoped extends boolean = boolean,
 > {
   readonly group: Group
   readonly schema: SettingsSchemaInput<T>
   readonly encrypted: readonly Extract<keyof T, string>[]
   readonly encryptedSet: ReadonlySet<string>
   readonly cacheTtl: number
-  readonly tenantScoped: boolean
+  readonly tenantScoped: TenantScoped
 }
 
 export interface SettingsRecord {
@@ -130,15 +131,15 @@ export type SettingsSqlDialect = 'sqlite' | 'postgres' | 'mysql'
 
 export interface SettingsSqlExecutor {
   dialect: SettingsSqlDialect
-  query: <Row = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<Row[]> | Row[]
-  execute: (sql: string, params?: unknown[]) => Promise<unknown> | unknown
+  query: <Row = Record<string, unknown>>(sql: string, params?: readonly unknown[]) => Promise<Row[]> | Row[]
+  execute: (sql: string, params?: readonly unknown[]) => Promise<unknown> | unknown
 }
 
 export interface SettingsStore {
   ensureSchema?: () => Promise<void>
   getGroup: (group: string, tenantId: string) => Promise<SettingsRecord[]>
   get: (group: string, name: string, tenantId: string) => Promise<SettingsRecord | null>
-  setMany: (records: SettingsRecord[]) => Promise<void>
+  setMany: (records: readonly SettingsRecord[]) => Promise<void>
   delete: (group: string, name: string, tenantId: string) => Promise<void>
   deleteGroup: (group: string, tenantId: string) => Promise<void>
 }
@@ -156,16 +157,32 @@ export interface SettingsReadOptions {
   encryptionKey?: string | Uint8Array
 }
 
+export interface TenantSettingsReadOptions extends SettingsReadOptions {
+  tenantId: string
+}
+
+export type SettingsReadOptionsArg<TenantScoped extends boolean> =
+  [TenantScoped] extends [true] ? [options: TenantSettingsReadOptions] : [options?: SettingsReadOptions]
+
 export interface SettingsWriteOptions {
   tenantId?: string
   actor?: string
   encryptionKey?: string | Uint8Array
 }
 
+export interface TenantSettingsWriteOptions extends SettingsWriteOptions {
+  tenantId: string
+}
+
+export type SettingsWriteOptionsArg<TenantScoped extends boolean> =
+  [TenantScoped] extends [true] ? [options: TenantSettingsWriteOptions] : [options?: SettingsWriteOptions]
+
+export type SettingsUpdateAction = 'set' | 'forget'
+
 export interface SettingsUpdateEvent {
-  group: string
+  group: KnownSettingsGroup
   tenantId?: string
-  action: 'set' | 'forget'
+  action: SettingsUpdateAction
   keys: string[]
   /** Values written, with every encrypted field replaced by `'[REDACTED]'`. */
   values: Record<string, unknown>

@@ -10,12 +10,14 @@ import type {
   SettingsEventDispatcher,
   SettingsFieldMap,
   SettingsReadOptions,
+  SettingsReadOptionsArg,
   SettingsRecord,
   SettingsSchemaInput,
   SettingsStore,
   SettingsUpdateEvent,
   SettingsUpdateListener,
   SettingsWriteOptions,
+  SettingsWriteOptionsArg,
 } from './types'
 import { isDeepStrictEqual } from 'node:util'
 import { decryptSettingPayload, encryptSettingPayload, isEncryptedPayload, REDACTED_VALUE } from './crypto'
@@ -244,9 +246,9 @@ export class SettingsManager {
   }
 
   /** Register a settings group definition. */
-  register<Group extends string, T extends Record<string, unknown>>(
-    def: SettingsDefinition<Group, T>,
-  ): SettingsDefinition<Group, T> {
+  register<Group extends string, T extends Record<string, unknown>, TenantScoped extends boolean = boolean>(
+    def: SettingsDefinition<Group, T, TenantScoped>,
+  ): SettingsDefinition<Group, T, TenantScoped> {
     this.definitions.set(def.group, def)
     return def
   }
@@ -265,7 +267,7 @@ export class SettingsManager {
   }
 
   /** List all registered settings group names. */
-  groups(): string[] {
+  groups(): KnownSettingsGroup[] {
     return [...this.definitions.keys()]
   }
 
@@ -376,9 +378,9 @@ export class SettingsManager {
   }
 
   /** Read all typed settings for a group (merging stored values over schema defaults). */
-  async all<Group extends string, T extends Record<string, unknown>>(
-    groupOrDef: SettingsDefinition<Group, T>,
-    options?: SettingsReadOptions,
+  async all<Group extends string, T extends Record<string, unknown>, TenantScoped extends boolean>(
+    groupOrDef: SettingsDefinition<Group, T, TenantScoped>,
+    ...args: SettingsReadOptionsArg<TenantScoped>
   ): Promise<T>
   async all<G extends keyof SettingsRegistry & string>(
     groupOrDef: G,
@@ -458,15 +460,20 @@ export class SettingsManager {
   }
 
   /** Read a single setting key or the entire group. */
-  async get<Group extends string, T extends Record<string, unknown>, K extends keyof T>(
-    groupOrDef: SettingsDefinition<Group, T>,
+  async get<Group extends string, T extends Record<string, unknown>, TenantScoped extends boolean, K extends keyof T>(
+    groupOrDef: SettingsDefinition<Group, T, TenantScoped>,
     key: K,
-    options?: SettingsReadOptions,
+    ...args: SettingsReadOptionsArg<TenantScoped>
   ): Promise<T[K]>
   async get<Group extends string, T extends Record<string, unknown>>(
-    groupOrDef: SettingsDefinition<Group, T>,
+    groupOrDef: SettingsDefinition<Group, T, false>,
     key?: undefined,
     options?: SettingsReadOptions,
+  ): Promise<T>
+  async get<Group extends string, T extends Record<string, unknown>, TenantScoped extends boolean>(
+    groupOrDef: SettingsDefinition<Group, T, TenantScoped>,
+    key: undefined,
+    ...args: SettingsReadOptionsArg<TenantScoped>
   ): Promise<T>
   async get<G extends keyof SettingsRegistry & string, K extends keyof SettingsRegistry[G] & string>(
     groupOrDef: G,
@@ -493,7 +500,7 @@ export class SettingsManager {
     key?: string,
     options: SettingsReadOptions = {},
   ): Promise<unknown> {
-    const groupValues = await this.all(groupOrDef as SettingsDefinition<string, Record<string, unknown>>, options)
+    const groupValues = await this.all(groupOrDef as SettingsDefinition<string, Record<string, unknown>, false>, options)
     if (key === undefined) {
       return groupValues
     }
@@ -505,10 +512,10 @@ export class SettingsManager {
   }
 
   /** Validate, encrypt secret fields, persist, invalidate cache, and notify audit hooks. */
-  async set<Group extends string, T extends Record<string, unknown>>(
-    groupOrDef: SettingsDefinition<Group, T>,
+  async set<Group extends string, T extends Record<string, unknown>, TenantScoped extends boolean>(
+    groupOrDef: SettingsDefinition<Group, T, TenantScoped>,
     values: Partial<T>,
-    options?: SettingsWriteOptions,
+    ...args: SettingsWriteOptionsArg<TenantScoped>
   ): Promise<T>
   async set<G extends keyof SettingsRegistry & string>(
     groupOrDef: G,
@@ -530,7 +537,7 @@ export class SettingsManager {
     const store = this.store
     const keys = Object.keys(values)
     if (keys.length === 0) {
-      return this.all(def, { tenantId, encryptionKey: options.encryptionKey })
+      return this.all(def as SettingsDefinition<string, T, false>, { tenantId, encryptionKey: options.encryptionKey })
     }
 
     let snapshot: Partial<T>
@@ -595,9 +602,14 @@ export class SettingsManager {
 
   /** Forget a single setting key (reverting it to its schema default) or an entire group. */
   async forget<Group extends string, T extends Record<string, unknown>>(
-    groupOrDef: SettingsDefinition<Group, T>,
+    groupOrDef: SettingsDefinition<Group, T, false>,
     key?: Extract<keyof T, string>,
     options?: SettingsWriteOptions,
+  ): Promise<void>
+  async forget<Group extends string, T extends Record<string, unknown>, TenantScoped extends boolean>(
+    groupOrDef: SettingsDefinition<Group, T, TenantScoped>,
+    key: Extract<keyof T, string> | undefined,
+    ...args: SettingsWriteOptionsArg<TenantScoped>
   ): Promise<void>
   async forget<G extends keyof SettingsRegistry & string>(
     groupOrDef: G,
@@ -681,23 +693,27 @@ export const Settings: SettingsManager = new SettingsManager()
 /**
  * Define and register a strongly-typed runtime settings group.
  */
-export function defineSettings<Group extends string, const S extends SettingsFieldMap | SettingsCustomSchema>(
+export function defineSettings<
+  Group extends string,
+  const S extends SettingsFieldMap | SettingsCustomSchema,
+  const TenantScoped extends boolean = false,
+>(
   group: Group,
-  options: DefineSettingsOptions<S>,
-): SettingsDefinition<Group, InferSettingsValues<S>> {
+  options: DefineSettingsOptions<S, TenantScoped>,
+): SettingsDefinition<Group, InferSettingsValues<S>, TenantScoped> {
   const trimmedGroup = group.trim()
   if (!trimmedGroup) {
     throw new SettingsError('Settings group name must be a non-empty string.')
   }
 
   const encrypted = [...new Set(options.encrypted ?? [])]
-  const def: SettingsDefinition<Group, InferSettingsValues<S>> = {
+  const def: SettingsDefinition<Group, InferSettingsValues<S>, TenantScoped> = {
     group: trimmedGroup as Group,
     schema: options.schema as unknown as SettingsSchemaInput<InferSettingsValues<S>>,
     encrypted,
     encryptedSet: new Set(encrypted),
     cacheTtl: options.cacheTtl ?? DEFAULT_CACHE_TTL_MS,
-    tenantScoped: options.tenantScoped ?? false,
+    tenantScoped: (options.tenantScoped ?? false) as TenantScoped,
   }
 
   Settings.register(def)

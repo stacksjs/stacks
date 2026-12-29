@@ -32,7 +32,7 @@ export class MemorySettingsStore implements SettingsStore {
     return found ? { ...found } : null
   }
 
-  async setMany(records: SettingsRecord[]): Promise<void> {
+  async setMany(records: readonly SettingsRecord[]): Promise<void> {
     for (const record of records) {
       this.records.set(recordKey(record.group, record.name, record.tenantId), { ...record })
     }
@@ -84,10 +84,10 @@ export interface DatabaseSettingsStoreOptions {
 function wrapSqliteDatabase(db: SqliteDatabaseLike): SettingsSqlExecutor {
   return {
     dialect: 'sqlite',
-    query<Row = Record<string, unknown>>(sql: string, params: unknown[] = []): Row[] {
+    query<Row = Record<string, unknown>>(sql: string, params: readonly unknown[] = []): Row[] {
       return db.query(sql).all(...(params as never[])) as Row[]
     },
-    execute(sql: string, params: unknown[] = []): unknown {
+    execute(sql: string, params: readonly unknown[] = []): unknown {
       if (params.length === 0 && typeof db.exec === 'function') {
         return db.exec(sql)
       }
@@ -215,7 +215,7 @@ export class DatabaseSettingsStore implements SettingsStore {
     return rows[0] ? normalizeRow(rows[0]) : null
   }
 
-  async setMany(records: SettingsRecord[]): Promise<void> {
+  async setMany(records: readonly SettingsRecord[]): Promise<void> {
     if (records.length === 0) return
     await this.ensureSchema()
 
