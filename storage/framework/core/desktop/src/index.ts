@@ -22,6 +22,7 @@ export * from './macos-app'
 export * from './macos-bundle'
 export * from './macos-release'
 export * from './home-app'
+export * from './apple-platforms'
 
 export interface Desktop {
   app: unknown

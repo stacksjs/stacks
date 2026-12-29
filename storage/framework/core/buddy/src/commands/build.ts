@@ -741,6 +741,129 @@ export function build(buddy: CLI): void {
     })
 
   buddy
+    .command('build:vr', 'Build and stage a visionOS (Apple Vision Pro) app manifest and Xcode build plan (#874)')
+    .option('--app-name <name>', 'Application display name')
+    .option('--bundle-id <id>', 'Reverse-DNS Apple bundle identifier')
+    .option('--app-version <version>', 'Marketing version (X.Y or X.Y.Z)')
+    .option('--mode <mode>', 'Window mode: ipad-compat or spatial', { default: 'ipad-compat' })
+    .option('--volume', 'Enable volumetric spatial scenes (requires --mode spatial)', { default: false })
+    .option('--immersive', 'Enable immersive space scenes (requires --mode spatial)', { default: false })
+    .option('--simulator', 'Target xrsimulator instead of xros hardware', { default: false })
+    .option('--team-id <id>', '10-character Apple Developer Team ID')
+    .option('--out-dir <dir>', 'Directory to write Info.plist, entitlements, and build-plan.json')
+    .option('--json', 'Emit JSON build plan report')
+    .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .action(async (options: {
+      appName?: string
+      bundleId?: string
+      appVersion?: string
+      mode?: 'ipad-compat' | 'spatial'
+      volume?: boolean
+      immersive?: boolean
+      simulator?: boolean
+      teamId?: string
+      outDir?: string
+      json?: boolean
+    }) => {
+      log.debug('Running `buddy build:vr` ...', options)
+      const startTime = options.json ? 0 : await intro('buddy build:vr')
+      try {
+        const { buildVisionOsPlan, writeApplePlatformPlanArtifacts } = await import('@stacksjs/desktop-build')
+        const outDir = resolve(projectPath(), options.outDir ?? 'storage/framework/desktop/visionos')
+        const plan = buildVisionOsPlan({
+          appName: options.appName || 'StacksVision',
+          bundleId: options.bundleId || 'com.stacksjs.vision',
+          version: options.appVersion || '1.0.0',
+          mode: options.mode ?? 'ipad-compat',
+          supportsVolume: Boolean(options.volume),
+          supportsImmersiveSpace: Boolean(options.immersive),
+          sdk: options.simulator ? 'xrsimulator' : 'xros',
+          ...(options.teamId ? { teamId: options.teamId } : {}),
+        }, { outDir })
+        const artifacts = writeApplePlatformPlanArtifacts(plan, outDir)
+
+        if (options.json) {
+          console.log(JSON.stringify({ ...plan, artifacts }, null, 2))
+          process.exit(ExitCode.Success)
+        }
+
+        await outro(`Prepared visionOS (${plan.sdk}) build plan in ${outDir}`, { startTime, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error(error instanceof Error ? error.message : String(error))
+        await log.flush()
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('build:tv', 'Build and stage a tvOS (Apple TV) native Craft manifest and Xcode build plan (#875)')
+    .option('--app-name <name>', 'Application display name')
+    .option('--bundle-id <id>', 'Reverse-DNS Apple bundle identifier')
+    .option('--app-version <version>', 'Marketing version (X.Y or X.Y.Z)')
+    .option('--screen <spec>', 'Native screen entry as name=path (defaults to main=resources/views/tv/index.stx)')
+    .option('--top-shelf <style>', 'Top Shelf style: sectioned, inset, or carousel')
+    .option('--simulator', 'Target appletvsimulator instead of appletvos hardware', { default: false })
+    .option('--team-id <id>', '10-character Apple Developer Team ID')
+    .option('--out-dir <dir>', 'Directory to write Info.plist, entitlements, and build-plan.json')
+    .option('--json', 'Emit JSON build plan report')
+    .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .action(async (options: {
+      appName?: string
+      bundleId?: string
+      appVersion?: string
+      screen?: string
+      topShelf?: 'sectioned' | 'inset' | 'carousel'
+      simulator?: boolean
+      teamId?: string
+      outDir?: string
+      json?: boolean
+    }) => {
+      log.debug('Running `buddy build:tv` ...', options)
+      const startTime = options.json ? 0 : await intro('buddy build:tv')
+      try {
+        const { buildTvOsPlan, writeApplePlatformPlanArtifacts } = await import('@stacksjs/desktop-build')
+        const outDir = resolve(projectPath(), options.outDir ?? 'storage/framework/desktop/tvos')
+        const nativeScreens: Record<string, string> = {}
+
+        if (options.screen) {
+          const [name, file] = options.screen.includes('=') ? options.screen.split('=', 2) : ['main', options.screen]
+          nativeScreens[name!.trim()] = file!.trim()
+        }
+        else {
+          nativeScreens.main = 'resources/views/tv/index.stx'
+        }
+
+        const plan = buildTvOsPlan({
+          appName: options.appName || 'StacksTV',
+          bundleId: options.bundleId || 'com.stacksjs.tv',
+          version: options.appVersion || '1.0.0',
+          sdk: options.simulator ? 'appletvsimulator' : 'appletvos',
+          nativeScreens,
+          ...(options.topShelf ? { topShelf: { style: options.topShelf } } : {}),
+          ...(options.teamId ? { teamId: options.teamId } : {}),
+        }, { outDir })
+        const artifacts = writeApplePlatformPlanArtifacts(plan, outDir)
+
+        if (options.json) {
+          console.log(JSON.stringify({ ...plan, artifacts }, null, 2))
+          process.exit(ExitCode.Success)
+        }
+
+        await outro(`Prepared tvOS (${plan.sdk}) build plan in ${outDir}`, { startTime, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error(error instanceof Error ? error.message : String(error))
+        await log.flush()
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
     .command('build:stacks', 'Build the Stacks framework')
     .option('-s, --stacks', descriptions.framework, { default: true })
     .option('-p, --project [project]', descriptions.project, { default: false })

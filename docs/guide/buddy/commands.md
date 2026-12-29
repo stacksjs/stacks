@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **481 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **483 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -18,7 +18,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `api-key` | 1 |
 | `audit-log` | 3 |
 | `auth` | 4 |
-| `build` | 21 |
+| `build` | 23 |
 | `cache` | 3 |
 | `cdn` | 1 |
 | `cloud` | 15 |
@@ -756,6 +756,29 @@ Examples:
 buddy build:tray
 ```
 
+### `build:tv`
+
+Build and stage a tvOS (Apple TV) native Craft manifest and Xcode build plan (#875)
+
+- Usage: `$ buddy build:tv`
+- Namespace: `build`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--app-name` | Application display name | value, required | - |
+| `--bundle-id` | Reverse-DNS Apple bundle identifier | value, required | - |
+| `--app-version` | Marketing version (X.Y or X.Y.Z) | value, required | - |
+| `--screen` | Native screen entry as name=path (defaults to main=resources/views/tv/index.stx) | value, required | - |
+| `--top-shelf` | Top Shelf style: sectioned, inset, or carousel | value, required | - |
+| `--simulator` | Target appletvsimulator instead of appletvos hardware | boolean, optional | `false` |
+| `--team-id` | 10-character Apple Developer Team ID | value, required | - |
+| `--out-dir` | Directory to write Info.plist, entitlements, and build-plan.json | value, required | - |
+| `--json` | Emit JSON build plan report | boolean, optional | - |
+| `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
 ### `build:tvos`
 
 Build the native Apple TV (tvOS) application
@@ -769,6 +792,30 @@ Build the native Apple TV (tvOS) application
 | --- | --- | --- | --- |
 | `--simulator` | Compile for the Apple TV Simulator (default) | boolean, optional | `true` |
 | `--device` | Compile for Apple TV hardware (appletvos) | boolean, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `build:vr`
+
+Build and stage a visionOS (Apple Vision Pro) app manifest and Xcode build plan (#874)
+
+- Usage: `$ buddy build:vr`
+- Namespace: `build`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--app-name` | Application display name | value, required | - |
+| `--bundle-id` | Reverse-DNS Apple bundle identifier | value, required | - |
+| `--app-version` | Marketing version (X.Y or X.Y.Z) | value, required | - |
+| `--mode` | Window mode: ipad-compat or spatial | value, required | `"ipad-compat"` |
+| `--volume` | Enable volumetric spatial scenes (requires --mode spatial) | boolean, optional | `false` |
+| `--immersive` | Enable immersive space scenes (requires --mode spatial) | boolean, optional | `false` |
+| `--simulator` | Target xrsimulator instead of xros hardware | boolean, optional | `false` |
+| `--team-id` | 10-character Apple Developer Team ID | value, required | - |
+| `--out-dir` | Directory to write Info.plist, entitlements, and build-plan.json | value, required | - |
+| `--json` | Emit JSON build plan report | boolean, optional | - |
+| `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `build:web-components`

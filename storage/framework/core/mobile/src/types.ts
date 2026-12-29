@@ -118,7 +118,7 @@ export interface MobileApi {
 }
 
 export interface DeviceInfo {
-  platform: 'ios' | 'android' | 'macos' | 'windows' | 'linux'
+  platform: 'ios' | 'android' | 'macos' | 'windows' | 'linux' | 'tvos' | 'visionos'
   osVersion: string
   model: string
   manufacturer: string
