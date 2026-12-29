@@ -1,5 +1,52 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.26...v0.76.27)
+
+## ✨ Features
+
+- **communication**: discriminate NotifyResult and narrow channel types ([b8807ef](https://github.com/stacksjs/stacks/commit/b8807ef)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **chat**: discriminate TeamsCardAction and narrow driver types ([e3051fa](https://github.com/stacksjs/stacks/commit/e3051fa)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **ui**: narrow font, pagination, and framework adapter types ([fb60f52](https://github.com/stacksjs/stacks/commit/fb60f52)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **tinker**: discriminate TinkerEvaluation and narrow session types ([9909c0d](https://github.com/stacksjs/stacks/commit/9909c0d)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **email**: add HQ brand lockup, safe icon resolution, and EmailList ([26c5b65](https://github.com/stacksjs/stacks/commit/26c5b65)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **path**: discriminate ProjectMatch and narrow path option types ([1d1a6f0](https://github.com/stacksjs/stacks/commit/1d1a6f0)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **docs**: narrow story, screenshot, and style-guide types ([cd6a304](https://github.com/stacksjs/stacks/commit/cd6a304)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **browser-extension**: discriminate PublishDecision and manifest ([7c33cd4](https://github.com/stacksjs/stacks/commit/7c33cd4)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **github**: narrow run conclusion, workflow, and search types ([038dbda](https://github.com/stacksjs/stacks/commit/038dbda)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **charts**: narrow palette, ticks, and option union types ([7b152f0](https://github.com/stacksjs/stacks/commit/7b152f0)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **maps**: narrow bounds, precision, geometry, and fake call types ([d5a1548](https://github.com/stacksjs/stacks/commit/d5a1548)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **support**: narrow attribute, visibility, and response types ([2829ea7](https://github.com/stacksjs/stacks/commit/2829ea7)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **skills**: discriminate validateSkill and narrow metadata types ([4f3e25a](https://github.com/stacksjs/stacks/commit/4f3e25a)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **tunnel**: type deploy/destroy returns and export callback info types ([46eebf5](https://github.com/stacksjs/stacks/commit/46eebf5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **sms**: discriminate WhatsApp results and inbound keyword matches ([3d4c53a](https://github.com/stacksjs/stacks/commit/3d4c53a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **calendar-api**: narrow ICS/feed headers, recurrence, and RSVP types ([3bd5d13](https://github.com/stacksjs/stacks/commit/3bd5d13)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **feature-flags**: narrow strategies, expiryTime, and StoredFeature ([4e13968](https://github.com/stacksjs/stacks/commit/4e13968)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **health**: discriminate StatusHQ heartbeat and notification payloads ([4bcabf7](https://github.com/stacksjs/stacks/commit/4bcabf7)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **waf**: discriminate truncation fields and overload libraryFileName ([e0745c4](https://github.com/stacksjs/stacks/commit/e0745c4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **router**: accept Action instances in RouterAction ([29aa710](https://github.com/stacksjs/stacks/commit/29aa710)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3776](https://github.com/stacksjs/stacks/issues/3776))
+- **core**: guard buddy and events defaults lookups against Bun cache ([63e6cc3](https://github.com/stacksjs/stacks/commit/63e6cc3)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **actions**: use packagedDefaultsRoot for dev and serve defaults ([f797d76](https://github.com/stacksjs/stacks/commit/f797d76)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **router**: guard defaults resolution against Bun install cache ([2d639f8](https://github.com/stacksjs/stacks/commit/2d639f8)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **router**: accept StacksRequest handlers and restore req.route ([19fecca](https://github.com/stacksjs/stacks/commit/19fecca)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## 💄 Styles
+
+- **email**: update alert and commerce templates for HQ lockup ([36c638d](https://github.com/stacksjs/stacks/commit/36c638d)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **email**: update auth and onboarding templates for HQ lockup ([6044095](https://github.com/stacksjs/stacks/commit/6044095)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## ✅ Tests
+
+- **notifications**: refresh email-frame HTML fixtures for EmailLayout ([57d222c](https://github.com/stacksjs/stacks/commit/57d222c)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **email**: update subscription templates and add HQ lockup tests ([e00e2e9](https://github.com/stacksjs/stacks/commit/e00e2e9)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.25...v0.76.26)
 
 ## ✨ Features
