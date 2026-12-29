@@ -34,6 +34,8 @@ export {
   generateSvelteDeclarations,
   generateSveltePackage,
   parseCustomElementsManifest,
+  scaffoldReactIntegration,
+  scaffoldSvelteIntegration,
   writeFrameworkAdapterPackage,
 } from './frameworks'
 export type {
