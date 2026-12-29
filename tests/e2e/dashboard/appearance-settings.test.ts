@@ -6,6 +6,9 @@ import { click, connect, navigate, waitFor } from '@stacksjs/testing/browser'
 import { join } from 'node:path'
 import { dashboardE2EAvailable, signIn, startDashboardE2E } from './harness'
 
+/** What a dashboard starts on, and what deleting a theme or a reset returns to. */
+const startingTheme = 'stacks-studio'
+
 interface DashboardTarget {
   id: string
   url: string
@@ -67,6 +70,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     ]) {
       await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: system }] })
       await openAppearance(cdp, origin)
+      await selectThemePair(cdp, 'original')
       await click(cdp, { selector: '[aria-label="Color mode"] button', text: mode })
       await navigate(cdp, origin)
       const appearance = await cdp.evaluate(`(() => {
@@ -227,6 +231,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
         await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 840, deviceScaleFactor: 1, mobile })
         await system('dark')
         await openAppearance(cdp, origin)
+        await click(cdp, '[data-theme-side="dark"] [data-theme-id="original"]')
         await click(cdp, '[data-theme-side="light"] [data-theme-id="system-cleaner"]')
         expect(await cdp.evaluate(`document.querySelector('[data-theme-side="dark"] [data-theme-id="original"]').getAttribute('aria-pressed')`)).toBe('true')
         expect(await cdp.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true)
@@ -346,8 +351,11 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     const origin = e2e!.origin
 
     await openAppearance(cdp, origin)
-    const original = 'button[data-theme-id="original"]'
     await waitFor(() => cdp.evaluate(`!!document.querySelector('[data-theme-id="system-cleaner"]')`), 10_000)
+    expect(await pressed(cdp, 'Studio')).toBe('true')
+    // The Original is the one that offers a starter file.
+    await selectThemePair(cdp, 'original')
+    await waitFor(() => cdp.evaluate(`!!document.querySelector('a[download="my-dashboard.json"]')`), 5_000)
     expect(await pressed(cdp, 'The Original')).toBe('true')
     const starterUrl = await cdp.evaluate<string>(`document.querySelector('a[download="my-dashboard.json"]')?.href`)
     expect(starterUrl).toStartWith('data:application/json;')
@@ -416,8 +424,8 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     await openAppearance(cdp, origin)
     await click(cdp, { selector: 'button', text: 'Delete theme' })
     await confirmDialog(cdp, 'Delete theme')
-    await waitFor(() => themeApplied(cdp, 'original', 0), 5_000)
-    expect(await cdp.evaluate(`document.querySelector('${original}')?.getAttribute('aria-pressed')`)).toBe('true')
+    await waitFor(() => themeApplied(cdp, startingTheme, 0), 5_000)
+    expect(await cdp.evaluate(`document.querySelector('button[data-theme-id="${startingTheme}"]')?.getAttribute('aria-pressed')`)).toBe('true')
     expect(await cdp.evaluate(`document.querySelector('button[data-theme-id="${imported.id}"]')`)).toBeNull()
     await click(cdp, { selector: 'button', text: 'Reset to defaults' })
     await confirmDialog(cdp, 'Reset to defaults')
@@ -470,7 +478,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     expect(await activeTheme()).toBe(created)
     await command('Delete theme')
     await confirmDialog(cdp, 'Delete theme')
-    await waitFor(async () => await activeTheme() === 'original', 5_000)
+    await waitFor(async () => await activeTheme() === startingTheme, 5_000)
   }, 120_000)
 
   test('the Settings panes use the same native-style layout in both themes', async () => {
@@ -558,7 +566,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
 
       await click(settings, { selector: 'button', text: 'Reset to defaults' })
       await confirmDialog(settings, 'Reset to defaults')
-      await waitFor(() => cdp.evaluate(`document.documentElement.dataset.dashboardTheme === 'original'`), 5_000)
+      await waitFor(() => cdp.evaluate(`document.documentElement.dataset.dashboardTheme === '${startingTheme}'`), 5_000)
     }
     finally {
       await settings.evaluate('window.close()').catch(() => {})

@@ -51,7 +51,8 @@ describe.skipIf(!dashboardE2EAvailable)('dashboard theme onboarding', () => {
     await cdp.evaluate(`document.querySelector('${card('light', 'original')}').focus()`)
     await press(cdp, 'ArrowRight', 'ArrowRight', 39)
     expect(await cdp.evaluate('document.activeElement.dataset.themeId')).toBe('system-cleaner')
-    expect(await cdp.evaluate(`document.querySelector('${card('light', 'original')}').getAttribute('aria-pressed')`)).toBe('true')
+    // Moving between cards selects nothing: the theme it starts on stays pressed.
+    expect(await cdp.evaluate(`document.querySelector('${card('light', 'stacks-studio')}').getAttribute('aria-pressed')`)).toBe('true')
     await press(cdp, ' ', 'Space', 32)
     await waitFor(() => cdp.evaluate(`document.querySelector('${card('light', 'system-cleaner')}').getAttribute('aria-pressed') === 'true'`), 10_000)
 
