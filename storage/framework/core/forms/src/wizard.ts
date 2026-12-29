@@ -31,12 +31,12 @@ export function resolveFormSteps(form: Pick<FormDefinition, 'steps' | 'settings'
 }
 
 /** Whether a single wizard step is visible for the accumulated form values. */
-export function isStepVisible(step: FormStep, values: Record<string, unknown>): boolean {
+export function isStepVisible(step: FormStep, values: Readonly<Record<string, unknown>>): boolean {
   return evaluateConditions(step.condition, values)
 }
 
 /** All wizard steps that are active (not conditionally skipped) for the given values. */
-export function activeFormSteps(form: Pick<FormDefinition, 'steps' | 'settings'> & Partial<Pick<FormDefinition, 'fields'>>, values: Record<string, unknown>): FormStep[] {
+export function activeFormSteps(form: Pick<FormDefinition, 'steps' | 'settings'> & Partial<Pick<FormDefinition, 'fields'>>, values: Readonly<Record<string, unknown>>): FormStep[] {
   const steps = resolveFormSteps(form)
   return form.fields
     ? resolveVisibility(form.fields, steps, values).steps
@@ -81,7 +81,7 @@ export type ValidateFormStepResult
 export function validateFormStep(
   form: FormDefinition,
   stepIndex: number,
-  values: Record<string, unknown>,
+  values: Readonly<Record<string, unknown>>,
 ): ValidateFormStepResult {
   const steps = resolveFormSteps(form)
   if (!Number.isInteger(stepIndex) || stepIndex < 0 || stepIndex >= steps.length) {
@@ -195,8 +195,10 @@ export interface CreateFormDraftTokenInput {
   nowMs?: number
 }
 
+export type FormDraftToken = `fdr.${string}`
+
 /** Create an HMAC-SHA256 signed save-and-resume draft token. */
-export function createFormDraftToken(input: CreateFormDraftTokenInput, secret?: string): string {
+export function createFormDraftToken(input: CreateFormDraftTokenInput, secret?: string): FormDraftToken {
   if (!input.formUuid || typeof input.formUuid !== 'string')
     throw new TypeError('[forms] formUuid is required to create a draft token')
   const key = resolveFormSigningSecret(secret)
@@ -224,9 +226,11 @@ export interface VerifyFormDraftTokenOptions {
   nowMs?: number
 }
 
+export type VerifyFormDraftFailureReason = 'invalid' | 'expired' | 'form_mismatch'
+
 export type VerifyFormDraftTokenResult
   = | { ok: true, payload: FormDraftTokenPayload }
-    | { ok: false, reason: 'invalid' | 'expired' | 'form_mismatch' }
+    | { ok: false, reason: VerifyFormDraftFailureReason }
 
 /** Verify and decode a save-and-resume draft token issued by `createFormDraftToken`. */
 export function verifyFormDraftToken(

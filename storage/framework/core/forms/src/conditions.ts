@@ -21,7 +21,7 @@ function toNumericOperand(value: unknown): number | null {
  * for hidden fields are discarded, so a tampered client can neither skip
  * a required visible field nor smuggle values through a hidden one.
  */
-export function evaluateConditions(conditions: FieldConditions | null | undefined, values: Record<string, unknown>): boolean {
+export function evaluateConditions(conditions: FieldConditions | null | undefined, values: Readonly<Record<string, unknown>>): boolean {
   if (!conditions || conditions.rules.length === 0)
     return true
 
@@ -57,6 +57,12 @@ export function evaluateConditions(conditions: FieldConditions | null | undefine
 type VisibilityField = Pick<FormFieldDefinition, 'name' | 'conditions'> & { position?: number, type?: string }
 
 /** Use the stored representation for visibility. Validation still checks the raw answer. */
+export function normalizeFieldValue(type: 'section_break', value: unknown): undefined
+export function normalizeFieldValue(type: 'checkbox', value: unknown): boolean | undefined
+export function normalizeFieldValue(type: 'currency' | 'number' | 'rating', value: unknown): number | undefined
+export function normalizeFieldValue(type: 'url' | 'time', value: unknown): string | undefined
+// eslint-disable-next-line ts/no-empty-object-type
+export function normalizeFieldValue(type: FormFieldType | (string & {}) | undefined, value: unknown): unknown
 // eslint-disable-next-line ts/no-empty-object-type
 export function normalizeFieldValue(type: FormFieldType | (string & {}) | undefined, value: unknown): unknown {
   if (value == null || (typeof value === 'string' && !value.trim()) || type === 'section_break')
@@ -73,7 +79,7 @@ export function normalizeFieldValue(type: FormFieldType | (string & {}) | undefi
 }
 
 /** Resolve controller visibility before using its value, independent of field order. */
-export function visibleFields<T extends VisibilityField>(fields: readonly T[], values: Record<string, unknown>): T[] {
+export function visibleFields<T extends VisibilityField>(fields: readonly T[], values: Readonly<Record<string, unknown>>): T[] {
   return resolveVisibility(fields, [], values).fields
 }
 
@@ -81,7 +87,7 @@ export function visibleFields<T extends VisibilityField>(fields: readonly T[], v
 export function resolveVisibility<T extends VisibilityField>(
   fields: readonly T[],
   steps: readonly FormStep[],
-  values: Record<string, unknown>,
+  values: Readonly<Record<string, unknown>>,
 ): { fields: T[], steps: FormStep[] } {
   const owners = new Map<string, FormStep[]>()
   for (const step of steps) {

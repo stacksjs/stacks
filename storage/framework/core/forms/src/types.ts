@@ -7,7 +7,11 @@ export type FieldConditionAction = 'show' | 'hide'
 
 export type FieldConditionLogic = 'all' | 'any'
 
-export type FieldConditionOperator = 'eq' | 'neq' | 'contains' | 'gt' | 'lt' | 'empty' | 'not_empty'
+export type UnaryFieldConditionOperator = 'empty' | 'not_empty'
+
+export type BinaryFieldConditionOperator = 'eq' | 'neq' | 'contains' | 'gt' | 'lt'
+
+export type FieldConditionOperator = BinaryFieldConditionOperator | UnaryFieldConditionOperator
 
 export type FieldWidth = 'full' | 'half'
 
@@ -78,7 +82,7 @@ export interface FormWebhookSettings {
   url: string
   secret?: string
   retries?: number
-  headers?: Record<string, string>
+  headers?: Readonly<Record<string, string>>
 }
 
 export interface FormSettings {

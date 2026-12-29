@@ -30,7 +30,7 @@ export interface SpamSignals {
   /** Milliseconds the form was open before it was sent, as the client reports it. */
   renderedAtMs?: unknown
   /** Values of name-like fields (name, first name, username...). */
-  names?: unknown[]
+  names?: readonly unknown[]
 }
 
 export interface SpamPolicy {
@@ -123,6 +123,8 @@ const RENDER_TOKEN_PREFIX = 'frt.'
 const DEFAULT_MIN_ELAPSED_MS = 3000
 const DEFAULT_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
+export type FormRenderToken = `frt.${string}`
+
 export interface SignRenderTimestampOptions {
   /** Override HMAC signing secret. */
   secret?: string
@@ -139,7 +141,7 @@ export function signFormRenderTimestamp(
   renderedAtMs: number = Date.now(),
   secretOrOptions?: string | SignRenderTimestampOptions,
   options?: { formUuid?: string },
-): string {
+): FormRenderToken {
   if (!Number.isSafeInteger(renderedAtMs) || renderedAtMs < 0)
     throw new RangeError('[forms] renderedAtMs must be a non-negative safe integer')
   const secret = typeof secretOrOptions === 'string' ? secretOrOptions : secretOrOptions?.secret
@@ -165,9 +167,11 @@ export interface VerifyRenderTimestampOptions {
   nowMs?: number
 }
 
+export type VerifyRenderTimestampFailureReason = 'invalid' | 'too_fast' | 'expired' | 'future' | 'form_mismatch'
+
 export type VerifyRenderTimestampResult
   = | { ok: true, renderedAtMs: number, elapsedMs: number, formUuid?: string }
-    | { ok: false, reason: 'invalid' | 'too_fast' | 'expired' | 'future' | 'form_mismatch', renderedAtMs?: number, elapsedMs?: number }
+    | { ok: false, reason: VerifyRenderTimestampFailureReason, renderedAtMs?: number, elapsedMs?: number }
 
 /**
  * Verify an HMAC-signed render timestamp token issued by `signFormRenderTimestamp`.

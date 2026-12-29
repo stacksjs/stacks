@@ -26,10 +26,12 @@ export type {
   CaptchaVerificationResult,
   CaptchaVerifyContext,
   CaptchaVerifier,
+  FormRenderToken,
   SpamPolicy,
   SpamSignal,
   SpamSignals,
   TurnstileVerifyOptions,
+  VerifyRenderTimestampFailureReason,
   VerifyRenderTimestampOptions,
   VerifyRenderTimestampResult,
 } from './spam'
@@ -48,6 +50,7 @@ export type {
   SubmitResult,
 } from './submissions'
 export type {
+  BinaryFieldConditionOperator,
   FieldChoice,
   FieldConditionAction,
   FieldConditionLogic,
@@ -69,6 +72,7 @@ export type {
   PublicFormDefinition,
   PublicFormField,
   SubmissionErrors,
+  UnaryFieldConditionOperator,
   ValidateSubmissionResult,
 } from './types'
 export {
@@ -97,11 +101,13 @@ export {
 export type {
   CreateFormDraftTokenInput,
   FormDraftStore,
+  FormDraftToken,
   FormDraftTokenPayload,
   ResumeFormDraftResult,
   SaveFormDraftInput,
   StoredFormDraft,
   ValidateFormStepResult,
+  VerifyFormDraftFailureReason,
   VerifyFormDraftTokenOptions,
   VerifyFormDraftTokenResult,
 } from './wizard'
