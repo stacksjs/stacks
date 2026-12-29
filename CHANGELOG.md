@@ -1,5 +1,69 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.24...v0.76.25)
+
+## ✨ Features
+
+- **dashboard**: let a model name the column its list opens on ([2bb83ec](https://github.com/stacksjs/stacks/commit/2bb83ec)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **debugbar**: narrow measure groups, Pulse methods, and Telescope ([1b82a8c](https://github.com/stacksjs/stacks/commit/1b82a8c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **scheduler**: narrow cron(), run snapshots, and lock contracts ([35f0fd6](https://github.com/stacksjs/stacks/commit/35f0fd6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **telephony**: narrow DTMF, claim results, webhooks, and TwiML ([486b1b8](https://github.com/stacksjs/stacks/commit/486b1b8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **push**: correlate send driver results, dead tokens, and receipts ([37523de](https://github.com/stacksjs/stacks/commit/37523de)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **security**: discriminate token, envelope, SSRF, and CSRF results ([ca627a2](https://github.com/stacksjs/stacks/commit/ca627a2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **error-handling**: narrow guards, reports, throwIf, and options ([eccb210](https://github.com/stacksjs/stacks/commit/eccb210)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **email**: surface E2EE metadata in captured mail inbox ([e197f56](https://github.com/stacksjs/stacks/commit/e197f56)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#361](https://github.com/stacksjs/stacks/issues/361))
+- **slug**: narrow column names and structural SlugClaimSet ([ae57ab6](https://github.com/stacksjs/stacks/commit/ae57ab6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **chat**: discriminate MetaSendResult and narrow transport ([a6e0f88](https://github.com/stacksjs/stacks/commit/a6e0f88)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **forms**: narrow condition values, render/draft tokens, and ops ([4677513](https://github.com/stacksjs/stacks/commit/4677513)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **ui**: add zero-config React and Svelte onboarding ([d61b21c](https://github.com/stacksjs/stacks/commit/d61b21c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#1251](https://github.com/stacksjs/stacks/issues/1251), [#1277](https://github.com/stacksjs/stacks/issues/1277))
+- **analytics**: narrow capture events, CSP directives, and head ([018fb3b](https://github.com/stacksjs/stacks/commit/018fb3b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketplace**: wire Buddy CLI, Dashboard API, and storefront UI ([42120e9](https://github.com/stacksjs/stacks/commit/42120e9)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_ ([#3773](https://github.com/stacksjs/stacks/issues/3773), [#963](https://github.com/stacksjs/stacks/issues/963))
+- **compliance**: discriminate EvidenceFile and narrow exit code ([54b67b4](https://github.com/stacksjs/stacks/commit/54b67b4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **malware**: narrow CleanVerdict, isClean guard, and quarantine ([85d61ed](https://github.com/stacksjs/stacks/commit/85d61ed)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **search-engine**: narrow store, schema errors, jsonl, and sort ([8de7ab5](https://github.com/stacksjs/stacks/commit/8de7ab5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **settings**: enforce tenantId at compile time for tenantScoped ([7f2f9d0](https://github.com/stacksjs/stacks/commit/7f2f9d0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cron**: narrow CronExpression, nicknames, and timezone options ([6dd66cb](https://github.com/stacksjs/stacks/commit/6dd66cb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **pagination**: narrow deserializeCursor, AnyPaginator, and query ([101cf6e](https://github.com/stacksjs/stacks/commit/101cf6e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **waf**: discriminate WafDecision and accept readonly headers ([b4f0b2d](https://github.com/stacksjs/stacks/commit/b4f0b2d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **health**: discriminate HealthReport and narrow built-in checks ([c9ff6a4](https://github.com/stacksjs/stacks/commit/c9ff6a4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **i18n**: narrow locale, currency, unit, and formatter types ([d884857](https://github.com/stacksjs/stacks/commit/d884857)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **marketplace**: keep the search signal off the context's query ([6c90359](https://github.com/stacksjs/stacks/commit/6c90359)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketplace**: use the panel's shared title and filters ([44f10f6](https://github.com/stacksjs/stacks/commit/44f10f6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **ui**: export the onboarding types by their real names ([6e696dc](https://github.com/stacksjs/stacks/commit/6e696dc)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: name the button that keeps an article open ([d06aa24](https://github.com/stacksjs/stacks/commit/d06aa24)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: open search results on the page the panel lists ([ce5b7de](https://github.com/stacksjs/stacks/commit/ce5b7de)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketplace**: satisfy dashboard view, typecheck, and artifact checks ([b5b4713](https://github.com/stacksjs/stacks/commit/b5b4713)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: ask before an article's edits are thrown away ([f70de14](https://github.com/stacksjs/stacks/commit/f70de14)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: color Accepted and keep names in the search hint ([4df74f2](https://github.com/stacksjs/stacks/commit/4df74f2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: send Settings to a page the panel has ([c07483a](https://github.com/stacksjs/stacks/commit/c07483a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: find a listed panel's records from the search box ([ca9c338](https://github.com/stacksjs/stacks/commit/ca9c338)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **ui**: export the React and Svelte scaffolds setup calls ([3a54ea1](https://github.com/stacksjs/stacks/commit/3a54ea1)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: draw home page icons in the theme accent ([2c63bd9](https://github.com/stacksjs/stacks/commit/2c63bd9)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: use Stacks blue in the Studio theme ([86308da](https://github.com/stacksjs/stacks/commit/86308da)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: color every sidebar badge with the theme accent ([a8a4fbb](https://github.com/stacksjs/stacks/commit/a8a4fbb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: make the impersonation banner solid in dark mode ([3514233](https://github.com/stacksjs/stacks/commit/3514233)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: keep the impersonation banner under the phone bar ([c556fef](https://github.com/stacksjs/stacks/commit/c556fef)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- **skills**: list the React and Svelte scaffolds ([f7e9a0f](https://github.com/stacksjs/stacks/commit/f7e9a0f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: show the Studio theme in Stacks blue ([99fce0e](https://github.com/stacksjs/stacks/commit/99fce0e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ✅ Tests
+
+- **actions**: give the view override server a free port ([3af71cd](https://github.com/stacksjs/stacks/commit/3af71cd)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🔧 Chores
+
+- **auto-imports**: add the new dashboard helpers ([1c2e095](https://github.com/stacksjs/stacks/commit/1c2e095)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.23...v0.76.24)
 
 ## ✨ Features
