@@ -219,7 +219,7 @@ export interface CacheOptions {
       /**
        * Ordered list of store names to try (e.g. `['redis', 'sqlite', 'memory']`)
        */
-      stores?: Array<'memory' | 'redis' | 'singlestore' | 'sqlite' | 'lru' | 'database'>
+      stores?: ReadonlyArray<'memory' | 'redis' | 'singlestore' | 'sqlite' | 'lru' | 'database'>
 
       /**
        * Suppress warning logs when failing over to the next store

@@ -4,12 +4,14 @@ import type { SchedulableActions, SchedulableJobs } from './index'
 import type {
   DayOfWeek,
   ScheduledJob,
+  ScheduledJobSnapshot,
   ScheduleEnvironment,
   ScheduleFailureHook,
   ScheduleHook,
   ScheduleMailer,
   ScheduleMailPayload,
   SchedulePredicate,
+  ScheduleTime,
   TimedSchedule,
   Timezone,
   UntimedSchedule,
@@ -324,7 +326,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   /** Conditional skip predicates (`.skip(...)` — any true skips execution). */
   private skipPredicates: SchedulePredicate[] = []
   /** Allowed environments (`.environments(...)`). Empty = all environments. */
-  private allowedEnvironments: string[] = []
+  private allowedEnvironments: ScheduleEnvironment[] = []
   /** Allow running during maintenance mode (`.evenInMaintenanceMode()`). */
   private runsInMaintenanceMode = false
   /** Lifecycle hooks. */
@@ -561,7 +563,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   }
 
   /** Every day at "HH:MM" - `.daily().at(time)`. */
-  dailyAt(time: string): TimedSchedule<TContext> {
+  dailyAt(time: ScheduleTime): TimedSchedule<TContext> {
     return this.daily().at(time)
   }
 
@@ -589,7 +591,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     return this.setDays('*', '*', days.join(','))
   }
 
-  at(time: string): TimedSchedule<TContext> {
+  at(time: ScheduleTime): TimedSchedule<TContext> {
     if (!/^\d{1,2}:\d{1,2}$/.test(time)) {
       throw new Error(`Invalid time format "${time}". Expected "HH:MM" (e.g., "14:30")`)
     }
@@ -899,8 +901,8 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   /**
    * Capture task output and email it to `addresses` upon completion.
    */
-  emailOutputTo(addresses: string | string[]): this {
-    const list = Array.isArray(addresses) ? addresses : [addresses]
+  emailOutputTo(addresses: string | readonly string[]): this {
+    const list: readonly string[] = Array.isArray(addresses) ? addresses : [addresses as string]
     for (const addr of list) {
       if (typeof addr === 'string' && addr.trim()) this.emailOutputAddresses.push(addr.trim())
     }
@@ -910,8 +912,8 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   /**
    * Capture task output and email it to `addresses` only when the task fails.
    */
-  emailOutputOnFailure(addresses: string | string[]): this {
-    const list = Array.isArray(addresses) ? addresses : [addresses]
+  emailOutputOnFailure(addresses: string | readonly string[]): this {
+    const list: readonly string[] = Array.isArray(addresses) ? addresses : [addresses as string]
     for (const addr of list) {
       if (typeof addr === 'string' && addr.trim()) this.emailOnFailureAddresses.push(addr.trim())
     }
@@ -1165,26 +1167,8 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
    * operators a view of what's scheduled and when it next runs,
    * without having to read source.
    */
-  static listJobs(): Array<{
-    name: string
-    pattern?: string
-    timezone?: Timezone
-    nextRun: Date | null
-    enabled: boolean
-    lastRun?: ScheduledRun
-    environments?: string[]
-    evenInMaintenanceMode?: boolean
-  }> {
-    const out: Array<{
-      name: string
-      pattern?: string
-      timezone?: Timezone
-      nextRun: Date | null
-      enabled: boolean
-      lastRun?: ScheduledRun
-      environments?: string[]
-      evenInMaintenanceMode?: boolean
-    }> = []
+  static listJobs(): ScheduledJobSnapshot[] {
+    const out: ScheduledJobSnapshot[] = []
     const history = Schedule.lastRuns()
     for (const [name, job] of Schedule.jobs) {
       out.push({
@@ -2151,7 +2135,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   static notification(
     recipient: NotificationRecipient,
     payload: NotificationPayload,
-    channels?: NotificationChannel[],
+    channels?: readonly NotificationChannel[],
     options?: NotifyOptions,
   ): UntimedSchedule {
     return new Schedule(async () => {

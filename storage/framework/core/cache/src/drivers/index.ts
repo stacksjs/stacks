@@ -140,7 +140,10 @@ export interface RedisOptions {
  * see it until it ran.
  */
 export type CacheBackend = Pick<CacheManager,
-  'get' | 'mget' | 'set' | 'mset' | 'del' | 'has' | 'flush' | 'keys' | 'getTtl' | 'ttl' | 'take' | 'getStats' | 'close' | 'emit' | 'add' | 'increment' | 'decrement'> & {
+  'get' | 'set' | 'has' | 'flush' | 'keys' | 'getTtl' | 'ttl' | 'take' | 'getStats' | 'close' | 'emit' | 'add' | 'increment' | 'decrement'> & {
+  mget: <T>(keys: string[]) => Promise<Partial<Record<string, T>>>
+  mset: <T>(entries: Array<{ key: string, value: T, ttl?: number }>) => Promise<boolean>
+  del: (keys: string | string[]) => Promise<number>
   compareAndDelete?: (key: string, expectedOwner: string) => Promise<boolean>
   compareAndExpire?: (key: string, expectedOwner: string, seconds: number) => Promise<boolean>
   prune?: () => Promise<number>

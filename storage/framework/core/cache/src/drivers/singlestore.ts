@@ -192,8 +192,8 @@ export class SingleStoreCacheStore extends EventEmitter {
     return JSON.parse(row.value) as T
   }
 
-  async mget<T>(keys: string[]): Promise<Record<string, T>> {
-    const out: Record<string, T> = {}
+  async mget<T = unknown, const K extends string = string>(keys: readonly K[]): Promise<Partial<Record<K, T>>> {
+    const out: Partial<Record<K, T>> = {}
     if (keys.length === 0)
       return out
     await this.ensureReady()
@@ -264,7 +264,7 @@ export class SingleStoreCacheStore extends EventEmitter {
     return true
   }
 
-  async mset<T>(entries: Array<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
+  async mset<T>(entries: ReadonlyArray<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
     for (const e of entries)
       await this.set(e.key, e.value, e.ttl)
     return true
@@ -280,9 +280,9 @@ export class SingleStoreCacheStore extends EventEmitter {
     return computed
   }
 
-  async del(keys: string | string[]): Promise<number> {
+  async del(keys: string | readonly string[]): Promise<number> {
     await this.ensureReady()
-    const list = Array.isArray(keys) ? keys : [keys]
+    const list: readonly string[] = Array.isArray(keys) ? keys : [keys as string]
     if (list.length === 0)
       return 0
     const CHUNK = 500

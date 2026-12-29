@@ -70,6 +70,15 @@ export type Timezone =
 
 export type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6
 
+type ScheduleHour =
+  | '00' | '01' | '02' | '03' | '04' | '05' | '06' | '07'
+  | '08' | '09' | '10' | '11' | '12' | '13' | '14' | '15'
+  | '16' | '17' | '18' | '19' | '20' | '21' | '22' | '23'
+
+/** 24-hour `"HH:MM"` time string with autocomplete for top-of-hour and half-hour slots. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type ScheduleTime = `${ScheduleHour}:${'00' | '30'}` | (string & {})
+
 // eslint-disable-next-line ts/no-empty-object-type
 export type ScheduleEnvironment = 'local' | 'development' | 'staging' | 'production' | 'testing' | (string & {})
 
@@ -103,8 +112,26 @@ export interface ScheduledJob {
   /** False when an operator has paused the task through the scheduler registry. */
   enabled?: boolean
   /** Environments this task is restricted to (if configured via `.environments(...)`). */
-  environments?: string[]
+  environments?: ScheduleEnvironment[]
   /** Whether this task runs during maintenance mode (`.evenInMaintenanceMode()`). */
+  evenInMaintenanceMode?: boolean
+}
+
+export interface ScheduledJobSnapshot {
+  name: string
+  pattern?: string
+  timezone?: Timezone
+  nextRun: Date | null
+  enabled: boolean
+  lastRun?: {
+    startedAt: string
+    finishedAt?: string
+    durationMs?: number
+    status: 'running' | 'success' | 'failed'
+    error?: string
+    lastSuccessAt?: string
+  }
+  environments?: ScheduleEnvironment[]
   evenInMaintenanceMode?: boolean
 }
 
@@ -162,9 +189,9 @@ export interface BaseSchedule<TContext = unknown> {
    */
   pingStatusHq: (token: string | undefined, options?: { baseUrl?: string, reportStart?: boolean }) => this
   /** Capture task output and email it to `addresses` upon completion. */
-  emailOutputTo: (addresses: string | string[]) => this
+  emailOutputTo: (addresses: string | readonly string[]) => this
   /** Capture task output and email it to `addresses` only when the task fails. */
-  emailOutputOnFailure: (addresses: string | string[]) => this
+  emailOutputOnFailure: (addresses: string | readonly string[]) => this
 }
 
 // Interface for schedule after timing is set
@@ -176,7 +203,7 @@ export interface TimedSchedule<TContext = unknown> extends BaseSchedule<TContext
    * `TimedSchedule` from every timing method — leaving it off the interface
    * made the one spelling the docs use (`.daily().at('05:30')`) a type error.
    */
-  at: (time: string) => TimedSchedule<TContext>
+  at: (time: ScheduleTime) => TimedSchedule<TContext>
   /** Monday to Friday, keeping the time of day. */
   weekdays: () => TimedSchedule<TContext>
   /**
@@ -209,9 +236,9 @@ export interface UntimedSchedule<TContext = unknown> extends BaseSchedule<TConte
   yearly: () => TimedSchedule<TContext>
   annually: () => TimedSchedule<TContext>
   onDays: (days: readonly DayOfWeek[]) => TimedSchedule<TContext>
-  at: (time: string) => TimedSchedule<TContext>
+  at: (time: ScheduleTime) => TimedSchedule<TContext>
   /** Every day at "HH:MM". */
-  dailyAt: (time: string) => TimedSchedule<TContext>
+  dailyAt: (time: ScheduleTime) => TimedSchedule<TContext>
   /** Any cron expression, five fields or six with leading seconds; validated here. */
   cron: (expression: string) => TimedSchedule<TContext>
   /** Monday to Friday, at midnight unless `.at()` says otherwise. */

@@ -48,7 +48,7 @@ function adaptStore(input: FailoverStoreInput): CacheBackend {
   const emitter = new EventEmitter()
   const backend: CacheBackend = {
     get: <T>(key: string) => driver.get<T>(key),
-    mget: <T>(keys: string[]) => driver.mget<T>(keys) as Promise<Record<string, T>>,
+    mget: <T>(keys: string[]) => driver.mget<T>(keys),
     set: <T>(key: string, value: T, ttl?: number) => driver.set(key, value, ttl),
     mset: <T>(entries: Array<{ key: string, value: T, ttl?: number }>) => driver.mset(entries),
     del: (keys: string | string[]) => driver.del(keys),
@@ -229,21 +229,22 @@ export class FailoverCacheStore extends EventEmitter implements CacheBackend {
     return this.runWithFailover('get', store => store.get<T>(key))
   }
 
-  mget<T>(keys: string[]): Promise<Record<string, T>> {
-    return this.runWithFailover('mget', store => store.mget<T>(keys))
+  mget<T = unknown, const K extends string = string>(keys: readonly K[]): Promise<Partial<Record<K, T>>> {
+    return this.runWithFailover('mget', store => store.mget<T>([...keys])) as Promise<Partial<Record<K, T>>>
   }
 
   set<T>(key: string, value: T, ttl?: number): Promise<boolean> {
     return this.runWithFailover('set', store => store.set(key, value, ttl), { changed: [key], written: [key] })
   }
 
-  mset<T>(entries: Array<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
+  mset<T>(entries: ReadonlyArray<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
     const keys = entries.map(entry => entry.key)
-    return this.runWithFailover('mset', store => store.mset(entries), { changed: keys, written: keys })
+    return this.runWithFailover('mset', store => store.mset([...entries]), { changed: keys, written: keys })
   }
 
-  del(keys: string | string[]): Promise<number> {
-    return this.runWithFailover('del', store => store.del(keys), { changed: typeof keys === 'string' ? [keys] : keys })
+  del(keys: string | readonly string[]): Promise<number> {
+    const normalized = typeof keys === 'string' ? keys : [...keys]
+    return this.runWithFailover('del', store => store.del(normalized), { changed: typeof keys === 'string' ? [keys] : keys })
   }
 
   has(key: string): Promise<boolean> {

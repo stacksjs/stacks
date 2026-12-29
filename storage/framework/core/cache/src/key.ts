@@ -1,7 +1,7 @@
 export type CacheKeyPart = string | number | boolean | null | undefined
 
 /** Include every representation setting in a deterministic key, without delimiter collisions. */
-export function cacheKey(namespace: string, dependencies: Record<string, CacheKeyPart>): string {
+export function cacheKey(namespace: string, dependencies: Readonly<Record<string, CacheKeyPart>>): string {
   const values = Object.keys(dependencies).sort().map(key => {
     const value = dependencies[key]
     if (typeof value === 'number' && !Number.isFinite(value)) throw new RangeError('Cache key numbers must be finite')

@@ -142,8 +142,8 @@ export class SqliteCacheStore extends EventEmitter {
     return JSON.parse(row.value) as T
   }
 
-  async mget<T>(keys: string[]): Promise<Record<string, T>> {
-    const out: Record<string, T> = {}
+  async mget<T = unknown, const K extends string = string>(keys: readonly K[]): Promise<Partial<Record<K, T>>> {
+    const out: Partial<Record<K, T>> = {}
     for (const key of keys) {
       const value = await this.get<T>(key)
       if (value !== undefined)
@@ -162,7 +162,7 @@ export class SqliteCacheStore extends EventEmitter {
     return true
   }
 
-  async mset<T>(entries: Array<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
+  async mset<T>(entries: ReadonlyArray<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
     this.db.transaction(() => {
       for (const entry of entries) {
         if (entry.value === undefined) {
@@ -188,8 +188,8 @@ export class SqliteCacheStore extends EventEmitter {
     return computed
   }
 
-  async del(keys: string | string[]): Promise<number> {
-    const list = Array.isArray(keys) ? keys : [keys]
+  async del(keys: string | readonly string[]): Promise<number> {
+    const list: readonly string[] = Array.isArray(keys) ? keys : [keys as string]
     if (list.length === 0)
       return 0
     // Chunk binds below SQLite's parameter limit (SQLITE_MAX_VARIABLE_NUMBER)

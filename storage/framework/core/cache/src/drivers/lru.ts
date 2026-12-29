@@ -301,8 +301,8 @@ export class LruCacheStore extends EventEmitter {
     return this.clone(entry.value as T)
   }
 
-  async mget<T>(keys: string[]): Promise<Record<string, T>> {
-    const found: Record<string, T> = {}
+  async mget<T = unknown, const K extends string = string>(keys: readonly K[]): Promise<Partial<Record<K, T>>> {
+    const found: Partial<Record<K, T>> = {}
     for (const key of keys) {
       const value = await this.get<T>(key)
       if (value !== undefined)
@@ -315,7 +315,7 @@ export class LruCacheStore extends EventEmitter {
     return this.write(key, value, ttl)
   }
 
-  async mset<T>(entries: Array<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
+  async mset<T>(entries: ReadonlyArray<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
     // Validated up front so a bad TTL leaves the cache as it was.
     for (const entry of entries)
       expiryForSeconds(entry.ttl === undefined ? this.stdTTL : entry.ttl)
@@ -325,9 +325,9 @@ export class LruCacheStore extends EventEmitter {
     return all
   }
 
-  async del(keys: string | string[]): Promise<number> {
+  async del(keys: string | readonly string[]): Promise<number> {
     let deleted = 0
-    for (const key of Array.isArray(keys) ? keys : [keys]) {
+    for (const key of Array.isArray(keys) ? keys : [keys as string]) {
       const fullKey = this.k(key)
       const entry = this.entries.get(fullKey)
       if (entry) {
