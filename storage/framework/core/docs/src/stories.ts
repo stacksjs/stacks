@@ -6,6 +6,27 @@ import { isReportable, reportable } from '@stacksjs/testing/browser'
 import { version } from '../package.json'
 
 export type StoryPlatform = 'browser' | 'ios' | 'android'
+
+export type StoryStatus = 'passed' | 'failed' | 'not-run'
+
+export interface StoryDriverOpenOptions {
+  videoPath: string
+  fps: number
+  signal: AbortSignal
+}
+
+export interface StoryFilmChapter {
+  title: string
+  start: number
+  end: number
+}
+
+export interface StoryFilmResult {
+  output: string
+  seconds: number
+  chapters: StoryFilmChapter[]
+}
+
 export interface StorySession<Context = unknown> {
   context: Context
   /** Capture the current display, after all scene assertions have completed. */
@@ -19,7 +40,7 @@ export interface StoryDriver<Context = unknown> {
   platform: StoryPlatform
   /** Configuration included in freshness hashes, never printed to reports. */
   fingerprint?: unknown
-  open: (options: { videoPath: string, fps: number, signal: AbortSignal }) => Promise<StorySession<Context>>
+  open: (options: StoryDriverOpenOptions) => Promise<StorySession<Context>>
 }
 export interface StoryScene<Context = unknown> {
   id: string
@@ -58,8 +79,8 @@ export function defineStoryConfig(config: StoryConfig): StoryConfig { return con
 export function defineStory<Context>(story: Story<Context>): Story<Context> { return story }
 export interface StoryArtifact { path: string, sha256: string, bytes: number }
 /** `error` says why a failed scene or story stopped, as {@link describeStoryFailure} words it. */
-export interface StorySceneResult { id: string, title: string, description?: string, status: 'passed' | 'failed' | 'not-run', startedMs?: number, endedMs?: number, screenshot?: StoryArtifact, error?: string }
-export interface StoryResult { id: string, title: string, description?: string, platform: StoryPlatform, status: 'passed' | 'failed' | 'not-run', scenes: StorySceneResult[], video?: StoryArtifact, page?: StoryArtifact, error?: string }
+export interface StorySceneResult { id: string, title: string, description?: string, status: StoryStatus, startedMs?: number, endedMs?: number, screenshot?: StoryArtifact, error?: string }
+export interface StoryResult { id: string, title: string, description?: string, platform: StoryPlatform, status: StoryStatus, scenes: StorySceneResult[], video?: StoryArtifact, page?: StoryArtifact, error?: string }
 export interface StoryReport {
   version: 1
   configHash: string
@@ -133,7 +154,7 @@ export async function assembleStoryFilm(
   manifests: readonly string[],
   destination: string,
   projectRoot: string = process.cwd(),
-): Promise<{ output: string, seconds: number, chapters: Array<{ title: string, start: number, end: number }> }> {
+): Promise<StoryFilmResult> {
   if (!manifests.length || !destination.endsWith('.mp4')) throw new Error('Expected story manifests and an MP4 destination')
   const reports = await Promise.all(manifests.map(async file => {
     const report = JSON.parse(await readFile(file, 'utf8')) as StoryReport

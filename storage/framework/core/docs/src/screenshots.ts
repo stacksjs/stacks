@@ -18,6 +18,13 @@ import { version as generatorVersion } from '../package.json'
 
 export type ScreenshotDeviceKind = 'desktop' | 'laptop' | 'tablet' | 'mobile' | 'ios' | 'android' | 'macos'
 export type ScreenshotColorScheme = 'light' | 'dark'
+export type ScreenshotBackend = 'webkit' | 'chrome'
+
+export interface AllDeviceViewportsOptions {
+  includeDark?: boolean
+  includeLaptop?: boolean
+  includeTabletDark?: boolean
+}
 export interface ScreenshotViewport {
   name: string
   width: number
@@ -65,7 +72,7 @@ export const deviceViewports: Readonly<Record<DeviceViewportKey, Readonly<Screen
 }
 
 /** Convenience helper returning a multi-device viewport matrix for full responsive coverage. */
-export function allDeviceViewports(options: { includeDark?: boolean, includeLaptop?: boolean, includeTabletDark?: boolean } = {}): ScreenshotViewport[] {
+export function allDeviceViewports(options: AllDeviceViewportsOptions = {}): ScreenshotViewport[] {
   const list: ScreenshotViewport[] = [
     { ...deviceViewports.desktop },
     ...(options.includeLaptop ? [{ ...deviceViewports.laptop }] : []),
@@ -123,7 +130,7 @@ export interface ScreenshotConfig {
   viewports?: ScreenshotViewport[]
   /** Each profile runs in its own process, including Chrome's cookie store. */
   profiles?: Record<string, { prepare?: (context: ScreenshotContext) => Promise<void> }>
-  backend?: 'webkit' | 'chrome'
+  backend?: ScreenshotBackend
   /** Refuse captures when the browser cannot report the document HTTP status. */
   requireHttpStatus?: boolean
   timeoutMs?: number

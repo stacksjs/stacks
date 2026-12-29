@@ -1,7 +1,7 @@
 const textControls = 'textarea,input:is(:not([type]),[type="text" i],[type="password" i],[type="email" i],[type="search" i],[type="tel" i],[type="url" i])'
 
 /** Hide entered text while keeping the field background, border and focus visible. */
-export function captureMaskCss(selectors: string[]): string {
+export function captureMaskCss(selectors: readonly string[]): string {
   const selected = `:is(${['input[type="password"]', ...selectors].join(',')})`
   const fields = `${selected}:is(${textControls})`
   return `

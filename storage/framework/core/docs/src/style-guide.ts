@@ -14,6 +14,36 @@ export interface StyleGuideToken {
   description?: string
 }
 
+export interface StyleGuideSource {
+  id: string
+  directory: string
+  label?: string
+  exclude?: string[]
+}
+
+export interface StyleGuideAppearance {
+  name: string
+  bodyClass?: string
+  background: string
+  foreground: string
+}
+
+export interface StyleGuideProp {
+  name: string
+  type: string
+  description: string
+}
+
+export interface GenerateStyleGuideOptions {
+  root?: string
+  check?: boolean
+}
+
+export interface RunStyleGuideOptions extends GenerateStyleGuideOptions {
+  config?: string
+  optional?: boolean
+}
+
 export interface StyleGuideConfig {
   brand: {
     name: string
@@ -26,7 +56,7 @@ export interface StyleGuideConfig {
     principles?: string[]
   }
   /** Explicit roots keep libraries opt-in and identities stable across machines. */
-  sources: { id: string, directory: string, label?: string, exclude?: string[] }[]
+  sources: StyleGuideSource[]
   /** Additional directories of isolated, local-data-only .story.stx fixtures. */
   stories?: string[]
   tokens?: Record<string, StyleGuideToken[]>
@@ -35,7 +65,7 @@ export interface StyleGuideConfig {
   preview?: {
     componentDirs?: string[]
     bodyClass?: string
-    appearances?: { name: string, bodyClass?: string, background: string, foreground: string }[]
+    appearances?: StyleGuideAppearance[]
   }
   output?: {
     docs?: string
@@ -53,7 +83,7 @@ export interface StyleGuideComponent {
   source: string
   library: string
   description: string
-  props: { name: string, type: string, description: string }[]
+  props: StyleGuideProp[]
   slots: string[]
   events: string[]
   dependencies: string[]
@@ -192,7 +222,7 @@ export async function loadStyleGuideConfig(root: string = process.cwd(), file = 
 }
 
 /** Generate an owned reference directory, or verify inputs and every published byte without writing. */
-export async function generateStyleGuide(config: StyleGuideConfig, options: { root?: string, check?: boolean } = {}): Promise<StyleGuideResult> {
+export async function generateStyleGuide(config: StyleGuideConfig, options: GenerateStyleGuideOptions = {}): Promise<StyleGuideResult> {
   const root = await realpath(options.root || process.cwd())
   const docs = resolve(root, config.output?.docs || 'docs/style-guide/generated')
   const assets = resolve(root, config.output?.public || 'docs/public/style-guide/generated')
@@ -473,7 +503,10 @@ export async function generateStyleGuide(config: StyleGuideConfig, options: { ro
   return { ...result, checked: false }
 }
 
-export async function runStyleGuide(options: { root?: string, config?: string, check?: boolean, optional?: boolean } = {}): Promise<StyleGuideResult | undefined> {
+export async function runStyleGuide(options: RunStyleGuideOptions & { optional: true }): Promise<StyleGuideResult | undefined>
+export async function runStyleGuide(options?: RunStyleGuideOptions & { optional?: false }): Promise<StyleGuideResult>
+export async function runStyleGuide(options?: RunStyleGuideOptions): Promise<StyleGuideResult | undefined>
+export async function runStyleGuide(options: RunStyleGuideOptions = {}): Promise<StyleGuideResult | undefined> {
   const root = resolve(options.root || process.cwd())
   const config = await loadStyleGuideConfig(root, options.config)
   if (!config) {
