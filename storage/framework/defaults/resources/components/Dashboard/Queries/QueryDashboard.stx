@@ -72,8 +72,8 @@ const pageTitle = derived(() => mode() === 'slow' ? 'Slow Queries' : mode() === 
 const pageDescription = derived(() => mode() === 'slow'
   ? 'Identify database work that exceeded the configured slow-query threshold.'
   : mode() === 'history'
-    ? 'Review database work recorded by the native query logger.'
-    : 'Inspect query volume and latency recorded by the native database logger.')
+    ? 'Queries your application has run.'
+    : 'How many queries your application runs, and how fast.')
 const emptyTitle = derived(() => mode() === 'slow' ? 'No slow queries in this range' : 'No query logs in this range')
 const hasActiveFilters = derived(() => Boolean(search().trim()) || connection() !== 'all' || type() !== 'all' || (mode() !== 'slow' && status() !== 'all'))
 const connections = derived(() => data().connections)
@@ -144,7 +144,7 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
     <div>
       <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">{{ pageTitle() }}</h1>
       <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ pageDescription() }}</p>
@@ -166,10 +166,10 @@ onMount(() => {
     <StatsCard title="Queries" icon="i-hugeicons-database-02" iconBg="primary">
       <template #value>{{ total() }}</template>
     </StatsCard>
-    <StatsCard title="Reads" icon="i-hugeicons-search-01" iconBg="info">
+    <StatsCard title="Reads" icon="i-hugeicons-search-01" iconBg="primary">
       <template #value>{{ counts().reads }}</template>
     </StatsCard>
-    <StatsCard title="Writes" icon="i-hugeicons-pencil-edit-02" iconBg="success">
+    <StatsCard title="Writes" icon="i-hugeicons-pencil-edit-02" iconBg="primary">
       <template #value>{{ counts().writes }}</template>
     </StatsCard>
     <StatsCard title="Slow" icon="i-hugeicons-time-02" iconBg="warning">
@@ -226,7 +226,7 @@ onMount(() => {
           <tr :for="query in queries">
             <td class="pl-5 pr-4 py-3.5 max-w-2xl">
               <div class="flex gap-2 items-start">
-                <span :class="'inline-flex flex-none items-center px-2 py-0.5 font-semibold text-[10px] rounded ' + typeClass(query.type)">{{ query.type }}</span>
+                <span :class="'inline-flex flex-none items-center px-2 py-0.5 font-semibold text-[11px] rounded ' + typeClass(query.type)">{{ query.type }}</span>
                 <code class="block break-words font-mono text-neutral-800 text-xs dark:text-neutral-200">{{ formatQuery(query.query) }}</code>
               </div>
             </td>

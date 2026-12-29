@@ -94,7 +94,7 @@ onMount(() => {
 })
 </script>
 
-<section class="flex flex-col min-h-[32rem] bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
+<section data-dashboard-card="default" class="flex flex-col min-h-[32rem] bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
   <header class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between px-5 py-4 border-b border-gray-200 dark:border-neutral-700">
     <div>
       <div class="flex gap-2 items-center">

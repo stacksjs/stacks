@@ -20,7 +20,7 @@ function formatDate(value: string | undefined): string {
   <template #header-trailing><LogLevelBadge :type="record()?.type || 'unknown'" /></template>
     <dl class="grid gap-5 sm:grid-cols-2 text-sm">
       <div><dt class="text-neutral-500 dark:text-neutral-400">Occurred</dt><dd class="mt-1 text-neutral-900 dark:text-white">{{ formatDate(record()?.timestamp) }}</dd></div>
-      <div><dt class="text-neutral-500 dark:text-neutral-400">Persisted</dt><dd class="mt-1 text-neutral-900 dark:text-white">{{ formatDate(record()?.createdAt) }}</dd></div>
+      <div><dt class="text-neutral-500 dark:text-neutral-400">Saved</dt><dd class="mt-1 text-neutral-900 dark:text-white">{{ formatDate(record()?.createdAt) }}</dd></div>
       <div><dt class="text-neutral-500 dark:text-neutral-400">Source</dt><dd class="mt-1 font-mono text-neutral-900 dark:text-white">{{ record()?.source || 'Not recorded' }}</dd></div>
       <div><dt class="text-neutral-500 dark:text-neutral-400">Project</dt><dd class="mt-1 text-neutral-900 dark:text-white">{{ record()?.project || 'Not recorded' }}</dd></div>
       <div class="sm:col-span-2"><dt class="text-neutral-500 dark:text-neutral-400">File</dt><dd class="mt-1 break-all font-mono text-neutral-900 text-xs dark:text-white">{{ record()?.file || 'Not recorded' }}</dd></div>

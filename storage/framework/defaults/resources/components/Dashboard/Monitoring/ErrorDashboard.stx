@@ -10,10 +10,10 @@
     <StatsCard title="Unresolved" icon="i-hugeicons-alert-02" iconBg="danger">
       <template #value>{{ unresolvedLabel() }}</template>
     </StatsCard>
-    <StatsCard title="Last 24 Hours" trendLabel="vs previous period" icon="i-hugeicons-time-02" iconBg="warning">
+    <StatsCard title="Last 24 Hours" trendLabel="vs previous period" icon="i-hugeicons-time-02" iconBg="primary">
       <template #value>{{ last24hLabel() }}</template>
       <template #trend>
-        <span :class="'inline-flex items-center font-medium text-[12px] ' + (trendValue() > 0 ? 'text-red-500 dark:text-red-400' : trendValue() < 0 ? 'text-green-500 dark:text-green-400' : 'text-neutral-500 dark:text-neutral-400')">
+        <span :class="'inline-flex items-center font-medium text-[12px] ' + (trendValue() > 0 ? 'text-red-600 dark:text-red-400' : trendValue() < 0 ? 'text-green-700 dark:text-green-400' : 'text-neutral-500 dark:text-neutral-400')">
           <span :if="trendValue() !== 0" aria-hidden="true" :class="'mr-0.5 h-3.5 w-3.5 ' + (trendValue() > 0 ? 'i-hugeicons-arrow-up-02' : 'i-hugeicons-arrow-down-02')"></span>
           {{ Math.abs(trendValue()) }}%
         </span>

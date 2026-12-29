@@ -7,16 +7,16 @@ const tone = useReactiveProp<string>('tone', 'blue')
 
 const iconClass = derived(() => {
   if (tone() === 'green')
-    return 'flex h-9 w-9 items-center justify-center text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-950/40 rounded-lg'
+    return 'flex h-9 w-9 items-center justify-center text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/40 rounded-lg'
   if (tone() === 'red')
     return 'flex h-9 w-9 items-center justify-center text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 rounded-lg'
   if (tone() === 'amber')
-    return 'flex h-9 w-9 items-center justify-center text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 rounded-lg'
+    return 'flex h-9 w-9 items-center justify-center text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 rounded-lg'
   return 'flex h-9 w-9 items-center justify-center text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 rounded-lg'
 })
 </script>
 
-<article class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
+<article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
   <div class="flex gap-3 items-start justify-between">
     <div class="min-w-0">
       <p class="text-neutral-500 text-xs uppercase dark:text-neutral-400">{{ label() }}</p>

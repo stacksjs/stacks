@@ -170,7 +170,7 @@ onDestroy(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Realtime" description="Recorded Websocket model events and a native connection inspector.">
+  <PageHeader title="Realtime" description="Recorded connections and events, and a tool to test one.">
   <Button variant="secondary" :loading="isLoading()" @click="loadRealtime">
     <span :if="!isLoading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
     Refresh
@@ -180,30 +180,30 @@ onDestroy(() => {
   <ErrorBanner :message="loadError()" @retry="loadRealtime()" />
 
   <section class="grid gap-3 grid-cols-2 lg:grid-cols-4">
-    <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Recorded events</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(dashboard()?.overview.recordedEvents || 0) }}</p>
     </div>
-    <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Unique sockets</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(dashboard()?.overview.uniqueSockets || 0) }}</p>
     </div>
-    <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Errors</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(dashboard()?.overview.errors || 0) }}</p>
     </div>
-    <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Recorded success rate</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ dashboard()?.overview.successRate || 0 }}%</p>
     </div>
   </section>
 
   <section class="grid gap-6 grid-cols-1 xl:grid-cols-[minmax(20rem,1fr)_minmax(0,2fr)]">
-    <div class="self-start p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="self-start p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <div class="flex items-start justify-between">
         <div>
           <h2 class="font-semibold text-gray-900 dark:text-white">Connection inspector</h2>
-          <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Connect from this browser without creating synthetic model records.</p>
+          <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Connect from this browser to try a channel.</p>
         </div>
         <span role="status" aria-live="polite" :class="'inline-flex px-2 py-1 font-medium text-xs rounded-full ' + (isConnected() ? 'text-green-700 bg-green-100 dark:text-green-300 dark:bg-green-950' : isConnecting() ? 'text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-950' : 'text-gray-600 bg-gray-100 dark:text-neutral-300 dark:bg-neutral-700')">{{ connectionStatus() }}</span>
       </div>
@@ -233,7 +233,7 @@ onDestroy(() => {
       </dl>
     </div>
 
-    <div class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <div class="flex flex-wrap gap-2 items-start justify-between px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
         <div>
           <h2 class="font-semibold text-gray-900 dark:text-white">Inspector events</h2>
@@ -254,10 +254,10 @@ onDestroy(() => {
     </div>
   </section>
 
-  <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <div class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
       <h2 class="font-semibold text-gray-900 dark:text-white">Recorded Websocket events</h2>
-      <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Persisted through the Websocket model. No latency or throughput is estimated.</p>
+      <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Recorded by the realtime server. Latency and throughput are not measured.</p>
     </div>
     <Table
       :columns="EVENT_COLUMNS"
@@ -268,7 +268,7 @@ onDestroy(() => {
       paginated
       :page-size="25"
       empty-title="No realtime events recorded"
-      empty-description="Connection lifecycle events appear after they are persisted through the Websocket model."
+      empty-description="Events appear here when clients connect and disconnect."
     />
   </section>
 </div>

@@ -92,7 +92,7 @@ effect(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header>
+  <header data-dashboard-page-heading>
     <StxLink to="/deployments" class="inline-flex items-center mb-3 font-medium text-blue-600 text-sm dark:text-blue-400">
       <span aria-hidden="true" class="mr-1 h-4 w-4 i-hugeicons-arrow-left-02"></span>
       Deployments
@@ -108,14 +108,14 @@ effect(() => {
 
   <div :if="isLoading()"><SkeletonDetail label="Loading deployment" :sections="2" /></div>
   <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadDeployment" />
-  <div :if="!isLoading() && !loadError() && !record()" class="px-5 py-12 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <div :if="!isLoading() && !loadError() && !record()" data-dashboard-card="default" class="px-5 py-12 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <p class="font-semibold text-gray-900 dark:text-white">Deployment not found</p>
     <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">The requested Deployment model record does not exist.</p>
   </div>
 
   <template :if="record()">
     <section class="grid gap-4 grid-cols-1 lg:grid-cols-2">
-      <div class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <div data-dashboard-card="default" class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
         <h2 class="font-semibold text-gray-900 dark:text-white">Source</h2>
         <dl class="grid gap-4 mt-4 text-sm">
           <div>
@@ -142,7 +142,7 @@ effect(() => {
         </dl>
       </div>
 
-      <div class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <div data-dashboard-card="default" class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
         <h2 class="font-semibold text-gray-900 dark:text-white">Execution</h2>
         <dl class="grid gap-4 mt-4 text-sm">
           <div class="grid gap-4 grid-cols-2">
@@ -170,7 +170,7 @@ effect(() => {
       </div>
     </section>
 
-    <section :if="record()?.errorLog" class="overflow-hidden bg-white dark:bg-neutral-800 border border-red-200 rounded-lg dark:border-red-900">
+    <section :if="record()?.errorLog" data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-red-200 rounded-lg dark:border-red-900">
       <div class="px-4 py-3 border-b border-red-200 dark:border-red-900">
         <h2 class="font-semibold text-red-800 dark:text-red-200">Error log</h2>
       </div>

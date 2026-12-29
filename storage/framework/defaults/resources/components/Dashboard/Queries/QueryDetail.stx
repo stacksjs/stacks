@@ -71,7 +71,7 @@ effect(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header>
+  <header data-dashboard-page-heading>
     <StxLink to="/queries/history" class="inline-flex items-center mb-3 font-medium text-blue-600 text-sm dark:text-blue-400">
       <span aria-hidden="true" class="mr-1 h-4 w-4 i-hugeicons-arrow-left-02"></span>
       Query history
@@ -79,7 +79,7 @@ effect(() => {
     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div>
         <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">Query Details</h1>
-        <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">A safe projection of one native database log record.</p>
+        <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">One recorded query. Sensitive values are left out.</p>
       </div>
       <span :if="record()" :class="'inline-flex px-2.5 py-1 font-medium text-xs rounded-md ' + statusClass(record()?.status || 'completed')">{{ record()?.status }}</span>
     </div>
@@ -87,7 +87,7 @@ effect(() => {
 
   <div :if="loading()"><SkeletonDetail label="Loading query details" /></div>
   <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadQuery" />
-  <div :if="!loading() && !loadError() && !record()" class="p-10 text-center bg-white dark:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700">
+  <div :if="!loading() && !loadError() && !record()" data-dashboard-card="default" class="p-10 text-center bg-white dark:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700">
     <p class="font-medium text-neutral-900 dark:text-white">Query not found</p>
     <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">The requested query log does not exist or has expired.</p>
   </div>
@@ -147,7 +147,7 @@ effect(() => {
       <Card title="Optimization">
         <ul :if="suggestions().length > 0" class="space-y-2">
           <li :for="suggestion in suggestions()" class="flex gap-2 items-start text-neutral-700 text-sm dark:text-neutral-300">
-            <span aria-hidden="true" class="flex-none mt-0.5 h-4 w-4 text-amber-500 i-hugeicons-bulb"></span>
+            <span aria-hidden="true" class="flex-none mt-0.5 h-4 w-4 text-amber-700 dark:text-amber-400 i-hugeicons-bulb"></span>
             {{ suggestion }}
           </li>
         </ul>

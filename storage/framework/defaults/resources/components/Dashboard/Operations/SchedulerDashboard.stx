@@ -153,7 +153,7 @@ onMount(() => {
   <ConfirmDialog
     :isOpen="pendingAction() !== null"
     :title="pendingAction()?.action === 'run' ? 'Run ' + (pendingAction()?.name || 'scheduled task') + '?' : (pendingAction()?.enabled ? 'Resume ' + (pendingAction()?.name || 'scheduled task') + '?' : 'Pause ' + (pendingAction()?.name || 'scheduled task') + '?')"
-    :description="pendingAction()?.action === 'run' ? 'Execute ' + (pendingAction()?.name || 'this task') + ' immediately through its configured guards.' : (pendingAction()?.enabled ? 'Resume ' : 'Pause ') + (pendingAction()?.name || 'this task') + ' in the persisted scheduler state without editing application source.'"
+    :description="pendingAction()?.action === 'run' ? 'Execute ' + (pendingAction()?.name || 'this task') + ' immediately through its configured guards.' : (pendingAction()?.enabled ? 'Resume ' : 'Pause ') + (pendingAction()?.name || 'this task') + ' in the scheduler. Your code is not changed.'"
     :confirmLabel="pendingAction()?.action === 'run' ? 'Run now' : (pendingAction()?.enabled ? 'Resume' : 'Pause')"
     variant="warning"
     :busy="busyTask() !== ''"

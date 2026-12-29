@@ -90,7 +90,7 @@ function submit(): void {
 }
 </script>
 
-<Modal :isOpen="open()" title="Create recovery policy" description="Define the source once. The native recovery queue handles scheduled and on-demand runs." size="lg" :closable="!busy()" @close="close">
+<Modal :isOpen="open()" title="Create recovery policy" description="Define the source once. Backups then run on schedule, or when you ask." size="lg" :closable="!busy()" @close="close">
   <form id="recovery-policy-form" class="grid gap-4" @submit.prevent="submit">
     <div class="grid gap-4 sm:grid-cols-2">
       <Input v-model:value="name" id="recovery-policy-name" label="Policy name" :required="true" placeholder="Daily control plane" />

@@ -105,7 +105,7 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header>
+  <header data-dashboard-page-heading>
     <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Remote</h1>
     <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Run configured operations on configured hosts, or open a terminal on a host that allows one. Every run and session is recorded.</p>
   </header>
@@ -128,14 +128,14 @@ onMount(() => {
     </template>
   </EmptyState>
 
-  <section :if="!isLoading() && registry() && hosts().length === 0" class="p-6 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section :if="!isLoading() && registry() && hosts().length === 0" data-dashboard-card="default" class="p-6 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <h2 class="font-semibold text-gray-900 dark:text-white">No hosts are configured</h2>
     <p class="mt-1 max-w-2xl text-gray-500 text-sm dark:text-neutral-400">
       Declare a host and its pinned host key in <code class="font-mono">config/remote.ts</code>, then define the <code class="font-mono">run-remote-command</code> and <code class="font-mono">open-remote-terminal</code> gates in <code class="font-mono">app/Gates.ts</code>. Until then nobody can reach a server from here, which is the safe default.
     </p>
   </section>
 
-  <section :if="hosts().length > 0" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section :if="hosts().length > 0" data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <div class="px-5 py-3 border-b border-gray-200 dark:border-neutral-700">
       <h2 class="font-semibold text-gray-900 dark:text-white">Hosts</h2>
     </div>
@@ -170,7 +170,7 @@ onMount(() => {
     </div>
   </section>
 
-  <section :if="commands().length > 0" class="p-5 space-y-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section :if="commands().length > 0" data-dashboard-card="default" class="p-5 space-y-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <h2 class="font-semibold text-gray-900 dark:text-white">Run a command</h2>
     <form class="flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="requestRun">
       <label class="flex flex-col gap-1 text-gray-700 text-sm dark:text-neutral-200">

@@ -99,11 +99,10 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
     <div>
-      <p class="font-semibold text-blue-600 text-xs tracking-wide uppercase dark:text-blue-400">Library</p>
-      <h1 class="mt-1 font-bold text-2xl text-gray-900 dark:text-white">Releases</h1>
-      <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Release model records and recorded download totals.</p>
+      <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Releases</h1>
+      <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Published versions and their downloads.</p>
     </div>
     <Button variant="secondary" class="self-start" :loading="isLoading()" @click="loadReleases">
       <span aria-hidden="true" :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
@@ -114,19 +113,19 @@ onMount(() => {
   <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadReleases" />
 
   <section class="grid gap-3 grid-cols-2 lg:grid-cols-4">
-    <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Recorded</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ isLoading() && summary().total === 0 ? '-' : formatNumber(summary().total) }}</p>
     </div>
-    <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Published</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ isLoading() && summary().total === 0 ? '-' : formatNumber(summary().published) }}</p>
     </div>
-    <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Downloads</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ isLoading() && summary().total === 0 ? '-' : formatNumber(summary().downloads) }}</p>
     </div>
-    <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Latest version</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ isLoading() && summary().total === 0 ? '-' : (summary().latestVersion ?? 'None') }}</p>
     </div>
@@ -136,7 +135,7 @@ onMount(() => {
     <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <h2 class="font-semibold text-gray-900 dark:text-white">Release history</h2>
-        <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Up to 200 of the most recent native records.</p>
+        <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">The 200 most recent releases.</p>
       </div>
       <div class="flex flex-wrap gap-2">
         <Select v-model:value="status" id="release-status" ariaLabel="Status" placeholder="" :options="[{ value: 'all', label: 'All statuses' }, { value: 'published', label: 'Published' }, { value: 'scheduled', label: 'Scheduled' }, { value: 'draft', label: 'Draft' }]" />
@@ -144,7 +143,7 @@ onMount(() => {
       </div>
     </div>
 
-    <div class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <Table
         :columns="COLUMNS"
         :data="releaseRows()"

@@ -46,7 +46,7 @@
   function tabClass(id: string) {
     const base = 'px-4 py-2 font-medium text-sm whitespace-nowrap bg-transparent border-b-2 transition-colors cursor-pointer '
     return activeTab() === id
-      ? base + 'border-violet-400 text-violet-600 dark:text-violet-400'
+      ? base + 'border-blue-400 text-blue-600 dark:text-blue-400'
       : base + 'border-transparent text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
   }
 
@@ -76,7 +76,7 @@
   function filterClass(id: string) {
     const base = 'px-3 py-1 text-xs rounded-full border transition-colors cursor-pointer '
     return statusFilter() === id
-      ? base + 'bg-violet-500 border-violet-500 text-white'
+      ? base + 'bg-blue-500 border-blue-500 text-white'
       : base + 'bg-transparent border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:border-zinc-400'
   }
 
@@ -178,7 +178,7 @@
   </div>
 
   <div :if="canView">
-  <header class="flex flex-wrap gap-3 items-start justify-between mb-6">
+  <header data-dashboard-page-heading class="flex flex-wrap gap-3 items-start justify-between mb-6">
     <div>
       <h1 class="font-bold text-2xl text-zinc-900 dark:text-zinc-100">CI Status</h1>
       <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">GitHub Actions health across the configured orgs. Configure in <code class="text-xs">config/dashboard.ts</code>.</p>
@@ -241,8 +241,8 @@
 
     <!-- Summary line + runner sparkline -->
     <div class="flex flex-wrap gap-x-4 gap-y-1 items-center mb-2 text-sm">
-      <span class="font-medium text-emerald-600 dark:text-emerald-400" :text="passingText"></span>
-      <span class="font-medium text-red-500 dark:text-red-400" :text="failingText"></span>
+      <span class="font-medium text-emerald-700 dark:text-emerald-400" :text="passingText"></span>
+      <span class="font-medium text-red-600 dark:text-red-400" :text="failingText"></span>
       <span class="text-zinc-600 dark:text-zinc-400" :text="totalText"></span>
       <span aria-hidden="true" class="text-zinc-300 dark:text-zinc-700">·</span>
       <span class="text-zinc-600 dark:text-zinc-400" :text="runnersText"></span>
@@ -252,8 +252,8 @@
         on `ci.alerts.enabled`). Drawn inline as a single SVG path
         so we don't pull a chart library for 20 datapoints. -->
     <div :if="hasHistory()" class="flex gap-2 items-center mb-5">
-      <span class="text-[10px] text-zinc-600 tracking-wide uppercase dark:text-zinc-400">Queue depth (last hour)</span>
-      <svg role="img" :aria-label="'Queue depth over the last hour for ' + activeTab()" width="200" height="24" viewBox="0 0 200 24" class="text-violet-500 dark:text-violet-400">
+      <span class="text-[11px] text-zinc-600 tracking-wide uppercase dark:text-zinc-400">Queue depth (last hour)</span>
+      <svg role="img" :aria-label="'Queue depth over the last hour for ' + activeTab()" width="200" height="24" viewBox="0 0 200 24" class="text-blue-500 dark:text-blue-400">
         <path :d="sparklinePath()" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
       </svg>
     </div>
@@ -276,7 +276,7 @@
         :for="repo in repos"
         :class="'flex gap-3 items-start px-4 py-3 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 border rounded-lg transition-colors ' + cardBorderClass(repo.status)"
       >
-        <span :if="isSuccess(repo.status)" aria-hidden="true" class="mt-0.5 h-4 w-4 text-emerald-600 dark:text-emerald-400 i-hugeicons-checkmark-circle-02"></span>
+        <span :if="isSuccess(repo.status)" aria-hidden="true" class="mt-0.5 h-4 w-4 text-emerald-700 dark:text-emerald-400 i-hugeicons-checkmark-circle-02"></span>
         <span :if="isFailing(repo.status)" aria-hidden="true" class="mt-0.5 h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-cancel-circle"></span>
         <span :if="isPending(repo.status)" aria-hidden="true" class="mt-0.5 h-4 w-4 text-yellow-600 dark:text-yellow-400 motion-safe:animate-spin i-hugeicons-loading-03"></span>
         <span :if="isNoRuns(repo.status)" aria-hidden="true" class="mt-0.5 h-4 w-4 text-zinc-500 i-hugeicons-minus-sign"></span>

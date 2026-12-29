@@ -291,7 +291,7 @@ onMount(() => {
 </script>
 
 <div class="space-y-6">
-  <header class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
     <div>
       <div class="flex gap-2 items-center">
         <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">System insights</h1>
@@ -300,7 +300,7 @@ onMount(() => {
           current snapshot
         </span>
       </div>
-      <p class="mt-1 max-w-3xl text-neutral-500 text-sm dark:text-neutral-400">Persisted application observations alongside current process and infrastructure telemetry. Values without retained samples are shown as snapshots, not synthetic trends.</p>
+      <p class="mt-1 max-w-3xl text-neutral-500 text-sm dark:text-neutral-400">Recorded application metrics alongside current process and infrastructure telemetry. Values without retained samples are shown as snapshots, not synthetic trends.</p>
     </div>
     <Button variant="secondary" :loading="loading()" ariaLabel="Refresh system insights" @click="loadInsights">
       <span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
@@ -324,7 +324,7 @@ onMount(() => {
     <div class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between mb-3">
       <div>
         <h2 class="font-semibold text-neutral-900 dark:text-white">Recorded activity</h2>
-        <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Aggregate values from Request and QueryLog model records.</p>
+        <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Totals from recorded requests and queries.</p>
       </div>
       <p class="text-neutral-500 text-xs dark:text-neutral-400">{{ insights().sampledAt ? `Sampled ${formatDate(insights().sampledAt)} in ${insights().durationMs} ms` : (loadError() ? 'Snapshot unavailable' : 'Loading current snapshot') }}</p>
     </div>
@@ -346,11 +346,11 @@ onMount(() => {
   </section>
 
   <section class="grid gap-4 grid-cols-1 xl:grid-cols-2">
-    <article class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
+    <article data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
       <div class="flex gap-4 items-start justify-between px-5 py-4 border-b border-neutral-200 dark:border-neutral-700">
         <div>
           <h2 class="font-semibold text-neutral-900 dark:text-white">Queue health</h2>
-          <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Native queue inspection across persisted jobs, failed jobs, and current-process workers.</p>
+          <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Waiting jobs, failed jobs and the workers in this process.</p>
         </div>
         <span :if="insights().queue" :class="statusClass(insights().queue?.status || 'unavailable')">{{ insights().queue?.status }}</span>
       </div>
@@ -361,12 +361,12 @@ onMount(() => {
       </div>
       <div :if="insights().queue">
         <div class="grid gap-px grid-cols-2 sm:grid-cols-4 bg-neutral-200 dark:bg-neutral-700">
-          <div class="px-3 py-3 text-center bg-white dark:bg-neutral-900"><p class="font-semibold text-neutral-900 dark:text-white">{{ formatNumber(insights().queue?.metrics.totalPending || 0) }}</p><p class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Pending</p></div>
-          <div class="px-3 py-3 text-center bg-white dark:bg-neutral-900"><p class="font-semibold text-neutral-900 dark:text-white">{{ formatNumber(insights().queue?.metrics.totalProcessing || 0) }}</p><p class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Processing</p></div>
-          <div class="px-3 py-3 text-center bg-white dark:bg-neutral-900"><p class="font-semibold text-neutral-900 dark:text-white">{{ formatNumber(insights().queue?.metrics.totalDelayed || 0) }}</p><p class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Delayed</p></div>
-          <div class="px-3 py-3 text-center bg-white dark:bg-neutral-900"><p class="font-semibold text-neutral-900 dark:text-white">{{ formatNumber(insights().queue?.metrics.totalFailed || 0) }}</p><p class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Failed</p></div>
+          <div class="px-3 py-3 text-center bg-white dark:bg-neutral-900 dashboard-surface-cell"><p class="font-semibold text-neutral-900 dark:text-white">{{ formatNumber(insights().queue?.metrics.totalPending || 0) }}</p><p class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Pending</p></div>
+          <div class="px-3 py-3 text-center bg-white dark:bg-neutral-900 dashboard-surface-cell"><p class="font-semibold text-neutral-900 dark:text-white">{{ formatNumber(insights().queue?.metrics.totalProcessing || 0) }}</p><p class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Processing</p></div>
+          <div class="px-3 py-3 text-center bg-white dark:bg-neutral-900 dashboard-surface-cell"><p class="font-semibold text-neutral-900 dark:text-white">{{ formatNumber(insights().queue?.metrics.totalDelayed || 0) }}</p><p class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Delayed</p></div>
+          <div class="px-3 py-3 text-center bg-white dark:bg-neutral-900 dashboard-surface-cell"><p class="font-semibold text-neutral-900 dark:text-white">{{ formatNumber(insights().queue?.metrics.totalFailed || 0) }}</p><p class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Failed</p></div>
         </div>
-        <div :if="(insights().queue?.queues.length || 0) === 0" class="px-5 py-8 text-center text-neutral-500 text-sm dark:text-neutral-400">No persisted queues were found.</div>
+        <div :if="(insights().queue?.queues.length || 0) === 0" class="px-5 py-8 text-center text-neutral-500 text-sm dark:text-neutral-400">No queues were found.</div>
         <div :else class="divide-neutral-200 divide-y dark:divide-neutral-700">
           <div :for="queue in insights().queue?.queues || []" :key="queue.name" class="flex gap-4 items-center justify-between px-5 py-3">
             <div>
@@ -379,7 +379,7 @@ onMount(() => {
       </div>
     </article>
 
-    <article class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
+    <article data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
       <div class="px-5 py-4 border-b border-neutral-200 dark:border-neutral-700">
         <h2 class="font-semibold text-neutral-900 dark:text-white">Cache counters</h2>
         <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Native counters for the active cache driver. Cache values and key names are never exposed.</p>
@@ -390,19 +390,19 @@ onMount(() => {
         <p class="mt-3 font-semibold text-neutral-900 dark:text-white">Cache telemetry unavailable</p>
       </div>
       <div :if="insights().cache" class="grid gap-px grid-cols-2 bg-neutral-200 dark:bg-neutral-700">
-        <div class="p-5 bg-white dark:bg-neutral-900">
+        <div class="p-5 bg-white dark:bg-neutral-900 dashboard-surface-cell">
           <p class="text-neutral-500 text-xs dark:text-neutral-400">Hit rate</p>
           <p class="mt-2 font-semibold text-neutral-900 text-xl dark:text-white">{{ formatDecimal(insights().cache?.hitRate || 0) }}%</p>
         </div>
-        <div class="p-5 bg-white dark:bg-neutral-900">
+        <div class="p-5 bg-white dark:bg-neutral-900 dashboard-surface-cell">
           <p class="text-neutral-500 text-xs dark:text-neutral-400">Stored keys</p>
           <p class="mt-2 font-semibold text-neutral-900 text-xl dark:text-white">{{ formatNumber(insights().cache?.keys || 0) }}</p>
         </div>
-        <div class="p-5 bg-white dark:bg-neutral-900">
+        <div class="p-5 bg-white dark:bg-neutral-900 dashboard-surface-cell">
           <p class="text-neutral-500 text-xs dark:text-neutral-400">Hits / misses</p>
           <p class="mt-2 font-semibold text-neutral-900 text-xl dark:text-white">{{ formatNumber(insights().cache?.hits || 0) }} / {{ formatNumber(insights().cache?.misses || 0) }}</p>
         </div>
-        <div class="p-5 bg-white dark:bg-neutral-900">
+        <div class="p-5 bg-white dark:bg-neutral-900 dashboard-surface-cell">
           <p class="text-neutral-500 text-xs dark:text-neutral-400">Estimated size</p>
           <p class="mt-2 font-semibold text-neutral-900 text-xl dark:text-white">{{ formatBytes(insights().cache?.sizeBytes || 0) }}</p>
         </div>
@@ -411,7 +411,7 @@ onMount(() => {
   </section>
 
   <section class="grid gap-4 grid-cols-1 xl:grid-cols-2">
-    <article class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
+    <article data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
       <div class="flex gap-4 items-start justify-between px-5 py-4 border-b border-neutral-200 dark:border-neutral-700">
         <div>
           <h2 class="font-semibold text-neutral-900 dark:text-white">Slowest request observations</h2>
@@ -439,7 +439,7 @@ onMount(() => {
       </div>
     </article>
 
-    <article class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
+    <article data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
       <div class="flex gap-4 items-start justify-between px-5 py-4 border-b border-neutral-200 dark:border-neutral-700">
         <div>
           <h2 class="font-semibold text-neutral-900 dark:text-white">Slow query observations</h2>
@@ -471,18 +471,18 @@ onMount(() => {
     </article>
   </section>
 
-  <section class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
+  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
     <div class="flex gap-4 items-start justify-between px-5 py-4 border-b border-neutral-200 dark:border-neutral-700">
       <div>
         <h2 class="font-semibold text-neutral-900 dark:text-white">Recorded application errors</h2>
-        <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Recent Error model records without stack traces or additional diagnostic payloads.</p>
+        <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Recent errors, without stack traces.</p>
       </div>
       <span class="font-mono font-semibold text-neutral-900 text-sm dark:text-white">{{ formatNumber(insights().errors.total) }} total</span>
     </div>
     <div :if="loading() && !insights().sampledAt" class="px-5 py-4"><SkeletonList label="Loading application errors" :rows="3" :framed="false" /></div>
     <div :else-if="loadError()" class="px-5 py-8 text-center text-neutral-500 text-sm dark:text-neutral-400">Application error telemetry unavailable.</div>
     <div :else-if="insights().errors.recent.length === 0" class="px-5 py-12 text-center">
-      <span aria-hidden="true" class="block mx-auto h-8 w-8 text-green-500 i-hugeicons-checkmark-circle-02"></span>
+      <span aria-hidden="true" class="block mx-auto h-8 w-8 text-green-700 dark:text-green-400 i-hugeicons-checkmark-circle-02"></span>
       <p class="mt-3 font-semibold text-neutral-900 dark:text-white">No application errors recorded</p>
       <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">The errors table does not contain any observations.</p>
     </div>

@@ -215,7 +215,7 @@ onMount(() => { void loadRecovery() })
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Operations" description="Backup coverage, independent verification, restore planning, and recovery drills from the native control plane.">
+  <PageHeader title="Operations" description="What is backed up, whether it was verified, and how to restore it.">
     <template #actions>
       <Button variant="outline" :disabled="isLoading()" @click="showDestination.set(true)">Connect destination</Button>
       <Button :disabled="isLoading() || (data()?.destinations?.length || 0) === 0" @click="showPolicy.set(true)">Create policy</Button>

@@ -45,7 +45,7 @@ function inspect(): void {
 <button
   type="button"
   :aria-label="'Inspect ' + (item()?.name || 'cloud resource')"
-  class="flex gap-3 items-start p-4 w-full text-left bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 transition-colors"
+  data-dashboard-card="default" class="flex gap-3 items-start p-4 w-full text-left bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 transition-colors"
   @click="inspect"
 >
   <span class="flex items-center justify-center shrink-0 h-9 w-9 text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 rounded-lg">

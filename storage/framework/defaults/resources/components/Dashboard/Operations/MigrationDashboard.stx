@@ -74,7 +74,7 @@ async function confirm(): Promise<void> {
 function statusClass(status: string): string {
   if (status === 'applied' || status === 'stranded') return 'text-green-700 bg-green-50 dark:text-green-300 dark:bg-green-950/30'
   if (status === 'pending') return 'text-blue-700 bg-blue-50 dark:text-blue-300 dark:bg-blue-950/30'
-  return 'text-orange-700 bg-orange-50 dark:text-orange-300 dark:bg-orange-950/30'
+  return 'text-amber-700 bg-amber-50 dark:text-amber-300 dark:bg-amber-950/30'
 }
 
 onMount(() => void load())
@@ -100,7 +100,7 @@ onMount(() => void load())
     <StatsCard title="Ledger issues" :value="String(data()?.summary?.ledgerIssues || 0)" icon="i-hugeicons-database-01" iconBg="neutral" :loading="loading()" />
   </section>
 
-  <section class="overflow-hidden bg-white dark:bg-neutral-900 border border-gray-200 rounded-lg dark:border-neutral-800">
+  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-900 border border-gray-200 rounded-lg dark:border-neutral-800">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-4 border-b border-gray-200 dark:border-neutral-800">
       <div>
         <h2 class="font-semibold text-gray-900 dark:text-white">Schema plan</h2>
@@ -109,7 +109,7 @@ onMount(() => void load())
       <Button :disabled="!data()?.summary?.pending" @click="openDialog('apply')">Apply migrations</Button>
     </div>
     <div :if="!loading() && !errorMessage() && !(data()?.operations?.length)" class="px-6 py-12 text-center">
-      <span aria-hidden="true" class="mx-auto h-8 w-8 text-green-500 i-hugeicons-checkmark-circle-02"></span>
+      <span aria-hidden="true" class="mx-auto h-8 w-8 text-green-700 dark:text-green-400 i-hugeicons-checkmark-circle-02"></span>
       <p class="mt-3 font-medium text-gray-900 dark:text-white">Schema is current</p>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Models and the connected database have no pending structural changes.</p>
     </div>
@@ -124,7 +124,7 @@ onMount(() => void load())
     </div>
   </section>
 
-  <section class="overflow-hidden bg-white dark:bg-neutral-900 border border-gray-200 rounded-lg dark:border-neutral-800">
+  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-900 border border-gray-200 rounded-lg dark:border-neutral-800">
     <div class="flex gap-3 items-center justify-between px-4 py-4 border-b border-gray-200 dark:border-neutral-800">
       <div>
         <h2 class="font-semibold text-gray-900 dark:text-white">Migration ledger</h2>
@@ -144,7 +144,7 @@ onMount(() => void load())
 
   <Modal :isOpen="dialog() !== ''" :title="dialog() === 'apply' ? 'Apply migration plan' : 'Reconcile migration ledger'" size="md" :closable="busy() === ''" @close="closeDialog">
     <div class="flex flex-col gap-4">
-      <div :if="dialog() === 'apply' && data()?.summary.destructive" role="alert" class="px-4 py-3 text-orange-800 text-sm dark:text-orange-200 bg-orange-50 dark:bg-orange-950/30 border border-orange-200 rounded-lg dark:border-orange-900">
+      <div :if="dialog() === 'apply' && data()?.summary.destructive" role="alert" class="px-4 py-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
         This plan contains {{ data()?.summary.destructive }} destructive operation{{ data()?.summary.destructive === 1 ? '' : 's' }}. Confirm that a verified recovery point exists before continuing.
       </div>
       <p class="text-gray-600 text-sm dark:text-neutral-300">Type <strong>{{ dialog() === 'apply' ? 'migrate ' + data()?.environment : 'reconcile ' + data()?.environment }}</strong> to confirm.</p>
