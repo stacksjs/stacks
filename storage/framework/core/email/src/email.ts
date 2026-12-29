@@ -1,5 +1,5 @@
 import type { QueueConnectionName } from '@stacksjs/queue'
-import type { EmailAddress, EmailDriver, EmailMessage, EmailResult, EmailSent } from '@stacksjs/types'
+import type { EmailAddress, EmailDriver, EmailFailed, EmailMessage, EmailResult, EmailSent } from '@stacksjs/types'
 import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import type { Message } from './types'
@@ -52,9 +52,9 @@ export interface SendEmailPayload {
 }
 
 export class EmailDeliveryError extends Error {
-  readonly result: EmailResult
+  readonly result: EmailFailed
 
-  constructor(result: EmailResult) {
+  constructor(result: EmailFailed) {
     super(result.message || `Email delivery failed through ${result.provider || 'the configured provider'}.`)
     this.name = 'EmailDeliveryError'
     this.result = result
@@ -73,7 +73,7 @@ export class Email {
    * matters for batch notifications (booking digests, marketing) where opening
    * one transport per recipient would burn quota.
    */
-  public to: string | string[]
+  public to: string | readonly string[]
   public from?: EmailFromAddress
   public template: EmailTemplateReference
   public handle?: () => Promise<EmailHandlerResult>
@@ -136,9 +136,11 @@ export class Email {
     return `<p>${escaped}</p>`
   }
 
-  async send(to?: string | string[]): Promise<EmailHandlerResult> {
+  async send(to?: string | readonly string[]): Promise<EmailHandlerResult> {
     const target = to ?? this.to
-    const recipients = Array.isArray(target) ? target : (target ? [target] : [])
+    const recipients: string[] = typeof target === 'string'
+      ? (target ? [target] : [])
+      : [...target]
     if (recipients.length === 0) {
       throw new Error('No recipient specified for email')
     }
@@ -177,7 +179,7 @@ export class Email {
 export class Mail {
   private static readonly inFlightIdempotency = new Map<string, Promise<EmailResult>>()
   private drivers: Map<string, EmailDriver> = new Map()
-  private defaultDriver: string
+  private defaultDriver: EmailDriverName
   private _alwaysTo?: EmailAddress
   private _alwaysFrom?: EmailAddress
   private _alwaysReplyTo?: EmailAddress
@@ -242,7 +244,7 @@ export class Mail {
   /**
    * Register a custom or composite (e.g. Failover / RoundRobin) mail driver.
    */
-  public registerDriver(name: string, driver: EmailDriver): this {
+  public registerDriver(name: EmailDriverName, driver: EmailDriver): this {
     this.drivers.set(name, driver)
     return this
   }
@@ -522,14 +524,14 @@ export class Mail {
    * `@stacksjs/testing`'s `mailFake()` wraps both and wires the restore to
    * `afterEach` (stacksjs/stacks#2581).
    */
-  public fake(): string {
+  public fake(): EmailDriverName {
     const previous = this.defaultDriver
     this.defaultDriver = 'capture'
     return previous
   }
 
   /** Put a driver back after `fake()`. */
-  public restoreDriver(driver: string): void {
+  public restoreDriver(driver: EmailDriverName): void {
     this.defaultDriver = driver
   }
 

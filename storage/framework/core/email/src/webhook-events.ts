@@ -16,6 +16,7 @@ import type { SuppressionType } from './suppression'
 
 export type EmailBounceType = 'hard' | 'soft'
 export type EmailEventClassification = 'bounce-hard' | 'bounce-soft' | 'complaint' | 'unsubscribe' | 'delivered'
+export type EmailWebhookProvider = 'mailgun' | 'postmark' | 'ses' | 'sendgrid' | 'commshq'
 
 /**
  * Payload shape every email-event listener receives. Always
@@ -25,7 +26,7 @@ export type EmailEventClassification = 'bounce-hard' | 'bounce-soft' | 'complain
  */
 export interface EmailEventPayload {
   email: string
-  provider: 'mailgun' | 'postmark' | 'ses' | 'sendgrid' | 'commshq'
+  provider: EmailWebhookProvider
   reason?: string
   raw: unknown
 }
@@ -77,6 +78,11 @@ export async function emitEmailUnsubscribe(payload: EmailEventPayload): Promise<
  * recorded. Soft bounces are intentionally NOT auto-suppressed —
  * they're transient and the next send is likely to succeed.
  */
+export function suppressionTypeFor(classification: 'bounce-hard'): 'bounce'
+export function suppressionTypeFor(classification: 'complaint'): 'complaint'
+export function suppressionTypeFor(classification: 'unsubscribe'): 'unsubscribe'
+export function suppressionTypeFor(classification: 'bounce-soft' | 'delivered'): null
+export function suppressionTypeFor(classification: EmailEventClassification): SuppressionType | null
 export function suppressionTypeFor(classification: EmailEventClassification): SuppressionType | null {
   switch (classification) {
     case 'bounce-hard': return 'bounce'

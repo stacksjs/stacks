@@ -22,7 +22,7 @@
 import { createHash } from 'node:crypto'
 import { suppress } from './suppression'
 import { recordWebhookEventOrSkip, releaseWebhookEvent } from './webhook-dedup'
-import type { EmailEventClassification, EmailEventPayload } from './webhook-events'
+import type { EmailEventClassification, EmailEventPayload, EmailWebhookProvider } from './webhook-events'
 import {
   emitEmailBounceHard,
   emitEmailBounceSoft,
@@ -37,14 +37,32 @@ import {
   verifySesSnsSignature,
 } from './webhook-signatures'
 
-export interface WebhookResult {
-  status: number
-  body: { ok: boolean, reason?: string, processed?: boolean, classification?: EmailEventClassification }
-}
+export type WebhookResult =
+  | {
+    status: 200
+    body: {
+      ok: true
+      processed: boolean
+      reason?: string
+      classification?: EmailEventClassification
+    }
+  }
+  | {
+    status: 400 | 401 | 502 | (number & {})
+    body: {
+      ok: false
+      reason: string
+      processed?: false
+    }
+  }
 
 const OK_DUPLICATE: WebhookResult = { status: 200, body: { ok: true, processed: false, reason: 'duplicate' } }
 
-export function resolveDedupKey(provider: string, rawId: unknown, rawBody: string): string {
+export function resolveDedupKey(
+  provider: EmailWebhookProvider | (string & {}),
+  rawId: unknown,
+  rawBody: string,
+): string {
   const id = typeof rawId === 'string' || typeof rawId === 'number' ? String(rawId).trim() : ''
   if (id.length > 0) return id
   return `sha256:${createHash('sha256').update(`${provider}:${rawBody}`).digest('hex')}`
@@ -352,10 +370,10 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
     catch {
       return { status: 502, body: { ok: false, processed: false, reason: 'subscription-confirm-failed' } }
     }
-    return { status: 200, body: { ok: true, processed: true, reason: 'subscription-confirmed' as never } }
+    return { status: 200, body: { ok: true, processed: true, reason: 'subscription-confirmed' } }
   }
   if (snsMessage.Type === 'UnsubscribeConfirmation') {
-    return { status: 200, body: { ok: true, processed: true, reason: 'subscription-removed' as never } }
+    return { status: 200, body: { ok: true, processed: true, reason: 'subscription-removed' } }
   }
 
   // Notification — parse the inner SES message

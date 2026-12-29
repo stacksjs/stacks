@@ -4,7 +4,7 @@ export interface Message {
   name: string
   subject: string
   /** Single recipient or batch — the driver fans out a single envelope. */
-  to: string | string[]
+  to: string | readonly string[]
   from?: {
     name: string
     address: string

@@ -1,5 +1,5 @@
 import type { QueueConnectionName } from '@stacksjs/queue'
-import type { EmailAddress, EmailMessage, EmailResult } from '@stacksjs/types'
+import type { EmailAddress, EmailMessage, EmailResult, EmailSent } from '@stacksjs/types'
 import { isAbsolute, relative, resolve } from 'node:path'
 import { config } from '@stacksjs/config'
 import { mail } from './email'
@@ -32,7 +32,7 @@ export type EmailTemplateReference =
  * or already-shaped {@link EmailAddress} objects. Strings are treated as
  * `address` only (no display name).
  */
-export type MailableAddressInput = string | string[] | EmailAddress | EmailAddress[]
+export type MailableAddressInput = string | readonly string[] | EmailAddress | readonly EmailAddress[]
 
 /**
  * Options accepted by {@link Mailable.send} — currently allows scoping
@@ -49,6 +49,8 @@ export type EmailDriverName =
   | 'resend'
   | 'smtp'
   | 'commshq'
+  | 'stacks-mail'
+  | 'mail'
   | 'log'
   | 'memory'
   | 'capture'
@@ -446,7 +448,7 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
    * Embed a local image/file inline for use in HTML via `<img src="cid:..." />`.
    * Returns the `cid:<id>` URI string to reference in the HTML body.
    */
-  embed(filePath: string, cid?: string): string {
+  embed(filePath: string, cid?: string): `cid:${string}` {
     const filename = basename(filePath)
     const contentId = normalizeCid(cid, filename)
     // Same out-of-band path stash as `attach()`: the bytes are read at send
@@ -472,7 +474,7 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
     filename: string,
     mimeType: string,
     cid?: string,
-  ): string {
+  ): `cid:${string}` {
     const contentId = normalizeCid(cid, filename)
     this._attachments.push({
       filename,
@@ -570,7 +572,7 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
   /**
    * Queue this Mailable for asynchronous delivery.
    */
-  async queue(queueName?: string, options: MailableSendOptions = {}): Promise<EmailResult> {
+  async queue(queueName?: string, options: MailableSendOptions = {}): Promise<EmailSent> {
     const message = await this.buildMessage()
     const transport = options.driver ? mail.use(options.driver) : mail
     await this.dispatchQueued(transport, message, queueName, options.connection)
@@ -588,7 +590,7 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
     delaySeconds: number,
     queueName?: string,
     options: MailableSendOptions = {},
-  ): Promise<EmailResult> {
+  ): Promise<EmailSent> {
     const message = await this.buildMessage()
     const transport = options.driver ? mail.use(options.driver) : mail
     const targetQueue = queueName ?? this._queue
@@ -638,12 +640,14 @@ export abstract class Mailable<TProps extends Record<string, unknown> = Record<s
  * mixing).
  */
 function normalizeAddresses(input: MailableAddressInput): string[] | EmailAddress[] {
-  const arr = Array.isArray(input) ? input : [input]
+  const arr: readonly (string | EmailAddress)[] = Array.isArray(input)
+    ? input
+    : [input as string | EmailAddress]
   const hasObject = arr.some(a => typeof a === 'object' && a !== null)
   if (hasObject) {
-    return arr.map(a => (typeof a === 'string' ? { address: a } : a)) as EmailAddress[]
+    return arr.map(a => (typeof a === 'string' ? { address: a } : a))
   }
-  return arr as string[]
+  return [...(arr as readonly string[])]
 }
 
 function resolveDefaultFrom(): EmailAddress {

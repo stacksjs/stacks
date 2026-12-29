@@ -8,6 +8,7 @@
  */
 import type { EmailMessage, EmailResult } from '@stacksjs/types'
 import { channel, subscribe, unsubscribe } from 'node:diagnostics_channel'
+import type { EmailDriverName } from './mailable'
 
 export const MAIL_SENT_CHANNEL = 'stacks:mail:sent'
 
@@ -16,7 +17,7 @@ export interface MailSent {
   message: EmailMessage
   result: EmailResult
   /** The driver that handled it: `ses`, `smtp`, `log`, ... */
-  driver: string
+  driver: EmailDriverName
   durationMs: number
 }
 
