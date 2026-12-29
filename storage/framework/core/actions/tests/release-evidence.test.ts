@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { verifyReleaseEvidence } from '../src/release-evidence'
@@ -9,20 +9,66 @@ import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
 // Public release verification catches false adoption receipts. It does not
 // establish platform fidelity or verify a registry's signing authority.
 const roots: string[] = []
+
 // Bun prints only the outer message for an error thrown from a hook, so the
 // filesystem error that stopped the removal (stacksjs/stacks#2991: a Windows
 // run reported "disposal failed" and nothing else) is spelled out in it.
-function disposalFailure(cause: unknown): string {
+function listRemainingEntries(root: string, maxEntries = 32, maxDepth = 6): string[] {
+  const entries: string[] = []
+
+  function walk(dir: string, prefix: string, depth: number): void {
+    if (entries.length >= maxEntries || depth > maxDepth) return
+
+    let names: string[]
+    try { names = readdirSync(dir).sort() }
+    catch (error) {
+      const code = (error as { code?: unknown })?.code
+      entries.push(`${prefix || '.'} (readdir failed: ${typeof code === 'string' ? code : 'unknown'})`)
+      return
+    }
+
+    for (const name of names) {
+      if (entries.length >= maxEntries) return
+
+      const rel = prefix ? `${prefix}/${name}` : name
+      const full = join(dir, name)
+
+      try {
+        const stat = lstatSync(full)
+
+        if (stat.isDirectory()) {
+          entries.push(`${rel}/`)
+          walk(full, rel, depth + 1)
+        }
+        else {
+          entries.push(`${rel} (${stat.size}B)`)
+        }
+      }
+      catch (error) {
+        const code = (error as { code?: unknown })?.code
+        entries.push(`${rel} (stat failed: ${typeof code === 'string' ? code : 'unknown'})`)
+      }
+    }
+  }
+
+  walk(root, '', 0)
+  return entries
+}
+
+function disposalFailure(root: string, cause: unknown): string {
   const error = (cause ?? {}) as { code?: unknown, syscall?: unknown, path?: unknown, message?: unknown }
   const field = (value: unknown) => typeof value === 'string' && value ? value.slice(0, 300) : 'unknown'
-  return `code ${field(error.code)}, syscall ${field(error.syscall)}, path ${field(error.path)}: ${field(error.message)}`
+  const remaining = existsSync(root) ? listRemainingEntries(root) : []
+  const suffix = remaining.length ? `; remaining=[${remaining.join(', ').slice(0, 500)}]` : ''
+  return `code ${field(error.code)}, syscall ${field(error.syscall)}, path ${field(error.path)}: ${field(error.message)}${suffix}`
 }
+
 const timeoutFailures = new Map<string, string>()
 afterEach(() => {
   // Immediate removal also detects a helper still owning its working directory.
   for (const root of roots.splice(0)) {
     try { rmSync(root, { recursive: true, force: true }) }
-    catch (cause) { throw new Error(`Immediate fixture disposal failed (${disposalFailure(cause)}). Verification result: ${timeoutFailures.get(root) ?? 'not a timeout fixture'}`, { cause }) }
+    catch (cause) { throw new Error(`Immediate fixture disposal failed (${disposalFailure(root, cause)}). Verification result: ${timeoutFailures.get(root) ?? 'not a timeout fixture'}`, { cause }) }
     finally { timeoutFailures.delete(root) }
   }
 })
@@ -64,6 +110,7 @@ function publishedSource(change?: (url: string) => Response | undefined): (url: 
     if (url.includes('/jobs?')) return Response.json({ jobs: [{ name: 'publish', status: 'completed', conclusion: 'success' }] })
     if (url.includes('/actions/runs/')) return Response.json({ id: 123, status: 'completed', conclusion: 'success', head_sha: commit, path: '.github/workflows/release.yml', repository: { full_name: 'example/runtime' } })
     if (url.endsWith('.tgz')) return new Response(bytes)
+
     return Response.json({ name: '@example/runtime', version: '1.2.3', dist: { integrity, tarball: 'https://registry.npmjs.org/@example/runtime/-/runtime-1.2.3.tgz' } })
   }
 }
@@ -77,6 +124,7 @@ describe('source release and consumer evidence', () => {
         requests.push(url)
         if (url.endsWith('/git/ref/tags/v1.2.3')) return Response.json({ object: { type: 'commit', sha: commit } })
         if (url.includes('/contents/package.json')) return Response.json({ content: Buffer.from(JSON.stringify({ scripts: { 'release:patch': 'existing-release patch' } })).toString('base64'), encoding: 'base64' })
+
         return Response.json({ id: 123, status: 'completed', conclusion: 'failure', head_sha: commit, path: '.github/workflows/release.yml', repository: { full_name: 'example/runtime' } })
       },
     })).rejects.toThrow('Release gate 123 is not successful')
@@ -171,19 +219,23 @@ describe('source release and consumer evidence', () => {
     writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { check: 'bun check.ts' } }))
     let watchdog: ReturnType<typeof setTimeout> | undefined
     const budget = process.platform === 'win32' ? 15_000 : 1000
+
     try {
       const execution = verifyReleaseEvidence(plan, { cwd: root, fetch: publishedSource(), checkTimeoutMs: budget })
       const bounded = new Promise<never>((_, reject) => { watchdog = setTimeout(() => reject(new Error('Verification remained blocked by descendant output pipes')), budget + 3000) })
       await expect(Promise.race([execution, bounded])).rejects.toThrow('was interrupted or exceeded its execution budget')
       expect(existsSync(join(root, 'descendant.pid'))).toBe(true)
       const pid = Number(readFileSync(join(root, 'descendant.pid'), 'utf8'))
+
       if (!detached) {
         let alive = true
+
         for (let attempt = 0; attempt < 40 && alive; attempt++) {
           try { process.kill(pid, 0) }
           catch { alive = false }
           if (alive) await Bun.sleep(25)
         }
+
         expect(alive, 'the owned check descendant must be disposed').toBe(false)
       }
       // A deliberately detached escape is outside POSIX group ownership. Its
@@ -192,10 +244,13 @@ describe('source release and consumer evidence', () => {
     }
     finally {
       if (watchdog) clearTimeout(watchdog)
+
       for (const file of ['descendant.pid', 'parent.pid']) {
         if (!existsSync(join(root, file))) continue
+
         const pid = Number(readFileSync(join(root, file), 'utf8'))
         if (!Number.isSafeInteger(pid) || pid <= 0) continue
+
         try {
           if (process.platform === 'win32') Bun.spawnSync(['taskkill', '/PID', String(pid), '/T', '/F'], { stdout: 'ignore', stderr: 'ignore', timeout: 2000 })
           else process.kill(pid, 'SIGKILL')
@@ -223,6 +278,7 @@ console.log(JSON.stringify(result.consumer))
     // its complete tree before afterEach immediately removes its working dir.
     const child = spawnOwnedProcess([binary], { ownerRuntime: process.execPath, cwd: root, stdout: 'pipe', stderr: 'pipe' })
     const deadline = setTimeout(() => { void child.stop() }, 10_000)
+
     try {
       const [exit, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
       expect(exit.code, stderr).toBe(0)
