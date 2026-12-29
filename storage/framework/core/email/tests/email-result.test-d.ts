@@ -64,7 +64,8 @@ type _SupSoft = Expect<Equal<typeof supSoft, null>>
 
 // WebhookResult discriminates on body.ok.
 if (webhook.body.ok) {
-  type _OkStatus = Expect<Equal<typeof webhook.status, 200>>
+  // A check on `body` narrows `body`, not the status beside it.
+  type _OkStatus = Expect<Equal<Extract<WebhookResult, { body: { ok: true } }>['status'], 200>>
   type _OkProcessed = Expect<Equal<typeof webhook.body.processed, boolean>>
   const _okCheck: [_OkStatus, _OkProcessed] = [true, true]
   void _okCheck
