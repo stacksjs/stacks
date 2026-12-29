@@ -1,6 +1,8 @@
 <script server>
 import type { DashboardNavigationHub } from '@stacksjs/defaults/resources/functions/dashboard/section-navigation'
+import { dashboardSettingsHref } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
 
+export const settingsHref = dashboardSettingsHref()
 const { sectionHubs = [] } = defineProps<{ sectionHubs: DashboardNavigationHub[] }>()
 defineClientPayload({ sectionHubs })
 </script>
@@ -85,7 +87,7 @@ onMount(() => {
     @endforeach
   </div>
   <div data-dashboard-section-sidebar-footer>
-    <a href="/settings" data-stx-link data-dashboard-section-entry data-section-id="settings">
+    <a href="{{ settingsHref }}" data-stx-link data-dashboard-section-entry data-section-id="settings">
       <span class="dashboard-section-icon" aria-hidden="true"><span aria-hidden="true" class="i-f7-gear-alt"></span></span>
       <span>Settings</span>
     </a>

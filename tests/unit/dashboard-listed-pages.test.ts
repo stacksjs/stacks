@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import { join } from 'node:path'
+import { listedSearchFields } from '../../storage/framework/defaults/app/Actions/Dashboard/Search/GlobalSearchAction'
 import { brandDashboardTitle, dashboardBrand, installBrandTheme } from '../../storage/framework/defaults/resources/functions/dashboard/brand'
-import { dashboardPageAvailable, dashboardViewExclusions, unavailableDashboardPages } from '../../storage/framework/defaults/resources/functions/dashboard/page-availability'
+import { dashboardPageAvailable, dashboardSettingsHref, dashboardViewExclusions, unavailableDashboardPages } from '../../storage/framework/defaults/resources/functions/dashboard/page-availability'
 import { dashboardPageModel, listsDashboardModel, listsDashboardPage, matchesListedView, resolveDashboardPages } from '../../storage/framework/defaults/resources/functions/dashboard/pages'
 import { buildListedPageItems, buildListedSections } from '../../storage/framework/defaults/resources/functions/dashboard/sidebar'
 
@@ -33,6 +34,18 @@ describe('dashboard.pages', () => {
       expect(listsDashboardPage(path, pages)).toBe(true)
     for (const path of ['/models', '/models/user', '/models/leads', '/settings', '/settings/config/app', '/commerce/orders', '/onboarding', '/queue'])
       expect(listsDashboardPage(path, pages)).toBe(false)
+  })
+
+  it('sends Settings to a page the panel has', () => {
+    expect(dashboardSettingsHref(path => listsDashboardPage(path, pages))).toBe('/settings/account')
+    expect(dashboardSettingsHref(() => true)).toBe('/settings')
+  })
+
+  it('searches a listed model by the text its list shows, and nothing else it stores', () => {
+    const text = { validation: { rule: { name: 'string' } } }
+    const Lead = { attributes: { first_name: text, email: text, message: text, score: { validation: { rule: { name: 'number' } } } }, dashboard: { columns: ['first_name', 'email', 'score', 'created_at'] } }
+    expect(listedSearchFields(Lead as never)).toEqual(['first_name', 'email'])
+    expect(listedSearchFields({ attributes: { email: text } } as never)).toEqual([])
   })
 
   it('keeps the view a listed address is drawn by', () => {

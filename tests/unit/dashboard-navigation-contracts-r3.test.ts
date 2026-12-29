@@ -66,7 +66,7 @@ describe('Phase 5a: page availability, section landings, Spotlight, and cross-se
     const accountMenu = read('storage/framework/defaults/resources/components/Dashboard/DashboardAccountMenu.stx')
     expect(accountMenu).toContain('width="md"')
     expect(accountMenu).toContain("dashboardLinkAvailable('/access-tokens')")
-    expect(accountMenu).toContain("dashboardLinkAvailable('/settings') ? '/settings' : '/settings/account'")
+    expect(accountMenu).toContain('dashboardSettingsHref(dashboardLinkAvailable)')
     expect(accountMenu).toContain('openDashboardSettings(settingsHref)')
     expect(accountMenu).toContain("pushToast('error', 'Could not sign out'")
     expect(accountMenu).not.toContain('width="w-60"')

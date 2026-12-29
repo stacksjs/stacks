@@ -1,10 +1,9 @@
 @import('./UI/Avatar', './UI/Button', './UI/Dropdown', './UI/DropdownItem')
 <script server>
-import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
+import { dashboardPageVisibility, dashboardSettingsHref } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
 
 export const dashboardLinkAvailable = dashboardPageVisibility()
-/** The project's settings where the panel has them, else the viewer's own. */
-export const settingsHref = dashboardLinkAvailable('/settings') ? '/settings' : '/settings/account'
+export const settingsHref = dashboardSettingsHref(dashboardLinkAvailable)
 defineClientPayload({ settingsHref })
 </script>
 

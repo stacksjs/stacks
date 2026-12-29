@@ -218,6 +218,11 @@ export function readDashboardPageAvailability(): Required<DashboardPageAvailabil
   }
 }
 
+/** The project's settings where the panel has them, else the viewer's own. */
+export function dashboardSettingsHref(isAvailable: (path: string) => boolean = dashboardPageVisibility()): string {
+  return isAvailable('/settings') ? '/settings' : '/settings/account'
+}
+
 export function dashboardPageVisibility(): (path: string) => boolean {
   const availability = readDashboardPageAvailability()
   const unavailable = unavailableDashboardPages(availability)

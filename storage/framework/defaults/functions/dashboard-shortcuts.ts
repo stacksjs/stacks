@@ -81,6 +81,8 @@ export interface DashboardShortcutActions {
   openSearch: () => void
   openHelp: () => void
   openSettings: () => boolean
+  /** The settings page this panel has. Defaults to the project's. */
+  settingsHref?: string
   toggleColorMode?: () => void
   toggleSidebar?: () => void
   /** True when the native Craft menu already handles Cmd/Ctrl+, so the web listener should not double-fire. */
@@ -147,7 +149,7 @@ export function createDashboardShortcutHandler(actions: DashboardShortcutActions
       if (!actions.isSettingsShortcutHandledByNative?.()) {
         event.preventDefault()
         if (!actions.openSettings())
-          actions.navigate('/settings')
+          actions.navigate(actions.settingsHref ?? '/settings')
       }
       reset()
       return
