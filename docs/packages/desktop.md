@@ -224,8 +224,8 @@ that asks for a stable desktop artifact fails instead of shipping one.
 | macOS x64 | **experimental** | macOS 15 Intel runner | DMG + PKG | pending | pending | [run 29890804159](https://github.com/stacksjs/stacks/actions/runs/29890804159) | [stacksjs/stacks#2062](https://github.com/stacksjs/stacks/issues/2062) |
 | Linux x64 | **experimental** | Ubuntu 24.04 runner | DEB | pending | not-applicable | [run 29890804159](https://github.com/stacksjs/stacks/actions/runs/29890804159) | [stacksjs/stacks#2062](https://github.com/stacksjs/stacks/issues/2062) |
 | Windows x64 | **experimental** | Windows Server 2025 runner | MSI + ZIP | pending | not-applicable | [run 29890804159](https://github.com/stacksjs/stacks/actions/runs/29890804159) | [stacksjs/stacks#2062](https://github.com/stacksjs/stacks/issues/2062) |
-| undefined arm64 | **experimental** | visionOS 2.0+ (simulator and iPad-compatibility or spatial manifest via buddy build:vr) | visionOS IPA | pending | not-applicable | none | [stacksjs/stacks#2062](https://github.com/stacksjs/stacks/issues/2062) |
-| undefined arm64 | **experimental** | tvOS 18.0+ (Apple TV native Craft screens and 10-foot focus engine via buddy build:tv) | tvOS IPA | pending | not-applicable | none | [stacksjs/stacks#2062](https://github.com/stacksjs/stacks/issues/2062) |
+| visionOS arm64 | **experimental** | visionOS 2.0+ (simulator and iPad-compatibility or spatial manifest via buddy build:vr) | visionOS IPA | pending | not-applicable | none | [stacksjs/stacks#2062](https://github.com/stacksjs/stacks/issues/2062) |
+| tvOS arm64 | **experimental** | tvOS 18.0+ (Apple TV native Craft screens and 10-foot focus engine via buddy build:tv) | tvOS IPA | pending | not-applicable | none | [stacksjs/stacks#2062](https://github.com/stacksjs/stacks/issues/2062) |
 
 ### Known limitations
 
@@ -238,10 +238,10 @@ that asks for a stable desktop artifact fails instead of shipping one.
 - **Linux x64** - Lifecycle evidence was produced against Craft v0.0.48 built from source (bf75807). Craft now publishes a prebuilt craft-linux-x64.zip with every release, and no Stacks lifecycle run has re-verified a prebuilt release yet.
 - **Windows x64** - The lifecycle fixture is not Authenticode-signed.
 - **Windows x64** - Lifecycle evidence was produced against Craft v0.0.48 built from source (bf75807). Craft now publishes a prebuilt craft-windows-x64.zip with every release, and no Stacks lifecycle run has re-verified a prebuilt release yet.
-- **undefined arm64** - Hardware verification requires Apple Vision Pro; CI validation is limited to manifest, entitlement, and xcodebuild plan checks until xrsimulator runners and App Store signing credentials (#2062) are provisioned.
-- **undefined arm64** - Supports both flat iPad-compatibility windows (`ipad-compat`) and native spatial/volumetric scene manifests (`spatial`).
-- **undefined arm64** - tvOS prohibits public WKWebView apps; `buddy build:tv` requires native Craft screens and refuses WebView-only builds.
-- **undefined arm64** - Hardware verification requires Apple TV and App Store signing credentials (#2062).
+- **visionOS arm64** - Hardware verification requires Apple Vision Pro; CI validation is limited to manifest, entitlement, and xcodebuild plan checks until xrsimulator runners and App Store signing credentials (#2062) are provisioned.
+- **visionOS arm64** - Supports both flat iPad-compatibility windows (`ipad-compat`) and native spatial/volumetric scene manifests (`spatial`).
+- **tvOS arm64** - tvOS prohibits public WKWebView apps; `buddy build:tv` requires native Craft screens and refuses WebView-only builds.
+- **tvOS arm64** - Hardware verification requires Apple TV and App Store signing credentials (#2062).
 
 <!-- desktop-support-matrix:end -->
 

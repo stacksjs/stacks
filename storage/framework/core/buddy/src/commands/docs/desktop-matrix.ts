@@ -34,6 +34,8 @@ const PLATFORM_NAMES: Record<DesktopSupportRow['platform'], string> = {
   darwin: 'macOS',
   linux: 'Linux',
   win32: 'Windows',
+  visionos: 'visionOS',
+  tvos: 'tvOS',
 }
 
 function link(url: string): string {
