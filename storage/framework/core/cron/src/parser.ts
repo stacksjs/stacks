@@ -17,7 +17,39 @@
  *   2nd day of the month on Tuesdays means odd days that are Tuesdays
  */
 
-const NICKNAMES: Record<string, string> = {
+/** Standard Vixie cron schedule nicknames supported by {@link parseCron}. */
+export type CronNickname =
+  | '@yearly'
+  | '@annually'
+  | '@monthly'
+  | '@weekly'
+  | '@daily'
+  | '@midnight'
+  | '@hourly'
+
+/** Cron expression or standard nickname with literal autocomplete. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type CronExpression = CronNickname | (string & {})
+
+/** Common IANA timezone identifiers with literal autocomplete for cron evaluation. */
+export type CronTimezone =
+  | 'UTC'
+  | 'America/New_York'
+  | 'America/Chicago'
+  | 'America/Denver'
+  | 'America/Los_Angeles'
+  | 'America/Phoenix'
+  | 'America/Toronto'
+  | 'Europe/London'
+  | 'Europe/Paris'
+  | 'Europe/Berlin'
+  | 'Asia/Tokyo'
+  | 'Asia/Singapore'
+  | 'Australia/Sydney'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+const NICKNAMES: Record<CronNickname, string> = {
   '@yearly': '0 0 1 1 *',
   '@annually': '0 0 1 1 *',
   '@monthly': '0 0 1 * *',
@@ -162,7 +194,7 @@ export interface ParseCronOptions {
    * MUST fire exactly once during the transition need a TZ-aware
    * scheduler layer above this parser.
    */
-  tz?: string
+  tz?: CronTimezone
 }
 
 /**
@@ -173,11 +205,13 @@ export interface ParseCronOptions {
  * @param options - Optional `{ tz }` for timezone-local interpretation
  * @returns The next Date matching the expression, or null if no match within ~4 years
  */
-export function parseCron(expression: string, relativeDate?: Date | number, options: ParseCronOptions = {}): Date | null {
+export function parseCron(expression: CronExpression, relativeDate?: Date | number, options: ParseCronOptions = {}): Date | null {
   if (typeof expression !== 'string')
     throw new TypeError('Invalid cron expression: expected a string')
   const trimmed = expression.trim()
-  const normalized = trimmed.startsWith('@') ? NICKNAMES[trimmed.toLowerCase()] ?? trimmed : trimmed
+  const normalized = trimmed.startsWith('@')
+    ? (NICKNAMES as Record<string, string>)[trimmed.toLowerCase()] ?? trimmed
+    : trimmed
 
   let fields = normalized.split(/\s+/).filter(Boolean)
 

@@ -1,6 +1,8 @@
 export * from './types'
 export { parseCron } from './parser'
+export type { CronExpression, CronNickname, CronTimezone, ParseCronOptions } from './parser'
 
+import type { CronExpression, ParseCronOptions } from './parser'
 import { parseCron } from './parser'
 
 // Parse a cron expression and return the next matching Date, in UTC unless
@@ -16,7 +18,7 @@ import { parseCron } from './parser'
 // midnight UTC on a UTC server and midnight wherever the server was otherwise.
 // The scheduler's UTC path calls this without a `tz`, so a UTC app on a New
 // York box ran its daily tasks at 05:00 UTC.
-export function parse(expression: string, relativeDate?: Date | number, options: import('./parser').ParseCronOptions = {}): Date | null {
+export function parse(expression: CronExpression, relativeDate?: Date | number, options: ParseCronOptions = {}): Date | null {
   return parseCron(expression, relativeDate, options)
 }
 
@@ -40,7 +42,7 @@ export function parse(expression: string, relativeDate?: Date | number, options:
  * @param schedule - Cron expression or nickname (@daily, @hourly, etc.)
  * @param title - Unique job identifier (alphanumeric, hyphens, underscores)
  */
-export async function register(path: string, schedule: string, title: string): Promise<void> {
+export async function register(path: string, schedule: CronExpression, title: string): Promise<void> {
   if (typeof Bun === 'undefined' || !Bun.cron) {
     throw new Error('Bun.cron is not available. OS-level cron requires a Bun version with native cron support.')
   }
