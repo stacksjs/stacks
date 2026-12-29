@@ -216,3 +216,62 @@ export async function searchIndexModelNarrowing(
 
   void [firstTitle, docTitle, score, adhocHit]
 }
+
+// Model.search() returns typed model/projected hits, and incrementEach/decrementEach restrict to numeric columns.
+const SearchablePost = defineModel({
+  name: 'SearchablePost',
+  table: 'searchable_posts',
+  traits: {
+    useSearch: {
+      searchable: ['title'],
+      displayable: ['id', 'title', 'views'],
+      filterable: ['views'],
+      sortable: ['views'],
+    },
+  },
+  attributes: {
+    title: { type: 'string', fillable: true },
+    views: { type: 'number', fillable: true },
+  },
+} as const)
+
+const ProjectedPost = defineModel({
+  name: 'ProjectedPost',
+  table: 'projected_posts',
+  traits: {
+    useSearch: {
+      shape: () => ({ id: 1, headline: 'hi' }),
+    },
+  },
+  attributes: {
+    title: { type: 'string', fillable: true },
+  },
+} as const)
+
+export async function modelSearchAndNumericCounterChecks(): Promise<void> {
+  const hits = await SearchablePost.search('stacks').get()
+  const hitTitle: string | undefined = hits[0]?.title
+  const hitViews: number | undefined = hits[0]?.views
+  // @ts-expect-error SearchablePost has no `nonexistent` attribute
+  void hits[0]?.nonexistent
+
+  const page = await SearchablePost.search('stacks').paginate(10, 1)
+  const pageHitTitle: string | undefined = page.hits[0]?.title
+
+  const raw = await SearchablePost.search('stacks').raw()
+  const rawTitle: string | undefined = raw.hits[0]?.title
+
+  const projectedHits = await ProjectedPost.search('stacks').get()
+  const headline: string | undefined = projectedHits[0]?.headline
+  // @ts-expect-error projected hit has `headline`, not `title`
+  void projectedHits[0]?.title
+
+  await SearchablePost.incrementEach({ views: 1 })
+  await SearchablePost.query().decrementEach({ views: 1 })
+  // @ts-expect-error `title` is a string column and cannot be incremented
+  await SearchablePost.incrementEach({ title: 1 })
+  // @ts-expect-error `title` is a string column and cannot be decremented
+  await SearchablePost.query().decrementEach({ title: 1 })
+
+  void [hitTitle, hitViews, pageHitTitle, rawTitle, headline]
+}

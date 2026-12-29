@@ -1,7 +1,7 @@
 import { createModel, assertSafeIdentifier, assertSafeOperator, type OrmModelDefinition as BQBModelDefinition, type OrmModelStatic, registerModel, settle, wait } from '@stacksjs/query-builder'
 import type { AttributeKeys, InferRelationNames, ModelAttributes, ModelQueryBuilder, PaginateOptions } from '@stacksjs/query-builder'
 import type { Faker } from '@stacksjs/faker'
-import type { ApiMiddleware, DashboardModelOptions, GeoPoint, ModelReadAuditOptions, ScopedSearchKeyOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
+import type { ApiMiddleware, DashboardModelOptions, GeoPoint, ModelReadAuditOptions, ScopedSearchKeyOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchEngineSearchResponse, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
 import type { Validator } from '@stacksjs/validation'
 import { addScrubFields, log } from '@stacksjs/logging/runtime'
 import { db, getDatabaseDialect, hasBeforeQueryHooks, hasReadReplicas, isPretending, markContextWrote, mutationCount, recordPretendedQuery, runBeforeQueryHooks, serializeSqliteWrite, shouldRouteCurrentReadToReplica, sqlDateTime } from '@stacksjs/database/runtime'
@@ -12,7 +12,7 @@ import * as modelEvents from '@stacksjs/events'
 import { type CursorPaginator, type Paginator, type SimplePaginator, toCursorPaginator, toPaginator, toSimplePaginator } from '@stacksjs/pagination'
 import { enrichPaginatorUrls, resolveCursorArgs, resolvePageArgs } from './paginator-request'
 import { dateTimeWriteKeys, hasWriteValidators, isUniqueViolation, normalizeTimestampWrites, validateWriteBody } from './auto-crud'
-import type { BelongsToForeignKeys, CastValueOf } from './model-types'
+import type { BelongsToForeignKeys, CastValueOf, ModelRow } from './model-types'
 import type { ModelOwnership } from './ownership'
 import type { GdprTraitOptions, PersonalAttribute } from './gdpr/types'
 import {
@@ -5187,23 +5187,37 @@ function mergeSoftDeleteFilter(
  * callers attach filter / facet params via the standard search
  * payload shape.
  */
-function createSearchQueryBuilder(
+export interface ModelSearchQueryBuilder<
+  TRow extends object = Record<string, unknown>,
+  TField extends string = string,
+> {
+  get: () => Promise<TRow[]>
+  paginate: (perPage: number, page?: number) => Promise<{
+    hits: TRow[]
+    total: number
+    page: number
+    perPage: number
+  }>
+  raw: () => Promise<SearchEngineSearchResponse<TRow>>
+  with: (params: SearchEngineSearchParams) => ModelSearchQueryBuilder<TRow, TField>
+  where: (filter: SearchFilter) => ModelSearchQueryBuilder<TRow, TField>
+  // eslint-disable-next-line ts/no-empty-object-type -- `(string & {})` preserves column autocomplete while staying open to nested geo fields
+  near: (field: TField | (string & {}), point: GeoPoint, options?: Omit<SearchGeoParams, 'field' | 'near'>) => ModelSearchQueryBuilder<TRow, TField>
+  withTrashed: () => ModelSearchQueryBuilder<TRow, TField>
+  onlyTrashed: () => ModelSearchQueryBuilder<TRow, TField>
+}
+
+function createSearchQueryBuilder<
+  TRow extends object = Record<string, unknown>,
+  TField extends string = string,
+>(
   _baseModel: Record<string, unknown>,
   indexName: string,
   query: string,
   initialParams?: SearchEngineSearchParams,
   searchableFields?: readonly string[],
   softDeleteEnabled: boolean = false,
-): {
-  get: () => Promise<unknown[]>
-  paginate: (perPage: number, page?: number) => Promise<{ hits: unknown[], total: number, page: number, perPage: number }>
-  raw: () => Promise<unknown>
-  with: (params: SearchEngineSearchParams) => ReturnType<typeof createSearchQueryBuilder>
-  where: (filter: SearchFilter) => ReturnType<typeof createSearchQueryBuilder>
-  near: (field: string, point: GeoPoint, options?: Omit<SearchGeoParams, 'field' | 'near'>) => ReturnType<typeof createSearchQueryBuilder>
-  withTrashed: () => ReturnType<typeof createSearchQueryBuilder>
-  onlyTrashed: () => ReturnType<typeof createSearchQueryBuilder>
-} {
+): ModelSearchQueryBuilder<TRow, TField> {
   const defaultQueryBy = searchableFields && searchableFields.length > 0
     ? { query_by: [...searchableFields].join(',') }
     : {}
@@ -5244,11 +5258,11 @@ function createSearchQueryBuilder(
       trashedMode = 'only'
       return builder
     },
-    async get(): Promise<unknown[]> {
+    async get(): Promise<TRow[]> {
       const { useSearchEngine } = await loadOptionalPackage<SearchEngineOptionalModule>('@stacksjs/search-engine')
       const engine = useSearchEngine()
       const result = await engine.search(indexName, effectiveParams())
-      return (result as { hits?: unknown[] })?.hits ?? []
+      return ((result as { hits?: TRow[] })?.hits ?? []) as TRow[]
     },
     async paginate(perPage: number, page: number = 1) {
       if (!Number.isInteger(perPage) || perPage < 1)
@@ -5261,7 +5275,7 @@ function createSearchQueryBuilder(
       const result = await engine.search(indexName, effectiveParams({
         limit: perPage,
         offset: (page - 1) * perPage,
-      })) as { hits?: unknown[], estimatedTotalHits?: number, nbHits?: number, total?: number }
+      })) as { hits?: TRow[], estimatedTotalHits?: number, nbHits?: number, total?: number }
       return {
         hits: result.hits ?? [],
         total: Number(result.estimatedTotalHits ?? result.nbHits ?? result.total ?? 0),
@@ -5269,13 +5283,13 @@ function createSearchQueryBuilder(
         perPage,
       }
     },
-    async raw(): Promise<unknown> {
+    async raw(): Promise<SearchEngineSearchResponse<TRow>> {
       const { useSearchEngine } = await loadOptionalPackage<SearchEngineOptionalModule>('@stacksjs/search-engine')
-      return await useSearchEngine().search(indexName, effectiveParams())
+      return await useSearchEngine().search(indexName, effectiveParams()) as SearchEngineSearchResponse<TRow>
     },
   }
 
-  return builder
+  return builder as ModelSearchQueryBuilder<TRow, TField>
 }
 
 /**
@@ -6028,6 +6042,13 @@ type WithConfigurableWrites<T> = {
 type QueryWhereOperator = '=' | '!=' | '<' | '>' | '<=' | '>=' | 'like' | 'not like' | 'ilike' | 'not ilike' | 'in' | 'not in'
 type QueryColumnName<QDef extends BQBModelDefinition> = NonNullable<Parameters<OrmModelStatic<QDef>['latest']>[0]>
 type QueryColumnValue<QDef extends BQBModelDefinition, K> = K extends keyof ModelAttributes<QDef> ? ModelAttributes<QDef>[K] : unknown
+type NumericQueryColumnName<QDef extends BQBModelDefinition> =
+  Extract<
+    { [K in QueryColumnName<QDef>]: NonNullable<QueryColumnValue<QDef, K>> extends number ? K : never }[QueryColumnName<QDef>],
+    string
+  > extends infer N extends string
+    ? [N] extends [never] ? QueryColumnName<QDef> : N
+    : QueryColumnName<QDef>
 type PivotNames<TDef> = TDef extends { name: string, table: string, attributes: object, belongsToMany: infer Relations }
   ? Relations extends readonly unknown[]
     ? InferRelationNames<Pick<TDef, 'name' | 'table' | 'attributes' | 'belongsToMany'>> & string
@@ -6232,11 +6253,11 @@ interface PivotQueryBuilderMethods<
   chunkMap<TResult>(count: number, callback: (item: PivotQueryRecord<TDef, TSelected, TExtra, TNonNull>, index: number) => TResult | Promise<TResult>, column?: QueryColumnName<QueryDefinition<TDef>>): Promise<TResult[]>
   lazy(chunkSize?: number): AsyncIterable<PivotQueryRecord<TDef, TSelected, TExtra, TNonNull>>
   lazyById(chunkSize?: number, column?: QueryColumnName<QueryDefinition<TDef>>): AsyncIterable<PivotQueryRecord<TDef, TSelected, TExtra, TNonNull>>
-  value<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): QueryColumnValue<QueryDefinition<TDef>, K> | null
+  value<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): K extends TNonNull ? NonNullable<QueryColumnValue<QueryDefinition<TDef>, K>> | null : QueryColumnValue<QueryDefinition<TDef>, K> | null
   soleValue<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): K extends TNonNull ? NonNullable<QueryColumnValue<QueryDefinition<TDef>, K>> : QueryColumnValue<QueryDefinition<TDef>, K> | null
   findSole(id: number | string): PivotQueryRecord<TDef, TSelected, TExtra, TNonNull>
-  incrementEach(columns: Partial<Record<QueryColumnName<QueryDefinition<TDef>>, number>>, extra?: Partial<ModelWriteData<TDef>>): Promise<number>
-  decrementEach(columns: Partial<Record<QueryColumnName<QueryDefinition<TDef>>, number>>, extra?: Partial<ModelWriteData<TDef>>): Promise<number>
+  incrementEach(columns: Partial<Record<NumericQueryColumnName<QueryDefinition<TDef>>, number>>, extra?: Partial<ModelWriteData<TDef>>): Promise<number>
+  decrementEach(columns: Partial<Record<NumericQueryColumnName<QueryDefinition<TDef>>, number>>, extra?: Partial<ModelWriteData<TDef>>): Promise<number>
   get(): PivotQueryRecord<TDef, TSelected, TExtra, TNonNull>[]
   first(): PivotQueryRecord<TDef, TSelected, TExtra, TNonNull> | undefined
   firstOrFail(): PivotQueryRecord<TDef, TSelected, TExtra, TNonNull>
@@ -6400,10 +6421,25 @@ import { collectEncryptedAttributes, decryptValueInPlace, encryptValueInPlace, i
 // intersection its signature came first, so `await Model.update(id, data)` was
 // typed as never undefined while the method that actually runs returns
 // undefined for a row that is gone.
+type SearchProjectedRow<TSearch, TFallback extends object> =
+  TSearch extends { readonly shapeMany: (...args: never[]) => infer TRes }
+    ? Awaited<TRes> extends readonly (infer TDoc extends object)[] ? TDoc : TFallback
+    : TSearch extends { readonly shape: (...args: never[]) => infer TRes }
+      ? NonNullable<Awaited<TRes>> extends infer TDoc extends object ? TDoc : TFallback
+      : TFallback
+
+type SearchFieldOf<TDef> = TDef extends ModelDefinition ? QueryColumnName<QueryDefinition<TDef>> : string
+
 /** Search statics exist precisely when the model enables the search trait. */
 export type ModelSearchStatics<TDef> = TDef extends { traits: { useSearch: infer TSearch } }
   ? TSearch extends false | undefined ? {} : {
-    search: (query: string, params?: SearchEngineSearchParams) => ReturnType<typeof createSearchQueryBuilder>
+    search: (
+      query: string,
+      params?: SearchEngineSearchParams,
+    ) => ModelSearchQueryBuilder<
+      SearchProjectedRow<TSearch, ModelRow<{ readonly [MODEL_DEFINITION]: TDef }>>,
+      SearchFieldOf<TDef>
+    >
     makeAllSearchable: (chunkSize?: number, options?: { index?: string }) => Promise<number>
     removeAllFromSearch: () => Promise<void>
   }
@@ -6596,8 +6632,8 @@ export type StacksModelStatic<TDef extends ModelDefinition> = Omit<ModelWithPivo
   value: <K extends QueryColumnName<QueryDefinition<TDef>>>(column: K) => QueryColumnValue<QueryDefinition<TDef>, K> | null
   soleValue: <K extends QueryColumnName<QueryDefinition<TDef>>>(column: K) => QueryColumnValue<QueryDefinition<TDef>, K> | null
   findSole: (id: number | string) => PaginationRecord<TDef>
-  incrementEach: (columns: Partial<Record<QueryColumnName<QueryDefinition<TDef>>, number>>, extra?: Partial<ModelWriteData<TDef>>) => Promise<number>
-  decrementEach: (columns: Partial<Record<QueryColumnName<QueryDefinition<TDef>>, number>>, extra?: Partial<ModelWriteData<TDef>>) => Promise<number>
+  incrementEach: (columns: Partial<Record<NumericQueryColumnName<QueryDefinition<TDef>>, number>>, extra?: Partial<ModelWriteData<TDef>>) => Promise<number>
+  decrementEach: (columns: Partial<Record<NumericQueryColumnName<QueryDefinition<TDef>>, number>>, extra?: Partial<ModelWriteData<TDef>>) => Promise<number>
   // Strict mode toggles
   shouldBeStrict: (enabled?: boolean) => void
   preventLazyLoading: (enabled?: boolean) => void
