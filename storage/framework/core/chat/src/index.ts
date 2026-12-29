@@ -94,9 +94,39 @@ export function configureTeams(config: teams.TeamsConfig): void {
 }
 
 // Re-export types
-export type { SlackConfig, SlackMessage, SlackBlock, SlackAttachment } from './drivers/slack'
-export type { DiscordConfig, DiscordMessage, DiscordEmbed } from './drivers/discord'
-export type { TeamsConfig, TeamsMessage, TeamsAdaptiveCard, TeamsCardElement, TeamsCardAction } from './drivers/teams'
+export type {
+  SlackAttachment,
+  SlackBlock,
+  SlackBlockElement,
+  SlackBlockElementType,
+  SlackBlockType,
+  SlackConfig,
+  SlackMessage,
+  SlackTextType,
+} from './drivers/slack'
+export type {
+  DiscordAllowedMentions,
+  DiscordAllowedMentionType,
+  DiscordConfig,
+  DiscordEmbed,
+  DiscordEmbedAuthor,
+  DiscordEmbedField,
+  DiscordEmbedFooter,
+  DiscordMessage,
+} from './drivers/discord'
+export type {
+  TeamsAdaptiveCard,
+  TeamsCardAction,
+  TeamsCardActionType,
+  TeamsCardElement,
+  TeamsCardElementType,
+  TeamsConfig,
+  TeamsImageSize,
+  TeamsMessage,
+  TeamsTextColor,
+  TeamsTextSize,
+  TeamsTextWeight,
+} from './drivers/teams'
 
 /** Persistent first-party messaging between application users. */
 export { createMessenger, messagingChannel, MessagingError } from '@stacksjs/orm'

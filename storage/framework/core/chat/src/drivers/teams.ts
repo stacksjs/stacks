@@ -9,6 +9,14 @@ export interface TeamsConfig {
   retryTimeout?: number
 }
 
+export type TeamsCardElementType = 'TextBlock' | 'Image' | 'Container' | 'ColumnSet' | 'Column' | 'FactSet' | 'ImageSet'
+export type TeamsTextSize = 'Small' | 'Default' | 'Medium' | 'Large' | 'ExtraLarge'
+export type TeamsTextWeight = 'Lighter' | 'Default' | 'Bolder'
+export type TeamsTextColor = 'Default' | 'Dark' | 'Light' | 'Accent' | 'Good' | 'Warning' | 'Attention'
+// eslint-disable-next-line ts/no-empty-object-type
+export type TeamsImageSize = 'Auto' | 'Stretch' | 'Small' | 'Medium' | 'Large' | (string & {})
+export type TeamsCardActionType = 'Action.OpenUrl' | 'Action.Submit' | 'Action.ShowCard'
+
 export interface TeamsAdaptiveCard {
   type: 'AdaptiveCard'
   version: string
@@ -18,11 +26,11 @@ export interface TeamsAdaptiveCard {
 }
 
 export interface TeamsCardElement {
-  type: 'TextBlock' | 'Image' | 'Container' | 'ColumnSet' | 'Column' | 'FactSet' | 'ImageSet'
+  type: TeamsCardElementType
   text?: string
-  size?: 'Small' | 'Default' | 'Medium' | 'Large' | 'ExtraLarge'
-  weight?: 'Lighter' | 'Default' | 'Bolder'
-  color?: 'Default' | 'Dark' | 'Light' | 'Accent' | 'Good' | 'Warning' | 'Attention'
+  size?: TeamsTextSize
+  weight?: TeamsTextWeight
+  color?: TeamsTextColor
   wrap?: boolean
   url?: string
   altText?: string
@@ -30,16 +38,31 @@ export interface TeamsCardElement {
   columns?: TeamsCardElement[]
   width?: string
   facts?: Array<{ title: string, value: string }>
-  images?: Array<{ type: 'Image', url: string, size?: string }>
+  images?: Array<{ type: 'Image', url: string, size?: TeamsImageSize }>
 }
 
-export interface TeamsCardAction {
-  type: 'Action.OpenUrl' | 'Action.Submit' | 'Action.ShowCard'
-  title: string
-  url?: string
-  data?: Record<string, unknown>
-  card?: TeamsAdaptiveCard
-}
+export type TeamsCardAction =
+  | {
+    type: 'Action.OpenUrl'
+    title: string
+    url: string
+    data?: undefined
+    card?: undefined
+  }
+  | {
+    type: 'Action.Submit'
+    title: string
+    url?: undefined
+    data?: Record<string, unknown>
+    card?: undefined
+  }
+  | {
+    type: 'Action.ShowCard'
+    title: string
+    url?: undefined
+    data?: undefined
+    card: TeamsAdaptiveCard
+  }
 
 export interface TeamsMessage {
   type?: 'message'

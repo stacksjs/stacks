@@ -65,15 +65,31 @@ export interface SlackMessage {
   mrkdwn?: boolean
 }
 
+export type SlackBlockType = 'section' | 'divider' | 'header' | 'context' | 'actions' | 'image'
+export type SlackTextType = 'plain_text' | 'mrkdwn'
+export type SlackBlockElementType =
+  | 'button'
+  | 'checkboxes'
+  | 'datepicker'
+  | 'image'
+  | 'multi_static_select'
+  | 'overflow'
+  | 'plain_text_input'
+  | 'radio_buttons'
+  | 'static_select'
+  | 'timepicker'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 export interface SlackBlockElement {
-  type: string
+  type: SlackBlockElementType
   [key: string]: unknown
 }
 
 export interface SlackBlock {
-  type: 'section' | 'divider' | 'header' | 'context' | 'actions' | 'image'
+  type: SlackBlockType
   text?: {
-    type: 'plain_text' | 'mrkdwn'
+    type: SlackTextType
     text: string
     emoji?: boolean
   }

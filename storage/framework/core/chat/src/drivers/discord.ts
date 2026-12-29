@@ -12,32 +12,46 @@ export interface DiscordConfig {
   retryTimeout?: number
 }
 
+export type DiscordAllowedMentionType = 'roles' | 'users' | 'everyone'
+
+export interface DiscordAllowedMentions {
+  parse?: DiscordAllowedMentionType[]
+  roles?: string[]
+  users?: string[]
+}
+
+export interface DiscordEmbedFooter {
+  text: string
+  icon_url?: string
+}
+
+export interface DiscordEmbedAuthor {
+  name: string
+  url?: string
+  icon_url?: string
+}
+
+export interface DiscordEmbedField {
+  name: string
+  value: string
+  inline?: boolean
+}
+
 export interface DiscordEmbed {
   title?: string
   description?: string
   url?: string
   color?: number
   timestamp?: string
-  footer?: {
-    text: string
-    icon_url?: string
-  }
+  footer?: DiscordEmbedFooter
   image?: {
     url: string
   }
   thumbnail?: {
     url: string
   }
-  author?: {
-    name: string
-    url?: string
-    icon_url?: string
-  }
-  fields?: Array<{
-    name: string
-    value: string
-    inline?: boolean
-  }>
+  author?: DiscordEmbedAuthor
+  fields?: DiscordEmbedField[]
 }
 
 export interface DiscordMessage {
@@ -46,11 +60,7 @@ export interface DiscordMessage {
   avatarUrl?: string
   tts?: boolean
   embeds?: DiscordEmbed[]
-  allowedMentions?: {
-    parse?: Array<'roles' | 'users' | 'everyone'>
-    roles?: string[]
-    users?: string[]
-  }
+  allowedMentions?: DiscordAllowedMentions
 }
 
 let config: DiscordConfig = {}
