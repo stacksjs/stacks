@@ -1,4 +1,7 @@
+import type { StoredFeature } from '../src/assignment'
+import { expiryTime } from '../src/assignment'
 import { createFeatureFlags } from '../src/manager'
+import { percentage, variants } from '../src/strategies'
 
 declare module '../src/index' {
   interface FeatureFlagRegistry {
@@ -80,5 +83,27 @@ export async function typedFeatureFlags(): Promise<void> {
   // eslint-disable-next-line pickier/no-unused-vars
   type AllCheckoutVal = Assert<Equal<typeof allFlags['checkout-variant'], 'control' | 'express' | undefined>>
 
-  void [chosen, maybeChosen, scopedResult, overrideVal, oneAssign, scopedAssign, manyAssigns, activeRollout, allFlags]
+  // percentage() returns boolean resolver, variants() preserves exact literal union
+  flags.define('beta-dashboard', percentage(50))
+  flags.define('checkout-variant', variants({ control: 50, express: 50 } as const))
+  // @ts-expect-error `'legacy'` is not assignable to `'control' | 'express'`
+  flags.define('checkout-variant', variants({ control: 50, legacy: 50 }))
+
+  const expNull = expiryTime(null, Date.now())
+  const expNum = expiryTime(new Date(Date.now() + 1000), Date.now())
+  // eslint-disable-next-line pickier/no-unused-vars
+  type ExpNullCheck = Assert<Equal<typeof expNull, null>>
+  // eslint-disable-next-line pickier/no-unused-vars
+  type ExpNumCheck = Assert<Equal<typeof expNum, number>>
+
+  // StoredFeature discriminates on assigned
+  const checkStored = (stored: StoredFeature): void => {
+    if (!stored.assigned) {
+      const noExp: null = stored.expiresAt
+      const noPct: undefined = stored.percentage
+      void [noExp, noPct]
+    }
+  }
+
+  void [chosen, maybeChosen, scopedResult, overrideVal, oneAssign, scopedAssign, manyAssigns, activeRollout, allFlags, expNull, expNum, checkStored]
 }

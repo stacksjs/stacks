@@ -84,31 +84,47 @@ export interface FeatureRuleOperators {
   matches?: RegExp | string
 }
 
+export type FeatureMissingBehavior = 'false' | 'throw'
+
+export type FeatureSqlDialect = 'sqlite' | 'mysql' | 'postgres'
+
+export type FeatureEvaluationListener = (evaluation: FeatureEvaluation) => void | Promise<void>
+
+export interface FeatureAllCondition {
+  all: readonly FeatureRuleCondition[]
+}
+
+export interface FeatureAnyCondition {
+  any: readonly FeatureRuleCondition[]
+}
+
 export type FeatureRuleLeaf = Record<string, FeatureRuleOperators | FeatureScalar>
 
 export type FeatureRuleCondition =
   | FeatureRuleLeaf
-  | { all: readonly FeatureRuleCondition[] }
-  | { any: readonly FeatureRuleCondition[] }
+  | FeatureAllCondition
+  | FeatureAnyCondition
 
-export interface FeatureTargetingRule {
+export interface FeatureTargetingRule<TValue extends FeatureValue = FeatureValue> {
   when: FeatureRuleCondition
-  value?: FeatureValue
+  value?: TValue
   /** Optional percentage rollout [0, 100] applied only to scopes matching `when`. */
   percentage?: number
   /** Alias for `percentage`. */
   rollout?: number
 }
 
-export type FeatureTargetingInput = FeatureRuleCondition | FeatureTargetingRule
+export type FeatureTargetingInput<TValue extends FeatureValue = FeatureValue> =
+  | FeatureRuleCondition
+  | FeatureTargetingRule<TValue>
 
-export interface FeatureTargetingOptions {
+export interface FeatureTargetingOptions<TValue extends FeatureValue = FeatureValue> {
   /** Optional fallback percentage rollout [0, 100] when no targeting rule matches. */
   fallbackPercentage?: number
   /** Optional fallback value returned when neither rules nor fallbackPercentage match (default `false`). */
-  fallbackValue?: FeatureValue
+  fallbackValue?: TValue
   /** Value returned when a condition without an explicit `value` matches (default `true`). */
-  matchValue?: FeatureValue
+  matchValue?: TValue
 }
 
 export interface FeatureEvaluation<Scope = FeatureScope> extends FeatureContext<Scope> {
@@ -185,7 +201,7 @@ export type FeatureDriverFactory = () => FeatureDriver | Promise<FeatureDriver>
 
 export interface FeatureFlagManagerOptions {
   driver?: FeatureDriver | FeatureDriverFactory
-  missing?: 'false' | 'throw'
+  missing?: FeatureMissingBehavior
   scopeResolver?: (scope: FeatureScope) => string
   /** The clock expiries are read against, in epoch milliseconds (default `Date.now`). */
   now?: () => number
@@ -200,7 +216,7 @@ export interface FeatureFlagManagerOptions {
 export interface DatabaseFeatureFlagDriverOptions {
   table?: string
   autoCreate?: boolean
-  dialect?: 'sqlite' | 'mysql' | 'postgres'
+  dialect?: FeatureSqlDialect
 }
 
 export interface FeatureSelectQuery {

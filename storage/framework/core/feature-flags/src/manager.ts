@@ -9,12 +9,14 @@ import type {
   FeatureDriver,
   FeatureDriverFactory,
   FeatureEvaluation,
+  FeatureEvaluationListener,
   FeatureEvaluationSource,
   FeatureFlagManagerOptions,
   FeatureInfo,
   FeatureLoadInput,
   FeatureLookupPair,
   FeatureLookupResult,
+  FeatureMissingBehavior,
   FeatureResolver,
   FeatureRollout,
   FeatureRolloutOptions,
@@ -41,8 +43,6 @@ import { FeatureFlagStoreError, FeatureNotDefinedError, FeatureRolloutRefusedErr
 import { featureScopeKey } from './scope'
 import { featureBucket } from './strategies'
 import { normalizeFeatureValue } from './value'
-
-type EvaluationListener = (evaluation: FeatureEvaluation) => void | Promise<void>
 
 function toKebabCase(input: string): string {
   return input
@@ -240,14 +240,14 @@ export class FeatureFlagManager {
   private readonly details = new Map<string, FeatureDefinitionOptions>()
   private readonly overrides = new Map<string, FeatureValue>()
   private readonly pending = new Map<string, Promise<Settled>>()
-  private readonly listeners = new Set<EvaluationListener>()
+  private readonly listeners = new Set<FeatureEvaluationListener>()
   private cacheEpoch = 0
   private readonly cacheStorage = new AsyncLocalStorage<CacheScope>()
   private readonly instanceCache: CacheScope = { epoch: 0, entries: new Map() }
   private readonly resolveScope: (scope: FeatureScope) => string
   private driverSource: FeatureDriver | FeatureDriverFactory
   private driverPromise?: Promise<FeatureDriver>
-  private missingBehavior: 'false' | 'throw'
+  private missingBehavior: FeatureMissingBehavior
   private readonly now: () => number
   private readonly discoverDir?: string
   private discovered = false
@@ -326,7 +326,7 @@ export class FeatureFlagManager {
     return this
   }
 
-  missing(behavior: 'false' | 'throw'): this {
+  missing(behavior: FeatureMissingBehavior): this {
     this.missingBehavior = behavior
     return this
   }
@@ -995,7 +995,7 @@ export class FeatureFlagManager {
     return Boolean(value) ? onActive?.(value) : onInactive(value)
   }
 
-  onEvaluated(listener: EvaluationListener): () => void {
+  onEvaluated(listener: FeatureEvaluationListener): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }

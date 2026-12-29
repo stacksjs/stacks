@@ -22,22 +22,41 @@ export const ASSIGNMENT_KEY = '$feature'
  */
 export const ROLLOUT_SCOPE = '$rollout'
 
-export interface StoredFeature {
+export interface FeatureAssignmentPayload {
   value: FeatureValue
-  /** An operator's decision rather than a definition's answer. */
-  assigned: boolean
-  /** Epoch milliseconds the decision lapses at, or null for never. */
-  expiresAt: number | null
-  /** The share of scopes [0, 100] a rollout reaches; set on rollout rows only. */
+  expiresAt: string | null
   percentage?: number
+  [key: string]: FeatureValue | undefined
 }
+
+export interface FeatureAssignmentEnvelope {
+  [ASSIGNMENT_KEY]: FeatureAssignmentPayload
+}
+
+export type StoredFeature
+  = | {
+      value: FeatureValue
+      /** An operator's decision rather than a definition's answer. */
+      assigned: true
+      /** Epoch milliseconds the decision lapses at, or null for never. */
+      expiresAt: number | null
+      /** The share of scopes [0, 100] a rollout reaches; set on rollout rows only. */
+      percentage?: number
+    }
+    | {
+      value: FeatureValue
+      /** Value resolved by the feature definition. */
+      assigned: false
+      expiresAt: null
+      percentage?: undefined
+    }
 
 function isRecord(value: unknown): value is Record<string, FeatureValue> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /** True when `value` has the stored shape of a decision rather than a plain value. */
-export function isAssignmentEnvelope(value: unknown): boolean {
+export function isAssignmentEnvelope(value: unknown): value is FeatureAssignmentEnvelope {
   if (!isRecord(value)) return false
   const keys = Object.keys(value)
   return keys.length === 1 && keys[0] === ASSIGNMENT_KEY && isRecord(value[ASSIGNMENT_KEY]) && 'value' in (value[ASSIGNMENT_KEY] as object)
@@ -54,6 +73,12 @@ export function assertPlainFeatureValue(name: string, value: FeatureValue): Feat
 }
 
 /** A date an assignment or rollout lapses at, as epoch milliseconds; it must lie ahead of `now`. */
+// eslint-disable-next-line pickier/no-unused-vars
+export function expiryTime(raw: null | undefined, now: number): null
+// eslint-disable-next-line pickier/no-unused-vars
+export function expiryTime(raw: Date | string | number, now: number): number
+// eslint-disable-next-line pickier/no-unused-vars
+export function expiryTime(raw: Date | string | number | null | undefined, now: number): number | null
 export function expiryTime(raw: Date | string | number | null | undefined, now: number): number | null {
   if (raw === null || raw === undefined) return null
   const time = raw instanceof Date ? raw.getTime() : typeof raw === 'number' ? raw : Date.parse(raw)
@@ -75,9 +100,9 @@ export function encodeAssignment(value: FeatureValue, expiresAt: number | null, 
 
 export function decodeStored(raw: FeatureValue): StoredFeature {
   if (isAssignmentEnvelope(raw)) {
-    const inner = (raw as Record<string, Record<string, FeatureValue>>)[ASSIGNMENT_KEY]!
+    const inner = raw[ASSIGNMENT_KEY]
     const expires = typeof inner.expiresAt === 'string' ? Date.parse(inner.expiresAt) : Number.NaN
-    const record: StoredFeature = {
+    const record: Extract<StoredFeature, { assigned: true }> = {
       value: normalizeFeatureValue(inner.value ?? null),
       assigned: true,
       expiresAt: Number.isFinite(expires) ? expires : null,

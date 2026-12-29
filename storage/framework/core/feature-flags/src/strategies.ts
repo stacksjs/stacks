@@ -1,4 +1,6 @@
 import type {
+  FeatureAllCondition,
+  FeatureAnyCondition,
   FeatureResolver,
   FeatureRuleCondition,
   FeatureRuleOperators,
@@ -40,13 +42,13 @@ export function featureBucket(input: string): number {
 }
 
 /** Deterministically activate a percentage of scopes for a flag. */
-export function percentage(percent: number): FeatureResolver {
+export function percentage(percent: number): FeatureResolver<unknown, boolean> {
   assertPercentage(percent)
   return (_scope, context) => featureBucket(`${context.name}\0${context.scopeKey}`) < percent
 }
 
 /** Deterministically assign every scope to one weighted variant. */
-export function variants<const Name extends string>(weights: Record<Name, number>): FeatureResolver<unknown> {
+export function variants<const Name extends string>(weights: Readonly<Record<Name, number>>): FeatureResolver<unknown, Name> {
   const entries = Object.entries(weights) as Array<[Name, number]>
   // Reading the last entry up front rather than indexing again in the resolver
   // lets the non-empty invariant carry to the fallback return below, which
@@ -218,12 +220,12 @@ function evaluateCondition(scope: unknown, condition: FeatureRuleCondition): boo
 }
 
 /** Combine multiple targeting conditions with logical AND. */
-export function all(...conditions: FeatureRuleCondition[]): { all: readonly FeatureRuleCondition[] } {
+export function all(...conditions: readonly FeatureRuleCondition[]): FeatureAllCondition {
   return { all: conditions }
 }
 
 /** Combine multiple targeting conditions with logical OR. */
-export function any(...conditions: FeatureRuleCondition[]): { any: readonly FeatureRuleCondition[] } {
+export function any(...conditions: readonly FeatureRuleCondition[]): FeatureAnyCondition {
   return { any: conditions }
 }
 
