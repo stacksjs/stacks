@@ -16,6 +16,7 @@ import { findWafLibrary } from './library'
 import { renderWafRules } from './rules'
 
 export { findWafLibrary, libraryFileName } from './library'
+export type { WafLibraryFileName, WafPlatform } from './library'
 export { DEFAULT_ALLOWED_METHODS, escapeSecLang, normalizeBypassPath, renderWafRules } from './rules'
 export type { RenderedRules, WafHttpMethod, WafParanoiaLevel, WafRuleSettings } from './rules'
 
@@ -33,6 +34,8 @@ export interface BodyTruncationEvent {
   inspectedBodyBytes: number
 }
 
+export type WafRuleReader = (path: string) => string
+
 export interface WafOptions extends WafRuleSettings {
   /** @default 'detection' */
   mode?: WafActiveMode
@@ -49,7 +52,7 @@ export interface WafOptions extends WafRuleSettings {
   /** @internal Injectable FFI library implementation for unit testing without the native binary. */
   libraryImpl?: ZigWafLibrary
   /** @internal Injectable rule file reader for unit testing. */
-  readRuleFile?: (path: string) => string
+  readRuleFile?: WafRuleReader
 }
 
 export interface WafRequest {
@@ -66,14 +69,20 @@ export interface WafRequest {
   serverPort: number
 }
 
-export interface WafTruncationFields {
-  /** True when the request body exceeded `maxBodyBytes` in detection mode and was truncated. */
-  bodyTruncated?: boolean
-  /** Original body byte length when `bodyTruncated` is true. */
-  originalBodyBytes?: number
-  /** Inspected body byte length when `bodyTruncated` is true. */
-  inspectedBodyBytes?: number
-}
+export type WafTruncationFields
+  = | {
+      /** True when the request body exceeded `maxBodyBytes` in detection mode and was truncated. */
+      bodyTruncated: true
+      /** Original body byte length when `bodyTruncated` is true. */
+      originalBodyBytes: number
+      /** Inspected body byte length when `bodyTruncated` is true. */
+      inspectedBodyBytes: number
+    }
+    | {
+      bodyTruncated?: false
+      originalBodyBytes?: undefined
+      inspectedBodyBytes?: undefined
+    }
 
 export type WafDecision = (
   | {
