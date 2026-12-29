@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { buildFrameworkAdapters } from '../src/commands/build'
@@ -19,12 +19,47 @@ afterEach(() => {
 
 const REPO_ROOT = resolve(import.meta.dir, '../../../../..')
 
+/** A web component as the manifest describes one. */
+function component(name: string, tagName: string, events: string[]) {
+  const file = `./${tagName}.js`
+  return {
+    kind: 'javascript-module',
+    path: file,
+    declarations: [{
+      kind: 'class',
+      name,
+      customElement: true,
+      tagName,
+      members: [{ kind: 'field', name: 'userName', type: { text: 'string' }, default: '"Developer"', attribute: 'user-name', reflects: true }],
+      events: events.map(event => ({ name: event, type: { text: 'CustomEvent<unknown>' } })),
+      slots: [{ name: 'footer' }],
+      cssProperties: [],
+    }],
+    exports: [{ kind: 'js', name, declaration: { name, module: file } }],
+  }
+}
+
+/**
+ * A project whose components are built. The repository's own manifest is a
+ * build output, so a fresh checkout has none.
+ */
+function makeProject(): string {
+  const root = makeTempDir('stacks-adapters-project-')
+  const dist = join(root, 'storage/framework/libs/components/stx/dist')
+  mkdirSync(dist, { recursive: true })
+  writeFileSync(join(dist, 'custom-elements.json'), JSON.stringify({
+    schemaVersion: '1.0.0',
+    modules: [component('StartMenu', 'stacks-start-menu', ['log-off']), component('LoginForm', 'stacks-login-form', ['submit'])],
+  }))
+  return root
+}
+
 describe('buddy build:react and build:svelte (#3772, #1251, #1277)', () => {
-  test('buildFrameworkAdapters generates React wrappers and declarations from repo custom-elements.json', async () => {
+  test('buildFrameworkAdapters generates React wrappers and declarations from the project\'s custom-elements.json', async () => {
     const outDir = makeTempDir('stacks-react-cli-')
     const result = await buildFrameworkAdapters({
       framework: 'react',
-      root: REPO_ROOT,
+      root: makeProject(),
       outDir,
     })
 
@@ -36,11 +71,11 @@ describe('buddy build:react and build:svelte (#3772, #1251, #1277)', () => {
     expect(readFileSync(join(outDir, 'react-elements.d.ts'), 'utf8')).toContain('"stacks-start-menu"')
   })
 
-  test('buildFrameworkAdapters generates Svelte wrappers and declarations from repo custom-elements.json', async () => {
+  test('buildFrameworkAdapters generates Svelte wrappers and declarations from the project\'s custom-elements.json', async () => {
     const outDir = makeTempDir('stacks-svelte-cli-')
     const result = await buildFrameworkAdapters({
       framework: 'svelte',
-      root: REPO_ROOT,
+      root: makeProject(),
       outDir,
     })
 
@@ -63,8 +98,9 @@ describe('buddy build:react and build:svelte (#3772, #1251, #1277)', () => {
   test('CLI buddy build:react --json and buddy build:svelte --json run end-to-end', () => {
     const reactOut = makeTempDir('stacks-cli-e2e-react-')
     const svelteOut = makeTempDir('stacks-cli-e2e-svelte-')
+    const manifest = join(makeProject(), 'storage/framework/libs/components/stx/dist/custom-elements.json')
 
-    const reactRun = Bun.spawnSync(['./buddy', 'build:react', '--out-dir', reactOut, '--json'], {
+    const reactRun = Bun.spawnSync(['./buddy', 'build:react', '--manifest', manifest, '--out-dir', reactOut, '--json'], {
       cwd: REPO_ROOT,
       stdout: 'pipe',
       stderr: 'pipe',
@@ -74,7 +110,7 @@ describe('buddy build:react and build:svelte (#3772, #1251, #1277)', () => {
     expect(reactReport.framework).toBe('react')
     expect(reactReport.components).toContain('LoginForm')
 
-    const svelteRun = Bun.spawnSync(['./buddy', 'build:svelte', '--out-dir', svelteOut, '--json'], {
+    const svelteRun = Bun.spawnSync(['./buddy', 'build:svelte', '--manifest', manifest, '--out-dir', svelteOut, '--json'], {
       cwd: REPO_ROOT,
       stdout: 'pipe',
       stderr: 'pipe',
