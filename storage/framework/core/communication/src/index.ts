@@ -12,6 +12,41 @@ import { send as sendPushDriver } from '@stacksjs/push'
 import { send as sendSmsDriver } from '@stacksjs/sms'
 
 export type CommunicationChannel = 'email' | 'sms' | 'phone' | 'push'
+export type NotificationPriority = 'low' | 'normal' | 'high'
+export type QuietHoursPolicy = 'drop' | 'defer'
+export type SmsMessageType = 'TRANSACTIONAL' | 'PROMOTIONAL'
+export type SmsBlockedReason = 'opted-out' | 'quiet-hours'
+export type ChannelNotifyTarget = CommunicationChannel | 'all' | 'none'
+export type ChannelNotifyStatus =
+  | 'deferred'
+  | 'dropped'
+  | 'blocked'
+  | 'queued'
+  | 'sending'
+  | 'sent'
+  | 'delivered'
+  | 'undelivered'
+  | 'failed'
+  | 'unknown'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+export type CommunicationTimezone =
+  | 'UTC'
+  | 'America/New_York'
+  | 'America/Chicago'
+  | 'America/Denver'
+  | 'America/Los_Angeles'
+  | 'America/Phoenix'
+  | 'America/Toronto'
+  | 'Europe/London'
+  | 'Europe/Paris'
+  | 'Europe/Berlin'
+  | 'Asia/Tokyo'
+  | 'Asia/Singapore'
+  | 'Australia/Sydney'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
 
 export interface QuietHoursConfig {
   /** Start time in 24h `HH:MM` format (e.g. `'22:00'`). */
@@ -19,7 +54,7 @@ export interface QuietHoursConfig {
   /** End time in 24h `HH:MM` format (e.g. `'07:00'`). */
   end: string
   /** IANA timezone identifier (e.g. `'America/New_York'`, `'Europe/Berlin'`). Defaults to `'UTC'`. */
-  timezone?: string
+  timezone?: CommunicationTimezone
 }
 
 export interface DeferredNotification {
@@ -31,11 +66,11 @@ export interface DeferredNotification {
 export interface NotificationOptions {
   message: string
   subject?: string
-  channels: CommunicationChannel[]
-  priority?: 'low' | 'normal' | 'high'
+  channels: readonly CommunicationChannel[]
+  priority?: NotificationPriority
   data?: Record<string, unknown>
   /** Behavior during user quiet hours for non-high priority notifications. Default `'drop'`. */
-  onQuietHours?: 'drop' | 'defer'
+  onQuietHours?: QuietHoursPolicy
   /** Optional hook invoked when a notification is deferred until quiet hours end. */
   onDefer?: (deferred: DeferredNotification) => Promise<void> | void
   /** Optional reference clock for quiet hours checks (defaults to `new Date()`). */
@@ -49,12 +84,12 @@ export interface NotificationOptions {
 export interface User {
   email?: string
   phone?: string
-  pushToken?: string | string[]
-  pushTokens?: string[]
+  pushToken?: string | readonly string[]
+  pushTokens?: readonly string[]
   pushDriver?: PushDriver
   name?: string
   preferences?: {
-    channels?: CommunicationChannel[]
+    channels?: readonly CommunicationChannel[]
     quietHours?: QuietHoursConfig
   }
 }
@@ -65,34 +100,41 @@ export interface SmsSendOptions {
   from?: string
   template?: string
   templateData?: Record<string, unknown>
-  messageType?: 'TRANSACTIONAL' | 'PROMOTIONAL'
+  messageType?: SmsMessageType
   bypassCompliance?: boolean
 }
 
 export interface SmsSendResult {
   success: boolean
   messageId?: string
-  status?: string
+  status?: ChannelNotifyStatus
   blocked?: boolean
-  blockedReason?: 'opted-out' | 'quiet-hours'
+  blockedReason?: SmsBlockedReason
   error?: string
 }
 
 export interface ChannelNotifyResult {
-  channel: string
+  channel: ChannelNotifyTarget
   success: boolean
   messageId?: string
-  status?: string
+  status?: ChannelNotifyStatus
   deliverAt?: Date
   error?: string
 }
 
-export interface NotifyResult {
-  success: boolean
-  deferred?: boolean
-  deliverAt?: Date
-  results: ChannelNotifyResult[]
-}
+export type NotifyResult =
+  | {
+    success: true
+    deferred: true
+    deliverAt: Date
+    results: ChannelNotifyResult[]
+  }
+  | {
+    success: boolean
+    deferred?: false
+    deliverAt?: undefined
+    results: ChannelNotifyResult[]
+  }
 
 function parseTimeMinutes(hhmm: string): number {
   const match = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim())
@@ -257,7 +299,7 @@ export class SmsSDK {
     to: string
     template: string
     data: Record<string, unknown>
-    messageType?: 'TRANSACTIONAL' | 'PROMOTIONAL'
+    messageType?: SmsMessageType
     bypassCompliance?: boolean
   }): Promise<SmsSendResult> {
     return this.send({
@@ -271,7 +313,7 @@ export class SmsSDK {
   /**
    * Send bulk SMS messages with bounded concurrency (default 10)
    */
-  async sendBulk(messages: SmsSendOptions[], options?: { concurrency?: number }): Promise<SmsSendResult[]> {
+  async sendBulk(messages: readonly SmsSendOptions[], options?: { concurrency?: number }): Promise<SmsSendResult[]> {
     const concurrency = options?.concurrency ?? this.defaultConcurrency
     return mapWithConcurrency(messages, concurrency, msg => this.send(msg))
   }
@@ -301,7 +343,7 @@ export class PushSDK {
   }
 
   async send(
-    to: string | string[],
+    to: string | readonly string[],
     notification: PushNotification,
     options: PushSendOptions = {},
   ): Promise<PushResult> {
@@ -530,7 +572,7 @@ export class Communication {
    * Notify multiple users with bounded concurrency (default 10)
    */
   async notifyBulk(
-    items: Array<{ user: User, options: NotificationOptions }>,
+    items: ReadonlyArray<{ user: User, options: NotificationOptions }>,
     options?: { concurrency?: number },
   ): Promise<NotifyResult[]> {
     return mapWithConcurrency(items, options?.concurrency ?? 10, async (item) => {
@@ -596,7 +638,7 @@ export const communication = new Communication()
 export const notify = (user: User, options: NotificationOptions) => communication.notify(user, options)
 export const sendEmail = (message: EmailMessage) => communication.email.send(message)
 export const sendSms = (options: SmsSendOptions) => communication.sms.send(options)
-export const sendPush = (to: string | string[], notification: PushNotification, options?: PushSendOptions) =>
+export const sendPush = (to: string | readonly string[], notification: PushNotification, options?: PushSendOptions): Promise<PushResult> =>
   communication.push.send(to, notification, options)
 
 // Re-export types
