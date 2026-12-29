@@ -414,8 +414,8 @@ docs modules: meta
 email skill: `stacks-email`
 email exports: MAIL_SENT_CHANNEL, discoverMailables, inlineCss, loadSampleProps, onMailSent, renderIndexHtml, renderMailablePreview, renderPreviewHtml
 email exports: shouldInlineByDefault
-email modules: css-inliner, dkim, drivers/index, email, idempotency, inbound-parser, inbox-mailbox, mailable, markdown, mime-preview, mime, observer, preview-ui
-email modules: preview, sdk/index, suppression, template, types, unsubscribe, webhook-dedup, webhook-events, webhook-handlers, webhook-signatures
+email modules: css-inliner, dkim, drivers/index, email, encryption, idempotency, inbound-parser, inbox-mailbox, mailable, markdown, mime-preview, mime, observer
+email modules: preview-ui, preview, sdk/index, suppression, template, types, unsubscribe, webhook-dedup, webhook-events, webhook-handlers, webhook-signatures
 
 ## @stacksjs/enums
 

@@ -10,6 +10,7 @@ export interface EmailTemplates {}
 export * from './dkim'
 export * from './drivers'
 export * from './email'
+export * from './encryption'
 export * from './idempotency'
 export * from './inbox-mailbox'
 export * from './inbound-parser'
