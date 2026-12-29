@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
 import { useAuth } from '../../storage/framework/defaults/functions/auth'
-import { dashboardApi } from '../../storage/framework/defaults/functions/dashboard-api'
+import { dashboardApi, DashboardApiError, DashboardConnectionError } from '../../storage/framework/defaults/functions/dashboard-api'
 
 const originalFetch = globalThis.fetch
 const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
@@ -134,7 +134,9 @@ describe('a request that gets no answer', () => {
       const failure = await dashboardApi('/api/dashboard/home').catch(error => error)
       expect(failure.message).toBe('Could not reach the server. Check your connection and try again.')
       expect(String(failure)).toBe(failure.message)
-      expect(failure.status).toBe(0)
+      // A refusal is an answer; a restart that drops the line must not read as one.
+      expect(failure).toBeInstanceOf(DashboardConnectionError)
+      expect(failure).not.toBeInstanceOf(DashboardApiError)
     }
   })
 

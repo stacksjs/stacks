@@ -52,6 +52,23 @@ export class DashboardApiError extends Error {
   }
 }
 
+/**
+ * No answer came: the server was down, too slow, or dropped the connection.
+ * Not a `DashboardApiError`, which means the server answered and refused. A page
+ * that expects the line to go down, as a restart does, tells the two apart.
+ */
+export class DashboardConnectionError extends Error {
+  constructor(message: string, cause?: unknown) {
+    super(message, { cause })
+    this.name = 'DashboardConnectionError'
+  }
+
+  /** As on `DashboardApiError`: a toast shows this to a person. */
+  override toString(): string {
+    return this.message
+  }
+}
+
 const DEFAULT_API_TIMEOUT_MS = 30_000
 let pendingCsrfRefresh: Promise<boolean> | null = null
 
@@ -118,13 +135,11 @@ function composedSignal(signal?: AbortSignal, timeoutMs?: number): { signal: Abo
  * to fetch". A request the page called off itself is passed through untouched.
  */
 function readableFailure(error: unknown): unknown {
-  if (error instanceof DashboardApiError)
-    return error
   if (error instanceof DOMException && error.name === 'TimeoutError')
-    return new DashboardApiError('The server took too long to answer. Try again in a moment.', 0)
+    return new DashboardConnectionError('The server took too long to answer. Try again in a moment.', error)
   const failure = describeThrownError(error)
   return error instanceof TypeError && !failure.unexpected
-    ? new DashboardApiError(failure.message, 0)
+    ? new DashboardConnectionError(failure.message, error)
     : error
 }
 
