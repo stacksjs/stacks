@@ -1,3 +1,4 @@
+@import('../UI/SearchFilter', '../UI/Select')
 <script client>
 import { dashboardApi, DashboardApiError } from '../../../../functions/dashboard-api'
 
@@ -61,7 +62,7 @@ function formatPrice(item: MarketplaceListingItem): string {
 }
 
 function eventValue(event: Event): string {
-  const target = event.target as HTMLInputElement | HTMLSelectElement | null
+  const target = event.target as HTMLInputElement | null
   return target?.value ?? ''
 }
 
@@ -84,20 +85,22 @@ async function fetchCatalog(): Promise<void> {
   }
 }
 
-function onQueryInput(event: Event): void {
-  query.set(eventValue(event))
-  void fetchCatalog()
-}
-
-function onKindChange(event: Event): void {
-  kind.set(eventValue(event))
-  void fetchCatalog()
-}
-
-function onPricingChange(event: Event): void {
-  pricing.set(eventValue(event))
-  void fetchCatalog()
-}
+const kindOptions = [
+  { value: '', label: 'All kinds' },
+  { value: 'stack', label: 'Stacks' },
+  { value: 'plugin', label: 'Plugins' },
+  { value: 'library', label: 'Libraries' },
+  { value: 'component', label: 'Components' },
+  { value: 'function', label: 'Functions' },
+  { value: 'app', label: 'Apps' },
+]
+const pricingOptions = [
+  { value: '', label: 'All pricing' },
+  { value: 'free', label: 'Free' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'one-time', label: 'One-time' },
+  { value: 'subscription', label: 'Subscription' },
+]
 
 function onLicenseInput(event: Event): void {
   licenseToken.set(eventValue(event))
@@ -144,6 +147,9 @@ async function verifyLicense(): Promise<void> {
   }
 }
 
+// The search box and both dropdowns set these through v-model.
+watch([query, kind, pricing], () => { void fetchCatalog() })
+
 onMount(() => {
   void fetchCatalog()
 })
@@ -155,7 +161,7 @@ onMount(() => {
       <p class="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
         Stacks Registry
       </p>
-      <h1 class="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+      <h1 class="font-bold text-2xl text-gray-900 dark:text-white">
         Marketplace
       </h1>
       <p class="text-sm text-zinc-600 dark:text-zinc-400">
@@ -176,48 +182,9 @@ onMount(() => {
   </header>
 
   <div class="grid gap-3 md:grid-cols-4">
-    <label class="md:col-span-2 block">
-      <span class="sr-only">Search marketplace listings</span>
-      <input
-        type="search"
-        placeholder="Search libraries, plugins, apps, or stacks..."
-        class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-        :value="query()"
-        @input="onQueryInput($event)"
-      />
-    </label>
-
-    <label class="block">
-      <span class="sr-only">Filter by item kind</span>
-      <select
-        class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-        :value="kind()"
-        @change="onKindChange($event)"
-      >
-        <option value="">All kinds</option>
-        <option value="stack">Stacks</option>
-        <option value="plugin">Plugins</option>
-        <option value="library">Libraries</option>
-        <option value="component">Components</option>
-        <option value="function">Functions</option>
-        <option value="app">Apps</option>
-      </select>
-    </label>
-
-    <label class="block">
-      <span class="sr-only">Filter by pricing</span>
-      <select
-        class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-        :value="pricing()"
-        @change="onPricingChange($event)"
-      >
-        <option value="">All pricing</option>
-        <option value="free">Free</option>
-        <option value="paid">Paid</option>
-        <option value="one-time">One-time</option>
-        <option value="subscription">Subscription</option>
-      </select>
-    </label>
+    <div class="md:col-span-2"><SearchFilter v-model:searchValue="query" placeholder="Search libraries, plugins, apps, or stacks" ariaLabel="Search marketplace listings" /></div>
+    <Select v-model:value="kind" ariaLabel="Filter by item kind" placeholder="" :options="kindOptions" />
+    <Select v-model:value="pricing" ariaLabel="Filter by pricing" placeholder="" :options="pricingOptions" />
   </div>
 
   <div
@@ -254,7 +221,7 @@ onMount(() => {
         <div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
           <span class="rounded bg-zinc-100 px-2 py-0.5 dark:bg-zinc-900">{{ item.kind }}</span>
           <span :show="item.verified" class="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-            <i class="i-hugeicons-checkmark-badge-01 h-3.5 w-3.5"></i>
+            <i class="i-hugeicons-checkmark-badge-01 h-3.5 w-3.5" aria-hidden="true"></i>
             Verified
           </span>
         </div>
@@ -269,7 +236,7 @@ onMount(() => {
           class="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
           @click="installListing(item)"
         >
-          <i class="i-hugeicons-download-01 h-3.5 w-3.5"></i>
+          <i class="i-hugeicons-download-01 h-3.5 w-3.5" aria-hidden="true"></i>
           {{ item.pricing.model === 'free' ? 'Install' : 'Authorize / Checkout' }}
         </button>
       </div>
