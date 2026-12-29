@@ -10,12 +10,25 @@ const email = props.email || ''
 const unsubscribeUrl = props.unsubscribeUrl || '#'
 const appName = props.appName || 'our newsletter'
 const appUrl = props.appUrl || ''
+const brandIconUrl = props.brandIconUrl === false || props.brandIconUrl === 'false'
+  ? 'false'
+  : (props.brandIconUrl || props.logo || '')
+const brandBadge = props.brandBadge || ''
 const primaryColor = props.primaryColor || '#3451b2'
 const year = props.year || new Date().getFullYear()
-const subject = `You are on the ${appName} list`
+const subject = props.subject || `You are on the ${appName} list`
+const preheader = props.preheader || `Thanks for subscribing to ${appName}.`
 </script>
 
-<EmailLayout title="{{ subject }}" preheader="Thanks for subscribing to {{ appName }}." brand="{{ appName }}" brandUrl="{{ appUrl }}" accent="{{ primaryColor }}">
+<EmailLayout
+  title="{{ subject }}"
+  preheader="{{ preheader }}"
+  brand="{{ appName }}"
+  brandUrl="{{ appUrl }}"
+  brandIconUrl="{{ brandIconUrl }}"
+  brandBadge="{{ brandBadge }}"
+  accent="{{ primaryColor }}"
+>
   <EmailText size="heading">Thanks for subscribing.</EmailText>
   <EmailText>You are on the {{ appName }} list. We will write when there is something worth reading, and never more than that.</EmailText>
 

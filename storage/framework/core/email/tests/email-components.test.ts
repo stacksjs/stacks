@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { defaultsResourcesPath } from '@stacksjs/path'
+import { inlineCss } from '../src/css-inliner'
+import { template, templateByName } from '../src/template'
 
 // stacksjs/stacks#1901 (B1) — <EmailLayout> & co. component library.
 //
@@ -184,5 +186,249 @@ describe('the base email design', () => {
     expect(html).toContain('map (native)')
     expect(html).toContain('email-codeblock-error')
     expect(html).toContain('TypeError: invalid column')
+  })
+
+  test('renders HQ brand lockup with site-root raster tile, tight wordmark, mono HQ chip, and no SVG or accent dot', async () => {
+    const html = await renderInline(
+      `<EmailLayout title="Weekly digest" brand="AnalyticsHQ" brandUrl="https://analyticshq.org"><EmailText>Body</EmailText></EmailLayout>`,
+    )
+    expect(html).toContain('class="email-brand-icon"')
+    expect(html).toContain('src="https://analyticshq.org/email-mark.png"')
+    expect(html).toContain('width="32" height="32"')
+    expect(html).toContain('background-color:#ffffff;border:1px solid #e4e4e7;border-radius:9px')
+    expect(html).toContain('letter-spacing:-0.04em')
+    expect(html).toContain('>Analytics</span>')
+    expect(html).toContain('class="email-brand-chip"')
+    expect(html).toContain('ui-monospace')
+    expect(html).toContain('>HQ</span>')
+    expect(html).toContain('href="https://analyticshq.org"')
+    expect(html).not.toContain('<svg')
+    expect(html).not.toContain('width:9px;height:9px;border-radius:5px')
+  })
+
+  test('normalizes bare hosts, derives site-root icon origin from deep links, and rejects unsafe schemes or SVG icons', async () => {
+    const bareHost = await renderInline(
+      `<EmailLayout title="Alert" brand="AnalyticsHQ" brandUrl="analyticshq.org"><EmailText>Body</EmailText></EmailLayout>`,
+    )
+    expect(bareHost).toContain('href="https://analyticshq.org"')
+    expect(bareHost).toContain('src="https://analyticshq.org/email-mark.png"')
+
+    const deepLink = await renderInline(
+      `<EmailLayout title="Key created" brand="MapsHQ" brandUrl="https://mapshq.org/dashboard/keys?x=1"><EmailText>Body</EmailText></EmailLayout>`,
+    )
+    expect(deepLink).toContain('href="https://mapshq.org/dashboard/keys?x=1"')
+    expect(deepLink).toContain('src="https://mapshq.org/email-mark.png"')
+
+    const unsafeLink = await renderInline(
+      `<EmailLayout title="Safe" brand="AnalyticsHQ" brandUrl="javascript:alert(1)" brandIconUrl="data:image/svg+xml,<svg/>"><EmailText>Body</EmailText></EmailLayout>`,
+    )
+    expect(unsafeLink).not.toContain('javascript:')
+    expect(unsafeLink).not.toContain('data:image')
+    expect(unsafeLink).not.toContain('class="email-brand-icon"')
+    expect(unsafeLink).toContain('>Analytics</span>')
+    expect(unsafeLink).toContain('>HQ</span>')
+
+    const svgIcon = await renderInline(
+      `<EmailLayout title="Safe" brand="Acme" brandUrl="https://acme.test" brandIconUrl="/logo.svg"><EmailText>Body</EmailText></EmailLayout>`,
+    )
+    expect(svgIcon).not.toContain('logo.svg')
+    expect(svgIcon).not.toContain('class="email-brand-icon"')
+    expect(svgIcon).toContain('width:9px;height:9px;border-radius:5px')
+
+    const protocolRelative = await renderInline(
+      `<EmailLayout title="Safe" brand="Acme" brandUrl="//evil.test/phish" brandIconUrl="//evil.test/icon.png"><EmailText>Body</EmailText></EmailLayout>`,
+    )
+    expect(protocolRelative).not.toContain('evil.test')
+    expect(protocolRelative).not.toContain('class="email-brand-icon"')
+  })
+
+  test('supports explicit raster brandIconUrl, custom brandBadge, and brandIconUrl opt-out', async () => {
+    const custom = await renderInline(
+      `<EmailLayout title="Hi" brand="Stacks" brandUrl="https://stacksjs.com/docs" brandIconUrl="/img/email-mark.png" brandBadge="CLOUD"><EmailText>Body</EmailText></EmailLayout>`,
+    )
+    expect(custom).toContain('href="https://stacksjs.com/docs"')
+    expect(custom).toContain('src="https://stacksjs.com/img/email-mark.png"')
+    expect(custom).toContain('>Stacks</span>')
+    expect(custom).toContain('>CLOUD</span>')
+    expect(custom).not.toContain('width:9px;height:9px;border-radius:5px')
+
+    const optOut = await renderInline(
+      `<EmailLayout title="Hi" brand="MapsHQ" brandUrl="https://mapshq.org" brandIconUrl="false"><EmailText>Body</EmailText></EmailLayout>`,
+    )
+    expect(optOut).not.toContain('class="email-brand-icon"')
+    expect(optOut).not.toContain('email-mark.png')
+    expect(optOut).toContain('>Maps</span>')
+    expect(optOut).toContain('>HQ</span>')
+  })
+
+  test('accepts interpolated badgeTone and accentBar strings cleanly', async () => {
+    const active = await renderInline(
+      `<EmailLayout title="Alert" brand="MapsHQ" badge="Warning" badgeTone="{{ tone }}" accentBar="{{ showBar }}"><EmailText>Body</EmailText></EmailLayout>`,
+      { tone: 'warning', showBar: 'true' },
+    )
+    expect(active).toContain('class="email-badge-warning"')
+    expect(active).toContain('height:3px;font-size:1px;line-height:1px;')
+
+    const fallback = await renderInline(
+      `<EmailLayout title="Info" brand="MapsHQ" badge="Note" badgeTone="{{ tone }}" accentBar="{{ showBar }}"><EmailText>Body</EmailText></EmailLayout>`,
+      { tone: 'custom-unknown', showBar: 'false' },
+    )
+    expect(fallback).toContain('class="email-badge-neutral"')
+    expect(fallback).not.toContain('height:3px;font-size:1px;line-height:1px;')
+  })
+
+  test('ships dark-mode hooks for HQ lockup and lists across prefers-color-scheme and Outlook data-ogsc', async () => {
+    const raw = await renderInline(
+      `<EmailLayout title="Dark" brand="AnalyticsHQ" brandUrl="https://analyticshq.org"><EmailList :items="items" /></EmailLayout>`,
+      { items: ['First', 'Second'] },
+    )
+    const inlined = inlineCss(raw, { inline: true })
+
+    for (const html of [raw, inlined]) {
+      expect(html).toContain('.email-brand-icon { background-color: #ffffff !important; border-color: #27272a !important; }')
+      expect(html).toContain('.email-brand-chip { background-color: #27272a !important; border-color: #3f3f46 !important; color: #f4f4f5 !important; }')
+      expect(html).toContain('[data-ogsc] .email-brand-icon { background-color: #ffffff !important; border-color: #27272a !important; }')
+      expect(html).toContain('[data-ogsc] .email-brand-chip { background-color: #27272a !important; border-color: #3f3f46 !important; color: #f4f4f5 !important; }')
+    }
+
+    expect(inlined).toContain('padding-left:30px !important;')
+  })
+
+  test('<EmailList> and .email-list standardize 30px bullet indentation for items, ordered lists, and slotted markup', async () => {
+    const unordered = await renderInline(
+      `<EmailLayout title="List"><EmailList :items="items" /></EmailLayout>`,
+      { items: ['Enable 2FA', 'Rotate API keys'] },
+    )
+    expect(unordered).toContain('<ul class="email-list"')
+    expect(unordered).toContain('padding:0 0 0 30px;')
+    expect(unordered).toContain('padding-left:2px;')
+    expect(unordered).toContain('Enable 2FA')
+    expect(unordered).toContain('Rotate API keys')
+
+    const ordered = await renderInline(
+      `<EmailLayout title="Steps"><EmailList ordered="true" :items="items" /></EmailLayout>`,
+      { items: ['Create key', 'Send request'] },
+    )
+    expect(ordered).toContain('<ol class="email-list"')
+    expect(ordered).toContain('padding:0 0 0 30px;')
+
+    const slotted = await renderInline(
+      `<EmailLayout title="Custom"><EmailList><li>Custom bullet</li></EmailList></EmailLayout>`,
+    )
+    expect(slotted).toContain('<ul class="email-list"')
+    expect(slotted).toContain('padding:0 0 0 30px;')
+    expect(slotted).toContain('Custom bullet')
+
+    const rawListInlined = inlineCss(
+      await renderInline(`<EmailLayout title="Raw"><ul class="email-list"><li>Raw item</li></ul></EmailLayout>`),
+      { inline: true },
+    )
+    expect(rawListInlined).toContain('padding-left:30px !important;')
+
+    for (const name of ['welcome', 'password-changed'] as const) {
+      const bundled = await renderBundled(name, {
+        ...baseVars,
+        changedAt: '2026-12-29T10:00:00Z',
+        supportEmail: 'support@acme.test',
+      })
+      expect(bundled).toContain('class="email-list"')
+      expect(bundled).toContain('padding:0 0 0 30px;')
+      expect(bundled).not.toContain('padding-left:20px')
+    }
+  })
+
+  test('all 10 bundled templates render the HQ lockup with zero raw braces and no SVG', async () => {
+    const cases: Array<{ name: string, vars: Record<string, unknown> }> = [
+      { name: 'password-changed', vars: { changedAt: '2026-12-29T10:00:00Z', supportEmail: 'support@mapshq.org' } },
+      { name: 'password-reset', vars: { resetUrl: 'https://mapshq.org/reset/token', expireMinutes: 30 } },
+      { name: 'email-verification', vars: { verificationUrl: 'https://mapshq.org/verify/token', expiryMinutes: 15, userName: 'Ada' } },
+      { name: 'welcome', vars: { userName: 'Ada' } },
+      { name: 'team-invitation', vars: { teamName: 'Cartography', role: 'admin', invitationUrl: 'https://mapshq.org/invite/1', expiresInDays: 7 } },
+      {
+        name: 'notification',
+        vars: {
+          subject: 'Quota warning',
+          eyebrow: 'Billing',
+          level: 'warning',
+          badge: 'Warning',
+          paragraphs: [[{ text: 'You reached 80% of monthly tile requests.' }]],
+          details: [{ label: 'Project', value: 'MapsHQ Prod' }],
+          actionUrl: 'https://mapshq.org/dashboard/billing',
+          actionLabel: 'Review usage',
+        },
+      },
+      {
+        name: 'order-confirmation',
+        vars: {
+          customerName: 'Ada',
+          orderId: 'ORD-42',
+          orderUrl: 'https://mapshq.org/orders/42',
+          items: [{ name: 'MapsHQ Pro', qty: 1, lineTotalLabel: '$49.00' }],
+          subtotalLabel: '$49.00',
+          shippingLabel: '$0.00',
+          totalLabel: '$49.00',
+        },
+      },
+      {
+        name: 'license',
+        vars: {
+          keys: [{ name: 'Pro', key: 'MAPS-1234-5678', terms: '1 year of updates' }],
+        },
+      },
+      { name: 'subscription-confirm', vars: { email: 'ada@mapshq.org', confirmUrl: 'https://mapshq.org/confirm/1' } },
+      { name: 'subscription-confirmation', vars: { email: 'ada@mapshq.org', unsubscribeUrl: 'https://mapshq.org/unsub/1' } },
+    ]
+
+    for (const entry of cases) {
+      const rendered = await renderBundled(entry.name, {
+        appName: 'MapsHQ',
+        appUrl: 'mapshq.org',
+        primaryColor: '#2563eb',
+        ...entry.vars,
+      })
+      const html = inlineCss(rendered, { inline: true })
+      expect(html.length).toBeGreaterThan(1500)
+      expect(html).toContain('class="email-brand-icon"')
+      expect(html).toContain('src="https://mapshq.org/email-mark.png"')
+      expect(html).toContain('href="https://mapshq.org"')
+      expect(html).toContain('>Maps</span>')
+      expect(html).toContain('class="email-brand-chip"')
+      expect(html).toContain('>HQ</span>')
+      expect(html).not.toContain('<svg')
+      expect(html).not.toMatch(/&#123;|\{\{/)
+    }
+
+    // Verify template() and templateByName() normalize bare hosts, derive HQ marks, and honor opt-out
+    const viaTemplate = await templateByName('notification', {
+      inline: true,
+      variables: {
+        appName: 'MapsHQ',
+        appUrl: 'mapshq.org/dashboard/keys',
+        subject: 'Key rotated',
+        level: 'info',
+        badge: 'Security',
+        paragraphs: [[{ text: 'Your API key was rotated.' }]],
+      },
+    })
+    expect(viaTemplate.html).toContain('href="https://mapshq.org/dashboard/keys"')
+    expect(viaTemplate.html).toContain('src="https://mapshq.org/email-mark.png"')
+    expect(viaTemplate.html).toContain('class="email-badge-info"')
+    expect(viaTemplate.html).not.toMatch(/&#123;|\{\{/)
+
+    const optedOut = await template('welcome', {
+      inline: true,
+      variables: {
+        appName: 'AnalyticsHQ',
+        appUrl: 'analyticshq.org',
+        brandIconUrl: false,
+        userName: 'Ada',
+      },
+    })
+    expect(optedOut.html).not.toContain('class="email-brand-icon"')
+    expect(optedOut.html).toContain('href="https://analyticshq.org"')
+    expect(optedOut.html).toContain('>Analytics</span>')
+    expect(optedOut.html).toContain('>HQ</span>')
+    expect(optedOut.html).toContain('padding-left:30px !important;')
+    expect(optedOut.html).not.toMatch(/&#123;|\{\{/)
   })
 })

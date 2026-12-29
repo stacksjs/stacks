@@ -8,12 +8,25 @@ const email = props.email || ''
 const confirmUrl = props.confirmUrl || '#'
 const appName = props.appName || 'our newsletter'
 const appUrl = props.appUrl || ''
+const brandIconUrl = props.brandIconUrl === false || props.brandIconUrl === 'false'
+  ? 'false'
+  : (props.brandIconUrl || props.logo || '')
+const brandBadge = props.brandBadge || ''
 const primaryColor = props.primaryColor || '#3451b2'
 const year = props.year || new Date().getFullYear()
-const subject = `Confirm your subscription to ${appName}`
+const subject = props.subject || `Confirm your subscription to ${appName}`
+const preheader = props.preheader || `One click to confirm, and you are on the ${appName} list.`
 </script>
 
-<EmailLayout title="{{ subject }}" preheader="One click to confirm, and you are on the {{ appName }} list." brand="{{ appName }}" brandUrl="{{ appUrl }}" accent="{{ primaryColor }}">
+<EmailLayout
+  title="{{ subject }}"
+  preheader="{{ preheader }}"
+  brand="{{ appName }}"
+  brandUrl="{{ appUrl }}"
+  brandIconUrl="{{ brandIconUrl }}"
+  brandBadge="{{ brandBadge }}"
+  accent="{{ primaryColor }}"
+>
   <EmailText size="heading">Confirm your subscription</EmailText>
   <EmailText>Someone, hopefully you, asked to get {{ appName }} by email at {{ email }}. Confirm the address and you are on the list.</EmailText>
 
