@@ -40,7 +40,8 @@ describe('dashboard HTTP metrics', () => {
     expect(orderActivityStatus('CANCELED')).toBe('warning')
     expect(orderActivityStatus('cancelled')).toBe('warning')
     expect(orderActivityStatus('failed')).toBe('warning')
-    expect(orderActivityStatus('preparing')).toBe('success')
+    expect(orderActivityStatus('preparing')).toBe('info')
+    expect(orderActivityStatus('delivered')).toBe('success')
   })
 })
 
