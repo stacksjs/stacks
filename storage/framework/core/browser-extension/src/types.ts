@@ -17,6 +17,16 @@ export type ExtensionTarget = 'chrome' | 'firefox' | 'safari'
 export type BuildTarget = ExtensionTarget | 'webkit'
 export type SafariPlatform = 'macos' | 'ios'
 
+export type ContentScriptRunAt = 'document_start' | 'document_end' | 'document_idle'
+
+export type ContentScriptWorld = 'ISOLATED' | 'MAIN'
+
+export type ChromePublishType = 'DEFAULT_PUBLISH' | 'STAGED_PUBLISH'
+
+export type FirefoxAddonsChannel = 'listed' | 'unlisted'
+
+export type SafariContentRightsDeclaration = 'DOES_NOT_USE_THIRD_PARTY_CONTENT' | 'USES_THIRD_PARTY_CONTENT'
+
 /** A content script mapped into the manifest's `content_scripts`. */
 export interface ContentScript {
   /** Source entrypoint, bundled to an IIFE classic script. */
@@ -26,9 +36,9 @@ export interface ContentScript {
   /** URL match patterns. */
   matches: string[]
   /** @default 'document_idle' */
-  runAt?: 'document_start' | 'document_end' | 'document_idle'
+  runAt?: ContentScriptRunAt
   /** `'MAIN'` runs in the page's own JS context (needed to patch page globals). */
-  world?: 'ISOLATED' | 'MAIN'
+  world?: ContentScriptWorld
   allFrames?: boolean
   matchAboutBlank?: boolean
   excludeMatches?: string[]
@@ -142,7 +152,7 @@ export interface ChromeWebStoreConfig {
   /** Existing Chrome Web Store item/extension identifier. */
   itemId: string
   /** Publish immediately after approval or leave staged. @default DEFAULT_PUBLISH */
-  publishType?: 'DEFAULT_PUBLISH' | 'STAGED_PUBLISH'
+  publishType?: ChromePublishType
   /** Initial percentage rollout. @default the dashboard's current setting */
   deployPercentage?: number
   /** Request expedited review for an eligible DNR-only update. @default false */
@@ -151,7 +161,7 @@ export interface ChromeWebStoreConfig {
 
 export interface FirefoxAddonsConfig {
   /** AMO publication channel. @default listed */
-  channel?: 'listed' | 'unlisted'
+  channel?: FirefoxAddonsChannel
   /** SPDX-style AMO license slug used for a new listing, for example MIT. */
   license?: string
   /** AMO Firefox category slugs used for a new listing. */
@@ -234,7 +244,7 @@ export interface SafariAppStoreConfig {
   /** App Store category identifier, for example UTILITIES. */
   primaryCategory: string
   /** Whether the app displays or accesses third-party content. */
-  contentRightsDeclaration: 'DOES_NOT_USE_THIRD_PARTY_CONTENT' | 'USES_THIRD_PARTY_CONTENT'
+  contentRightsDeclaration: SafariContentRightsDeclaration
   /** Customer price in the base territory. Use '0' for a free app. */
   price: string
   /** ISO 3166-1 alpha-3 base territory. @default USA */

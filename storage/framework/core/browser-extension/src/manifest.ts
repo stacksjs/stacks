@@ -1,5 +1,13 @@
-import type { ExtensionConfig, ExtensionTarget } from './types'
+import type { ContentScriptRunAt, ContentScriptWorld, ExtensionConfig, ExtensionTarget } from './types'
 import { basename } from 'node:path'
+
+export type ManifestScriptFormat = 'iife' | 'esm'
+
+export interface GenerateManifestOptions {
+  version: string
+  target?: ExtensionTarget
+  format?: ManifestScriptFormat
+}
 
 /** MV3 manifest shape (loose — the two targets diverge on `background`). */
 export interface GeneratedManifest {
@@ -30,8 +38,8 @@ export interface GeneratedManifest {
     matches: string[]
     js: string[]
     css?: string[]
-    run_at?: string
-    world?: string
+    run_at?: ContentScriptRunAt
+    world?: ContentScriptWorld
     all_frames?: boolean
     match_about_blank?: boolean
     exclude_matches?: string[]
@@ -57,7 +65,7 @@ export function contentScriptOut(entry: string, out?: string): string {
  */
 export function generateManifest(
   config: ExtensionConfig,
-  opts: { version: string, target?: ExtensionTarget, format?: 'iife' | 'esm' },
+  opts: GenerateManifestOptions,
 ): GeneratedManifest {
   const target = opts.target ?? 'chrome'
   const isFirefox = target === 'firefox'

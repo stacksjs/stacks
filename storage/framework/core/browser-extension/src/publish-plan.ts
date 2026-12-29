@@ -26,18 +26,26 @@ import type { ExtensionConfig, ExtensionTarget } from './types'
 /** Why a target is not being published. */
 export type PublishSkipReason = 'not-configured' | 'missing-credentials'
 
-export interface PublishDecision {
-  target: ExtensionTarget
-  /** Whether the release should publish this target. */
-  publish: boolean
-  /** Set when `publish` is false. */
-  reason?: PublishSkipReason
-  /**
-   * Human-readable note for the release log: which config block is absent, or
-   * which environment variables would enable the target.
-   */
-  detail?: string
-}
+export type PublishDecision =
+  | {
+    target: ExtensionTarget
+    /** Whether the release should publish this target. */
+    publish: true
+    reason?: undefined
+    detail?: undefined
+  }
+  | {
+    target: ExtensionTarget
+    /** Whether the release should publish this target. */
+    publish: false
+    /** Why this target is skipped. */
+    reason: PublishSkipReason
+    /**
+     * Human-readable note for the release log: which config block is absent, or
+     * which environment variables would enable the target.
+     */
+    detail: string
+  }
 
 /** The environment a plan is resolved against; `process.env` in practice. */
 export type PublishEnv = Record<string, string | undefined>
@@ -122,7 +130,7 @@ export function formatPublishPlan(decisions: readonly PublishDecision[]): string
     .map((decision) => {
       if (decision.publish)
         return `  ${decision.target}: publishing`
-      return `  ${decision.target}: skipped (${decision.detail ?? decision.reason})`
+      return `  ${decision.target}: skipped (${decision.detail || decision.reason})`
     })
     .join('\n')
 }
