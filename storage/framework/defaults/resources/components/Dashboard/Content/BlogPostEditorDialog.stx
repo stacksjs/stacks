@@ -210,6 +210,7 @@ function submit(): void {
   description="What you wrote in this post has not been saved and will be lost."
   variant="warning"
   confirmLabel="Discard"
+  cancelLabel="Keep editing"
   @close="confirmingDiscard.set(false)"
   @confirm="discard"
 />
