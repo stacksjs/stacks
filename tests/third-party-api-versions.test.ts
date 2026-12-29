@@ -70,6 +70,7 @@ const URL_PINS: UrlPin[] = [
   { host: 'discord.com', versions: ['api/v10', 'api/v9'], kind: 'api', why: 'deliberate and overridable: v10 for bot accounts, v9 for the user-account surface' },
   { host: 'exp.host', versions: ['--/api/v2'], kind: 'api', why: 'current Expo push API' },
   { host: 'fcm.googleapis.com', versions: ['v1'], kind: 'api', why: 'HTTP v1; the legacy API it replaced is in RETIRED below' },
+  { host: 'forge.laravel.com', versions: ['api/v1'], kind: 'api', why: 'deprecated by Laravel, with no shutdown date published as of 2026-12-28; the current base URL is /api, and baseUrl overrides this one' },
   { host: 'in-toto.io', versions: ['Statement/v1'], kind: 'identifier', why: 'in-toto statement type for SLSA attestations' },
   { host: 'kassensichv-middleware.fiskaly.com', versions: ['api/v2'], kind: 'api', why: 'SIGN DE v2, the cloud TSE (@stacksjs/commerce/fiskaly); one host for test and live keys' },
   { host: 'lookups.twilio.com', versions: ['v2'], kind: 'api', why: 'current; v1 is the retired one' },
