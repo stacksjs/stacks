@@ -1,6 +1,10 @@
 <script server>
 const appName = props.appName || 'Stacks'
 const appUrl = props.appUrl || ''
+const brandIconUrl = props.brandIconUrl === false || props.brandIconUrl === 'false'
+  ? 'false'
+  : (props.brandIconUrl || props.logo || '')
+const brandBadge = props.brandBadge || ''
 const primaryColor = props.primaryColor || '#3451b2'
 const customerName = props.customerName || 'there'
 const orderId = props.orderId || ''
@@ -16,17 +20,22 @@ const taxLabel = props.taxLabel || ''
 const totalLabel = props.totalLabel || ''
 const shippingAddress = props.shippingAddress || ''
 const year = props.year || new Date().getFullYear()
+const title = props.subject || `Your ${appName} order`
+const preheader = props.preheader || `Order #${orderId} is confirmed. Total: ${totalLabel}.`
+const footer = props.footer || `© ${year} ${appName}`
 </script>
 
 <EmailLayout
-  title="Your {{ appName }} order"
-  preheader="Order #{{ orderId }} is confirmed. Total: {{ totalLabel }}."
+  title="{{ title }}"
+  preheader="{{ preheader }}"
   brand="{{ appName }}"
   brandUrl="{{ appUrl }}"
+  brandIconUrl="{{ brandIconUrl }}"
+  brandBadge="{{ brandBadge }}"
   accent="{{ primaryColor }}"
   badge="Confirmed"
   badgeTone="success"
-  footer="© {{ year }} {{ appName }}"
+  footer="{{ footer }}"
 >
   <EmailText size="heading">Thanks, {{ customerName }}.</EmailText>
   <EmailText>Order <strong>#{{ orderId }}</strong> is confirmed. Here is what is on its way.</EmailText>

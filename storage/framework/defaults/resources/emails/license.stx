@@ -6,6 +6,10 @@
 //     address: every key still good for it, and no word on any other.
 const appName = props.appName || process.env.APP_NAME || 'Our App'
 const appUrl = props.appUrl || ''
+const brandIconUrl = props.brandIconUrl === false || props.brandIconUrl === 'false'
+  ? 'false'
+  : (props.brandIconUrl || props.logo || '')
+const brandBadge = props.brandBadge || ''
 const accent = props.accent || '#3451b2'
 const resend = props.variant === 'resend'
 // One entry per key: its tier's name, the key, and what it includes.
@@ -29,6 +33,8 @@ const footer = resend
   preheader="{{ preheader }}"
   brand="{{ appName }}"
   brandUrl="{{ appUrl }}"
+  brandIconUrl="{{ brandIconUrl }}"
+  brandBadge="{{ brandBadge }}"
   accent="{{ accent }}"
   footer="{{ footer }}"
 >

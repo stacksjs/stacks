@@ -8,6 +8,10 @@
 // An app's own `resources/emails/notification.stx` overrides this default.
 const appName = props.appName || process.env.APP_NAME || 'Our App'
 const appUrl = props.appUrl || ''
+const brandIconUrl = props.brandIconUrl === false || props.brandIconUrl === 'false'
+  ? 'false'
+  : (props.brandIconUrl || props.logo || '')
+const brandBadge = props.brandBadge || ''
 const primaryColor = props.primaryColor || '#3451b2'
 const subject = props.subject || appName
 const eyebrow = props.eyebrow || ''
@@ -50,6 +54,8 @@ const inlineCodeStyle = "display:inline-block;padding:1px 6px;background-color:#
   preheader="{{ preheader }}"
   brand="{{ appName }}"
   brandUrl="{{ appUrl }}"
+  brandIconUrl="{{ brandIconUrl }}"
+  brandBadge="{{ brandBadge }}"
   accent="{{ accentColor }}"
   accentBar="{{ showAccentBar }}"
   badge="{{ badge }}"
