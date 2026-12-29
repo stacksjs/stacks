@@ -128,7 +128,7 @@ function messageForStatus(status: number, fields?: Record<string, string>): { me
     return { message: 'Your session expired. Refresh the page and try again.', unexpected: false }
 
   if (status === 404)
-    return { message: 'That is not available anymore.', unexpected: false }
+    return { message: 'We could not find that. It may have been moved or deleted.', unexpected: false }
 
   if (status === 409)
     return { message: 'That conflicts with something that already exists.', unexpected: false }
