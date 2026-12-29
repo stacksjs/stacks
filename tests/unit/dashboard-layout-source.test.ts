@@ -58,6 +58,12 @@ describe('dashboard layout client architecture', () => {
     expect(layoutSource).not.toContain('showWindowControls')
   })
 
+  test('the bar names the page from its sidebar row, or by its own title when no row lists it', () => {
+    expect(layoutSource).toContain('data-dashboard-page-crumb')
+    expect(layoutSource).toContain("pane.ownerDocument.title)")
+    expect(layoutSource).toContain("label: item?.dataset.label ?? title.replace(/^Dashboard - /, '')")
+  })
+
   test('renders the sidebar once and lends it to the mobile drawer', () => {
     // A second Sidebar for the drawer rendered all its rows again on every
     // page and doubled each page's first render (stacksjs/stacks#3177).

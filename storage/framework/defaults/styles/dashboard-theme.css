@@ -429,6 +429,11 @@ html[data-dashboard-layout] [data-sidebar-section-header] {
     box-shadow: 0 0 0 .5px var(--dashboard-border), 0 10px 40px rgb(0 0 0 / .14);
   }
 
+  /* With the sidebar away, the page still floats: the gap goes all round. */
+  html[data-dashboard-layout="inset"][data-stx-sidebar-collapsed="true"] [data-stx-content][data-dashboard-content]:not([data-dashboard-settings-content]) {
+    margin-left: 8px;
+  }
+
   /* Put the scroll position inside the routed outlet so STX can associate it
      with its history entry. Flush layouts still use the browser viewport. */
   :is(html[data-dashboard-layout="inset"], html[data-appearance="arc"]:not([data-dashboard-layout])) [data-stx-scroll="dashboard"] {

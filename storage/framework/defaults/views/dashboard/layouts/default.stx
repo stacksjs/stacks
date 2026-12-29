@@ -468,6 +468,41 @@ html[data-appearance="arc"]:where(:not([data-dashboard-layout])) [data-sidebar-s
   opacity: .7;
 }
 
+/* The page's name on the bar above it, taken from its row in the sidebar. */
+.dashboard-page-crumb {
+  display: flex;
+  flex: 1;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  font-size: 13px;
+}
+.dashboard-page-crumb > [data-dashboard-page-icon] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.dashboard-page-crumb > span:not([data-dashboard-page-icon]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The bar offers what the sidebar does only while there is no sidebar. */
+[data-dashboard-sidebar-closed-only] {
+  display: none;
+}
+html:is([data-stx-sidebar-collapsed="true"], [data-craft-native-sidebar="true"]) [data-dashboard-sidebar-closed-only] {
+  display: contents;
+}
+/* A native sidebar has its own show and hide control. */
+html[data-craft-native-sidebar="true"] .dashboard-show-sidebar {
+  display: none;
+}
+/* With the sidebar away, the window's buttons float over this bar. */
+html[data-stx-sidebar-collapsed="true"] [data-dashboard-top-bar] {
+  padding-left: max(10px, calc(var(--craft-window-controls-width, 0px) + 4px));
+}
+
 /* The footer strip: settings on the left, the order controls on the right. */
 .dashboard-sidebar-footer {
   display: flex;
@@ -612,6 +647,8 @@ const route = useRoute()
 const sidebarOrderStatus = state({ ready: false, saving: false, custom: false, message: 'Loading sidebar order…' })
 const sidebarReordering = state(false)
 const shortcutsHelpOpen = state(false)
+/** The page the bar names: its row's icon and label, and the section the row is in. */
+const currentPage = state({ label: '', section: '', icon: '' })
 const openSettings = () => { openDashboardSettings() }
 const sidebarOrder = createDashboardSidebarOrder({
   pane: () => sidebarPanes()[0],
@@ -799,6 +836,7 @@ function syncActiveSidebarRow(url?: string): void {
       }
     }
 
+    nameCurrentPage(bestMatch?.closest('[data-sidebar-row]') ?? null, pane.ownerDocument.title)
     for (const active of pane.querySelectorAll('[data-sidebar-item][data-active="true"]')) {
       active.removeAttribute('data-active')
       active.removeAttribute('aria-current')
@@ -817,6 +855,16 @@ function syncActiveSidebarRow(url?: string): void {
       }
     }
   }
+}
+
+// A page the sidebar does not list goes by its own title (`Dashboard - Orders`).
+function nameCurrentPage(row: Element | null, title: string): void {
+  const item = row?.querySelector<HTMLElement>('[data-sidebar-item]')
+  currentPage.set({
+    label: item?.dataset.label ?? title.replace(/^Dashboard - /, ''),
+    section: row?.closest('[role="group"]')?.getAttribute('aria-label') ?? '',
+    icon: [...row?.querySelector('[data-sidebar-icon]')?.classList ?? []].find(name => name.startsWith('i-')) ?? '',
+  })
 }
 
 function handleSidebarItemClick(payload: { item?: { id?: string, href?: string }, event?: { preventDefault: () => void, target?: EventTarget | null } } | undefined): void {
@@ -1075,18 +1123,23 @@ onDestroy(() => {
   <div data-stx-scroll="dashboard">
     <div class="flex sticky top-14 z-40 lg:top-0 flex-col" data-dashboard-sticky-header>
       <ImpersonationBanner />
-      <div class="hidden lg:flex gap-2 items-center justify-end px-6 h-12 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800" data-dashboard-top-bar>
-        <Button
-          variant="secondary"
-          size="sm"
-          ariaLabel="Open command palette"
-          title="Search (⌘K)"
-          @click="openGlobalSearch()"
-        >
-          <span aria-hidden="true" class="h-3.5 w-3.5 text-neutral-400 i-hugeicons-search-01"></span>
-          <span class="text-neutral-500 dark:text-neutral-400">Search…</span>
-          <kbd class="ml-1 px-1 py-0.5 font-sans text-[10px] text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">⌘K</kbd>
-        </Button>
+      <div class="hidden lg:flex gap-1 items-center pl-4 pr-2 h-11 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800" data-dashboard-top-bar>
+        <div data-dashboard-sidebar-closed-only>
+          <Button class="dashboard-show-sidebar" variant="ghost" size="sm" iconOnly ariaLabel="Show sidebar" @click="toggleDashboardSidebar()">
+            <span aria-hidden="true" class="h-4 w-4 i-hugeicons-sidebar-left"></span>
+          </Button>
+        </div>
+        <div class="dashboard-page-crumb" data-dashboard-page-crumb>
+          <span :if="currentPage().icon" aria-hidden="true" data-dashboard-page-icon :class="currentPage().icon"></span>
+          <span :if="currentPage().section" data-dashboard-muted :text="currentPage().section"></span>
+          <span :if="currentPage().section" aria-hidden="true" data-dashboard-muted>/</span>
+          <span data-dashboard-ink class="font-medium" :text="currentPage().label"></span>
+        </div>
+        <div data-dashboard-sidebar-closed-only>
+          <Button variant="ghost" size="sm" iconOnly ariaLabel="Open command palette" title="Search (⌘K)" @click="openGlobalSearch()">
+            <span aria-hidden="true" class="h-4 w-4 i-hugeicons-search-01"></span>
+          </Button>
+        </div>
         @if(showWorkspaceNav)
           <nav aria-label="Workspace" data-dashboard-top-nav>
             <DashboardGitHubIssuesLink />
