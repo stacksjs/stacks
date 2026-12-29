@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { schema } from '@stacksjs/validation'
 import { loadModelRegistry } from '../../storage/framework/core/orm/src/model-registry'
-import { applyModelFilters, modelFilters, modelSortableColumns, parseFilters, withStoredChoices } from '../../storage/framework/defaults/app/Actions/Dashboard/Models/model-filters'
+import { applyModelFilters, listSortColumn, modelFilters, modelSortableColumns, parseFilters, withStoredChoices } from '../../storage/framework/defaults/app/Actions/Dashboard/Models/model-filters'
 import { modelSchemaColumns } from '../../storage/framework/defaults/app/Actions/Dashboard/Models/model-write'
 import { modelFilterChosen, modelFilterDays, modelFilterIsSet, modelFilterPresetDays, modelFilterRange, modelFiltersSet, modelFilterSummary, modelFilterToggle, modelFilterValue, modelListAddress } from '../../storage/framework/defaults/functions/dashboard-model-filters'
 import { modelListFilters } from '../../storage/framework/defaults/functions/dashboard-model-record'
@@ -423,4 +423,13 @@ describe('through the list endpoint, against a real database', () => {
       await rm(directory, { recursive: true, force: true })
     }
   }, 60_000)
+})
+
+describe('the column a list opens on', () => {
+  it('is the one the model names, when the list can be ordered by it', () => {
+    const sortable = new Set(['id', 'name', 'received_at'])
+    expect(listSortColumn({ dashboard: { sortBy: 'received_at' } } as never, sortable)).toBe('received_at')
+    expect(listSortColumn({ dashboard: { sortBy: 'secret' } } as never, sortable)).toBeUndefined()
+    expect(listSortColumn({}, sortable)).toBeUndefined()
+  })
 })

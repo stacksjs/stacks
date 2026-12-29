@@ -93,6 +93,7 @@ interface ModelShowResponse {
   modelLabel?: string
   listLabel?: string
   tableName?: string
+  sort?: string
   createFields?: ModelCreateField[]
   rows?: Array<Record<string, unknown>>
   columnMeta?: ModelColumn[]
@@ -187,13 +188,15 @@ export async function fetchModelOverview(slug: string): Promise<ModelOverview> {
 
   const primaryKey = data.primaryKey ?? 'id'
   const modelName = data.modelLabel || data.modelName || 'Record'
+  // The date the list is ordered by, when the model names one (`sortBy`).
+  const dateColumn = data.sort && data.sort !== primaryKey && data.columnMeta?.some(column => column.name === data.sort && column.type === 'date') ? data.sort : 'created_at'
   return {
     total: data.totalCount ?? 0,
     latest: (data.rows ?? []).map(row => ({
       id: text(row[primaryKey]),
       title: modelRecordTitle({ modelName, primaryKey, row }),
       href: modelRecordHref(slug, text(row[primaryKey])),
-      createdAt: text(row.created_at),
+      createdAt: text(row[dateColumn]) || text(row.created_at),
     })),
   }
 }

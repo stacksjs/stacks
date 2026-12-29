@@ -91,6 +91,8 @@ export default defineModel({
 
 `fields` names each field, and `values` names what a field may hold, so a list shows words instead of what the database stores. `singular` is the word for one record, in headings and messages. Set it when the model's own name is not what the client calls it.
 
+A list opens with the newest record first. For records copied from another service, set `sortBy` to the column that says when they came in, such as `received_at`. The home page shows that date as well.
+
 ## Add the brand
 
 A client's panel is the Stacks dashboard with their name on it, not a different one. The layout, the colors and the light and dark modes are the standard ones.

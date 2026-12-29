@@ -10,7 +10,7 @@ import { resolveDashboardModel } from '../../../../resources/functions/dashboard
 import { containsPattern } from '../Content/content-list'
 import { dashboardOperationalError } from '../dashboard-response'
 import { type ModelCustomAction, modelActionApplies, modelActions, publicModelAction } from './model-actions'
-import { applyModelFilters, type ModelFilter, type ModelFilterValue, modelFilters, modelSortableColumns, parseFilters, withStoredChoices } from './model-filters'
+import { applyModelFilters, listSortColumn, type ModelFilter, type ModelFilterValue, modelFilters, modelSortableColumns, parseFilters, withStoredChoices } from './model-filters'
 import { modelFormFields, reachableRelations } from './model-forms'
 import { isUnmigratedTable } from './model-migration'
 import { recordNames } from './model-options'
@@ -188,7 +188,7 @@ export function typeForColumn(column: string, values: unknown[], Model?: Dashboa
  */
 const SEARCHABLE_RULE_NAMES = new Set(['string', 'email', 'url', 'enum', 'uuid', 'text'])
 
-function modelTextColumns(Model: DashboardModelLike | null | undefined): Set<string> {
+export function modelTextColumns(Model: DashboardModelLike | null | undefined): Set<string> {
   const result = new Set<string>()
 
   for (const [name, rawDef] of Object.entries((Model?.attributes ?? {}) as Record<string, any>)) {
@@ -346,7 +346,7 @@ export default new Action({
 
       const sort = requestedSort && sortableSet.has(requestedSort)
         ? requestedSort
-        : primaryKey
+        : listSortColumn(Model, sortableSet) ?? primaryKey
       response.sort = sort
       const searchColumns = searchColumnsFor(allowed, first, Model)
 

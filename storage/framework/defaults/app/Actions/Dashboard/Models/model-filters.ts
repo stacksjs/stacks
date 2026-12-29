@@ -190,6 +190,12 @@ export function modelSortableColumns(Model: DashboardModelLike | null | undefine
   })
 }
 
+/** The column a list opens on, highest first: the model's own (`dashboard.sortBy`), when the list can be ordered by it. */
+export function listSortColumn(Model: DashboardModelLike | null | undefined, sortable: ReadonlySet<string>): string | undefined {
+  const own = Model?.dashboard?.sortBy
+  return typeof own === 'string' && sortable.has(own) ? own : undefined
+}
+
 /** The most distinct values a field of text may hold and still be chosen from. */
 const CHOICE_LIMIT = 20
 /** How long a table's distinct values are remembered. */

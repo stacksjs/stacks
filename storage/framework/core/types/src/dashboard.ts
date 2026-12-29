@@ -721,6 +721,13 @@ export interface DashboardModelOptions {
   singular?: string
 
   /**
+   * The column this model's list opens on, highest first, such as
+   * `received_at` for records another service made. The panel's home page
+   * dates each record by it too. Defaults to the primary key.
+   */
+  sortBy?: string
+
+  /**
    * Pin this model in Data above the collapsed More models group. A number orders the highlighted set;
    * `true` highlights without taking a position.
    */
