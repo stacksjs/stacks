@@ -19,14 +19,31 @@ export interface CapabilityClaims<TData = Record<string, unknown>> {
   data?: TData
 }
 
+export interface SignCapabilityTokenInput<TData = Record<string, unknown>> {
+  scope: string
+  resourceId: string
+  ttlSeconds: number
+  data?: TData
+  now?: Date
+}
+
+export interface VerifyCapabilityTokenOptions {
+  expectedScope?: string
+  expectedResourceId?: string
+  now?: Date
+}
+
+export type VerifyCapabilityTokenResult<TData = Record<string, unknown>> =
+  | { valid: true, claims: CapabilityClaims<TData>, reason?: undefined }
+  | { valid: false, reason: string, claims?: undefined }
+
+export interface SignedCapabilityUrlResult {
+  url: string
+  token: string
+}
+
 export function signCapabilityToken<TData = Record<string, unknown>>(
-  input: {
-    scope: string
-    resourceId: string
-    ttlSeconds: number
-    data?: TData
-    now?: Date
-  },
+  input: SignCapabilityTokenInput<TData>,
   secret: string,
 ): string {
   if (!secret || secret.length < 16)
@@ -51,8 +68,8 @@ export function signCapabilityToken<TData = Record<string, unknown>>(
 export function verifyCapabilityToken<TData = Record<string, unknown>>(
   token: string,
   secret: string,
-  options: { expectedScope?: string, expectedResourceId?: string, now?: Date } = {},
-): { valid: boolean, reason?: string, claims?: CapabilityClaims<TData> } {
+  options: VerifyCapabilityTokenOptions = {},
+): VerifyCapabilityTokenResult<TData> {
   if (!token || !secret)
     return { valid: false, reason: 'Missing capability token or secret.' }
 
@@ -97,9 +114,9 @@ export function verifyCapabilityToken<TData = Record<string, unknown>>(
 export function buildSignedCapabilityUrl<TData = Record<string, unknown>>(
   baseUrl: string,
   pathPrefix: string,
-  input: { scope: string, resourceId: string, ttlSeconds: number, data?: TData, now?: Date },
+  input: SignCapabilityTokenInput<TData>,
   secret: string,
-): { url: string, token: string } {
+): SignedCapabilityUrlResult {
   const token = signCapabilityToken(input, secret)
   const origin = baseUrl.replace(/\/$/, '')
   const prefix = pathPrefix.startsWith('/') ? pathPrefix.replace(/\/$/, '') : `/${pathPrefix.replace(/\/$/, '')}`

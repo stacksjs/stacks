@@ -7,8 +7,25 @@ export interface DpopPublicJwk {
   x: string
 }
 
+// eslint-disable-next-line ts/no-empty-object-type
+export type DpopHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS' | (string & {})
+
+export type DpopVerifyFailureReason =
+  | 'malformed_dpop_jwt'
+  | 'malformed_dpop_json'
+  | 'invalid_dpop_header'
+  | 'invalid_dpop_signature'
+  | 'jkt_thumbprint_mismatch'
+  | 'htm_mismatch'
+  | 'htu_mismatch'
+  | 'invalid_htu'
+  | 'dpop_iat_out_of_window'
+  | 'ath_access_token_mismatch'
+  | 'missing_jti'
+  | 'dpop_jti_replay'
+
 export interface CreateDpopProofInput {
-  htm: string
+  htm: DpopHttpMethod
   htu: string
   publicJwk: DpopPublicJwk
   privateKeyPem: string
@@ -19,7 +36,7 @@ export interface CreateDpopProofInput {
 
 export interface VerifyDpopProofInput {
   proofJwt: string
-  expectedHtm: string
+  expectedHtm: DpopHttpMethod
   expectedHtu: string
   accessToken?: string
   expectedJkt?: string
@@ -29,12 +46,9 @@ export interface VerifyDpopProofInput {
   nonceStore?: PersistentNonceStore
 }
 
-export interface VerifyDpopProofResult {
-  valid: boolean
-  jkt?: string
-  jti?: string
-  reason?: string
-}
+export type VerifyDpopProofResult =
+  | { valid: true, jkt: string, jti: string, reason?: undefined }
+  | { valid: false, reason: DpopVerifyFailureReason, jkt?: string, jti?: string }
 
 function b64u(input: string | Uint8Array): string {
   return Buffer.from(input).toString('base64url')

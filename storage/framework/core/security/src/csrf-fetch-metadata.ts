@@ -8,16 +8,26 @@
  */
 
 export interface SameOriginCheckOptions {
-  allowedOrigins?: string[]
+  allowedOrigins?: readonly string[]
   allowNonCookieApiClients?: boolean
   allowBearerWithCookie?: boolean
   allowWwwSibling?: boolean
 }
 
-export interface SameOriginCheckResult {
-  allowed: boolean
-  reason?: string
-}
+export type SameOriginFailureReason =
+  | `cross_site_fetch_metadata:${string}`
+  | 'null_origin'
+  | 'invalid_origin'
+  | 'missing_allowed_origins'
+  | 'origin_mismatch'
+  | 'invalid_referer'
+  | 'referer_mismatch'
+  | 'missing_origin_with_cookie'
+  | 'missing_origin_non_cookie_disallowed'
+
+export type SameOriginCheckResult =
+  | { allowed: true, reason?: undefined }
+  | { allowed: false, reason: SameOriginFailureReason }
 
 function normalizeOrigin(raw: string): string | null {
   try {
@@ -53,18 +63,18 @@ function addWithOptionalWwwSibling(set: Set<string>, rawOrigin: string, allowWww
   catch {}
 }
 
-function readHeader(headers: Headers | Record<string, string | undefined> | null | undefined, name: string): string {
+function readHeader(headers: Headers | Readonly<Record<string, string | undefined>> | null | undefined, name: string): string {
   if (!headers)
     return ''
   if (typeof (headers as Headers).get === 'function')
     return ((headers as Headers).get(name) ?? '').trim()
-  const rec = headers as Record<string, string | undefined>
+  const rec = headers as Readonly<Record<string, string | undefined>>
   const key = Object.keys(rec).find(k => k.toLowerCase() === name.toLowerCase())
   return key ? String(rec[key] ?? '').trim() : ''
 }
 
 export function verifySameOriginRequest(
-  request: { headers?: Headers | Record<string, string | undefined> | null, url?: string },
+  request: { headers?: Headers | Readonly<Record<string, string | undefined>> | null, url?: string },
   options: SameOriginCheckOptions = {},
 ): SameOriginCheckResult {
   const secFetchSite = readHeader(request.headers, 'sec-fetch-site').toLowerCase()

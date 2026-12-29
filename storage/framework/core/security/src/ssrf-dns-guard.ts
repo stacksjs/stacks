@@ -50,7 +50,54 @@ function expandIpv6ToBigInt(rawIp: string): bigint | null {
   return out
 }
 
-export function isBlockedSsrfIp(rawIp: string): { blocked: boolean, reason?: string } {
+export type SsrfIpBlockReason =
+  | 'empty_ip'
+  | 'obfuscated_ip'
+  | 'ipv4_unspecified'
+  | 'ipv4_loopback'
+  | 'ipv4_rfc1918_10'
+  | 'ipv4_rfc1918_172'
+  | 'ipv4_rfc1918_192'
+  | 'ipv4_ietf_protocol_assignments'
+  | 'ipv4_documentation'
+  | 'ipv4_benchmarking'
+  | 'ipv4_link_local_imds'
+  | 'ipv4_cgnat'
+  | 'ipv4_multicast_or_reserved'
+  | 'ipv6_loopback_or_unspecified'
+  | 'ipv6_nat64'
+  | 'ipv6_discard'
+  | 'ipv6_special_or_teredo'
+  | 'ipv6_6to4'
+  | 'ipv6_link_local'
+  | 'ipv6_site_local'
+  | 'ipv6_ula_private'
+  | 'ipv6_multicast'
+  | 'unparseable_ip'
+
+export type SsrfIpCheckResult =
+  | { blocked: true, reason: SsrfIpBlockReason }
+  | { blocked: false, reason?: undefined }
+
+export type OutboundSsrfBlockReason =
+  | 'invalid_url'
+  | `disallowed_scheme:${string}`
+  | 'non_standard_port_blocked'
+  | 'embedded_credentials_blocked'
+  | 'local_hostname_blocked'
+  | SsrfIpBlockReason
+  | `resolved_ip_blocked:${SsrfIpBlockReason}`
+
+export type OutboundSsrfUrlResult =
+  | { allowed: true, reason?: undefined }
+  | { allowed: false, reason: OutboundSsrfBlockReason }
+
+export interface ValidateOutboundSsrfUrlOptions {
+  requireHttps?: boolean
+  requireStandardPort?: boolean
+}
+
+export function isBlockedSsrfIp(rawIp: string): SsrfIpCheckResult {
   const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '').split('%')[0]!
   if (!ip)
     return { blocked: true, reason: 'empty_ip' }
@@ -169,12 +216,9 @@ export function isBlockedSsrfIp(rawIp: string): { blocked: boolean, reason?: str
 
 export function validateOutboundSsrfUrl(
   rawUrl: string,
-  resolvedIps: string[] = [],
-  options: { requireHttps?: boolean, requireStandardPort?: boolean } = {},
-): {
-  allowed: boolean
-  reason?: string
-} {
+  resolvedIps: readonly string[] = [],
+  options: ValidateOutboundSsrfUrlOptions = {},
+): OutboundSsrfUrlResult {
   let u: URL
   try {
     u = new URL(rawUrl)
@@ -198,7 +242,7 @@ export function validateOutboundSsrfUrl(
   if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal') || host.endsWith('.local'))
     return { allowed: false, reason: 'local_hostname_blocked' }
 
-  const hostIpCheck = parseIpv4Octets(host)
+  const hostIpCheck: SsrfIpCheckResult = parseIpv4Octets(host)
     || host.includes(':')
     || /^(?:0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(host)
     || (host.includes('.') && host.split('.').every(s => /^(?:0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(s)))

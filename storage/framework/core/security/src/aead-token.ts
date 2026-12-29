@@ -1,16 +1,27 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 
+export type AeadTokenString = `v4.local.${string}`
+
+export type AeadTokenFailureReason =
+  | 'malformed_token'
+  | 'decryption_or_aad_failed'
+  | 'expired'
+  | 'not_yet_valid'
+
 export interface AeadTokenOptions {
   aad?: string
   ttlSeconds?: number
   nowSec?: number
 }
 
-export interface OpenAeadTokenResult<T = Record<string, unknown>> {
-  valid: boolean
-  claims?: T
-  reason?: 'malformed_token' | 'decryption_or_aad_failed' | 'expired' | 'not_yet_valid'
+export interface OpenAeadTokenOptions {
+  aad?: string
+  nowSec?: number
 }
+
+export type OpenAeadTokenResult<T = Record<string, unknown>> =
+  | { valid: true, claims: T, reason?: undefined }
+  | { valid: false, reason: AeadTokenFailureReason, claims?: undefined }
 
 function deriveKey32(keyMaterial: string | Uint8Array): Buffer {
   const buf = typeof keyMaterial === 'string' ? Buffer.from(keyMaterial, 'utf8') : Buffer.from(keyMaterial)
@@ -30,10 +41,10 @@ function deriveKey32(keyMaterial: string | Uint8Array): Buffer {
  * claims to Associated Authenticated Data (AAD) and enforcing `nbf`/`exp`.
  */
 export function sealAeadToken(
-  claims: Record<string, unknown>,
+  claims: Readonly<Record<string, unknown>>,
   keyMaterial: string | Uint8Array,
   options: AeadTokenOptions = {},
-): string {
+): AeadTokenString {
   const nowSec = options.nowSec ?? Math.floor(Date.now() / 1000)
   if (!Number.isFinite(nowSec)) {
     throw new RangeError('AEAD token nowSec must be finite')
@@ -61,7 +72,7 @@ export function sealAeadToken(
 export function openAeadToken<T = Record<string, unknown>>(
   token: string,
   keyMaterial: string | Uint8Array,
-  options: { aad?: string, nowSec?: number } = {},
+  options: OpenAeadTokenOptions = {},
 ): OpenAeadTokenResult<T> {
   if (typeof token !== 'string' || !token.startsWith('v4.local.')) return { valid: false, reason: 'malformed_token' }
   const raw = Buffer.from(token.slice('v4.local.'.length), 'base64url')

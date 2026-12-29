@@ -74,11 +74,9 @@ export interface VerifyEnvelopeOptions {
   nonceStore?: NonceReplayStore
 }
 
-export interface VerifyEnvelopeResult<TPayload = unknown> {
-  valid: boolean
-  reason?: string
-  payload?: TPayload
-}
+export type VerifyEnvelopeResult<TPayload = unknown> =
+  | { valid: true, payload: TPayload, reason?: undefined }
+  | { valid: false, reason: string, payload?: undefined }
 
 export function generateEd25519KeyPair(): Ed25519KeyPairPem {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')

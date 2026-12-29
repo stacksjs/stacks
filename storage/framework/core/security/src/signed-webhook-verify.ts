@@ -15,17 +15,22 @@ export interface InboundWebhookVerifyInput {
   rawBody: string
   signatureHeader: string
   timestampHeader: string
-  secrets: string[]
+  secrets: readonly string[]
   maxSkewSeconds?: number
   nonceStore?: PersistentNonceStore
   nowMs?: number
 }
 
-export interface InboundWebhookVerifyResult {
-  valid: boolean
-  matchedSecretIndex?: number
-  reason?: string
-}
+export type InboundWebhookVerifyFailureReason =
+  | 'invalid_timestamp'
+  | 'timestamp_out_of_window'
+  | 'missing_v1_signature'
+  | 'replayed_webhook'
+  | 'signature_mismatch'
+
+export type InboundWebhookVerifyResult =
+  | { valid: true, matchedSecretIndex: number, reason?: undefined }
+  | { valid: false, reason: InboundWebhookVerifyFailureReason, matchedSecretIndex?: undefined }
 
 function safeHexEqual(a: string, b: string): boolean {
   const ab = Buffer.from(a, 'utf8')

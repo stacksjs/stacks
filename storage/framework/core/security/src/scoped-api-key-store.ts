@@ -26,21 +26,29 @@ export interface IssuedScopedApiKey {
   plaintextKey: string
 }
 
-export interface VerifiedScopedApiKey {
-  valid: boolean
-  record?: StoredScopedApiKey
-  usedPreviousKey?: boolean
-  reason?: 'malformed' | 'not_found' | 'revoked' | 'expired' | 'invalid_secret' | 'missing_scope'
+export type ScopedApiKeyFailureReason =
+  | 'malformed'
+  | 'not_found'
+  | 'revoked'
+  | 'expired'
+  | 'invalid_secret'
+  | 'missing_scope'
+
+export type VerifiedScopedApiKey =
+  | { valid: true, record: StoredScopedApiKey, usedPreviousKey: boolean, reason?: undefined }
+  | { valid: false, reason: 'missing_scope', record: StoredScopedApiKey, usedPreviousKey?: undefined }
+  | { valid: false, reason: Exclude<ScopedApiKeyFailureReason, 'missing_scope'>, record?: undefined, usedPreviousKey?: undefined }
+
+export interface IssueScopedApiKeyInput {
+  tenantId: string | number
+  name: string
+  scopes: readonly string[]
+  expiresInDays?: number | null
+  nowMs?: number
 }
 
 export interface ScopedApiKeyStore {
-  issue: (input: {
-    tenantId: string | number
-    name: string
-    scopes: string[]
-    expiresInDays?: number | null
-    nowMs?: number
-  }) => IssuedScopedApiKey
+  issue: (input: IssueScopedApiKeyInput) => IssuedScopedApiKey
   rotate: (tenantId: string | number, keyId: string, options?: { graceSeconds?: number, nowMs?: number }) => IssuedScopedApiKey | null
   revoke: (tenantId: string | number, keyId: string, nowMs?: number) => boolean
   list: (tenantId: string | number) => StoredScopedApiKey[]
