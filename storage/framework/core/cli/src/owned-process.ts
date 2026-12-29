@@ -30,6 +30,83 @@ export interface OwnedProcess {
   stop: () => Promise<void>
 }
 
+const WIN32_SYNCHRONIZE = 0x00100000
+const WIN32_WAIT_OBJECT_0 = 0
+const WIN32_WAIT_TIMEOUT = 0x00000102
+const WIN32_ERROR_MORE_DATA = 234
+const WIN32_JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION = 1
+const WIN32_JOB_OBJECT_BASIC_PROCESS_ID_LIST = 3
+const WIN32_MAX_JOB_PIDS = 1024
+
+export interface WindowsTerminationBarrierApi {
+  listJobPids: () => number[]
+  openSynchronizeHandle: (pid: number) => bigint
+  terminateJob: () => void
+  waitForHandle: (handle: bigint, timeoutMs: number) => number
+  closeHandle: (handle: bigint) => void
+  now?: () => number
+}
+
+/**
+ * Retain SYNCHRONIZE handles for every known process in a Windows Job Object
+ * before calling TerminateJobObject, then wait on every retained handle via
+ * WaitForSingleObject so kernel teardown completes before disposal settles
+ * (stacksjs/stacks#3143, stacksjs/stacks#2991).
+ */
+export function terminateWindowsJobAndWait(
+  api: WindowsTerminationBarrierApi,
+  extraPids: readonly number[] = [],
+  timeoutMs = 2000,
+): { waitedPids: number[] } {
+  const now = api.now ?? (() => performance.now())
+  const pids = new Set<number>()
+  for (const pid of api.listJobPids()) {
+    if (Number.isSafeInteger(pid) && pid > 0)
+      pids.add(pid)
+  }
+  for (const pid of extraPids) {
+    if (Number.isSafeInteger(pid) && pid > 0)
+      pids.add(pid)
+  }
+
+  const retained: Array<{ pid: number, handle: bigint }> = []
+  const errors: unknown[] = []
+  try {
+    for (const pid of pids) {
+      const handle = api.openSynchronizeHandle(pid)
+      if (handle !== 0n)
+        retained.push({ pid, handle })
+    }
+
+    api.terminateJob()
+
+    const deadline = now() + timeoutMs
+
+    for (const entry of retained) {
+      const remaining = Math.max(0, Math.ceil(deadline - now()))
+      const result = api.waitForHandle(entry.handle, remaining)
+
+      if (result !== WIN32_WAIT_OBJECT_0) {
+        const reason = result === WIN32_WAIT_TIMEOUT ? 'timed out' : `wait status ${result}`
+        errors.push(new Error(`Native Windows process ${entry.pid} termination wait failed (${reason})`))
+      }
+    }
+  }
+  catch (error) {
+    errors.push(error)
+  }
+  finally {
+    for (const entry of retained) {
+      try { api.closeHandle(entry.handle) }
+      catch (error) { errors.push(error) }
+    }
+  }
+
+  if (errors.length === 1) throw errors[0]
+  if (errors.length > 1) throw new AggregateError(errors, 'Native Windows process termination barrier failed')
+  return { waitedPids: retained.map(entry => entry.pid) }
+}
+
 function windowsOwnership() {
   const library = dlopen('kernel32.dll', {
     GetLastError: { args: [], returns: FFIType.u32 },
@@ -39,6 +116,7 @@ function windowsOwnership() {
     QueryInformationJobObject: { args: [FFIType.u64, FFIType.i32, FFIType.ptr, FFIType.u32, FFIType.ptr], returns: FFIType.i32 },
     TerminateJobObject: { args: [FFIType.u64, FFIType.u32], returns: FFIType.i32 },
     OpenProcess: { args: [FFIType.u32, FFIType.i32, FFIType.u32], returns: FFIType.u64 },
+    WaitForSingleObject: { args: [FFIType.u64, FFIType.u32], returns: FFIType.u32 },
     CloseHandle: { args: [FFIType.u64], returns: FFIType.i32 },
   })
   const api = library.symbols
@@ -46,6 +124,7 @@ function windowsOwnership() {
     if (!success) throw new Error(`Native Windows process ${operation} failed (Win32 ${api.GetLastError()})`)
   }
   const job = api.CreateJobObjectW(null, null)
+
   try {
     must(job !== 0n, 'ownership creation')
     const limits = new Uint8Array(144) // JOBOBJECT_EXTENDED_LIMIT_INFORMATION, Win64.
@@ -57,6 +136,47 @@ function windowsOwnership() {
     library.close()
     throw error
   }
+
+  const listJobPids = (): number[] => {
+    let capacity = 32
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      // JOBOBJECT_BASIC_PROCESS_ID_LIST (Win64): u32 assigned, u32 inList, u64[] pids.
+      const buffer = new Uint8Array(8 + capacity * 8)
+      const ok = api.QueryInformationJobObject(job, WIN32_JOB_OBJECT_BASIC_PROCESS_ID_LIST, ptr(buffer), buffer.byteLength, null)
+      const view = new DataView(buffer.buffer)
+
+      if (!ok) {
+        const lastError = api.GetLastError()
+
+        if (lastError === WIN32_ERROR_MORE_DATA) {
+          const needed = Math.min(WIN32_MAX_JOB_PIDS, Math.max(capacity * 2, view.getUint32(0, true)))
+
+          if (needed > capacity) {
+            capacity = needed
+            continue
+          }
+        }
+        else {
+          throw new Error(`Native Windows process job PID list failed (Win32 ${lastError})`)
+        }
+      }
+
+      const count = Math.min(capacity, view.getUint32(4, true))
+      const result: number[] = []
+
+      for (let i = 0; i < count; i++) {
+        const pid = Number(view.getBigUint64(8 + i * 8, true))
+        if (Number.isSafeInteger(pid) && pid > 0)
+          result.push(pid)
+      }
+
+      return result
+    }
+
+    return []
+  }
+
   return {
     assign(pid: number) {
       const child = api.OpenProcess(0x0101, 0, pid) // PROCESS_SET_QUOTA | PROCESS_TERMINATE.
@@ -64,10 +184,18 @@ function windowsOwnership() {
       try { must(api.AssignProcessToJobObject(job, child), 'ownership admission') }
       finally { must(api.CloseHandle(child), 'owner handle disposal') }
     },
-    terminate() { must(api.TerminateJobObject(job, 1), 'tree termination') },
+    terminate(extraPids: readonly number[] = [], timeoutMs = 2000) {
+      terminateWindowsJobAndWait({
+        listJobPids,
+        openSynchronizeHandle: pid => api.OpenProcess(WIN32_SYNCHRONIZE, 0, pid),
+        terminateJob: () => { must(api.TerminateJobObject(job, 1), 'tree termination') },
+        waitForHandle: (handle, remainingMs) => api.WaitForSingleObject(handle, remainingMs),
+        closeHandle: (handle) => { must(api.CloseHandle(handle), 'wait handle disposal') },
+      }, extraPids, timeoutMs)
+    },
     empty() {
       const accounting = new Uint8Array(48) // JOBOBJECT_BASIC_ACCOUNTING_INFORMATION.
-      must(api.QueryInformationJobObject(job, 1, ptr(accounting), accounting.byteLength, null), 'ownership accounting')
+      must(api.QueryInformationJobObject(job, WIN32_JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION, ptr(accounting), accounting.byteLength, null), 'ownership accounting')
       return new DataView(accounting.buffer).getUint32(40, true) === 0
     },
     close() {
@@ -84,8 +212,10 @@ function windowsOwnership() {
  */
 export function spawnOwnedProcess(command: string[], options: OwnedProcessOptions = {}): OwnedProcess {
   if (!command.length || command.some(part => typeof part !== 'string' || part.includes('\0'))) throw new TypeError('Owned process needs a valid command')
+
   const grace = options.stopGraceMs ?? 2000
   if (!Number.isFinite(grace) || grace < 0) throw new RangeError('Process stop grace must be finite and nonnegative')
+
   const environment = { ...(options.env ?? process.env) }
   const ownerEnvironment = { ...environment }
   delete ownerEnvironment.BUN_OPTIONS
@@ -94,6 +224,7 @@ export function spawnOwnedProcess(command: string[], options: OwnedProcessOption
   const directory = mkdtempSync(join(tmpdir(), 'stacks-process-owner-'))
   const config = join(directory, 'bunfig.toml')
   const noop = join(directory, 'noop.ts')
+
   try {
     writeFileSync(noop, 'export {}\n')
     writeFileSync(config, `preload = [${JSON.stringify(noop)}]\n`)
@@ -103,6 +234,7 @@ export function spawnOwnedProcess(command: string[], options: OwnedProcessOption
     rmSync(directory, { recursive: true, force: true })
     throw error
   }
+
   let startedResolve!: (pid: number) => void
   let startedReject!: (error: unknown) => void
   const started = new Promise<number>((resolve, reject) => { startedResolve = resolve; startedReject = reject })
@@ -175,6 +307,7 @@ process.send({ type: 'ready' })
 `
   let child: ReturnType<typeof Bun.spawn>
   let disposeUnstarted: (() => void) | undefined
+
   try {
     child = Bun.spawn([options.ownerRuntime ?? process.execPath, '--no-env-file', `--config=${config}`, '--eval', host], {
       cwd: options.cwd, env: ownerEnvironment,
@@ -183,6 +316,7 @@ process.send({ type: 'ready' })
       ipc(message) {
         try {
           if (!message || typeof message !== 'object') return
+
           if (message.type === 'ready') {
             ownerReady = true
             if (admitted && !stopping) child.send({ start: true, environment, ipc: Boolean(options.ipc) })
@@ -223,23 +357,29 @@ process.send({ type: 'ready' })
     try { windows?.close() } catch (cleanup) { failures.push(cleanup) }
     try { rmSync(directory, { recursive: true, force: true }) } catch (cleanup) { failures.push(cleanup) }
     if (failures.length > 1) throw new AggregateError(failures, 'Owned process admission and cleanup failed')
+
     throw error
   }
+
   const signalGroup = (signal: 'SIGTERM' | 'SIGKILL' | 0): boolean => {
     try { process.kill(-child.pid, signal); return true }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false
       if (signal === 0 && (error as NodeJS.ErrnoException).code === 'EPERM') return true
+
       throw error
     }
   }
+
   const stop = (): Promise<void> => {
     if (stopping) return stopping
+
     startedReject(new Error('Owned process stopped before command startup'))
     stopping = (async () => {
       const errors: unknown[] = []
+
       try {
-        if (windows) windows.terminate()
+        if (windows) windows.terminate(consumerPid ? [child.pid, consumerPid] : [child.pid], 2000)
         else {
           if (!completed && grace) {
             signalGroup('SIGTERM')
@@ -253,12 +393,16 @@ process.send({ type: 'ready' })
             if (graceTimer !== undefined)
               clearTimeout(graceTimer)
           }
+
           signalGroup('SIGKILL')
         }
+
         await child.exited
         const deadline = performance.now() + 2000
+
         while (windows ? !windows.empty() : signalGroup(0)) {
           if (performance.now() >= deadline) throw new Error('Native owned process disposal could not be confirmed')
+
           await Bun.sleep(10)
         }
       }
@@ -267,21 +411,25 @@ process.send({ type: 'ready' })
         try { windows?.close() } catch (error) { errors.push(error) }
         try { rmSync(directory, { recursive: true, force: true }) } catch (error) { errors.push(error) }
       }
+
       if (errors.length) throw new AggregateError(errors, 'Owned process cleanup failed')
     })()
     void stopping.catch(() => {})
     return stopping
   }
+
   void child.exited.then(code => {
     if (!stopping && !completed) exitReject(new Error(`Owned process host exited before command completion (${code})`))
     if (!completed) exitResolve({ code, signal: child.signalCode == null ? null : String(child.signalCode) })
   })
+
   const exited = completion.then(async (exit) => { await stop(); return exit }, async (error) => {
     startedReject(error)
     try { await stop() }
     catch (cleanup) { throw new AggregateError([error, cleanup], 'Owned process failed and cleanup failed') }
     throw error
   })
+
   void exited.catch(() => {})
   return {
     pid: child.pid, started, exited,
@@ -291,6 +439,7 @@ process.send({ type: 'ready' })
     send(message) {
       if (!options.ipc || !consumerPid || stopping || completed)
         return false
+
       try {
         child.send({ type: 'relay', payload: message })
         return true
