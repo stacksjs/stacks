@@ -8,6 +8,7 @@
  * upcoming invoices consistently across Stripe, free tiers, and test runs.
  */
 
+import type { CurrencyCode } from './driver/types'
 import { parseSqlTimestamp } from './sql-timestamp'
 
 export interface BillingPeriodBounds {
@@ -46,15 +47,27 @@ export interface UsageAdmissionInput {
   planLabel?: string
 }
 
-export interface UsageAdmissionResult {
-  allowed: boolean
-  blockedBy?: 'plan_limit' | 'spend_cap'
-  reason?: string
-  nextUnits: number
-  overage: OverageCalculation
-  projectedTotalCents: number
-  spendCapCents: number | null
-}
+export type UsageAdmissionBlockReason = 'plan_limit' | 'spend_cap'
+
+export type UsageAdmissionResult =
+  | {
+    allowed: true
+    blockedBy?: undefined
+    reason?: undefined
+    nextUnits: number
+    overage: OverageCalculation
+    projectedTotalCents: number
+    spendCapCents: number | null
+  }
+  | {
+    allowed: false
+    blockedBy: UsageAdmissionBlockReason
+    reason: string
+    nextUnits: number
+    overage: OverageCalculation
+    projectedTotalCents: number
+    spendCapCents: number | null
+  }
 
 export interface UpcomingInvoiceLineItem {
   code: string
@@ -78,12 +91,14 @@ export interface HourlyResourceCharge {
   recordedHours?: number
 }
 
+export type UpcomingInvoiceStatus = 'upcoming' | 'paid'
+
 export interface UpcomingInvoicePreview<TPlan extends string = string> {
   id: string
-  status: 'upcoming' | 'paid'
+  status: UpcomingInvoiceStatus
   periodStart: string
   periodEnd: string
-  currency: string
+  currency: CurrencyCode
   planTier: TPlan
   lineItems: UpcomingInvoiceLineItem[]
   subtotalCents: number
@@ -98,7 +113,7 @@ export interface UpcomingInvoiceInput<TPlan extends string = string> {
   accountId: string | number
   planTier: TPlan
   period: BillingPeriodBounds
-  currency?: string
+  currency?: CurrencyCode
   baseItem: {
     code: string
     description: string
@@ -112,8 +127,8 @@ export interface UpcomingInvoiceInput<TPlan extends string = string> {
     description?: string
     unit?: string
   }
-  hourlyResources?: HourlyResourceCharge[]
-  extraLineItems?: UpcomingInvoiceLineItem[]
+  hourlyResources?: readonly HourlyResourceCharge[]
+  extraLineItems?: readonly UpcomingInvoiceLineItem[]
   spendCapCents: number | null
   now?: Date
 }

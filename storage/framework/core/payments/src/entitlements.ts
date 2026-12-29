@@ -20,8 +20,13 @@ import { entitlingStatuses } from './billable/subscription'
 
 export type SaasPlan = SaasOption['plans'][number]
 
+// eslint-disable-next-line ts/no-empty-object-type
+export type BillableOwnerType = 'team' | 'user' | 'project' | 'organization' | (string & {})
+
 /** Who a subscription entitles: `{ type: 'team', id: 7 }`, or a user (anything with an `id`). */
-export type BillableOwner = { type: string, id: string | number } | { id: string | number, type?: undefined }
+export type BillableOwner = { type: BillableOwnerType, id: string | number } | { id: string | number, type?: undefined }
+
+export type EntitlementStatus = 'active' | 'trialing' | 'past_due' | 'free' | 'none'
 
 export interface Entitlements {
   /** The plan in force, or null when there is neither a subscription nor a free plan. */
@@ -35,7 +40,7 @@ export interface Entitlements {
    * `past_due` is a paid plan whose renewal failed and is being retried,
    * entitling only when `config/saas.ts` sets `pastDueEntitles`.
    */
-  status: 'active' | 'trialing' | 'past_due' | 'free' | 'none'
+  status: EntitlementStatus
   periodStart: Date | null
   periodEnd: Date | null
   subscriptionId: number | null

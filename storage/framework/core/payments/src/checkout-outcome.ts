@@ -1,4 +1,5 @@
 import type Stripe from 'stripe'
+import type { CurrencyCode } from './driver/types'
 
 /**
  * What a Checkout Session webhook means for the thing it was paying for.
@@ -27,6 +28,7 @@ import type Stripe from 'stripe'
  * session to your own record (its id or `client_reference_id`) before acting.
  */
 export type CheckoutOutcomeStatus = 'paid' | 'processing' | 'failed' | 'expired'
+export type CheckoutOutcomeMode = 'payment' | 'subscription'
 
 export interface CheckoutShippingAddress {
   line1: string | null
@@ -56,10 +58,10 @@ export interface CheckoutOutcome {
   /** The subscription a `mode: 'subscription'` session created. */
   subscriptionId: string | null
   customerId: string | null
-  mode: 'payment' | 'subscription'
+  mode: CheckoutOutcomeMode
   /** `amount_total` in minor units, and its currency (lower case). */
   amountTotal: number | null
-  currency: string | null
+  currency: CurrencyCode | null
   metadata: Record<string, string>
   /** Normalized shipping details collected by Stripe Checkout, if any. */
   shipping: CheckoutShippingDetails | null

@@ -1,5 +1,14 @@
+import type { CurrencyCode } from './driver/types'
+
+export type AccessGrantingSubscriptionStatus = 'active' | 'trialing'
+
+export interface PeriodBounds {
+  start: string | null
+  end: string | null
+}
+
 /** Provider subscription state determines access; successful API creation alone does not. */
-export function subscriptionGrantsAccess(status: string | null | undefined): boolean {
+export function subscriptionGrantsAccess(status: string | null | undefined): status is AccessGrantingSubscriptionStatus {
   return status === 'active' || status === 'trialing'
 }
 
@@ -21,7 +30,7 @@ export function subscriptionPeriod(subscription: {
   current_period_start?: number
   current_period_end?: number
   items?: { data?: Array<{ current_period_start?: number, current_period_end?: number }> }
-}): { start: string | null, end: string | null } {
+}): PeriodBounds {
   const item = subscription.items?.data?.[0]
   return {
     start: isoFromUnix(subscription.current_period_start ?? item?.current_period_start),
@@ -66,7 +75,7 @@ export function invoiceSubscriptionId(invoice: unknown): string | null {
 }
 
 /** Read the billing period covered by a Stripe Invoice, preferring line-item periods over invoice-level bounds. */
-export function invoicePeriod(invoice: unknown): { start: string | null, end: string | null } {
+export function invoicePeriod(invoice: unknown): PeriodBounds {
   if (!invoice || typeof invoice !== 'object') return { start: null, end: null }
   const record = invoice as Record<string, unknown>
   const lines = record.lines && typeof record.lines === 'object'
@@ -89,7 +98,7 @@ export interface InvoiceOutcome {
   billingReason: string | null
   amountPaid: number | null
   amountDue: number | null
-  currency: string | null
+  currency: CurrencyCode | null
   periodStart: string | null
   periodEnd: string | null
   attemptCount: number | null

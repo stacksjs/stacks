@@ -310,6 +310,32 @@ async function runHandlers(event: Stripe.Event, eventHandlers: WebhookHandler[])
   }
 }
 
+export type ProcessWebhookResult =
+  | {
+    success: true
+    eventType: string
+    duplicate?: true
+    error?: undefined
+    stage?: undefined
+    statusCode?: undefined
+  }
+  | {
+    success: false
+    stage: 'signature'
+    statusCode: 400
+    error: string
+    eventType?: undefined
+    duplicate?: undefined
+  }
+  | {
+    success: false
+    eventType: string
+    stage: 'handler'
+    statusCode: 500
+    error: string
+    duplicate?: undefined
+  }
+
 /**
  * Process a webhook request
  */
@@ -317,7 +343,7 @@ export async function processWebhook(
   payload: string | Buffer,
   signature: string,
   config: WebhookConfig,
-): Promise<{ success: boolean, eventType?: string, error?: string, duplicate?: boolean, stage?: 'signature' | 'handler', statusCode?: 400 | 500 }> {
+): Promise<ProcessWebhookResult> {
   let event: Stripe.Event
   try {
     event = await constructEvent(payload, signature, config.secret, config.tolerance)

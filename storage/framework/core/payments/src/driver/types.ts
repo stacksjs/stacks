@@ -185,7 +185,7 @@ export interface CheckoutRequest {
    * Kept on the checkout and on what it creates - the payment, or the
    * subscription - so a later webhook about either can be attributed.
    */
-  metadata?: Record<string, string>
+  metadata?: Readonly<Record<string, string>>
   /** In `subscription` mode, days before the first charge. */
   trialDays?: number
   /** Let the payer enter a promotion code. Stripe & Lemon Squeezy. */
@@ -316,14 +316,14 @@ export interface PaymentEvent {
 export interface WebhookRequest {
   /** The body exactly as received; signatures cover the bytes, not a re-serialisation. */
   payload: string
-  headers: Headers | Record<string, string | undefined>
+  headers: Headers | Readonly<Record<string, string | undefined>>
 }
 
 export interface ChargeOptions {
   /** Your reference for this payment. */
   reference?: string
   description?: string
-  metadata?: Record<string, string>
+  metadata?: Readonly<Record<string, string>>
   /** Collapse retries of the same logical charge. */
   idempotencyKey?: string
 }

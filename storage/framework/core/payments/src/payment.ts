@@ -28,9 +28,12 @@ import type {
   CheckoutRequest,
   CheckoutSession,
   CreatePaymentOptions,
+  CurrencyCode,
   Customer,
   Money,
   Payer,
+  PaymentDriverName,
+  PaymentInterval,
   PaymentResult,
   RefundOptions,
   RefundResult,
@@ -254,16 +257,18 @@ export async function payInvoice(invoiceId: string): Promise<Stripe.Invoice> {
 // Products & prices - Stripe only
 // =============================================================================
 
+export interface CreateProductOptions {
+  currency?: CurrencyCode
+  interval?: PaymentInterval
+  description?: string
+  metadata?: Stripe.MetadataParam
+}
+
 /** Create a product with a price. Amounts in minor units. */
 export async function createProduct(
   name: string,
   price: number,
-  options: {
-    currency?: string
-    interval?: 'day' | 'week' | 'month' | 'year'
-    description?: string
-    metadata?: Stripe.MetadataParam
-  } = {},
+  options: CreateProductOptions = {},
 ): Promise<{ product: Stripe.Product, price: Stripe.Price }> {
   assertStripeDriver('createProduct')
   const { currency = 'usd', interval, description, metadata } = options
@@ -304,16 +309,20 @@ export async function listProducts(
 // Coupons - Stripe only
 // =============================================================================
 
+export type CouponDuration = 'forever' | 'once' | 'repeating'
+
+export interface CreateCouponOptions {
+  percentOff?: number
+  amountOff?: number
+  currency?: CurrencyCode
+  duration?: CouponDuration
+  durationInMonths?: number
+  name?: string
+  maxRedemptions?: number
+}
+
 export async function createCoupon(
-  options: {
-    percentOff?: number
-    amountOff?: number
-    currency?: string
-    duration?: 'forever' | 'once' | 'repeating'
-    durationInMonths?: number
-    name?: string
-    maxRedemptions?: number
-  },
+  options: CreateCouponOptions,
 ): Promise<Stripe.Coupon> {
   assertStripeDriver('createCoupon')
   const params: Stripe.CouponCreateParams = {
@@ -372,7 +381,7 @@ const STRIPE_ZERO_DECIMAL = new Set(['bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', '
  * gives those no minor unit and MGA two. Another driver uses the ISO 4217
  * exponent `Intl` carries.
  */
-export function minorUnitExponent(currency: string, driver: string = configuredPaymentDriver()): number {
+export function minorUnitExponent(currency: CurrencyCode, driver: PaymentDriverName = configuredPaymentDriver()): number {
   const code = currency.trim().toLowerCase()
   if (driver === 'stripe')
     return STRIPE_ZERO_DECIMAL.has(code) ? 0 : 2
@@ -402,7 +411,7 @@ interface GlobalPaymentConfig {
   app?: { locale?: string }
 }
 
-export function formatAmount(amount: number, currency?: string): string {
+export function formatAmount(amount: number, currency?: CurrencyCode): string {
   const cfg = ((globalThis as { config?: GlobalPaymentConfig }).config) ?? {}
   const ccy = (currency
     || cfg.payment?.currency

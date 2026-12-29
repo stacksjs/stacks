@@ -37,7 +37,7 @@ export {
   subscriptionGrantsAccess,
   subscriptionPeriod,
 } from './subscription-state'
-export type { InvoiceOutcome, InvoiceOutcomeStatus } from './subscription-state'
+export type { AccessGrantingSubscriptionStatus, InvoiceOutcome, InvoiceOutcomeStatus, PeriodBounds } from './subscription-state'
 
 // Plans, limits and features from config/saas.ts, and what an account may do.
 export * from './entitlements'
