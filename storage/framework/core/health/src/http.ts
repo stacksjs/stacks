@@ -1,9 +1,11 @@
 import process from 'node:process'
 import type { HealthCheckResult, HealthReport, HealthStatus } from './types'
 
+export type HealthResponseFormat = 'json' | 'html' | 'auto'
+
 export interface HealthResponseOptions {
   /** Output format: `'json'` (default), `'html'`, or `'auto'` (negotiates via `request` Accept header). */
-  format?: 'json' | 'html' | 'auto'
+  format?: HealthResponseFormat
   /** Optional incoming request used when `format: 'auto'`. */
   request?: Request
   /**
@@ -38,12 +40,22 @@ function redactCheckResult(check: HealthCheckResult): HealthCheckResult {
 }
 
 function redactHealthReport(report: HealthReport): HealthReport {
+  const checks = report.checks.map(redactCheckResult)
+  if (report.status === 'failed') {
+    return {
+      ok: false,
+      status: 'failed',
+      timestamp: report.timestamp,
+      durationMs: report.durationMs,
+      checks,
+    }
+  }
   return {
-    ok: report.ok,
+    ok: true,
     status: report.status,
     timestamp: report.timestamp,
     durationMs: report.durationMs,
-    checks: report.checks.map(redactCheckResult),
+    checks,
   }
 }
 

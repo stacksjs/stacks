@@ -24,7 +24,7 @@ export interface HealthCheckOutcome<TStatus extends HealthStatus = HealthStatus>
   meta?: Record<string, unknown>
 }
 
-export interface HealthCheckResult extends HealthCheckOutcome {
+export interface HealthCheckResult<TStatus extends HealthStatus = HealthStatus> extends HealthCheckOutcome<TStatus> {
   name: OpenHealthCheckName
   label: string
   durationMs: number
@@ -43,13 +43,21 @@ export interface HealthCheck {
   run: (context?: HealthCheckRunContext) => Promise<HealthCheckOutcome> | HealthCheckOutcome
 }
 
-export interface HealthReport {
-  ok: boolean
-  status: HealthStatus
-  timestamp: string
-  durationMs: number
-  checks: HealthCheckResult[]
-}
+export type HealthReport =
+  | {
+    ok: true
+    status: 'ok' | 'warning'
+    timestamp: string
+    durationMs: number
+    checks: HealthCheckResult[]
+  }
+  | {
+    ok: false
+    status: 'failed'
+    timestamp: string
+    durationMs: number
+    checks: HealthCheckResult[]
+  }
 
 export interface HealthRunOptions {
   /** Per-check timeout in milliseconds (default: 5000). */
@@ -75,7 +83,7 @@ export interface HealthStatusChangeEvent {
   previousStatus: HealthStatus | null
   currentStatus: HealthStatus
   changedChecks: Array<{
-    name: string
+    name: OpenHealthCheckName
     previousStatus: HealthStatus | null
     currentStatus: HealthStatus
     result: HealthCheckResult

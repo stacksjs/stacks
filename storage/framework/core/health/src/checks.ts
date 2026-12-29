@@ -1,13 +1,13 @@
-import type { HealthCheck, HealthCheckOutcome, HealthCheckRunContext } from './types'
+import type { HealthCheck, HealthCheckOutcome, HealthCheckRunContext, OpenHealthCheckName } from './types'
 import { statfs } from 'node:fs/promises'
 import { HealthResult } from './types'
 
 export abstract class BaseHealthCheck implements HealthCheck {
-  name: string
+  name: OpenHealthCheckName
   label?: string
   timeoutMs?: number
 
-  constructor(name: string, label?: string, timeoutMs?: number) {
+  constructor(name: OpenHealthCheckName, label?: string, timeoutMs?: number) {
     this.name = name
     this.label = label
     this.timeoutMs = timeoutMs
@@ -33,7 +33,7 @@ export abstract class BaseHealthCheck implements HealthCheck {
 // =============================================================================
 
 export interface DatabaseCheckOptions {
-  name?: string
+  name?: OpenHealthCheckName
   label?: string
   timeoutMs?: number
   query?: string
@@ -86,7 +86,7 @@ export interface CacheProbeStore {
 }
 
 export interface CacheCheckOptions {
-  name?: string
+  name?: OpenHealthCheckName
   label?: string
   timeoutMs?: number
   keyPrefix?: string
@@ -163,7 +163,7 @@ export interface QueueHealthStats {
 }
 
 export interface QueueCheckOptions {
-  name?: string
+  name?: OpenHealthCheckName
   label?: string
   timeoutMs?: number
   warnFailedJobs?: number
@@ -283,7 +283,7 @@ export function resetScheduleHeartbeat(): void {
 }
 
 export interface ScheduleCheckOptions {
-  name?: string
+  name?: OpenHealthCheckName
   label?: string
   timeoutMs?: number
   /** Maximum allowed heartbeat age in seconds before failing (default: 120). */
@@ -349,7 +349,7 @@ export interface DiskSpaceUsage {
 }
 
 export interface DiskSpaceCheckOptions {
-  name?: string
+  name?: OpenHealthCheckName
   label?: string
   timeoutMs?: number
   path?: string
@@ -414,7 +414,7 @@ export class DiskSpaceCheck extends BaseHealthCheck {
 // =============================================================================
 
 export interface MemoryCheckOptions {
-  name?: string
+  name?: OpenHealthCheckName
   label?: string
   timeoutMs?: number
   metric?: 'rss' | 'heapUsed'
@@ -471,10 +471,19 @@ export class MemoryCheck extends BaseHealthCheck {
 // 7. EnvironmentCheck
 // =============================================================================
 
+export type KnownAppEnvironment =
+  | 'production'
+  | 'staging'
+  | 'development'
+  | 'local'
+  | 'testing'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 export interface EnvironmentCheckOptions {
-  name?: string
+  name?: OpenHealthCheckName
   label?: string
-  expected?: string
+  expected?: KnownAppEnvironment
   /** Injectable environment reader (defaults to `process.env.APP_ENV`). */
   getEnv?: () => string | undefined
 }
@@ -508,7 +517,7 @@ export class EnvironmentCheck extends BaseHealthCheck {
 // =============================================================================
 
 export interface DebugModeCheckOptions {
-  name?: string
+  name?: OpenHealthCheckName
   label?: string
   /** Severity when `APP_DEBUG=true` in production (default: `'failed'`). */
   severity?: 'warning' | 'failed'
@@ -566,11 +575,11 @@ export class DebugModeCheck extends BaseHealthCheck {
 
 export interface PingCheckOptions {
   url: string
-  name?: string
+  name?: OpenHealthCheckName
   label?: string
   timeoutMs?: number
   expectedStatus?: number | readonly number[]
-  headers?: Record<string, string>
+  headers?: Readonly<Record<string, string>>
   /** Injectable fetch implementation (defaults to global `fetch`). */
   fetcher?: typeof fetch
 }
@@ -579,7 +588,7 @@ export class PingCheck extends BaseHealthCheck {
   private static readonly DEFAULT_TIMEOUT_MS = 3000
   private readonly url: string
   private readonly expectedStatuses: number[]
-  private readonly headers?: Record<string, string>
+  private readonly headers?: Readonly<Record<string, string>>
   private readonly fetcher: typeof fetch
 
   constructor(options: PingCheckOptions) {
@@ -648,12 +657,12 @@ export interface CustomCheckOptions {
 export class CustomCheck extends BaseHealthCheck {
   private readonly callback: CustomCheckCallback
 
-  constructor(name: string, callback: CustomCheckCallback, options: CustomCheckOptions = {}) {
+  constructor(name: OpenHealthCheckName, callback: CustomCheckCallback, options: CustomCheckOptions = {}) {
     super(name, options.label ?? name, options.timeoutMs)
     this.callback = callback
   }
 
-  static new(name: string, callback: CustomCheckCallback, options?: CustomCheckOptions): CustomCheck {
+  static new(name: OpenHealthCheckName, callback: CustomCheckCallback, options?: CustomCheckOptions): CustomCheck {
     return new CustomCheck(name, callback, options)
   }
 

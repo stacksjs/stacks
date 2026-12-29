@@ -180,13 +180,10 @@ export class HealthRegistry {
 
     const status = computeOverallStatus(results)
     const durationMs = Math.round((performance.now() - startedAt) * 100) / 100
-    const report: HealthReport = {
-      ok: status !== 'failed',
-      status,
-      timestamp: new Date().toISOString(),
-      durationMs,
-      checks: results,
-    }
+    const timestamp = new Date().toISOString()
+    const report: HealthReport = status === 'failed'
+      ? { ok: false, status, timestamp, durationMs, checks: results }
+      : { ok: true, status, timestamp, durationMs, checks: results }
 
     // Superseded runs still answer their original callers but cannot emit stale transitions.
     if (!isCurrent())
