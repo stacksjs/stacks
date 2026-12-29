@@ -45,6 +45,9 @@ describe('frameworkRouteAdmission', () => {
     Unrelated: `export default { handle: () => 'ok' }\n`,
     ThrowsError: `export default { handle: () => { throw new Error('nope') } }\n`,
     Commented: `// Subscriber is mentioned only here\nexport default { handle: () => 'ok' }\n`,
+    IconByModel: `const icons = { Subscriber: 'i-user', Other: 'i-box' }\nexport default { handle: ({ name }) => icons[name] }\n`,
+    Ternary: `export default { handle: ({ all }) => (all ? Subscriber : null) }\n`,
+    Shorthand: `export default { handle: () => ({ Subscriber }) }\n`,
     'Nested/Deep': `import { Subscriber as S } from '@stacksjs/orm'\nexport default { handle: () => S.all() }\n`,
   }
 
@@ -54,6 +57,8 @@ describe('frameworkRouteAdmission', () => {
     expect(admit('Actions/BareGlobal')).toContain('Subscriber')
     expect(admit('Actions/RawTable')).toContain('Subscriber')
     expect(admit('Actions/Nested/Deep')).toContain('Subscriber')
+    expect(admit('Actions/Ternary')).toContain('Subscriber')
+    expect(admit('Actions/Shorthand')).toContain('Subscriber')
   })
 
   it('admits actions that do not depend on it, including a builtin that shares a model name and prose in a comment', async () => {
@@ -61,12 +66,24 @@ describe('frameworkRouteAdmission', () => {
     expect(admit('Actions/Unrelated')).toBeUndefined()
     expect(admit('Actions/ThrowsError')).toBeUndefined()
     expect(admit('Actions/Commented')).toBeUndefined()
+    expect(admit('Actions/IconByModel')).toBeUndefined()
     expect(admit('Controllers/Thing@index')).toBeUndefined()
     expect(admit('Actions/DoesNotExist')).toBeUndefined()
   })
 
   it('admits everything when the table exists, as it does in an app that created it before #2220', async () => {
     expect(await frameworkRouteAdmission({ ...fixture(actions), liveTables: tables('users', 'subscribers', 'errors') })).toBeUndefined()
+  })
+
+  it('admits the dashboard search, which reads only the models an app has', async () => {
+    const admit = (await frameworkRouteAdmission({
+      excluded: ['Product', 'Customer', 'Order', 'Post'].map(name => ({ name, file: join(scratch, `${name}.ts`), origin: 'framework' as const })),
+      frameworkActionsRoot: resolve(import.meta.dir, '../../../defaults/app/Actions'),
+      appActionsRoot: join(scratch, 'none'),
+      liveTables: tables('users'),
+    }))!
+    expect(admit('Actions/Dashboard/Search/GlobalSearchAction')).toBeUndefined()
+    expect(admit('Actions/Dashboard/DashboardHomeAction')).toContain('Product')
   })
 
   it('admits an action the app overrides', async () => {

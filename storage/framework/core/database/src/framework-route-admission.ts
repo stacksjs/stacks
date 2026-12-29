@@ -166,7 +166,7 @@ export async function frameworkRouteAdmission(options: {
     const fromOrm = ormImports(code)
     const needs = missing.filter(model =>
       fromOrm.has(model.name)
-      || (!BUILTIN_NAMES.has(model.name) && new RegExp(`\\b${model.name}\\b`).test(code))
+      || (!BUILTIN_NAMES.has(model.name) && namesModel(code, model.name))
       || new RegExp(`['"\`]${escapeRegExp(model.table)}['"\`]`).test(code),
     )
     if (needs.length === 0)
@@ -174,6 +174,15 @@ export async function frameworkRouteAdmission(options: {
 
     return needs.map(model => `${model.name} (table "${model.table}" does not exist)`).join(', ')
   }
+}
+
+/**
+ * Whether transpiled code uses the name as a value. `Product:` is a key in an
+ * object, such as the dashboard search's icon for each model, and queries
+ * nothing; the transpiler writes a ternary's as `Product :`.
+ */
+function namesModel(code: string, name: string): boolean {
+  return new RegExp(`\\bcase ${name}:|\\b${name}\\b(?!:)`).test(code)
 }
 
 /** Names an action imports from `@stacksjs/orm` or one of its subpaths. */
