@@ -1,5 +1,59 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.27...v0.76.28)
+
+## ✨ Features
+
+- **commerce**: unify booking, basket and delivery rules ([aa9a8d0](https://github.com/stacksjs/stacks/commit/aa9a8d0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **datetime**: expose every instant for a local clock reading ([42794a8](https://github.com/stacksjs/stacks/commit/42794a8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: name the current page in the phone bar ([ae9e6b3](https://github.com/stacksjs/stacks/commit/ae9e6b3)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **testing**: preserve table checks for inferred seed rows ([9c0670e](https://github.com/stacksjs/stacks/commit/9c0670e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: show a failed save above the open form ([b6bd861](https://github.com/stacksjs/stacks/commit/b6bd861)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: keep pop-ups off the page title on phones ([cb18f9a](https://github.com/stacksjs/stacks/commit/cb18f9a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: make table sort buttons easy to tap on phones ([3a534a7](https://github.com/stacksjs/stacks/commit/3a534a7)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: keep waiting when a restart drops the connection ([f8c8b3a](https://github.com/stacksjs/stacks/commit/f8c8b3a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: darken the rising error trend so it reads on a card ([44aa297](https://github.com/stacksjs/stacks/commit/44aa297)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: say plainly when the server cannot be reached ([958e8e6](https://github.com/stacksjs/stacks/commit/958e8e6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: fit the mail and notification pages on phones ([0410ca9](https://github.com/stacksjs/stacks/commit/0410ca9)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: show full values in shared cards and badges ([f66bf4e](https://github.com/stacksjs/stacks/commit/f66bf4e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: keep muted text readable and phone pages in place ([62e2dc0](https://github.com/stacksjs/stacks/commit/62e2dc0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **browser**: say what happened when a page finds nothing ([7dc6a4e](https://github.com/stacksjs/stacks/commit/7dc6a4e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: stop marking orders in progress as finished ([0577305](https://github.com/stacksjs/stacks/commit/0577305)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: keep a nested page open when it is loaded directly ([20a2111](https://github.com/stacksjs/stacks/commit/20a2111)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cloud**: give large database dumps two hours to finish ([11e9728](https://github.com/stacksjs/stacks/commit/11e9728)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cloud**: let host backups finish for busy and large databases ([3a1a159](https://github.com/stacksjs/stacks/commit/3a1a159)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: honor password change on 2FA/passkey and improve 403 UX ([ad038b8](https://github.com/stacksjs/stacks/commit/ad038b8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ♻️ Code Refactoring
+
+- **dashboard**: give every page the same width and spacing ([213f7e5](https://github.com/stacksjs/stacks/commit/213f7e5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 💄 Styles
+
+- **dashboard**: finish theme cards across the remaining pages ([8d03a63](https://github.com/stacksjs/stacks/commit/8d03a63)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: use one accent in analytics and marketing ([8d7a204](https://github.com/stacksjs/stacks/commit/8d7a204)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: match operations and cloud pages to the theme ([296c8ad](https://github.com/stacksjs/stacks/commit/296c8ad)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: match content, files and library to the theme ([1411c04](https://github.com/stacksjs/stacks/commit/1411c04)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: use theme cards and plain wording in commerce ([bb14e02](https://github.com/stacksjs/stacks/commit/bb14e02)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ✅ Tests
+
+- **dashboard**: expect an order in progress to be news, not done ([109b6c8](https://github.com/stacksjs/stacks/commit/109b6c8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dashboard**: keep cards, page gutters and text sizes consistent ([0fac5e2](https://github.com/stacksjs/stacks/commit/0fac5e2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: expect all LoginDashboard sign-in paths to use afterSignIn ([39b5a87](https://github.com/stacksjs/stacks/commit/39b5a87)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🔧 Chores
+
+- **dashboard**: regenerate auto-imports for the connection error ([2175526](https://github.com/stacksjs/stacks/commit/2175526)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **deps**: record the libisl entry in the Pantry lockfile ([5bb3f40](https://github.com/stacksjs/stacks/commit/5bb3f40)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.26...v0.76.27)
 
 ## ✨ Features
