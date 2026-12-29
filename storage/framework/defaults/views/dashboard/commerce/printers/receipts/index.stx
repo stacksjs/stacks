@@ -3,8 +3,8 @@
 @section('content')
 @title('Dashboard - Print Logs')
 
-<div class="p-4 lg:p-8 min-h-[100dvh] dark:bg-neutral-900">
+<PageLayout maxWidth="full">
   <PrintLogsDashboard />
-</div>
+</PageLayout>
 
 @endsection

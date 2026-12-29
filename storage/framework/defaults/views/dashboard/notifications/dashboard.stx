@@ -3,6 +3,8 @@
 @section('content')
 @title('Dashboard - Notifications')
 
+<PageLayout>
 <NotificationDeliveryOverview />
+</PageLayout>
 
 @endsection

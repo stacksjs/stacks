@@ -6,7 +6,7 @@
   <WebAnalyticsBreakdown
     kind="pages"
     title="Page Analytics"
-    description="Page traffic grouped from recorded application requests."
+    description="Which pages people visit."
     emptyMessage="Open application pages through the instrumented server to begin collecting page traffic."
   />
 </PageLayout>

@@ -6,7 +6,7 @@
   <WebAnalyticsBreakdown
     kind="browsers"
     title="Browser Analytics"
-    description="Browser families derived from recorded user agents."
+    description="Which browsers your visitors use."
     emptyMessage="No browser user agents were recorded for this period."
   />
 </PageLayout>

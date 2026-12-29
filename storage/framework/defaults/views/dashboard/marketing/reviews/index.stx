@@ -3,11 +3,11 @@
 @section('content')
 @title('Dashboard - Customer Reviews')
 
-<div class="p-4 lg:p-8 min-h-[100dvh] dark:bg-neutral-900">
+<PageLayout maxWidth="full">
   <CommerceReviewsDashboard
     title="Customer Reviews"
-    description="Moderate native Review records and feature trustworthy storefront feedback."
+    description="Approve customer reviews and choose which ones to feature."
   />
-</div>
+</PageLayout>
 
 @endsection

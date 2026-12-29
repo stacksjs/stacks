@@ -3,10 +3,12 @@
 @section('content')
 @title('Dashboard - SMS Notifications')
 
+<PageLayout>
 <NotificationDeliveries
   channel="sms"
   title="SMS Notifications"
-  description="Monitor real SMS transport attempts, inspect provider context, and retry failed deliveries."
+  description="Text messages that were sent or attempted. Retry the ones that failed."
 />
+</PageLayout>
 
 @endsection

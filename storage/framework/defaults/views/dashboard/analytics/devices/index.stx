@@ -6,7 +6,7 @@
   <WebAnalyticsBreakdown
     kind="devices"
     title="Device Analytics"
-    description="Visitor device classes derived from recorded user agents."
+    description="Phones, tablets and computers your visitors use."
     emptyMessage="No device user agents were recorded for this period."
   />
 </PageLayout>

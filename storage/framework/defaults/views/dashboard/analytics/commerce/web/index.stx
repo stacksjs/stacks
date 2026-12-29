@@ -7,7 +7,7 @@
     kind="pages"
     scope="commerce"
     title="Commerce Web Analytics"
-    description="Traffic to storefront and commerce routes grouped from recorded application requests."
+    description="Visits to your storefront."
     emptyMessage="No successful storefront or commerce page requests were recorded for this period."
   />
 </PageLayout>

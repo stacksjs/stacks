@@ -6,7 +6,7 @@
   <WebAnalyticsBreakdown
     kind="countries"
     title="Country Analytics"
-    description="Geographic traffic recorded by the configured analytics provider."
+    description="Where your visitors are."
     emptyMessage="Request telemetry does not geolocate IP addresses. Configure an analytics provider with geographic aggregation to populate this view."
   />
 </PageLayout>

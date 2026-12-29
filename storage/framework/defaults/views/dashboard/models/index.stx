@@ -5,7 +5,7 @@
 <PageLayout>
   <ModelsOverview
     title="Models"
-    description="Inspect application and framework models, record counts, and generated API surfaces."
+    description="Every model in your application, how many records it has, and its API."
   />
 </PageLayout>
 @endsection

@@ -7,7 +7,7 @@
     kind="pages"
     scope="blog"
     title="Blog Analytics"
-    description="Traffic to blog routes grouped from recorded application requests."
+    description="Visits to your blog."
     emptyMessage="No successful blog page requests were recorded for this period."
   />
 </PageLayout>

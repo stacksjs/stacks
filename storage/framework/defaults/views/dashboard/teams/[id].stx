@@ -3,6 +3,8 @@
 @section('content')
 @title('Dashboard - Team Members')
 
-<TeamPeopleDashboard />
+<PageLayout>
+  <TeamPeopleDashboard />
+</PageLayout>
 
 @endsection

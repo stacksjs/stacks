@@ -3,8 +3,8 @@
 @section('content')
 @title('Dashboard - Releases')
 
-<div class="p-4 lg:p-8 min-h-screen dark:bg-neutral-900">
+<PageLayout maxWidth="full">
   <ReleaseDashboard />
-</div>
+</PageLayout>
 
 @endsection

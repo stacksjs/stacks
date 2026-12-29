@@ -6,7 +6,7 @@
   <WebAnalyticsBreakdown
     kind="referrers"
     title="Referrer Analytics"
-    description="Traffic sources recorded by the configured analytics provider."
+    description="Which sites send you visitors."
     emptyMessage="Request telemetry does not retain referrer headers. Configure an analytics provider that records sources to populate this view."
   />
 </PageLayout>

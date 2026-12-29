@@ -3,10 +3,12 @@
 @section('content')
 @title('Dashboard - Email Notifications')
 
+<PageLayout>
 <NotificationDeliveries
   channel="email"
   title="Email Notifications"
-  description="Monitor real email transport attempts, inspect provider context, and retry failed deliveries."
+  description="Emails that were sent or attempted. Retry the ones that failed."
 />
+</PageLayout>
 
 @endsection
