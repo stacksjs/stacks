@@ -46,7 +46,7 @@ import type { BootHook, ShutdownHook } from './lifecycle-hooks'
 
 export { resetBootHooks, resetShutdownHooks, runBootHooks, runShutdownHooks, warnOnMultipleRouterInstances }
 export type { BootHook, ShutdownHook }
-import { appPath, projectPath, storagePath } from '@stacksjs/path/project'
+import { appPath, packagedDefaultsRoot, projectPath, storagePath } from '@stacksjs/path/project'
 import type { UploadedFile } from '@stacksjs/storage/uploaded-file'
 import type { RequestInstance } from '@stacksjs/types'
 import type { MiddlewareHandler } from './middleware-runtime'
@@ -362,12 +362,11 @@ recordLoadedRouterInstance(import.meta.path)
 // A security policy that silently does not apply is worse than one that was
 // never edited.
 //
-// Then a vendored checkout's storage/framework/defaults; then the published
-// @stacksjs/defaults package (which ships the app/ + resources/ trees). Without
-// that last fallback the router can't load default
-// Actions/Middleware/Controllers on a node_modules deploy and the API server
-// fails to boot.
-let __defaultsPkgRoot: string | null | undefined
+// Then a vendored checkout's storage/framework/defaults; then the installed
+// @stacksjs/defaults package (which ships the app/ + resources/ trees).
+// Resolved through packagedDefaultsRoot() so Bun's auto-install cache
+// (~/.bun/install/cache/@stacksjs/defaults@...) never leaks into an isolated
+// project or test directory where @stacksjs/defaults is not installed.
 /*
  * Memoized, because the answer cannot change while the process runs and the
  * question was being asked on the hot path.
@@ -418,17 +417,8 @@ function frameworkDefaultsPath(rel: string): string {
   if (existsSync(vendored))
     return vendored
 
-  if (__defaultsPkgRoot === undefined) {
-    try {
-      const pkgJson = Bun.resolveSync('@stacksjs/defaults/package.json', process.cwd())
-      __defaultsPkgRoot = pkgJson.slice(0, pkgJson.lastIndexOf('/'))
-    }
-    catch {
-      __defaultsPkgRoot = null
-    }
-  }
-
-  return __defaultsPkgRoot ? `${__defaultsPkgRoot}/${rel}` : vendored
+  const packaged = packagedDefaultsRoot(projectPath())
+  return packaged ? `${packaged}/${rel}` : vendored
 }
 
 const NATIVE_ROUTE_PARAM = /^\{[A-Z_$][\w$]*\}$/i
