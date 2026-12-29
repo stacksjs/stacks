@@ -43,7 +43,7 @@ interface MarketplaceVerifyResponse {
   }
 }
 
-const query = state('')
+const search = state('')
 const kind = state('')
 const pricing = state('')
 const licenseToken = state('')
@@ -68,8 +68,8 @@ function eventValue(event: Event): string {
 
 async function fetchCatalog(): Promise<void> {
   const params = new URLSearchParams()
-  if (query().trim())
-    params.set('q', query().trim())
+  if (search().trim())
+    params.set('q', search().trim())
   if (kind())
     params.set('kind', kind())
   if (pricing())
@@ -148,7 +148,7 @@ async function verifyLicense(): Promise<void> {
 }
 
 // The search box and both dropdowns set these through v-model.
-watch([query, kind, pricing], () => { void fetchCatalog() })
+watch([search, kind, pricing], () => { void fetchCatalog() })
 
 onMount(() => {
   void fetchCatalog()
@@ -182,7 +182,7 @@ onMount(() => {
   </header>
 
   <div class="grid gap-3 md:grid-cols-4">
-    <div class="md:col-span-2"><SearchFilter v-model:searchValue="query" placeholder="Search libraries, plugins, apps, or stacks" ariaLabel="Search marketplace listings" /></div>
+    <div class="md:col-span-2"><SearchFilter v-model:searchValue="search" placeholder="Search libraries, plugins, apps, or stacks" ariaLabel="Search marketplace listings" /></div>
     <Select v-model:value="kind" ariaLabel="Filter by item kind" placeholder="" :options="kindOptions" />
     <Select v-model:value="pricing" ariaLabel="Filter by pricing" placeholder="" :options="pricingOptions" />
   </div>
