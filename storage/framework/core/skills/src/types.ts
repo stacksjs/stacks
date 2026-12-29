@@ -1,3 +1,9 @@
+export type SkillContext = 'fork'
+
+export type SkillAgent = 'Explore' | 'Plan' | 'general-purpose'
+
+export type SkillEffort = 'low' | 'medium' | 'high' | 'max'
+
 export interface SkillMetadata {
   name: string
   description: string
@@ -7,11 +13,11 @@ export interface SkillMetadata {
   'allowed-tools'?: string
   'disable-model-invocation'?: boolean
   'user-invocable'?: boolean
-  context?: 'fork'
-  agent?: 'Explore' | 'Plan' | 'general-purpose'
+  context?: SkillContext
+  agent?: SkillAgent
   'argument-hint'?: string
   model?: string
-  effort?: 'low' | 'medium' | 'high' | 'max'
+  effort?: SkillEffort
 }
 
 export interface Skill {
@@ -23,8 +29,24 @@ export interface Skill {
   assets?: string[]
 }
 
+export interface ResolvedSkill extends Skill {
+  scripts: string[]
+  references: string[]
+  assets: string[]
+}
+
 export interface SkillManifest {
   skills: Skill[]
   version: string
   framework: string
 }
+
+export type SkillValidationResult =
+  | {
+    readonly valid: true
+    readonly errors: readonly []
+  }
+  | {
+    readonly valid: false
+    readonly errors: readonly [string, ...string[]]
+  }

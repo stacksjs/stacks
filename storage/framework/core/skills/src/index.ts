@@ -9,4 +9,13 @@ export {
   skillSources,
   validateSkill,
 } from './skills'
-export type { Skill, SkillManifest, SkillMetadata } from './types'
+export type {
+  ResolvedSkill,
+  Skill,
+  SkillAgent,
+  SkillContext,
+  SkillEffort,
+  SkillManifest,
+  SkillMetadata,
+  SkillValidationResult,
+} from './types'

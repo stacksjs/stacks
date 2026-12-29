@@ -1,4 +1,4 @@
-import type { Skill, SkillMetadata } from './types'
+import type { ResolvedSkill, SkillMetadata, SkillValidationResult } from './types'
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { appPath, frameworkPath, isAbsolute, join, projectPath, resolve, sep } from '@stacksjs/path'
 
@@ -250,7 +250,7 @@ export function listSkills(sources: readonly string[] = skillSources()): string[
   return [...names].sort()
 }
 
-export function getSkill(name: string, sources?: readonly string[]): Skill | null {
+export function getSkill(name: string, sources?: readonly string[]): ResolvedSkill | null {
   const skillDir = resolveSkillDir(name, sources)
 
   if (!skillDir)
@@ -288,14 +288,16 @@ export function loadSkillMetadata(name: string, sources?: readonly string[]): Sk
 /**
  * Checks a skill against the agentskills.io frontmatter rules.
  */
-export function validateSkill(name: string, sources?: readonly string[]): { valid: boolean, errors: string[] } {
+export function validateSkill(name: string, sources?: readonly string[]): SkillValidationResult {
   const errors: string[] = []
   const skillDir = resolveSkillDir(name, sources)
 
   if (!skillDir) {
     const searched = sources ?? skillSources()
-    errors.push(`Skill not found in any source: ${searched.map(source => join(source, name)).join(', ')}`)
-    return { valid: false, errors }
+    return {
+      valid: false,
+      errors: [`Skill not found in any source: ${searched.map(source => join(source, name)).join(', ')}`],
+    }
   }
 
   const content = readFileSync(join(skillDir, 'SKILL.md'), 'utf-8')
@@ -323,7 +325,11 @@ export function validateSkill(name: string, sources?: readonly string[]): { vali
     errors.push('Description must be 1-1024 characters')
   }
 
-  return { valid: errors.length === 0, errors }
+  const [firstError, ...restErrors] = errors
+  if (firstError === undefined)
+    return { valid: true, errors: [] }
+
+  return { valid: false, errors: [firstError, ...restErrors] }
 }
 
 /**
