@@ -3,15 +3,23 @@ import { Chart } from './chart'
 export { Chart }
 export default Chart
 export { DEFAULT_PALETTE, paletteColor, withAlpha } from './colors'
+export type { PaletteColor } from './colors'
 export { formatTick, niceTicks } from './ticks'
+export type { NiceTicksResult } from './ticks'
 export type {
+  CanvasContext,
   ChartConfig,
   ChartData,
   ChartDataset,
   ChartOptions,
+  ChartPadding,
   ChartType,
+  InteractionMode,
+  LegendAlign,
   LegendConfig,
+  LegendPosition,
   ScaleConfig,
+  ScalePosition,
   TooltipCallbackContext,
   TooltipConfig,
 } from './types'

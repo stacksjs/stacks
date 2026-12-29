@@ -1,5 +1,15 @@
 export type ChartType = 'line' | 'bar' | 'doughnut' | 'pie' | 'radar'
 
+export type ScalePosition = 'left' | 'right' | 'top' | 'bottom'
+
+export type LegendPosition = 'top' | 'right' | 'bottom' | 'left'
+
+export type LegendAlign = 'start' | 'center' | 'end'
+
+export type InteractionMode = 'index' | 'point' | 'nearest' | 'dataset'
+
+export type ChartPadding = number | { top?: number, right?: number, bottom?: number, left?: number }
+
 export interface ChartDataset {
   label?: string
   /** Non-finite values in a line series leave a gap in the plot. */
@@ -56,14 +66,14 @@ export interface ScaleConfig {
   }
   min?: number
   max?: number
-  position?: 'left' | 'right' | 'top' | 'bottom'
+  position?: ScalePosition
   title?: { display?: boolean, text?: string, color?: string }
 }
 
 export interface LegendConfig {
   display?: boolean
-  position?: 'top' | 'right' | 'bottom' | 'left'
-  align?: 'start' | 'center' | 'end'
+  position?: LegendPosition
+  align?: LegendAlign
   labels?: { color?: string, font?: { size?: number }, boxWidth?: number, padding?: number }
 }
 
@@ -79,7 +89,7 @@ export interface TooltipCallbackContext {
 
 export interface TooltipConfig {
   enabled?: boolean
-  mode?: 'index' | 'point' | 'nearest' | 'dataset'
+  mode?: InteractionMode
   intersect?: boolean
   /** Draw a vertical guide at the active point in a Cartesian chart. */
   crosshair?: boolean
@@ -99,7 +109,7 @@ export interface ChartOptions {
   responsive?: boolean
   maintainAspectRatio?: boolean
   cutout?: string | number
-  interaction?: { mode?: 'index' | 'point' | 'nearest' | 'dataset', intersect?: boolean }
+  interaction?: { mode?: InteractionMode, intersect?: boolean }
   scales?: Record<string, ScaleConfig>
   plugins?: {
     legend?: LegendConfig
@@ -107,7 +117,7 @@ export interface ChartOptions {
     title?: { display?: boolean, text?: string, color?: string, font?: { size?: number } }
   }
   animation?: false | { duration?: number }
-  layout?: { padding?: number | { top?: number, right?: number, bottom?: number, left?: number } }
+  layout?: { padding?: ChartPadding }
 }
 
 export interface ChartConfig {

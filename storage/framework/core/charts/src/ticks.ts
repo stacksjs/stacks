@@ -9,22 +9,24 @@ interface LinearScale {
 
 const createLinearScale = scaleLinear as unknown as () => LinearScale
 
+export type NiceTicksResult = [number, ...number[]]
+
 /**
  * Compute "nice" tick values for a numeric range.
  *
  * Delegates to `@ts-charts/scale`'s `scaleLinear().nice().ticks()` so we
  * inherit the same 1/2/5×10ⁿ progression D3 has battle-tested for a decade.
  */
-export function niceTicks(min: number, max: number, count: number = 8): number[] {
+export function niceTicks(min: number, max: number, count: number = 8): NiceTicksResult {
   if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min)
     return [Number.isFinite(min) ? min : 0]
 
   const safeCount = Number.isFinite(count) && count > 0 ? Math.min(100, Math.floor(count)) : 8
   const scale = createLinearScale().domain([min, max]).nice(safeCount)
-  const ticks = scale.ticks(safeCount)
-  if (ticks.length === 0)
+  const [first, ...rest] = scale.ticks(safeCount)
+  if (first === undefined)
     return [min, max]
-  return ticks
+  return [first, ...rest]
 }
 
 const SI = format('~s')

@@ -11,10 +11,12 @@ export const DEFAULT_PALETTE = [
   '#84cc16',
 ] as const
 
-export function paletteColor(index: number): string {
+export type PaletteColor = (typeof DEFAULT_PALETTE)[number]
+
+export function paletteColor(index: number): PaletteColor {
   const len = DEFAULT_PALETTE.length
   const safeIndex = Number.isFinite(index) ? ((Math.trunc(index) % len) + len) % len : 0
-  return DEFAULT_PALETTE[safeIndex] ?? DEFAULT_PALETTE[0]!
+  return DEFAULT_PALETTE[safeIndex] ?? DEFAULT_PALETTE[0]
 }
 
 export function withAlpha(color: string, alpha: number): string {
