@@ -75,7 +75,7 @@ function submit(): void {
 <Modal
   :isOpen="open()"
   :title="mode() === 'edit' ? 'Edit social post' : 'Add social post'"
-  description="Create or schedule a persisted SocialPost record. Platform delivery remains the responsibility of the configured publisher."
+  description="Write a post now or schedule it. Your configured publisher sends it to the platform."
   size="lg"
   :closable="!busy()"
   @close="emit('close')"

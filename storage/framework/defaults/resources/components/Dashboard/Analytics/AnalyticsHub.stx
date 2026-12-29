@@ -7,8 +7,8 @@ const analyticsPageAvailable = dashboardPageVisibility()
 export const analyticsCards = [
   { name: 'Web Analytics', description: 'Page views, visitors, and request performance', icon: 'i-hugeicons-chart-line-data-02', to: '/analytics/web' },
   { name: 'Blog Analytics', description: 'Recorded traffic to blog routes', icon: 'i-hugeicons-edit-02', to: '/analytics/blog' },
-  { name: 'Commerce Analytics', description: 'Persisted sales and revenue', icon: 'i-hugeicons-shopping-cart-01', to: '/analytics/commerce/sales' },
-  { name: 'Marketing Analytics', description: 'Persisted campaign performance', icon: 'i-hugeicons-megaphone-02', to: '/analytics/marketing' },
+  { name: 'Commerce Analytics', description: 'Sales and revenue', icon: 'i-hugeicons-shopping-cart-01', to: '/analytics/commerce/sales' },
+  { name: 'Marketing Analytics', description: 'Campaign performance', icon: 'i-hugeicons-megaphone-02', to: '/analytics/marketing' },
   { name: 'Events', description: 'Custom event records', icon: 'i-hugeicons-calendar-03', to: '/analytics/events' },
   { name: 'Referrers', description: 'Traffic sources when provided', icon: 'i-hugeicons-link-01', to: '/analytics/referrers' },
   { name: 'Pages', description: 'Recorded page request totals', icon: 'i-hugeicons-file-02', to: '/analytics/pages' },

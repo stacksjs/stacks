@@ -6,7 +6,7 @@ const record = useReactiveProp('record', null as CampaignRecord | null)
 const busy = useReactiveProp('busy', false)
 const error = useReactiveProp('error', '')
 const emit = defineEmits(['close', 'confirm'])
-const description = derived(() => `The persisted campaign ${record()?.name || ''} will be permanently removed. Campaigns with delivery history are retained.`)
+const description = derived(() => `The campaign ${record()?.name || ''} will be permanently removed. Campaigns with delivery history are retained.`)
 </script>
 
 <ConfirmDialog

@@ -94,25 +94,25 @@ onMount(() => {
   <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadAnalytics" />
 
   <section class="grid gap-3 grid-cols-2 lg:grid-cols-4">
-    <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs tracking-wide uppercase dark:text-neutral-400">Orders</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(analytics()?.overview.orders || 0) }}</p>
     </div>
-    <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs tracking-wide uppercase dark:text-neutral-400">Payments</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(analytics()?.overview.payments || 0) }}</p>
     </div>
-    <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs tracking-wide uppercase dark:text-neutral-400">Refunds</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(analytics()?.overview.refunds || 0) }}</p>
     </div>
-    <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs tracking-wide uppercase dark:text-neutral-400">Currencies</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(analytics()?.overview.currencies || 0) }}</p>
     </div>
   </section>
 
-  <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <div class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
       <h2 class="font-semibold text-gray-900 dark:text-white">Order value by currency</h2>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Currencies stay separate so unlike values are never added together.</p>
@@ -146,7 +146,7 @@ onMount(() => {
     </div>
   </section>
 
-  <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <div class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
       <h2 class="font-semibold text-gray-900 dark:text-white">Recorded payment methods</h2>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Transaction and refund values come directly from Payment records.</p>
@@ -183,7 +183,7 @@ onMount(() => {
   </section>
 
   <section class="grid gap-6 grid-cols-1 xl:grid-cols-2">
-    <div class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <div class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
         <h2 class="font-semibold text-gray-900 dark:text-white">Daily order activity</h2>
       </div>
@@ -210,13 +210,13 @@ onMount(() => {
       </div>
     </div>
 
-    <div class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <div class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
         <h2 class="font-semibold text-gray-900 dark:text-white">Top products</h2>
       </div>
       <div :if="!isLoading() && !loadError() && topProducts().length === 0" class="px-4 py-10 text-center">
         <p class="font-medium text-gray-700 text-sm dark:text-neutral-200">No recorded order items</p>
-        <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Product performance appears after orders contain OrderItem records.</p>
+        <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Product performance appears after your first order.</p>
       </div>
       <div :if="topProducts().length > 0" class="divide-gray-200 divide-y dark:divide-neutral-700">
         <div :for="product in topProducts()" :key="product.id" class="flex gap-4 items-center justify-between px-4 py-3">

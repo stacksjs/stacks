@@ -71,7 +71,7 @@ const ROW_ACTIONS = [
   { action: 'send', label: 'Send now', icon: 'i-hugeicons-mail-send-02', when: { key: 'sendable', equals: true } },
   { action: 'schedule', label: 'Schedule', icon: 'i-hugeicons-calendar-03', when: { key: 'scheduleLabel', equals: 'schedule' } },
   { action: 'schedule', label: 'Reschedule', icon: 'i-hugeicons-calendar-03', when: { key: 'scheduleLabel', equals: 'reschedule' } },
-  { action: 'cancel', label: 'Cancel delivery', icon: 'i-hugeicons-cancel-circle', class: 'text-red-500', when: { key: 'cancellable', equals: true } },
+  { action: 'cancel', label: 'Cancel delivery', icon: 'i-hugeicons-cancel-circle', class: 'text-red-600 dark:text-red-400', when: { key: 'cancellable', equals: true } },
   { action: 'edit', label: 'Edit', when: { key: 'editable', equals: true } },
   { action: 'delete', label: 'Delete', when: { key: 'deletable', equals: true } },
 ]

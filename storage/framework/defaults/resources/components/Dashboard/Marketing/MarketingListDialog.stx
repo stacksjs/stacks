@@ -75,7 +75,7 @@ function submit(): void {
 <Modal
   :isOpen="open()"
   :title="mode() === 'edit' ? 'Edit email list' : 'Add email list'"
-  description="Settings persist through the EmailList model and its generated API contract."
+  description="Name the list and choose how people join."
   size="lg"
   :closable="!busy()"
   @close="emit('close')"

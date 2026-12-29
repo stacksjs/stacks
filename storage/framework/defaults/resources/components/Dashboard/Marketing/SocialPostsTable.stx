@@ -79,7 +79,7 @@ function handleRowAction(payload: { action: string, row: SocialPostRecord }): vo
   paginated
   :page-size="10"
   empty-title="No social posts found"
-  empty-description="Adjust the filters or add a SocialPost record."
+  empty-description="Try other filters, or add a post."
   @row-action="handleRowAction"
 >
   <template #cell="{ row }">
