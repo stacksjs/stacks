@@ -709,13 +709,19 @@ function headerClass(column: DashboardTableColumn, index: number): string {
   ].filter(Boolean).join(' ')
 }
 
+/**
+ * On a phone the button takes the whole header cell, 44px tall: the words alone
+ * were a 16px target. It grows into the cell's own padding, so the header row
+ * is no taller than it was.
+ */
 function headerButtonClass(column: DashboardTableColumn): string {
+  const target = `min-h-11 min-w-11 w-full lg:min-h-0 lg:min-w-0 lg:w-auto lg:my-0 ${compact() ? '-my-2' : '-my-3.5'}`
   const justify = column.align === 'right'
     ? 'justify-end ml-auto'
     : column.align === 'center'
       ? 'justify-center mx-auto'
       : 'justify-start'
-  return `inline-flex gap-1.5 items-center tracking-wider uppercase hover:text-stone-700 dark:hover:text-neutral-200 ${justify}`
+  return `inline-flex gap-1.5 items-center tracking-wider uppercase hover:text-stone-700 dark:hover:text-neutral-200 ${target} ${justify}`
 }
 
 function rowClass(index: number): string {

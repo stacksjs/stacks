@@ -372,7 +372,8 @@ function cellClass(column: ColumnMeta): string {
 
 function headerClass(column: ColumnMeta): string {
   const align = modelColumnIsNumeric(column) ? 'justify-end' : 'justify-start'
-  return `flex items-center gap-1 w-full ${align} font-medium text-[11px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 transition-colors`
+  // 44px tall on a phone, reaching into the cell's padding rather than stretching the row.
+  return `flex items-center gap-1 w-full min-h-11 -my-2 lg:min-h-0 lg:my-0 ${align} font-medium text-[11px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 transition-colors`
 }
 
 /** A heading that is not pressed: the same line of text, without the button's hover. */
@@ -382,7 +383,7 @@ function plainHeaderClass(column: ColumnMeta): string {
 }
 
 function sortIconClass(column: ColumnMeta): string {
-  if (sort() !== column.name) return 'h-3 w-3 opacity-0 group-hover:opacity-40 i-hugeicons-arrow-up-down'
+  if (sort() !== column.name) return 'h-3 w-3 opacity-40 lg:opacity-0 lg:group-hover:opacity-40 i-hugeicons-arrow-up-down'
   return dir() === 'asc' ? 'h-3 w-3 i-hugeicons-arrow-up-01' : 'h-3 w-3 i-hugeicons-arrow-down-01'
 }
 

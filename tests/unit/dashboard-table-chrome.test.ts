@@ -308,3 +308,18 @@ describe('dashboard consistency', () => {
     expect(jobs).not.toMatch(/>\s*View\s*<\/StxLink>/)
   })
 })
+
+describe('sorting on a phone', () => {
+  test('a sort button is a 44px target that does not make the header row taller', () => {
+    const table = readFileSync(resolve('storage/framework/defaults/resources/components/Dashboard/UI/Table.stx'), 'utf8')
+    const records = readFileSync(resolve('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordsDashboard.stx'), 'utf8')
+    const button = table.slice(table.indexOf('function headerButtonClass('), table.indexOf('function rowClass('))
+    expect(button).toContain('min-h-11 min-w-11 w-full lg:min-h-0')
+    // The same padding the header cell has, given back.
+    expect(table).toContain(`compact() ? 'py-2' : 'py-3.5'`)
+    expect(button).toContain(`compact() ? '-my-2' : '-my-3.5'`)
+    expect(records).toContain('min-h-11 -my-2 lg:min-h-0 lg:my-0')
+    // Nothing hovers on a phone, so the arrows have to show there without it.
+    expect(records).toContain(`'h-3 w-3 opacity-40 lg:opacity-0 lg:group-hover:opacity-40 i-hugeicons-arrow-up-down'`)
+  })
+})
