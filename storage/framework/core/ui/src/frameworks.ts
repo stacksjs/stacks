@@ -11,6 +11,7 @@
  */
 
 import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 
@@ -531,4 +532,206 @@ export async function writeFrameworkAdapterPackage(
   }
 
   return { outDir: root, files: written }
+}
+
+// ============================================================================
+// Zero-Config Framework Onboarding (#1251 React, #1277 Svelte)
+// ============================================================================
+
+export interface FrameworkOnboardingOptions {
+  /** Directory where the generated React or Svelte adapter package is written. */
+  readonly outDir: string
+  /** Optional path to a Stacks `custom-elements.json` manifest. */
+  readonly manifestPath?: string
+  /** Package name written to the adapter `package.json`. */
+  readonly packageName?: string
+  /** Package import specifier that registers the custom elements. */
+  readonly elementsImport?: string
+  /** Optional prefix for generated wrapper components. */
+  readonly componentPrefix?: string
+  /** Version written to the adapter `package.json`. */
+  readonly version?: string
+}
+
+export interface FrameworkOnboardingResult {
+  readonly framework: 'react' | 'svelte'
+  readonly outDir: string
+  readonly packageName: string
+  readonly manifestUsed: string | null
+  readonly components: readonly string[]
+  readonly files: ReadonlyArray<{ path: string, bytes: number, sha256: string }>
+}
+
+async function scaffoldFrameworkIntegration(
+  framework: 'react' | 'svelte',
+  options: FrameworkOnboardingOptions,
+): Promise<FrameworkOnboardingResult> {
+  const packageName = (options.packageName?.trim() || (framework === 'react' ? '@stacksjs/ui-react' : '@stacksjs/ui-svelte'))
+  const elementsImport = options.elementsImport ?? '@stacksjs/components/bundle'
+  const version = options.version ?? '0.1.0'
+
+  const manifestUsed = options.manifestPath && existsSync(options.manifestPath)
+    ? resolve(options.manifestPath)
+    : null
+
+  const adapterOptions: FrameworkAdapterOptions = {
+    elementsImport,
+    ...(options.componentPrefix ? { componentPrefix: options.componentPrefix } : {}),
+  }
+
+  let pkg: GeneratedAdapterPackage
+
+  if (manifestUsed) {
+    const raw = readFileSync(manifestUsed, 'utf8')
+    pkg = framework === 'react'
+      ? generateReactPackage(raw, adapterOptions)
+      : generateSveltePackage(raw, adapterOptions)
+  }
+  else {
+    pkg = {
+      framework,
+      components: [],
+      files: framework === 'react'
+        ? {
+            'index.ts': `import ${JSON.stringify(elementsImport)}\nexport {}\n`,
+            'react-elements.d.ts': generateReactDeclarations([]),
+          }
+        : {
+            'index.ts': `import ${JSON.stringify(elementsImport)}\nexport {}\n`,
+            'svelte-elements.d.ts': generateSvelteDeclarations([]),
+          },
+    }
+  }
+
+  const extraFiles: Record<string, string> = {}
+
+  if (framework === 'react') {
+    extraFiles['package.json'] = `${JSON.stringify({
+      name: packageName,
+      version,
+      type: 'module',
+      sideEffects: false,
+      exports: {
+        '.': {
+          types: './index.ts',
+          import: './index.ts',
+        },
+        './elements': {
+          types: './react-elements.d.ts',
+        },
+      },
+      peerDependencies: {
+        react: '^18.0.0 || ^19.0.0',
+      },
+    }, null, 2)}\n`
+    extraFiles['tsconfig.json'] = `${JSON.stringify({
+      compilerOptions: {
+        target: 'ES2022',
+        module: 'ESNext',
+        moduleResolution: 'bundler',
+        jsx: 'react-jsx',
+        strict: true,
+        skipLibCheck: true,
+      },
+      include: ['**/*.ts', '**/*.tsx', 'react-elements.d.ts'],
+    }, null, 2)}\n`
+    extraFiles['README.md'] = [
+      `# ${packageName}`,
+      '',
+      'Zero-config React 18/19 wrappers generated from your Stacks STX components.',
+      '',
+      '## Usage',
+      '',
+      '```tsx',
+      `import { ${pkg.components[0] ?? 'StacksButton'} } from '${packageName}'`,
+      '',
+      'export function App() {',
+      `  return <${pkg.components[0] ?? 'StacksButton'} />`,
+      '}',
+      '```',
+      '',
+      'Regenerate wrappers after updating your STX components with `buddy build:react`.',
+      '',
+    ].join('\n')
+  }
+  else {
+    extraFiles['package.json'] = `${JSON.stringify({
+      name: packageName,
+      version,
+      type: 'module',
+      sideEffects: false,
+      exports: {
+        '.': {
+          types: './index.ts',
+          svelte: './index.ts',
+          import: './index.ts',
+        },
+        './elements': {
+          types: './svelte-elements.d.ts',
+        },
+      },
+      peerDependencies: {
+        svelte: '^5.0.0',
+      },
+    }, null, 2)}\n`
+    extraFiles['tsconfig.json'] = `${JSON.stringify({
+      compilerOptions: {
+        target: 'ES2022',
+        module: 'ESNext',
+        moduleResolution: 'bundler',
+        strict: true,
+        skipLibCheck: true,
+      },
+      include: ['**/*.ts', '**/*.svelte', 'svelte-elements.d.ts'],
+    }, null, 2)}\n`
+    extraFiles['README.md'] = [
+      `# ${packageName}`,
+      '',
+      'Zero-config Svelte 5 wrappers generated from your Stacks STX components.',
+      '',
+      '## Usage',
+      '',
+      '```svelte',
+      '<script lang="ts">',
+      `  import { ${pkg.components[0] ?? 'StacksButton'} } from '${packageName}'`,
+      '</script>',
+      '',
+      `<${pkg.components[0] ?? 'StacksButton'} />`,
+      '```',
+      '',
+      'Regenerate wrappers after updating your STX components with `buddy build:svelte`.',
+      '',
+    ].join('\n')
+  }
+
+  const combined: GeneratedAdapterPackage = {
+    framework,
+    components: pkg.components,
+    files: {
+      ...pkg.files,
+      ...extraFiles,
+    },
+  }
+
+  const report = await writeFrameworkAdapterPackage(combined, options.outDir)
+  return {
+    framework,
+    outDir: report.outDir,
+    packageName,
+    manifestUsed,
+    components: pkg.components,
+    files: report.files,
+  }
+}
+
+export async function scaffoldReactIntegration(
+  options: FrameworkOnboardingOptions,
+): Promise<FrameworkOnboardingResult> {
+  return scaffoldFrameworkIntegration('react', options)
+}
+
+export async function scaffoldSvelteIntegration(
+  options: FrameworkOnboardingOptions,
+): Promise<FrameworkOnboardingResult> {
+  return scaffoldFrameworkIntegration('svelte', options)
 }

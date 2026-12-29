@@ -107,12 +107,15 @@ export function setup(buddy: CLI): void {
       const dependencies = await loadIosDependencies(root)
       const pantry = pantryExecutable(root)
       const toolchain = pantryToolchain(root, pantry)
+
       if (!toolchain.ok) {
         await log.error(toolchain.message)
         process.exit(ExitCode.FatalError)
       }
+
       log.info(`Installing ${Object.entries(dependencies).map(([pkg, version]) => `${pkg}@${version}`).join(', ')} through Pantry`)
       const install = Bun.spawnSync([pantry, ...pantryInstallArgs(dependencies)], { cwd: root, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })
+
       if (install.exitCode !== 0) {
         await log.error(`\`${pantry} install\` failed with exit code ${install.exitCode}. PANTRY_BIN can point at another Pantry.`)
         process.exit(ExitCode.FatalError)
@@ -209,6 +212,52 @@ export function setup(buddy: CLI): void {
     })
 
   buddy
+    .command('setup:react', 'Set up zero-config React 18/19 component wrappers and JSX declarations')
+    .option('--out <dir>', 'Output directory for the React adapter package', { default: 'storage/framework/libs/components/react' })
+    .option('--manifest <path>', 'Path to custom-elements.json', { default: 'storage/framework/libs/components/stx/dist/custom-elements.json' })
+    .option('--package-name <name>', 'Adapter package name', { default: '@stacksjs/ui-react' })
+    .option('--prefix <prefix>', 'Optional component wrapper prefix')
+    .action(async (options: { out?: string, manifest?: string, packageName?: string, prefix?: string }) => {
+      try {
+        const { scaffoldReactIntegration } = await import('@stacksjs/ui')
+        const report = await scaffoldReactIntegration({
+          outDir: options.out || 'storage/framework/libs/components/react',
+          manifestPath: options.manifest || 'storage/framework/libs/components/stx/dist/custom-elements.json',
+          packageName: options.packageName,
+          componentPrefix: options.prefix,
+        })
+        log.success(`React integration ready at ${report.outDir} (${report.components.length} component wrapper(s), ${report.files.length} file(s))`)
+      }
+      catch (error) {
+        await log.error('Failed to set up React integration', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('setup:svelte', 'Set up zero-config Svelte 5 component wrappers and element declarations')
+    .option('--out <dir>', 'Output directory for the Svelte adapter package', { default: 'storage/framework/libs/components/svelte' })
+    .option('--manifest <path>', 'Path to custom-elements.json', { default: 'storage/framework/libs/components/stx/dist/custom-elements.json' })
+    .option('--package-name <name>', 'Adapter package name', { default: '@stacksjs/ui-svelte' })
+    .option('--prefix <prefix>', 'Optional component wrapper prefix')
+    .action(async (options: { out?: string, manifest?: string, packageName?: string, prefix?: string }) => {
+      try {
+        const { scaffoldSvelteIntegration } = await import('@stacksjs/ui')
+        const report = await scaffoldSvelteIntegration({
+          outDir: options.out || 'storage/framework/libs/components/svelte',
+          manifestPath: options.manifest || 'storage/framework/libs/components/stx/dist/custom-elements.json',
+          packageName: options.packageName,
+          componentPrefix: options.prefix,
+        })
+        log.success(`Svelte integration ready at ${report.outDir} (${report.components.length} component wrapper(s), ${report.files.length} file(s))`)
+      }
+      catch (error) {
+        await log.error('Failed to set up Svelte integration', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
     .command('setup:oh-my-zsh', descriptions.ohMyZsh) // if triggered multiple times, it will update the plugin
     .alias('upgrade:oh-my-zsh')
     .option('--verbose', descriptions.verbose, { default: false })
@@ -235,6 +284,7 @@ export function pantryInstallerUrl(version: string): string {
 async function attemptPantryInstall(cwd: string): Promise<{ error: unknown } | null> {
   const bundledInstaller = join(cwd, 'storage/framework/scripts/pantry-install')
   let result
+
   try {
     result = existsSync(bundledInstaller)
       ? await runCommand([bundledInstaller], { cwd, timeoutMs: PANTRY_INSTALL_TIMEOUT_MS })
@@ -266,6 +316,7 @@ async function downloadPantryInstaller(cwd: string) {
   const file = join(directory, 'install.sh')
   const cleanup = () => rmSync(directory, { recursive: true, force: true })
   process.once('exit', cleanup)
+
   try {
     const deadline = performance.now() + PANTRY_INSTALL_TIMEOUT_MS
     const options = { cwd, timeoutMs: PANTRY_INSTALL_TIMEOUT_MS, forwardSignals: true }
@@ -280,6 +331,7 @@ async function downloadPantryInstaller(cwd: string) {
     const remainingMs = deadline - performance.now()
     if (remainingMs <= 0)
       throw new Error('Pantry acquisition timed out before the installer could start.')
+
     return await runCommand(['bash', file], {
       ...options,
       timeoutMs: remainingMs,
@@ -312,6 +364,7 @@ async function attemptPantryInstalled(cwd: string): Promise<{ ok: true, bin: str
     const installFailure = await attemptPantryInstall(cwd)
     if (installFailure !== null)
       return { ok: false, error: installFailure.error }
+
     toolchain = pantryToolchain(cwd)
     if (toolchain.ok)
       return { ok: true, bin: toolchain.bin }
@@ -322,10 +375,12 @@ async function attemptPantryInstalled(cwd: string): Promise<{ ok: true, bin: str
 
 export async function ensurePantryInstalled(cwd: string = p.projectPath()): Promise<string> {
   const result = await attemptPantryInstalled(cwd)
+
   if (!result.ok) {
     await reportPantryFailure(result.error)
     process.exit(ExitCode.FatalError)
   }
+
   return result.bin
 }
 
@@ -338,10 +393,12 @@ export async function ensurePantryInstalled(cwd: string = p.projectPath()): Prom
  */
 export async function attemptPantryDependencies(cwd: string, pantryBin?: string): Promise<{ error: unknown } | null> {
   let bin = pantryBin
+
   if (!bin) {
     const pantry = await attemptPantryInstalled(cwd)
     if (!pantry.ok)
       return { error: pantry.error }
+
     bin = pantry.bin
   }
 
@@ -357,6 +414,7 @@ export async function attemptPantryDependencies(cwd: string, pantryBin?: string)
 
 export async function ensurePantryDependencies(cwd: string, pantryBin?: string): Promise<void> {
   const failure = await attemptPantryDependencies(cwd, pantryBin)
+
   if (failure !== null) {
     await reportPantryFailure(failure.error)
     process.exit(ExitCode.FatalError)
@@ -626,6 +684,7 @@ export function formatYamlScalar(value: unknown): string {
 export function formatYamlKey(key: string): string {
   if (!key || /^\s|\s$/.test(key) || /[:#[\]{},\r\n\t"'\\]/.test(key) || /^[-?:,[\]{}#&*!|>'"%@`]/.test(key))
     return JSON.stringify(key)
+
   return key
 }
 
@@ -818,6 +877,7 @@ export async function ensureEnvIsSet(options: CliOptions): Promise<void> {
   const envExamplePath = `${cwd}/.env.example`
 
   const { copyFile, storage } = await import('@stacksjs/storage')
+
   if (storage.doesNotExist(envPath)) {
     try {
       copyFile(envExamplePath, envPath)

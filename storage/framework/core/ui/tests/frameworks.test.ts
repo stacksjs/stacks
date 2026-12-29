@@ -8,6 +8,8 @@ import {
   generateSvelteDeclarations,
   generateSveltePackage,
   parseCustomElementsManifest,
+  scaffoldReactIntegration,
+  scaffoldSvelteIntegration,
   writeFrameworkAdapterPackage,
 } from '../src/frameworks'
 
@@ -115,5 +117,56 @@ describe('React (#1251) and Svelte (#1277) UI component adapters', () => {
       { framework: 'react', components: ['Evil'], files: { '../escape.ts': 'bad' } },
       makeTempDir(),
     )).rejects.toThrow('Unsafe adapter output path')
+  })
+
+  test('scaffolds zero-config React 18/19 and Svelte 5 onboarding packages with and without manifests', async () => {
+    const manifestDir = makeTempDir()
+    const manifestFile = join(manifestDir, 'custom-elements.json')
+    await Bun.write(manifestFile, JSON.stringify({
+      schemaVersion: '1.0.0',
+      modules: [{
+        path: './button.js',
+        declarations: [{
+          customElement: true,
+          name: 'StacksButton',
+          tagName: 'stacks-button',
+          members: [{ kind: 'field', name: 'disabled', attribute: 'disabled', type: { text: 'boolean' }, reflects: true }],
+          events: [{ name: 'stacks-click', type: { text: 'CustomEvent<{ ok: boolean }>' } }],
+        }],
+      }],
+    }))
+
+    const reactOut = makeTempDir()
+    const reactReport = await scaffoldReactIntegration({
+      outDir: reactOut,
+      manifestPath: manifestFile,
+      packageName: '@acme/ui-react',
+    })
+    expect(reactReport.framework).toBe('react')
+    expect(reactReport.components).toEqual(['StacksButton'])
+    const reactPkg = JSON.parse(readFileSync(join(reactOut, 'package.json'), 'utf8')) as { name: string, peerDependencies: Record<string, string> }
+    expect(reactPkg.name).toBe('@acme/ui-react')
+    expect(reactPkg.peerDependencies.react).toContain('^19.0.0')
+    expect(readFileSync(join(reactOut, 'README.md'), 'utf8')).toContain('buddy build:react')
+
+    const svelteOut = makeTempDir()
+    const svelteReport = await scaffoldSvelteIntegration({
+      outDir: svelteOut,
+      manifestPath: manifestFile,
+      packageName: '@acme/ui-svelte',
+    })
+    expect(svelteReport.framework).toBe('svelte')
+    expect(svelteReport.components).toEqual(['StacksButton'])
+    const sveltePkg = JSON.parse(readFileSync(join(svelteOut, 'package.json'), 'utf8')) as { name: string, peerDependencies: Record<string, string> }
+    expect(sveltePkg.name).toBe('@acme/ui-svelte')
+    expect(sveltePkg.peerDependencies.svelte).toContain('^5.0.0')
+    expect(readFileSync(join(svelteOut, 'README.md'), 'utf8')).toContain('buddy build:svelte')
+
+    // Starter scaffold works cleanly even before custom-elements.json is built
+    const starterOut = makeTempDir()
+    const starter = await scaffoldReactIntegration({ outDir: starterOut })
+    expect(starter.manifestUsed).toBeNull()
+    expect(starter.components).toEqual([])
+    expect(readFileSync(join(starterOut, 'index.ts'), 'utf8')).toContain('@stacksjs/components/bundle')
   })
 })

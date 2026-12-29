@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **486 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **488 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -87,7 +87,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `seed` | 2 |
 | `serve` | 1 |
 | `server` | 5 |
-| `setup` | 4 |
+| `setup` | 6 |
 | `simulator` | 2 |
 | `sms` | 6 |
 | `socials` | 2 |
@@ -7768,6 +7768,22 @@ Enable Oh My Zsh
 | --- | --- | --- | --- |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
+### `setup:react`
+
+Set up zero-config React 18/19 component wrappers and JSX declarations
+
+- Usage: `$ buddy setup:react`
+- Namespace: `setup`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--out` | Output directory for the React adapter package | value, required | `"storage/framework/libs/components/react"` |
+| `--manifest` | Path to custom-elements.json | value, required | `"storage/framework/libs/components/stx/dist/custom-elements.json"` |
+| `--package-name` | Adapter package name | value, required | `"@stacksjs/ui-react"` |
+| `--prefix` | Optional component wrapper prefix | value, required | - |
+
 ### `setup:ssl`
 
 Set up SSL certificates and hosts file for HTTPS development
@@ -7783,6 +7799,22 @@ Set up SSL certificates and hosts file for HTTPS development
 | `--skip-hosts` | Skip adding domain to hosts file | boolean, optional | `false` |
 | `--skip-trust` | Skip trusting the certificate | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `setup:svelte`
+
+Set up zero-config Svelte 5 component wrappers and element declarations
+
+- Usage: `$ buddy setup:svelte`
+- Namespace: `setup`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--out` | Output directory for the Svelte adapter package | value, required | `"storage/framework/libs/components/svelte"` |
+| `--manifest` | Path to custom-elements.json | value, required | `"storage/framework/libs/components/stx/dist/custom-elements.json"` |
+| `--package-name` | Adapter package name | value, required | `"@stacksjs/ui-svelte"` |
+| `--prefix` | Optional component wrapper prefix | value, required | - |
 
 ### `share`
 
