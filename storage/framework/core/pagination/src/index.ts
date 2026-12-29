@@ -103,6 +103,19 @@ export interface CursorPaginator<T> {
   path?: string
 }
 
+/** Union of all canonical paginator shapes. */
+export type AnyPaginator<T> = Paginator<T> | SimplePaginator<T> | CursorPaginator<T>
+
+/** Serializable cursor payload accepted by {@link serializeCursor}. */
+export type CursorValue =
+  | string
+  | number
+  | boolean
+  | bigint
+  | Date
+  | readonly unknown[]
+  | Readonly<Record<string, unknown>>
+
 /** Canonical numeric metadata uses finite, safe integers. */
 function positiveInteger(value: unknown): boolean {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
@@ -375,9 +388,7 @@ function decodeCursorValue(value: unknown): unknown {
  * Returns `null` for `null` / `undefined`.
  */
 export function serializeCursor(cursor: null | undefined): null
-export function serializeCursor(
-  cursor: string | number | boolean | bigint | Date | readonly unknown[] | Readonly<Record<string, unknown>>,
-): string
+export function serializeCursor(cursor: CursorValue): string
 export function serializeCursor(cursor: unknown): string | null
 export function serializeCursor(cursor: unknown): string | null {
   if (cursor === null || cursor === undefined) return null
@@ -391,6 +402,8 @@ export function serializeCursor(cursor: unknown): string | null {
  * Gracefully falls back to returning legacy raw cursors untouched when `raw`
  * is not a valid versioned envelope.
  */
+export function deserializeCursor(raw: null | undefined): null
+export function deserializeCursor(raw: unknown): unknown
 export function deserializeCursor(raw: unknown): unknown {
   if (raw === null || raw === undefined) return null
   if (typeof raw !== 'string') return raw
@@ -419,11 +432,13 @@ export function deserializeCursor(raw: unknown): unknown {
   return raw
 }
 
+export type PaginationQueryParams = Readonly<Record<string, string | number | boolean | null | undefined>>
+
 export interface PaginationUrlOptions {
   /** Base path or full URL (e.g. `'/users'` or `'https://example.com/users?status=active'`). */
   baseUrl: string
   /** Optional extra query parameters to preserve alongside the pagination parameter. */
-  query?: Record<string, string | number | boolean | null | undefined>
+  query?: PaginationQueryParams
   /** Query parameter name for offset pagination (default `'page'`). */
   pageParam?: string
   /** Query parameter name for cursor pagination (default `'cursor'`). */
@@ -463,7 +478,7 @@ function formatLink(
   path: string,
   hash: string,
   baseParams: URLSearchParams,
-  extraQuery: Record<string, string | number | boolean | null | undefined> | undefined,
+  extraQuery: PaginationQueryParams | undefined,
   paramName: string,
   paramValue: string | number,
 ): string {
