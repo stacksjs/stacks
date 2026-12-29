@@ -1,5 +1,5 @@
 import type { SocksClientOptions } from './socks'
-import type { ProxyData, WhoIsDefaultParsedData, WhoIsOptions, WhoIsResponse } from './types'
+import type { ProxyData, WhoIsDefaultParsedData, WhoIsOptions, WhoIsRawResponse, WhoIsResponse } from './types'
 import { lookup as dnsLookup } from 'node:dns/promises'
 import Net from 'node:net'
 import { log } from '@stacksjs/logging'
@@ -143,6 +143,23 @@ function isPrivateHost(rawHost: string): boolean {
   return false
 }
 
+export interface WhoIsTargetOptions {
+  allowCustomPort?: boolean
+  allowPrivateHost?: boolean
+}
+
+export interface TcpWhoisOptions extends WhoIsTargetOptions {
+  timeoutMs?: number
+}
+
+export interface RdapLookupOptions extends WhoIsTargetOptions {
+  endpoint?: string
+  timeoutMs?: number
+  parse?: boolean
+}
+
+export type WhoIsServerTld = keyof typeof SERVERS
+
 /**
  * Validate a WHOIS server hostname/IP and port against SSRF and arbitrary port-scanning.
  * By default only public hostnames/IPs on standard WHOIS port 43 are allowed.
@@ -150,7 +167,7 @@ function isPrivateHost(rawHost: string): boolean {
 export function validateWhoisTarget(
   server: string,
   port: number,
-  options?: { allowCustomPort?: boolean, allowPrivateHost?: boolean },
+  options?: WhoIsTargetOptions,
 ): void {
   // eslint-disable-next-line no-control-regex
   if (typeof server !== 'string' || /[\u0000-\u001F\u007F]/.test(server))
@@ -284,9 +301,13 @@ async function readResponseTextBounded(res: Response, maxBytes: number): Promise
   return new TextDecoder().decode(combined)
 }
 
+// eslint-disable-next-line pickier/no-unused-vars
+export async function rdapLookup(domain: string, options: RdapLookupOptions & { parse: false }): Promise<WhoIsRawResponse>
+// eslint-disable-next-line pickier/no-unused-vars
+export async function rdapLookup(domain: string, options?: RdapLookupOptions): Promise<WhoIsResponse>
 export async function rdapLookup(
   domain: string,
-  options?: { endpoint?: string, timeoutMs?: number, allowPrivateHost?: boolean, parse?: boolean },
+  options?: RdapLookupOptions,
 ): Promise<WhoIsResponse> {
   assertSafeWhoisQueryToken(domain, 'domain')
   const base = options?.endpoint ?? DEFAULT_RDAP_BASE_URL
@@ -573,7 +594,7 @@ export async function tcpWhois(
   port: number,
   encoding: string,
   proxy: ProxyData | null,
-  targetOptions?: { allowCustomPort?: boolean, allowPrivateHost?: boolean, timeoutMs?: number },
+  targetOptions?: TcpWhoisOptions,
 ): Promise<string> {
   assertSafeWhoisQueryToken(domain, 'domain')
   assertSafeWhoisQueryToken(queryOptions, 'query options')
@@ -702,6 +723,12 @@ export async function tcpWhois(
  * @param options {@link WhoIsOptions}
  * @returns {@link WhoIsResponse} Returns a {@link WhoIsResponse} object which contains the raw text and parsed data (if parse is true)
  */
+// eslint-disable-next-line pickier/no-unused-vars
+export async function whois(domain: string, parse?: false, options?: WhoIsOptions | null): Promise<WhoIsRawResponse>
+// eslint-disable-next-line pickier/no-unused-vars
+export async function whois<TParsed extends Record<string, unknown>>(domain: string, parse: true, options: WhoIsOptions<TParsed> & { parseData: TParsed }): Promise<WhoIsResponse<TParsed>>
+// eslint-disable-next-line pickier/no-unused-vars
+export async function whois(domain: string, parse: boolean, options?: WhoIsOptions | null): Promise<WhoIsResponse>
 export async function whois(
   domain: string,
   parse = false,
@@ -870,6 +897,10 @@ export async function whois(
   }
 }
 
+// eslint-disable-next-line pickier/no-unused-vars
+export function lookup<TParsed extends Record<string, unknown>>(domain: string, options: WhoIsOptions<TParsed> & { parseData: TParsed }): Promise<WhoIsResponse<TParsed>>
+// eslint-disable-next-line pickier/no-unused-vars
+export function lookup(domain: string, options?: WhoIsOptions | null): Promise<WhoIsResponse>
 export function lookup(domain: string, options: WhoIsOptions | null = null): Promise<WhoIsResponse> {
   log.debug(`Lookup called for ${domain}`)
   return whois(domain, true, options)
@@ -887,6 +918,12 @@ export function lookup(domain: string, options: WhoIsOptions | null = null): Pro
  * @param options {@link WhoIsOptions}
  * @returns Array of {@link WhoIsResponse} for all the domains. Order is not guaranteed
  */
+// eslint-disable-next-line pickier/no-unused-vars
+export async function batchWhois(domains: readonly string[], parallel?: boolean, threads?: number, parse?: false, options?: WhoIsOptions | null): Promise<WhoIsRawResponse[]>
+// eslint-disable-next-line pickier/no-unused-vars
+export async function batchWhois<TParsed extends Record<string, unknown>>(domains: readonly string[], parallel: boolean, threads: number, parse: true, options: WhoIsOptions<TParsed> & { parseData: TParsed }): Promise<WhoIsResponse<TParsed>[]>
+// eslint-disable-next-line pickier/no-unused-vars
+export async function batchWhois(domains: readonly string[], parallel?: boolean, threads?: number, parse?: boolean, options?: WhoIsOptions | null): Promise<WhoIsResponse[]>
 export async function batchWhois(
   domains: readonly string[],
   parallel = false,
@@ -926,4 +963,12 @@ export * from './constants'
 export * from './types'
 
 export { encodeIPv6, SocksClient } from './socks'
-export type { SocksClientOptions } from './socks'
+export type {
+  SocksClientEstablishedEvent,
+  SocksClientOptions,
+  SocksCommand,
+  SocksConnectCallback,
+  SocksDestination,
+  SocksProxy,
+  SocksProxyType,
+} from './socks'

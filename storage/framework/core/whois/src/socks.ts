@@ -10,10 +10,16 @@ export enum SocksVersion {
   SOCKS5 = 5,
 }
 
+export type SocksProxyType = 4 | 5
+
+export type SocksCommand = 'connect' | 'bind' | 'associate'
+
+export type SocksConnectCallback = (err: Error | null, info?: SocksClientEstablishedEvent) => void
+
 export interface SocksProxy {
   host: string
   port: number
-  type: 4 | 5
+  type: SocksProxyType
   userId?: string
   password?: string
 }
@@ -25,7 +31,7 @@ export interface SocksDestination {
 
 export interface SocksClientOptions {
   proxy: SocksProxy
-  command: 'connect' | 'bind' | 'associate'
+  command: SocksCommand
   destination: SocksDestination
   timeout?: number
 }

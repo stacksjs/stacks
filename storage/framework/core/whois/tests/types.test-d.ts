@@ -1,5 +1,18 @@
-import type { WhoIsEncoding, WhoIsOptions, WhoIsParseTemplate } from '../src/index'
-import { batchWhois } from '../src/index'
+import type {
+  RdapLookupOptions,
+  SocksCommand,
+  SocksProxyType,
+  TcpWhoisOptions,
+  WhoIsDefaultParsedData,
+  WhoIsEncoding,
+  WhoIsOptions,
+  WhoIsParseTemplate,
+  WhoIsRawResponse,
+  WhoIsResponse,
+  WhoIsServerTld,
+  WhoIsTargetOptions,
+} from '../src/index'
+import { batchWhois, lookup, rdapLookup, whois } from '../src/index'
 
 type Expect<T extends true> = T
 type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends (<T>() => T extends Y ? 1 : 2) ? true : false
@@ -23,7 +36,29 @@ const _opts: WhoIsOptions = {
 
 const _domains = ['stacksjs.com', 'example.com'] as const
 const _batch = () => batchWhois(_domains, true, 2, true, _opts)
-void _batch
+const _rawWhois = () => whois('example.com', false)
+const _rawRdap = () => rdapLookup('example.com', { parse: false })
+const _customLookup = () => lookup('example.com', { parseData: { 'Domain Name': '', 'Registrar': '' } })
+const _defaultLookup = () => lookup('example.com')
+const _customBatch = () => batchWhois(_domains, true, 2, true, { parseData: { Registrar: '' } })
+const _rawBatch = () => batchWhois(_domains, false, 1, false)
+void [_batch, _rawWhois, _rawRdap, _customLookup, _defaultLookup, _customBatch, _rawBatch]
 
-type _All = [_EncodingOpt]
+const _tld: WhoIsServerTld = 'com'
+declare const _targetOpts: WhoIsTargetOptions
+declare const _tcpOpts: TcpWhoisOptions
+declare const _rdapOpts: RdapLookupOptions
+void [_tld, _targetOpts, _tcpOpts, _rdapOpts]
+
+type _All = [
+  _EncodingOpt,
+  Expect<Equal<Awaited<ReturnType<typeof _rawWhois>>, WhoIsRawResponse>>,
+  Expect<Equal<Awaited<ReturnType<typeof _rawRdap>>, WhoIsRawResponse>>,
+  Expect<Equal<Awaited<ReturnType<typeof _customLookup>>, WhoIsResponse<{ 'Domain Name': string, 'Registrar': string }>>>,
+  Expect<Equal<Awaited<ReturnType<typeof _defaultLookup>>, WhoIsResponse<WhoIsDefaultParsedData>>>,
+  Expect<Equal<Awaited<ReturnType<typeof _customBatch>>, WhoIsResponse<{ Registrar: string }>[]>>,
+  Expect<Equal<Awaited<ReturnType<typeof _rawBatch>>, WhoIsRawResponse[]>>,
+  Expect<Equal<SocksCommand, 'connect' | 'bind' | 'associate'>>,
+  Expect<Equal<SocksProxyType, 4 | 5>>,
+]
 export type { _All }

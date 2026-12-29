@@ -19,6 +19,18 @@ export interface WhoIsDefaultParsedData {
 /** Generic key-value shape of parsed WHOIS data. */
 export type WhoIsParsedData = Record<string, string | string[]>
 
+/** Raw-only WHOIS response returned when `parse` is `false`. */
+export interface WhoIsRawResponse {
+  /**
+   * Raw text response from WhoIs server
+   */
+  _raw: string
+  /**
+   * Always `null` when parsing is disabled.
+   */
+  parsedData: null
+}
+
 /**
  * Response returned from whois function. Contains the raw text from WhoIs server and parsed/fornatted WhoIs data (if parsed is true)
  *
@@ -82,7 +94,7 @@ export interface ProxyData {
  * WhoIs options
  * @interface
  */
-export interface WhoIsOptions {
+export interface WhoIsOptions<TParsed extends Record<string, unknown> = WhoIsParseTemplate | Record<string, unknown>> {
   /**
    * TLD of the domain. If the {@link tld} is not provided (or null), then it will be automatically determined as to the given domain name
    */
@@ -114,7 +126,7 @@ export interface WhoIsOptions {
    *
    * @example {'Domain Name': '', 'Domain Status': [], 'Registrar': ''}
    */
-  parseData?: WhoIsParseTemplate | Record<string, unknown> | null
+  parseData?: TParsed | null
   /**
    * Maximum number of WHOIS server referrals to follow (default: 3). Set to 0 to disable.
    */
