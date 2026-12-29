@@ -37,13 +37,24 @@ function normalizeNameserverName(ns: string): string {
   return ns.trim().replace(/\.+$/, '').toLowerCase()
 }
 
+export type Route53ZoneClient = Pick<
+  InstanceType<typeof Route53Client>,
+  'listHostedZonesByName' | 'listResourceRecordSets' | 'changeResourceRecordSets'
+>
+
+export interface UpdateNameserversOptions {
+  getCurrentNameservers?: (domain?: string) => Promise<readonly string[] | undefined>
+  updateDomainNameservers?: (params: { DomainName: string, Nameservers: Array<{ Name: string }> }) => Promise<unknown>
+  writeConfig?: (nameservers: string[]) => void
+}
+
 /**
  * Look up a hosted zone by domain name and delete all non-NS/SOA records.
  * Chunks Route53 ChangeResourceRecordSets requests into batches of at most 1000 changes.
  * Returns the hosted zone object on success, or an error Result.
  */
 export async function deleteRecordsForZone(
-  route53: Pick<InstanceType<typeof Route53Client>, 'listHostedZonesByName' | 'listResourceRecordSets' | 'changeResourceRecordSets'>,
+  route53: Route53ZoneClient,
   domainName: string,
 ): Promise<Result<{ Id: string }, Error>> {
   const normalizedDomain = normalizeDomain(domainName)
@@ -139,7 +150,7 @@ export async function deleteRecordsForZone(
   return ok(hostedZone as { Id: string })
 }
 
-export async function deleteHostedZone(domainName: string): Promise<Result<string, Error>> {
+export async function deleteHostedZone(domainName: string): Promise<Result<'success', Error>> {
   try {
     const route53 = new Route53Client()
 
@@ -153,7 +164,7 @@ export async function deleteHostedZone(domainName: string): Promise<Result<strin
 
     log.info(`Deleted Hosted Zone for domain: ${domainName}`)
 
-    return ok('success')
+    return ok('success' as const)
   }
   catch (error) {
     return err(handleError(`Failed to delete hosted zone for domain ${domainName}`, error))
@@ -162,7 +173,7 @@ export async function deleteHostedZone(domainName: string): Promise<Result<strin
 
 // sometimes it's useful to delete all records but keep the hosted zone
 // for example, if you want to keep the nameservers
-export async function deleteHostedZoneRecords(domainName: string): Promise<Result<string, Error>> {
+export async function deleteHostedZoneRecords(domainName: string): Promise<Result<'success', Error>> {
   try {
     const route53 = new Route53Client()
 
@@ -171,7 +182,7 @@ export async function deleteHostedZoneRecords(domainName: string): Promise<Resul
 
     log.info(`Deleted DNS records for domain: ${domainName}`)
 
-    return ok('success')
+    return ok('success' as const)
   }
   catch (error) {
     return err(handleError(`Failed to delete DNS records for domain ${domainName}`, error))
@@ -180,7 +191,7 @@ export async function deleteHostedZoneRecords(domainName: string): Promise<Resul
 
 export async function createHostedZone(
   domainName: string,
-): Promise<Result<HostedZone | CreateHostedZoneResult | string | null, Error>> {
+): Promise<Result<HostedZone | CreateHostedZoneResult, Error>> {
   try {
     const normalizedDomain = normalizeDomain(domainName) ?? domainName
     const route53 = new Route53Client()
@@ -195,7 +206,7 @@ export async function createHostedZone(
 
     // if the hosted zone already exists, then return it
     if (existingHostedZone)
-      return ok(existingHostedZone as HostedZone | CreateHostedZoneResult | string | null)
+      return ok(existingHostedZone)
 
     // Create the hosted zone
     const createHostedZoneOutput = await route53.createHostedZone({
@@ -206,7 +217,7 @@ export async function createHostedZone(
     if (!createHostedZoneOutput.HostedZone)
       return err(handleError('Failed to create hosted zone'))
 
-    return ok(createHostedZoneOutput as HostedZone | CreateHostedZoneResult | string | null)
+    return ok(createHostedZoneOutput)
   }
   catch (error) {
     return err(handleError(`Failed to create hosted zone for domain ${domainName}`, error))
@@ -221,7 +232,7 @@ function sanitizeNameserver(ns: string): string {
   return cleaned
 }
 
-export function writeNameserversToConfig(nameservers: string[]): void {
+export function writeNameserversToConfig(nameservers: readonly string[]): void {
   try {
     const path = p.projectConfigPath('dns.ts')
     const fileContent = fs.readFileSync(path, 'utf-8')
@@ -240,7 +251,7 @@ export function writeNameserversToConfig(nameservers: string[]): void {
   }
 }
 
-export async function findHostedZone(domain: string): Promise<Result<string | null | undefined, Error>> {
+export async function findHostedZone(domain: string): Promise<Result<string | null, Error>> {
   try {
     const normalizedDomain = normalizeDomain(domain) ?? domain
     const route53 = new Route53Client()
@@ -256,9 +267,9 @@ export async function findHostedZone(domain: string): Promise<Result<string | nu
     const hostedZone = exactZones.find(zone => !zone.Config?.PrivateZone) ?? exactZones[0]
 
     if (hostedZone)
-      return ok(hostedZone.Id) as unknown as Result<string | null | undefined, Error>
+      return ok(hostedZone.Id)
 
-    return ok(null) as unknown as Result<string | null | undefined, Error>
+    return ok(null)
   }
   catch (error) {
     return err(handleError(`Failed to find hosted zone for domain ${domain}`, error))
@@ -268,7 +279,7 @@ export async function findHostedZone(domain: string): Promise<Result<string | nu
 /**
  * Get nameservers from Route53 Domains (for domains registered via Route53)
  */
-export async function getNameservers(domainName?: string): Promise<string[] | undefined> {
+export async function getNameservers(domainName?: string): Promise<string[]> {
   log.debug('Getting nameservers for domain:', domainName)
   if (!domainName)
     return []
@@ -340,12 +351,8 @@ export function nameserversEqual(a: readonly string[], b: readonly string[]): bo
 export async function updateNameservers(
   hostedZoneNameservers: readonly string[],
   domainName?: string,
-  options?: {
-    getCurrentNameservers?: (domain?: string) => Promise<string[] | undefined>
-    updateDomainNameservers?: (params: { DomainName: string, Nameservers: Array<{ Name: string }> }) => Promise<unknown>
-    writeConfig?: (nameservers: string[]) => void
-  },
-): Promise<boolean | undefined> {
+  options?: UpdateNameserversOptions,
+): Promise<boolean> {
   if (!domainName)
     domainName = config.app.url
 

@@ -261,12 +261,20 @@ export function desiredDnsRecords(domain: string, cfg: DnsConfig): DnsRecord[] {
   return out
 }
 
-export interface DnsPlanItem {
-  record: DnsRecord
-  action: 'create' | 'keep' | 'skip'
-  /** Why a skipped record cannot be published. Set only for `skip`. */
-  reason?: string
-}
+export type DnsPlanAction = 'create' | 'keep' | 'skip'
+
+export type DnsPlanItem
+  = | {
+      record: DnsRecord
+      action: 'create' | 'keep'
+      reason?: undefined
+    }
+    | {
+      record: DnsRecord
+      action: 'skip'
+      /** Why a skipped record cannot be published. */
+      reason: string
+    }
 
 export interface DnsSkippedRecord {
   record: DnsRecord
@@ -279,6 +287,10 @@ export interface DnsPlan {
   keep: DnsRecord[]
   /** Declared records that cannot be published, each with the reason why. */
   skip: DnsSkippedRecord[]
+}
+
+export interface PlanDnsSyncOptions {
+  zone?: string
 }
 
 /**
@@ -327,7 +339,7 @@ function equivalentDnsContent(type: DnsRecordType, value: string): string {
  * (create), which are already satisfied (keep), and which cannot be published
  * at all (skip). Never plans a delete or an overwrite.
  */
-export function planDnsSync(desired: DnsRecord[], current: DnsRecord[], options: { zone?: string } = {}): DnsPlan {
+export function planDnsSync(desired: readonly DnsRecord[], current: readonly DnsRecord[], options: PlanDnsSyncOptions = {}): DnsPlan {
   const effective: DnsRecord[] = [...current]
   const items: DnsPlanItem[] = desired.map((want) => {
     const reason = dnsRecordSkipReason(want, options.zone)
@@ -356,8 +368,15 @@ export function planDnsSync(desired: DnsRecord[], current: DnsRecord[], options:
     items,
     create: items.filter(i => i.action === 'create').map(i => i.record),
     keep: items.filter(i => i.action === 'keep').map(i => i.record),
-    skip: items.filter(i => i.action === 'skip').map(i => ({ record: i.record, reason: i.reason ?? 'not publishable' })),
+    skip: items
+      .filter((i): i is Extract<DnsPlanItem, { action: 'skip' }> => i.action === 'skip')
+      .map(i => ({ record: i.record, reason: i.reason })),
   }
+}
+
+export interface DnsMxRecord {
+  priority: number
+  exchange: string
 }
 
 /** The `node:dns` lookups `resolveLiveRecords()` makes. A test passes its own. */
@@ -366,7 +385,7 @@ export interface DnsResolver {
   resolve6: (name: string) => Promise<string[]>
   resolveCname: (name: string) => Promise<string[]>
   resolveTxt: (name: string) => Promise<string[][]>
-  resolveMx: (name: string) => Promise<{ priority: number, exchange: string }[]>
+  resolveMx: (name: string) => Promise<DnsMxRecord[]>
   resolveNs: (name: string) => Promise<string[]>
 }
 
@@ -444,7 +463,7 @@ function hostOf(domain: string, fqdn: string): string {
 /**
  * Render a set of records as a `config/dns.ts` source block (used by `pull`).
  */
-export function renderDnsConfig(domain: string, records: DnsRecord[]): string {
+export function renderDnsConfig(domain: string, records: readonly DnsRecord[]): string {
   const zone = normalizeName(domain.split(/[\r\n\u2028\u2029]/, 1)[0] ?? '')
   const byType = (t: DnsRecordType): DnsRecord[] => records.filter(r =>
     r.type === t && (t === 'NS' ? normalizeName(r.name) === zone : dnsRecordInScope(r.name, zone)))
@@ -507,18 +526,37 @@ export interface DnsSyncFailure {
   reason: string
 }
 
-export interface DnsSyncResult {
-  plan: DnsPlan
-  created: number
-  kept: number
-  failed: number
-  /** One entry per failed create, with the registrar's own reason. */
-  failures: DnsSyncFailure[]
-  /** Declared records that could not be published at all, and why. */
-  skipped: DnsSkippedRecord[]
-  applied: boolean
-  provider: string | null
+export interface SyncDnsConfigOptions {
+  dryRun?: boolean
+  provider?: DnsProvider | null
+  resolver?: DnsResolver
 }
+
+export type DnsSyncResult
+  = | {
+      plan: DnsPlan
+      created: 0
+      kept: number
+      failed: 0
+      /** One entry per failed create, with the registrar's own reason. */
+      failures: DnsSyncFailure[]
+      /** Declared records that could not be published at all, and why. */
+      skipped: DnsSkippedRecord[]
+      applied: false
+      provider: string | null
+    }
+    | {
+      plan: DnsPlan
+      created: number
+      kept: number
+      failed: number
+      /** One entry per failed create, with the registrar's own reason. */
+      failures: DnsSyncFailure[]
+      /** Declared records that could not be published at all, and why. */
+      skipped: DnsSkippedRecord[]
+      applied: true
+      provider: string
+    }
 
 /**
  * Additively reconcile a `config/dns.ts` to a domain's registrar. Current state
@@ -528,7 +566,7 @@ export interface DnsSyncResult {
 export async function syncDnsConfig(
   domain: string,
   cfg: DnsConfig,
-  options: { dryRun?: boolean, provider?: DnsProvider | null, resolver?: DnsResolver } = {},
+  options: SyncDnsConfigOptions = {},
 ): Promise<DnsSyncResult> {
   const desired = desiredDnsRecords(domain, cfg)
   // Only reach for a registrar provider (credentials) when actually applying;
