@@ -17,7 +17,25 @@ import type {
   Synonyms,
   TypoTolerance,
 } from 'meilisearch'
+import type { SearchIndexRegistry } from './index'
 import type { MaybePromise } from './promise'
+
+/**
+ * Known search index name with autocomplete from searchable models (`useSearch`),
+ * while staying open to dynamic or ad-hoc index names.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- `(string & {})` preserves index autocomplete
+export type SearchIndexName = keyof SearchIndexRegistry extends never
+  ? string
+  : (keyof SearchIndexRegistry & string) | (string & {})
+
+/** Document row shape for a registered searchable index, or `Record<string, unknown>` when ad-hoc. */
+export type SearchDocumentFor<TIndex extends string> =
+  TIndex extends keyof SearchIndexRegistry
+    ? SearchIndexRegistry[TIndex] extends object
+      ? SearchIndexRegistry[TIndex]
+      : Record<string, unknown>
+    : Record<string, unknown>
 
 // type Search = any
 // type Page = any
@@ -553,7 +571,10 @@ export interface SearchEngineDriver {
   /** The optional features this driver implements; the rest throw `SearchFeatureUnsupportedError`. */
   capabilities: SearchEngineCapabilities
 
-  search: <T extends object = Record<string, unknown>>(index: string, params?: SearchEngineSearchParams) => Promise<SearchEngineSearchResponse<T>>
+  search: <T extends object = never, TIndex extends SearchIndexName = SearchIndexName>(
+    index: TIndex,
+    params?: SearchEngineSearchParams,
+  ) => Promise<SearchEngineSearchResponse<[T] extends [never] ? SearchDocumentFor<TIndex> : T>>
   /**
    * Several searches in one round trip. `common` parameters apply to every
    * search; a search's own parameters win. Results come back in request
@@ -576,7 +597,7 @@ export interface SearchEngineDriver {
 
   // Aliases
   /** Point `alias` at `index`, creating it or atomically repointing it. */
-  upsertAlias: (alias: string, index: string) => Promise<SearchAlias>
+  upsertAlias: (alias: string, index: SearchIndexName) => Promise<SearchAlias>
   /** The index an alias points at, or `null` when there is no such alias. */
   getAlias: (alias: string) => Promise<SearchAlias | null>
   listAliases: () => Promise<SearchAlias[]>
@@ -592,67 +613,71 @@ export interface SearchEngineDriver {
   revokeSearchKey: (id: string) => Promise<void>
 
   // Indexes
-  createIndex: (name: string, options?: CreateIndexOptions) => MaybePromise<EnqueuedTask>
-  getIndex: (name: string) => Promise<Index<Record<string, unknown>>>
-  addDocument: <T extends Record<string, unknown> = Record<string, unknown>>(indexName: string, params: T) => Promise<EnqueuedTask>
-  updateDocuments: (indexName: string, params: DocumentOptions[]) => Promise<EnqueuedTask>
-  updateDocument: (indexName: string, params: DocumentOptions) => Promise<EnqueuedTask>
-  addDocuments: <T extends Record<string, unknown> = Record<string, unknown>>(indexName: string, params: T[]) => Promise<EnqueuedTask>
+  createIndex: (name: SearchIndexName, options?: CreateIndexOptions) => MaybePromise<EnqueuedTask>
+  getIndex: (name: SearchIndexName) => Promise<Index<Record<string, unknown>>>
+  addDocument: <T extends Record<string, unknown> = Record<string, unknown>>(indexName: SearchIndexName, params: T) => Promise<EnqueuedTask>
+  updateDocuments: (indexName: SearchIndexName, params: DocumentOptions[]) => Promise<EnqueuedTask>
+  updateDocument: (indexName: SearchIndexName, params: DocumentOptions) => Promise<EnqueuedTask>
+  addDocuments: <T extends Record<string, unknown> = Record<string, unknown>>(indexName: SearchIndexName, params: T[]) => Promise<EnqueuedTask>
   /**
    * Stream documents in with bounded memory: batched, `concurrency` requests
    * in flight, failures counted exactly with a capped sample. Resolves once
    * every document is accounted for; a refused document is a counted failure,
    * not an exception.
    */
-  importDocuments: (indexName: string, source: SearchImportSource, options?: SearchImportOptions) => Promise<SearchImportResult>
+  importDocuments: (indexName: SearchIndexName, source: SearchImportSource, options?: SearchImportOptions) => Promise<SearchImportResult>
   /** The stored document, by id. (Typed as a task until now, which no driver returns.) */
-  getDocument: <T extends object = Record<string, unknown>>(indexName: string, id: number | string, fields?: string[] | Record<string, unknown>) => Promise<T>
-  deleteDocument: (indexName: string, id: number) => Promise<EnqueuedTask>
+  getDocument: <T extends object = never, TIndex extends SearchIndexName = SearchIndexName>(
+    indexName: TIndex,
+    id: number | string,
+    fields?: string[] | Record<string, unknown>,
+  ) => Promise<[T] extends [never] ? SearchDocumentFor<TIndex> : T>
+  deleteDocument: (indexName: SearchIndexName, id: number) => Promise<EnqueuedTask>
   /** Delete the documents matching a filter, written in the engine's own syntax. */
-  deleteDocuments: (indexName: string, filters: string | string[]) => Promise<EnqueuedTask>
+  deleteDocuments: (indexName: SearchIndexName, filters: string | string[]) => Promise<EnqueuedTask>
   /**
    * Delete every document in the index and keep the index itself, with its
    * settings. A missing index is already empty, so that is not an error.
    */
-  deleteAllDocuments: (indexName: string) => Promise<EnqueuedTask>
-  updateIndex: (name: string, options: IndexOptions) => MaybePromise<EnqueuedTask>
-  deleteIndex: (name: string) => MaybePromise<EnqueuedTask>
+  deleteAllDocuments: (indexName: SearchIndexName) => Promise<EnqueuedTask>
+  updateIndex: (name: SearchIndexName, options: IndexOptions) => MaybePromise<EnqueuedTask>
+  deleteIndex: (name: SearchIndexName) => MaybePromise<EnqueuedTask>
   listAllIndexes: () => MaybePromise<IndexesResults<Index[]>>
   listAllIndices: () => MaybePromise<IndexesResults<Index[]>> // alternatives plural spelling
 
-  getFilterableAttributes: (index: string) => Promise<string[]>
-  updateFilterableAttributes: (index: string, filterableAttributes: string[] | null) => Promise<EnqueuedTask>
-  resetFilterableAttributes: (index: string) => Promise<EnqueuedTask>
+  getFilterableAttributes: (index: SearchIndexName) => Promise<string[]>
+  updateFilterableAttributes: (index: SearchIndexName, filterableAttributes: string[] | null) => Promise<EnqueuedTask>
+  resetFilterableAttributes: (index: SearchIndexName) => Promise<EnqueuedTask>
 
-  updateSearchableAttributes: (index: string, searchableAttributes: string[] | null) => Promise<EnqueuedTask>
-  resetSearchableAttributes: (index: string) => Promise<EnqueuedTask>
-  getSearchableAttributes: (index: string) => Promise<string[]>
+  updateSearchableAttributes: (index: SearchIndexName, searchableAttributes: string[] | null) => Promise<EnqueuedTask>
+  resetSearchableAttributes: (index: SearchIndexName) => Promise<EnqueuedTask>
+  getSearchableAttributes: (index: SearchIndexName) => Promise<string[]>
 
-  updateSortableAttributes: (index: string, sortableAttributes: string[] | null) => Promise<EnqueuedTask>
-  resetSortableAttributes: (index: string) => Promise<EnqueuedTask>
-  getSortableAttributes: (index: string) => Promise<string[]>
+  updateSortableAttributes: (index: SearchIndexName, sortableAttributes: string[] | null) => Promise<EnqueuedTask>
+  resetSortableAttributes: (index: SearchIndexName) => Promise<EnqueuedTask>
+  getSortableAttributes: (index: SearchIndexName) => Promise<string[]>
 
-  updateDisplayedAttributes: (index: string, displayedAttributes: string[] | null) => Promise<EnqueuedTask>
-  getDisplayedAttributes: (index: string) => Promise<string[]>
-  resetDisplayedAttributes: (index: string) => Promise<EnqueuedTask>
+  updateDisplayedAttributes: (index: SearchIndexName, displayedAttributes: string[] | null) => Promise<EnqueuedTask>
+  getDisplayedAttributes: (index: SearchIndexName) => Promise<string[]>
+  resetDisplayedAttributes: (index: SearchIndexName) => Promise<EnqueuedTask>
 
-  getSettings: (index: string) => Promise<Settings>
-  updateSettings: (index: string, settings: Settings) => Promise<EnqueuedTask>
-  resetSettings: (index: string) => Promise<EnqueuedTask>
-  getPagination: (index: string) => Promise<PaginationSettings>
-  updatePagination: (index: string, pagination: PaginationSettings) => Promise<EnqueuedTask>
-  resetPagination: (index: string) => Promise<EnqueuedTask>
+  getSettings: (index: SearchIndexName) => Promise<Settings>
+  updateSettings: (index: SearchIndexName, settings: Settings) => Promise<EnqueuedTask>
+  resetSettings: (index: SearchIndexName) => Promise<EnqueuedTask>
+  getPagination: (index: SearchIndexName) => Promise<PaginationSettings>
+  updatePagination: (index: SearchIndexName, pagination: PaginationSettings) => Promise<EnqueuedTask>
+  resetPagination: (index: SearchIndexName) => Promise<EnqueuedTask>
 
-  getSynonyms: (index: string) => Promise<Synonyms>
-  updateSynonyms: (index: string, synonyms: Synonyms) => Promise<EnqueuedTask>
-  resetSynonyms: (index: string) => Promise<EnqueuedTask>
+  getSynonyms: (index: SearchIndexName) => Promise<Synonyms>
+  updateSynonyms: (index: SearchIndexName, synonyms: Synonyms) => Promise<EnqueuedTask>
+  resetSynonyms: (index: SearchIndexName) => Promise<EnqueuedTask>
 
   // Curation and presets
-  listCurations: (index: string) => Promise<SearchCuration[]>
+  listCurations: (index: SearchIndexName) => Promise<SearchCuration[]>
   /** Create or replace a curation rule on the index. */
-  upsertCuration: (index: string, curation: SearchCuration) => Promise<SearchCuration>
+  upsertCuration: (index: SearchIndexName, curation: SearchCuration) => Promise<SearchCuration>
   /** Remove a rule. A missing rule is not an error. */
-  deleteCuration: (index: string, id: string) => Promise<void>
+  deleteCuration: (index: SearchIndexName, id: string) => Promise<void>
   /** Store search parameters under a name; searches apply them with `{ preset: name }` and may override any of them. */
   upsertPreset: (name: string, params: SearchEngineSearchParams) => Promise<SearchPreset>
   getPreset: (name: string) => Promise<SearchPreset | null>
@@ -710,7 +735,7 @@ export interface SearchEngineStorage {
    * The search engine index name.
    * i.e. the type of table, like `users`, `posts`, `products`, etc.
    */
-  index?: string
+  index?: SearchIndexName
   /**
    * The search engine results object.
    */

@@ -72,6 +72,21 @@ type BoundModelPascalMap = {
   [K in keyof Models & string]: HydratedModelRecord<Models[K]>
 }
 
+type SearchIndexKeyOf<TModel> =
+  TModel extends { readonly getDefinition: () => infer TDef }
+    ? TDef extends { readonly traits: { readonly useSearch: infer TSearch } }
+      ? TSearch extends false | null | undefined
+        ? never
+        : TSearch extends { readonly index: infer TIdx extends string }
+          ? TIdx
+          : TableOf<TModel>
+      : never
+    : never
+
+type SearchableModelIndexMap = {
+  [K in keyof Models & string as SearchIndexKeyOf<Models[K]>]: ModelRow<Models[K]>
+}
+
 declare module '@stacksjs/database' {
   interface ModelSchema extends ModelDatabaseTables<Models, RawDialect> {}
 }
@@ -81,6 +96,7 @@ declare module '@stacksjs/types' {
   interface ModelFieldsRegistry extends ModelFieldsMap {}
   interface BoundModelRegistry extends BoundModelCamelMap, BoundModelSnakeMap, BoundModelLowerMap, BoundModelPascalMap {}
   interface TableRegistry extends Record<Tables, true> {}
+  interface SearchIndexRegistry extends SearchableModelIndexMap {}
 }
 
 declare module '@stacksjs/testing' {

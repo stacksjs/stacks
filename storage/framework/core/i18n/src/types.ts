@@ -99,18 +99,18 @@ export interface I18nConfig {
    * Default locale
    * @default 'en'
    */
-  locale: string
+  locale: LocaleCode
 
   /**
    * Fallback locale when translation is not found
    * @default 'en'
    */
-  fallbackLocale: string
+  fallbackLocale: LocaleCode
 
   /**
    * Available locales
    */
-  availableLocales?: string[]
+  availableLocales?: LocaleCode[]
 
   /**
    * Initial translations
@@ -120,7 +120,7 @@ export interface I18nConfig {
   /**
    * Missing translation handler
    */
-  missingHandler?: (locale: string, key: string) => string | undefined
+  missingHandler?: (locale: LocaleCode, key: string) => string | undefined
 
   /**
    * Whether to warn about missing translations
@@ -211,7 +211,7 @@ export interface I18nInstance {
   /**
    * Available locales
    */
-  availableLocales: string[]
+  availableLocales: LocaleCode[]
 
   /**
    * Translate a key
@@ -261,7 +261,7 @@ export interface I18nInstance {
  * Locale metadata
  */
 export interface LocaleInfo {
-  code: string
+  code: LocaleCode
   name: string
   nativeName: string
   direction: 'ltr' | 'rtl'

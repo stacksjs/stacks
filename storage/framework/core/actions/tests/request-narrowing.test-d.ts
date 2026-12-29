@@ -191,3 +191,28 @@ export function stringNamedModelObserver(): void {
     },
   })
 }
+
+// SearchEngineDriver narrows search() and getDocument() hits directly from searchable app/Models.
+export async function searchIndexModelNarrowing(
+  engine: import('@stacksjs/types').SearchEngineDriver,
+): Promise<void> {
+  const posts = await engine.search('posts', { q: 'stacks' })
+  const firstTitle: string | undefined = posts.hits[0]?.title
+  // @ts-expect-error Post document has no `nonexistentField`
+  void posts.hits[0]?.nonexistentField
+
+  const doc = await engine.getDocument('posts', 1)
+  const docTitle: string = doc.title
+  // @ts-expect-error Post document has no `nonexistentField`
+  void doc.nonexistentField
+
+  // Explicit generic override still wins
+  const custom = await engine.search<{ customScore: number }>('posts', { q: 'hi' })
+  const score: number | undefined = custom.hits[0]?.customScore
+
+  // Ad-hoc index stays open as Record<string, unknown>
+  const adhoc = await engine.search('custom_ephemeral_index', { q: 'x' })
+  const adhocHit: Record<string, unknown> | undefined = adhoc.hits[0]
+
+  void [firstTitle, docTitle, score, adhocHit]
+}

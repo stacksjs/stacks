@@ -43,6 +43,15 @@ export interface RequestGateRegistry {}
 export interface TableRegistry {}
 
 /**
+ * Augmentation target: maps every searchable model's index name (`'posts'`,
+ * `'products'`, ...) to its document row shape. Populated in
+ * `storage/framework/types/models.d.ts` with zero codegen from models declaring
+ * `traits: { useSearch: ... }`.
+ */
+// eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
+export interface SearchIndexRegistry {}
+
+/**
  * Augmentation target: application-owned config namespaces (`config/*.ts`).
  * Declared in the package entry so `declare module '@stacksjs/types'` merges
  * directly into `LoadedConfig`.
