@@ -138,7 +138,7 @@ onMount(() => {
 
   <div :if="!isLoading() && chatState() && !chatState()?.configured" class="p-5 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 rounded-lg dark:border-amber-900">
     <div class="flex gap-3">
-      <span aria-hidden="true" class="mt-0.5 h-5 w-5 text-amber-600 i-hugeicons-key-01"></span>
+      <span aria-hidden="true" class="mt-0.5 h-5 w-5 text-amber-700 dark:text-amber-400 i-hugeicons-key-01"></span>
       <div>
         <h2 class="font-semibold text-amber-900 dark:text-amber-200">Configure {{ providerName() }}</h2>
         <p class="mt-1 text-amber-800 text-sm dark:text-amber-300">
@@ -155,7 +155,7 @@ onMount(() => {
     </div>
   </div>
 
-  <section class="flex overflow-hidden flex-col min-h-[36rem] bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section data-dashboard-card="default" class="flex overflow-hidden flex-col min-h-[36rem] bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <div class="flex items-center justify-between px-5 py-3 border-b border-gray-200 dark:border-neutral-700">
       <div>
         <h2 class="font-semibold text-gray-900 dark:text-white">Framework conversation</h2>

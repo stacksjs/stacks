@@ -351,8 +351,8 @@ function formatTimestamp(iso: string | null | undefined): string {
                 <span aria-hidden="true" class="h-5 w-5 text-zinc-400 i-hugeicons-image-not-found-01"></span>
               </div>
               <div class="px-2 py-1.5">
-                <p class="text-[10px] text-zinc-500 dark:text-zinc-400" :text="attachment.mimeType"></p>
-                <p class="text-[10px] text-zinc-500 dark:text-zinc-400" :text="formatBytes(attachment.sizeBytes)"></p>
+                <p class="text-[11px] text-zinc-500 dark:text-zinc-400" :text="attachment.mimeType"></p>
+                <p class="text-[11px] text-zinc-500 dark:text-zinc-400" :text="formatBytes(attachment.sizeBytes)"></p>
               </div>
             </li>
           </ul>
@@ -370,14 +370,14 @@ function formatTimestamp(iso: string | null | undefined): string {
           <div :if="cardComments().length === 0 && !loadingCard()" class="italic text-xs text-zinc-500 dark:text-zinc-400">No comments yet.</div>
           <ul class="space-y-3">
             <li :for="comment in cardComments" :key="comment.id" class="flex gap-3">
-              <span class="inline-flex flex-shrink-0 items-center justify-center h-7 w-7 font-medium text-[10px] text-white bg-violet-500 rounded-full" :text="initialsOf(comment.authorName, comment.authorEmail)"></span>
+              <span class="inline-flex flex-shrink-0 items-center justify-center h-7 w-7 font-medium text-[11px] text-white bg-blue-500 rounded-full" :text="initialsOf(comment.authorName, comment.authorEmail)"></span>
               <div class="flex-1 min-w-0">
                 <div class="flex flex-wrap gap-2 items-baseline">
                   <span class="font-medium text-xs text-zinc-700 dark:text-zinc-200" :text="comment.authorName || comment.authorEmail || 'Unknown'"></span>
-                  <span class="text-[10px] text-zinc-500 dark:text-zinc-400" :text="formatTimestamp(comment.createdAt)"></span>
+                  <span class="text-[11px] text-zinc-500 dark:text-zinc-400" :text="formatTimestamp(comment.createdAt)"></span>
                   <template :if="editingCommentId() !== comment.id">
                     <Button variant="ghost" size="xs" @click="startCommentEdit(comment.id, comment.body)">Edit</Button>
-                    <Button variant="ghost" size="xs" @click="requestDelete('comment', comment.id)"><span class="text-red-500">Delete</span></Button>
+                    <Button variant="ghost" size="xs" @click="requestDelete('comment', comment.id)"><span class="text-red-600">Delete</span></Button>
                   </template>
                 </div>
                 <p :if="editingCommentId() !== comment.id" class="mt-0.5 text-xs text-zinc-700 whitespace-pre-wrap dark:text-zinc-300" :text="comment.body"></p>
@@ -416,7 +416,7 @@ function formatTimestamp(iso: string | null | undefined): string {
                 <span :if="cardLabels().some(cardLabel => cardLabel.id === label.id)" class="h-3 w-3 i-hugeicons-tick-02"></span>
               </button>
               <Button variant="ghost" size="xs" iconOnly :ariaLabel="'Delete label ' + label.name" @click="requestDelete('label', label.id)">
-                <span aria-hidden="true" class="block h-3 w-3 text-red-500 i-hugeicons-cancel-01"></span>
+                <span aria-hidden="true" class="block h-3 w-3 text-red-600 dark:text-red-400 i-hugeicons-cancel-01"></span>
               </Button>
             </div>
 
@@ -425,7 +425,7 @@ function formatTimestamp(iso: string | null | undefined): string {
                 <Input v-model:value="newLabelName" name="label_name" ariaLabel="Label name" size="sm" placeholder="Label name" @keydown="createLabelOnEnter" />
               </div>
               <div class="flex gap-1 items-center" role="group" aria-label="Label color">
-                <button :for="color in labelColors" :key="color" type="button" @click="newLabelColor.set(color)" :class="`w-5 h-5 rounded ${labelChipClass(color)} ${newLabelColor() === color ? 'ring-2 ring-offset-1 ring-violet-500 dark:ring-offset-zinc-900' : ''}`" :aria-label="'Use ' + color + ' label color'" :aria-pressed="String(newLabelColor() === color)"></button>
+                <button :for="color in labelColors" :key="color" type="button" @click="newLabelColor.set(color)" :class="`w-5 h-5 rounded ${labelChipClass(color)} ${newLabelColor() === color ? 'ring-2 ring-offset-1 ring-blue-500 dark:ring-offset-zinc-900' : ''}`" :aria-label="'Use ' + color + ' label color'" :aria-pressed="String(newLabelColor() === color)"></button>
               </div>
               <div class="flex gap-1">
                 <Button size="xs" @click="submitNewLabel()">Create</Button>
@@ -447,7 +447,7 @@ function formatTimestamp(iso: string | null | undefined): string {
 
           <div :if="!showAssigneePicker()" class="flex flex-wrap gap-2">
             <div :for="assignee in cardAssignees" :key="assignee.userId" class="flex gap-1.5 items-center text-xs text-zinc-700 dark:text-zinc-200">
-              <span class="inline-flex items-center justify-center h-6 w-6 font-medium text-[10px] text-white bg-violet-500 rounded-full" :text="initialsOf(assignee.name, assignee.email)"></span>
+              <span class="inline-flex items-center justify-center h-6 w-6 font-medium text-[11px] text-white bg-blue-500 rounded-full" :text="initialsOf(assignee.name, assignee.email)"></span>
               <span :text="assignee.name || assignee.email || 'Unknown'"></span>
             </div>
             <span :if="cardAssignees().length === 0" class="italic text-xs text-zinc-500 dark:text-zinc-400">Unassigned</span>
@@ -461,9 +461,9 @@ function formatTimestamp(iso: string | null | undefined): string {
             <p :if="kanban.users().length === 0 && !kanban.userSearch()" class="italic text-xs text-zinc-500 dark:text-zinc-400">No users to assign.</p>
             <p :if="kanban.users().length === 0 && kanban.userSearch()" class="italic text-xs text-zinc-500 dark:text-zinc-400">No users match that search.</p>
             <button :for="user in kanban.users" :key="user.id" type="button" :aria-pressed="String(cardAssignees().some(assignee => assignee.userId === user.id))" @click="toggleAssignee(user.id)" class="flex gap-2 items-center px-2 py-1.5 w-full text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded">
-              <span class="inline-flex flex-shrink-0 items-center justify-center h-6 w-6 font-medium text-[10px] text-white bg-violet-500 rounded-full" :text="initialsOf(user.name, user.email)"></span>
+              <span class="inline-flex flex-shrink-0 items-center justify-center h-6 w-6 font-medium text-[11px] text-white bg-blue-500 rounded-full" :text="initialsOf(user.name, user.email)"></span>
               <span class="flex-1 text-zinc-700 truncate dark:text-zinc-200" :text="user.name || user.email"></span>
-              <span :if="cardAssignees().some(assignee => assignee.userId === user.id)" class="h-3.5 w-3.5 text-violet-500 i-hugeicons-tick-02"></span>
+              <span :if="cardAssignees().some(assignee => assignee.userId === user.id)" class="h-3.5 w-3.5 text-blue-500 i-hugeicons-tick-02"></span>
             </button>
           </div>
         </section>
@@ -474,8 +474,8 @@ function formatTimestamp(iso: string | null | undefined): string {
         </section>
 
         <section class="pt-3 border-t border-zinc-200 dark:border-zinc-800">
-          <p class="text-[10px] text-zinc-500 dark:text-zinc-400">Created <span :text="formatTimestamp(openCard()?.createdAt)"></span></p>
-          <p :if="openCard()?.updatedAt && openCard()?.updatedAt !== openCard()?.createdAt" class="text-[10px] text-zinc-500 dark:text-zinc-400">Updated <span :text="formatTimestamp(openCard()?.updatedAt)"></span></p>
+          <p class="text-[11px] text-zinc-500 dark:text-zinc-400">Created <span :text="formatTimestamp(openCard()?.createdAt)"></span></p>
+          <p :if="openCard()?.updatedAt && openCard()?.updatedAt !== openCard()?.createdAt" class="text-[11px] text-zinc-500 dark:text-zinc-400">Updated <span :text="formatTimestamp(openCard()?.updatedAt)"></span></p>
         </section>
       </aside>
     </div>

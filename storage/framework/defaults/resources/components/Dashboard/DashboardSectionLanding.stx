@@ -16,7 +16,7 @@ const primary = derived(() => landing().primary)
 
 <div class="dashboard-section-landing" data-dashboard-section-page data-section-id="{{ hub.id }}">
   <div class="dashboard-section-stage">
-    <header class="dashboard-section-intro">
+    <header data-dashboard-page-heading class="dashboard-section-intro">
       <h1 data-dashboard-ink>{{ hub.label }}</h1>
       <p :if="landing().introduction" data-dashboard-muted :text="landing().introduction"></p>
     </header>

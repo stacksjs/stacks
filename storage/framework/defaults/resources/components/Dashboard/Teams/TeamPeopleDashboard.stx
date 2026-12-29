@@ -95,9 +95,9 @@ const MEMBER_COLUMNS = [
  * one to activate, as the hand-rolled button did.
  */
 const MEMBER_ACTIONS = [
-  { action: 'suspend', label: 'Suspend', icon: 'i-hugeicons-pause', class: 'text-amber-500', when: { key: 'statusAction', equals: 'suspend' } },
-  { action: 'activate', label: 'Activate', icon: 'i-hugeicons-play', class: 'text-green-500', when: { key: 'statusAction', equals: 'activate' } },
-  { action: 'remove', label: 'Remove', icon: 'i-hugeicons-delete-02', class: 'text-red-500', when: { key: 'removable', equals: true } },
+  { action: 'suspend', label: 'Suspend', icon: 'i-hugeicons-pause', class: 'text-amber-700 dark:text-amber-400', when: { key: 'statusAction', equals: 'suspend' } },
+  { action: 'activate', label: 'Activate', icon: 'i-hugeicons-play', class: 'text-green-700 dark:text-green-400', when: { key: 'statusAction', equals: 'activate' } },
+  { action: 'remove', label: 'Remove', icon: 'i-hugeicons-delete-02', class: 'text-red-600 dark:text-red-400', when: { key: 'removable', equals: true } },
 ]
 
 const INVITATION_COLUMNS = [
@@ -109,7 +109,7 @@ const INVITATION_COLUMNS = [
 
 const INVITATION_ACTIONS = [
   { action: 'resend', label: 'Resend invitation to', icon: 'i-hugeicons-mail-send-01' },
-  { action: 'revoke', label: 'Revoke invitation to', icon: 'i-hugeicons-cancel-01', class: 'text-red-500' },
+  { action: 'revoke', label: 'Revoke invitation to', icon: 'i-hugeicons-cancel-01', class: 'text-red-600 dark:text-red-400' },
 ]
 
 const memberRows = derived(() => members().map(member => ({
@@ -327,7 +327,7 @@ effect(() => {
 })
 </script>
 
-<div class="flex flex-col gap-6 p-6">
+<div class="flex flex-col gap-6">
   <PageHeader
     title="Team members"
     :description="team() ? `Manage members and invitations for ${team()?.name}` : 'Manage team members and invitations'"
@@ -335,7 +335,7 @@ effect(() => {
 
   <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="fetchPeople" />
 
-  <form class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/70 rounded-xl dark:border-neutral-800" @submit.prevent="handleInvite">
+  <form data-dashboard-card="default" class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/70 rounded-xl dark:border-neutral-800" @submit.prevent="handleInvite">
     <div class="flex gap-3 items-start">
       <span aria-hidden="true" class="shrink-0 mt-0.5 h-5 w-5 text-blue-500 i-hugeicons-user-add-02"></span>
       <div>
@@ -388,7 +388,7 @@ effect(() => {
     </div>
   </form>
 
-  <section class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200/70 rounded-xl dark:border-neutral-800">
+  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200/70 rounded-xl dark:border-neutral-800">
     <div class="flex items-center justify-between px-6 py-4 border-b border-neutral-200 dark:border-neutral-800">
       <div>
         <h2 class="font-semibold text-neutral-900 dark:text-white">Members</h2>
@@ -440,7 +440,7 @@ effect(() => {
     </Table>
   </section>
 
-  <section class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200/70 rounded-xl dark:border-neutral-800">
+  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200/70 rounded-xl dark:border-neutral-800">
     <div class="px-6 py-4 border-b border-neutral-200 dark:border-neutral-800">
       <h2 class="font-semibold text-neutral-900 dark:text-white">Pending invitations</h2>
       <p class="mt-0.5 text-neutral-500 text-sm dark:text-neutral-400">Track delivery, resend links, or revoke access before acceptance.</p>

@@ -110,7 +110,7 @@ function setExact(filter: ModelListFilter, event: Event): void {
 }
 </script>
 
-<div role="group" aria-label="Filters" data-filter-panel class="grid gap-x-6 gap-y-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 p-4 bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10">
+<div role="group" aria-label="Filters" data-filter-panel data-dashboard-card="default" class="grid gap-x-6 gap-y-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 p-4 bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10">
   <div :for="filter in filters()" :key="filter.name" class="min-w-0" :data-filter="filter.name" :data-filter-kind="filter.kind">
     <!-- The record picker draws its own label, tied to its search box. -->
     <p :if="filter.kind !== 'relation'" class="mb-1.5 font-medium text-[12px] text-neutral-600 dark:text-neutral-400" :text="filter.label"></p>

@@ -69,6 +69,6 @@ function iconClass(action: ModelCustomAction): string {
     :ariaLabel="'Delete ' + modelName() + ' ' + recordId()"
     @click="emit('delete', record())"
   >
-    <span aria-hidden="true" class="h-4 w-4 text-red-500 i-hugeicons-delete-02"></span>
+    <span aria-hidden="true" class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-delete-02"></span>
   </Button>
 </div>

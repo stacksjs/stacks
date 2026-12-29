@@ -132,7 +132,7 @@
   function colorButtonClass(c: string) {
     const base = `w-6 h-6 rounded-full ${colorSwatchClass(c)} cursor-pointer transition-all `
     return draftColor() === c
-      ? base + 'ring-2 ring-offset-2 ring-violet-500 dark:ring-offset-zinc-950'
+      ? base + 'ring-2 ring-offset-2 ring-blue-500 dark:ring-offset-zinc-950'
       : base + 'opacity-60 hover:opacity-100'
   }
 
@@ -172,10 +172,10 @@
   </div>
 
   <div :if="canView">
-    <header class="flex items-center justify-between mb-6">
+    <header data-dashboard-page-heading class="flex items-center justify-between mb-6">
       <div>
         <h1 class="font-bold text-2xl text-zinc-900 dark:text-zinc-100">Boards</h1>
-        <p class="mt-1 text-sm text-zinc-500">Internal project-management boards with native card and column reordering.</p>
+        <p class="mt-1 text-sm text-zinc-500">Project boards for your team. Drag cards and columns to reorder them.</p>
       </div>
       <Button @click="openCreate()">
         New board
@@ -185,7 +185,7 @@
     <!-- Loading -->
     <div :if="loading" role="status" class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
       <span class="sr-only">Loading boards</span>
-      <div :for="board in [0, 1, 2, 3]" :key="board" aria-hidden="true" data-dashboard-skeleton class="overflow-hidden bg-white dark:bg-zinc-900 border border-zinc-200 rounded-lg dark:border-zinc-800">
+      <div :for="board in [0, 1, 2, 3]" :key="board" aria-hidden="true" data-dashboard-skeleton data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-zinc-900 border border-zinc-200 rounded-lg dark:border-zinc-800">
         <span data-dashboard-bone class="h-2 w-full" style="border-radius: 0"></span>
         <div class="px-4 py-3">
           <span data-dashboard-bone class="h-3.5" :style="'width: ' + (40 + (board % 3) * 15) + '%'"></span>
@@ -210,10 +210,10 @@
 
     <!-- Boards grid -->
     <div :if="!loading && !error && hasBoards" class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
-      <article
+      <article 
         :for="board in boards"
         :key="board.id"
-        class="overflow-hidden relative bg-white dark:bg-zinc-900 border border-zinc-200 rounded-lg dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors group"
+        data-dashboard-card="default" class="overflow-hidden relative bg-white dark:bg-zinc-900 border border-zinc-200 rounded-lg dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors group"
       >
         <StxLink
           :to="`/kanban/${board.id}`"
@@ -222,7 +222,7 @@
         >
           <div :class="`h-2 ${accentClass(board.color)}`"></div>
           <div class="pr-11 px-4 py-3">
-            <h2 class="font-medium text-sm text-zinc-900 truncate dark:text-zinc-100 group-hover:text-violet-600 dark:group-hover:text-violet-400" :text="board.name"></h2>
+            <h2 class="font-medium text-sm text-zinc-900 truncate dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400" :text="board.name"></h2>
             <p
               :if="board.description"
               class="mt-1 line-clamp-2 text-xs text-zinc-500"
@@ -233,7 +233,7 @@
         </StxLink>
         <span class="absolute right-3 top-4 opacity-0 focus-within:opacity-100 group-hover:opacity-100 transition-opacity">
           <Button variant="ghost" size="sm" iconOnly :ariaLabel="'Delete ' + board.name" @click="pendingBoardDelete.set(board)">
-            <span aria-hidden="true" class="block h-4 w-4 text-red-500 i-hugeicons-delete-02"></span>
+            <span aria-hidden="true" class="block h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-delete-02"></span>
           </Button>
         </span>
       </article>
@@ -255,7 +255,7 @@
             id="kanban-board-name"
             x-model="draftName"
             placeholder="e.g. Q3 Roadmap"
-            class="px-3 py-2 w-full text-sm text-zinc-900 dark:text-zinc-100 bg-white dark:bg-zinc-950 border border-zinc-300 rounded dark:border-zinc-700 focus:border-violet-500 focus:outline-none"
+            class="px-3 py-2 w-full text-sm text-zinc-900 dark:text-zinc-100 bg-white dark:bg-zinc-950 border border-zinc-300 rounded dark:border-zinc-700 focus:border-blue-500 focus:outline-none"
             required
           />
         </div>
@@ -267,7 +267,7 @@
             x-model="draftDescription"
             rows="3"
             placeholder="A short description of what this board tracks."
-            class="px-3 py-2 w-full text-sm text-zinc-900 dark:text-zinc-100 bg-white dark:bg-zinc-950 border border-zinc-300 rounded dark:border-zinc-700 focus:border-violet-500 focus:outline-none resize-none"
+            class="px-3 py-2 w-full text-sm text-zinc-900 dark:text-zinc-100 bg-white dark:bg-zinc-950 border border-zinc-300 rounded dark:border-zinc-700 focus:border-blue-500 focus:outline-none resize-none"
           ></textarea>
         </div>
 

@@ -106,7 +106,7 @@ function remove(): void {
 <div class="w-full" data-upload-input>
   <label :if="label()" :for="inputId()" class="block mb-1.5 font-medium text-[13px] tracking-tight" :class="problem() ? 'text-red-600 dark:text-red-400' : 'text-stone-600 dark:text-neutral-400'">
     {{ label() }}
-    <span :if="required()" aria-hidden="true" class="ml-0.5 text-red-500">*</span>
+    <span :if="required()" aria-hidden="true" class="ml-0.5 text-red-600 dark:text-red-400">*</span>
   </label>
 
   <div class="flex gap-3 items-center p-2 border rounded-lg" :class="problem() ? 'border-red-400/60 dark:border-red-500/60' : 'border-stone-200/80 dark:border-white/15'">

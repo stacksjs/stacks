@@ -154,10 +154,10 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
     <div>
       <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">Activity Log</h1>
-      <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">Review the native application audit trail.</p>
+      <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">What happened in your application, and who did it.</p>
     </div>
     <div class="flex flex-none gap-2 items-center">
       <Button variant="secondary" :loading="loading()" @click="loadRecords">
@@ -171,10 +171,10 @@ onMount(() => {
     <StatsCard title="Total Activity Log" icon="i-hugeicons-activity-03" iconBg="primary">
       <template #value>{{ statValue('total') }}</template>
     </StatsCard>
-    <StatsCard title="Last 24 Hours" icon="i-hugeicons-clock-01" iconBg="success">
+    <StatsCard title="Last 24 Hours" icon="i-hugeicons-clock-01" iconBg="primary">
       <template #value>{{ statValue('last24Hours') }}</template>
     </StatsCard>
-    <StatsCard title="Last 7 Days" icon="i-hugeicons-calendar-03" iconBg="info">
+    <StatsCard title="Last 7 Days" icon="i-hugeicons-calendar-03" iconBg="primary">
       <template #value>{{ statValue('last7Days') }}</template>
     </StatsCard>
   </div>

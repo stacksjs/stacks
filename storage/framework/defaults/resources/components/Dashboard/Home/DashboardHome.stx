@@ -231,7 +231,7 @@ onMount(() => {
         :value="metric.value"
         :subtitle="metric.detail"
         :icon="metric.icon"
-        iconBg="info"
+        iconBg="primary"
       />
     </div>
   </section>

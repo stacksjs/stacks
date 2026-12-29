@@ -55,7 +55,7 @@ function handleRowAction(payload: { action: string, row: Record<string, any> }):
 const page = derived(() => mode() === 'actions'
   ? {
       title: 'Actions',
-      description: 'Inspect application overrides and framework Actions from their native TypeScript sources.',
+      description: 'Your actions, and the framework actions they replace.',
       empty: 'No Action modules were found.',
       scaffold: 'buddy make:action MyAction',
       icon: 'i-hugeicons-energy',
@@ -218,7 +218,7 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
     <div>
       <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">{{ page().title }}</h1>
       <p class="mt-1 max-w-3xl text-neutral-500 text-sm dark:text-neutral-400">{{ page().description }}</p>
@@ -248,13 +248,13 @@ onMount(() => {
     <StatsCard :title="page().stats[0].label" :icon="page().icon" iconBg="primary">
       <template #value>{{ statValue(page().stats[0].key) }}</template>
     </StatsCard>
-    <StatsCard :title="page().stats[1].label" icon="i-hugeicons-source-code" iconBg="success">
+    <StatsCard :title="page().stats[1].label" icon="i-hugeicons-source-code" iconBg="primary">
       <template #value>{{ statValue(page().stats[1].key) }}</template>
     </StatsCard>
-    <StatsCard :title="page().stats[2].label" icon="i-hugeicons-git-branch" iconBg="info">
+    <StatsCard :title="page().stats[2].label" icon="i-hugeicons-git-branch" iconBg="primary">
       <template #value>{{ statValue(page().stats[2].key) }}</template>
     </StatsCard>
-    <StatsCard :title="page().stats[3].label" icon="i-hugeicons-settings-02" iconBg="warning">
+    <StatsCard :title="page().stats[3].label" icon="i-hugeicons-settings-02" iconBg="primary">
       <template #value>{{ statValue(page().stats[3].key) }}</template>
     </StatsCard>
   </div>
@@ -278,7 +278,7 @@ onMount(() => {
       paginated
       :page-size="25"
       :empty-title="search() ? 'No matching source files' : page().empty"
-      :empty-description="search() ? 'Try a different name, path, method, or alias.' : 'Use the scaffold command to add one through the native framework workflow.'"
+      :empty-description="search() ? 'Try a different name, path, method, or alias.' : 'Run the command below to add one.'"
       :row-actions="mode() === 'commands' ? RUN_ACTIONS : []"
       action-label-key="name"
       @row-action="handleRowAction"

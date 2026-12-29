@@ -322,10 +322,10 @@ onMount(() => void loadEnvironment())
     />
 
     <div class="flex flex-col gap-3 items-start justify-between sm:flex-row sm:items-center mt-4">
-      <div class="flex flex-wrap gap-x-4 gap-y-2 text-stone-500 text-xs dark:text-neutral-400">
-        <span><kbd class="px-1.5 py-0.5 font-semibold text-stone-700 dark:text-neutral-200 bg-stone-100 dark:bg-neutral-800 border border-stone-200 rounded dark:border-neutral-700">Cmd/Ctrl + S</kbd> save</span>
-        <span><kbd class="px-1.5 py-0.5 font-semibold text-stone-700 dark:text-neutral-200 bg-stone-100 dark:bg-neutral-800 border border-stone-200 rounded dark:border-neutral-700">Alt + Shift + N</kbd> add variable</span>
-        <span><kbd class="px-1.5 py-0.5 font-semibold text-stone-700 dark:text-neutral-200 bg-stone-100 dark:bg-neutral-800 border border-stone-200 rounded dark:border-neutral-700">Cmd/Ctrl + Shift + F</kbd> format</span>
+      <div class="flex flex-wrap gap-x-4 gap-y-2 text-neutral-500 text-xs dark:text-neutral-400">
+        <span><kbd class="px-1.5 py-0.5 font-semibold text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">Cmd/Ctrl + S</kbd> save</span>
+        <span><kbd class="px-1.5 py-0.5 font-semibold text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">Alt + Shift + N</kbd> add variable</span>
+        <span><kbd class="px-1.5 py-0.5 font-semibold text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">Cmd/Ctrl + Shift + F</kbd> format</span>
       </div>
       <div class="flex flex-wrap gap-2">
         <Button :if="dirty()" variant="secondary" :disabled="isBusy()" @click="revertChanges">Revert</Button>
@@ -366,7 +366,7 @@ onMount(() => void loadEnvironment())
     @close="showBackupModal.set(false)"
   >
     <div class="flex flex-col gap-3">
-      <p :if="backupUpdatedAt()" class="text-stone-500 text-xs dark:text-neutral-400" :text="backupSavedLabel()"></p>
+      <p :if="backupUpdatedAt()" class="text-neutral-500 text-xs dark:text-neutral-400" :text="backupSavedLabel()"></p>
       <SettingsCodeEditor readonly :value="backupContent()" label="Environment backup source" language="dotenv" />
     </div>
     <template #footer>

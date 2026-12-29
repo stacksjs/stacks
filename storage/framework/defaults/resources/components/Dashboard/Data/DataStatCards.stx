@@ -25,26 +25,26 @@ const STAT_CARDS: Record<string, { mode: DataMode, cards: StatCard[] }> = {
     mode: 'users',
     cards: [
       { key: 'total', title: 'Total Users', icon: 'i-hugeicons-user-group', tone: 'primary' },
-      { key: 'newThisWeek', title: 'New This Week', icon: 'i-hugeicons-user-add-01', tone: 'success' },
-      { key: 'verified', title: 'Email Verified', icon: 'i-hugeicons-mail-validation-01', tone: 'info' },
+      { key: 'newThisWeek', title: 'New This Week', icon: 'i-hugeicons-user-add-01', tone: 'primary' },
+      { key: 'verified', title: 'Email Verified', icon: 'i-hugeicons-mail-validation-01', tone: 'primary' },
     ],
   },
   team: {
     mode: 'teams',
     cards: [
       { key: 'total', title: 'Total Teams', icon: 'i-hugeicons-user-multiple-02', tone: 'primary' },
-      { key: 'active', title: 'Active Teams', icon: 'i-hugeicons-checkmark-circle-02', tone: 'success' },
-      { key: 'members', title: 'Members', icon: 'i-hugeicons-user-multiple', tone: 'info' },
-      { key: 'newThisMonth', title: 'New This Month', icon: 'i-hugeicons-calendar-add-01', tone: 'warning' },
+      { key: 'active', title: 'Active Teams', icon: 'i-hugeicons-checkmark-circle-02', tone: 'primary' },
+      { key: 'members', title: 'Members', icon: 'i-hugeicons-user-multiple', tone: 'primary' },
+      { key: 'newThisMonth', title: 'New This Month', icon: 'i-hugeicons-calendar-add-01', tone: 'primary' },
     ],
   },
   subscriber: {
     mode: 'subscribers',
     cards: [
       { key: 'total', title: 'Total Subscribers', icon: 'i-hugeicons-mail-account-01', tone: 'primary' },
-      { key: 'subscribed', title: 'Subscribed', icon: 'i-hugeicons-mail-open-01', tone: 'success' },
+      { key: 'subscribed', title: 'Subscribed', icon: 'i-hugeicons-mail-open-01', tone: 'primary' },
       { key: 'unsubscribed', title: 'Unsubscribed', icon: 'i-hugeicons-mail-remove-01', tone: 'warning' },
-      { key: 'newThisMonth', title: 'New This Month', icon: 'i-hugeicons-calendar-add-01', tone: 'info' },
+      { key: 'newThisMonth', title: 'New This Month', icon: 'i-hugeicons-calendar-add-01', tone: 'primary' },
     ],
   },
 }

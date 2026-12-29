@@ -94,7 +94,7 @@ useClickOutside(userMenu, () => setDropdownOpen(false))
     >
       <span aria-hidden="true" class="absolute left-0 h-5 w-5 i-hugeicons-search-01"></span>
       <span>Search model records</span>
-      <kbd class="ml-auto px-1.5 py-0.5 font-medium text-[10px] text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-700 border border-neutral-200 rounded dark:border-neutral-600">
+      <kbd class="ml-auto px-1.5 py-0.5 font-medium text-[11px] text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-700 border border-neutral-200 rounded dark:border-neutral-600">
         ⌘K
       </kbd>
     </StxLink>
