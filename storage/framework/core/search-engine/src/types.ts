@@ -1,7 +1,8 @@
+import type { SearchEngineSearchParams, SearchFilter, SearchSort } from '@stacksjs/types'
 import type { Hits, SearchResponse } from 'meilisearch'
 
 // this interface is primarily used to persist data to localStorage, in a unified way
-export interface SearchEngineStore {
+export interface SearchEngineStore<T extends Record<string, unknown> = Record<string, unknown>> {
   /**
    * The search engine index.
    */
@@ -37,11 +38,11 @@ export interface SearchEngineStore {
   /**
    * The results object returned from the search engine.
    */
-  results?: SearchResponse<Record<string, unknown>> // optional: the Meilisearch search response (defaults: {})
+  results?: SearchResponse<T>
   /**
    * The hits object returned from the search engine.
    */
-  hits?: Hits<Record<string, unknown>>
+  hits?: Hits<T>
 
   /**
    * The search Filter Name
@@ -51,7 +52,7 @@ export interface SearchEngineStore {
   /**
    * The search filters
    */
-  filters?: object
+  filters?: SearchFilter
 
   /**
    * The next page value
@@ -81,12 +82,12 @@ export interface SearchEngineStore {
   /**
    * The search params filters to use for the search
    */
-  searchFilters?: object
+  searchFilters?: SearchFilter
 
   /**
    * The search params to use for the search
    */
-  searchParams?: object
+  searchParams?: SearchEngineSearchParams
 
   /**
    * Total hits value to use for the search
@@ -101,7 +102,7 @@ export interface SearchEngineStore {
   /**
    * The sorts value to use for the search
    */
-  sorts?: object
+  sorts?: SearchSort
 
   // table related config
   // actionable?: string | boolean // optional: determines whether the table displays any "action items" (defaults: true)

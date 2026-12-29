@@ -2,10 +2,15 @@ import type {
   GeoBoundingBox,
   HybridFusionAlgorithm,
   HybridSearchOptions,
+  JsonlFilePath,
+  NumericSearchFieldType,
   ReciprocalRankFusionOptions,
   ResolvedGeo,
+  SchemaSettingsResult,
   SearchDriverName,
   SearchEngineStatus,
+  SearchEngineStore,
+  SearchSchemaError,
   SearchSortDirection,
   SearchUnsupportedFeatureName,
 } from '../src/index'
@@ -26,6 +31,26 @@ type _GeoBox = Expect<Equal<ResolvedGeo['box'], GeoBoundingBox | undefined>>
 type _StatusDriver = Expect<Equal<SearchEngineStatus['driver'], SearchDriverName>>
 type _ErrDriver = Expect<Equal<SearchFeatureUnsupportedError['driver'], SearchDriverName>>
 type _ErrFeature = Expect<Equal<SearchFeatureUnsupportedError['feature'], SearchUnsupportedFeatureName>>
+type _NumericField = Expect<Equal<NumericSearchFieldType, 'int32' | 'int64' | 'float'>>
+type _SchemaErrIndex = Expect<Equal<SearchSchemaError['index'], string>>
+type _SchemaErrField = Expect<Equal<SearchSchemaError['field'], string | undefined>>
+type _SchemaSettings = Expect<Equal<SchemaSettingsResult['ignored'], string[]>>
+
+// Generic SearchEngineStore preserves document type and narrowed filter/sort fields
+interface ProductDoc extends Record<string, unknown> {
+  id: string
+  title: string
+  price: number
+}
+const _store: SearchEngineStore<ProductDoc> = {
+  index: 'products',
+  filters: { price: 10 },
+  sorts: { price: 'desc' },
+  searchParams: { q: 'shoes', limit: 20 },
+}
+const _jsonlPath: JsonlFilePath = '/tmp/products.jsonl.zst'
+void _store
+void _jsonlPath
 
 // Driver & feature open unions allow built-ins + custom strings
 const _d1: SearchDriverName = 'meilisearch'
@@ -40,7 +65,10 @@ void _f2
 // params & errors helpers accept narrowed driver/feature names
 const _checkParams = () => {
   assertSafeField('typesense', 'price')
-  sortToList('opensearch', { price: 'desc' })
+  const objSort = sortToList('opensearch', { price: 'desc' })
+  type _ObjSort = Expect<Equal<typeof objSort, `${string}:${SearchSortDirection}`[]>>
+  const _ok: _ObjSort = true
+  void _ok
   new SearchFeatureUnsupportedError('database', 'facets')
   unsupportedFeature('null', 'geo')
 }
@@ -62,5 +90,16 @@ const _hybridOpts: HybridSearchOptions<{ id: string }> = {
 }
 void _hybridOpts
 
-type _All = [_SortDir, _Fusion, _GeoBox, _StatusDriver, _ErrDriver, _ErrFeature]
+type _All = [
+  _SortDir,
+  _Fusion,
+  _GeoBox,
+  _StatusDriver,
+  _ErrDriver,
+  _ErrFeature,
+  _NumericField,
+  _SchemaErrIndex,
+  _SchemaErrField,
+  _SchemaSettings,
+]
 export type { _All }

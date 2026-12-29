@@ -157,3 +157,4 @@ export type {
   SearchSortDirection,
 } from './params'
 export * from './schema'
+export type { SearchEngineStore } from './types'

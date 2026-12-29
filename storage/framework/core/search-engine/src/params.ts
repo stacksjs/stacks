@@ -175,6 +175,11 @@ export function assertSafeField(driver: SearchDriverName, field: string): void {
 }
 
 /** `{ price: 'desc', name: 'asc' }` as `['price:desc', 'name:asc']`; strings pass through. */
+export function sortToList(
+  driver: SearchDriverName,
+  sort: Readonly<Record<string, SearchSortDirection>>,
+): `${string}:${SearchSortDirection}`[]
+export function sortToList(driver: SearchDriverName, sort: SearchSort | undefined): string[]
 export function sortToList(driver: SearchDriverName, sort: SearchSort | undefined): string[] {
   if (sort == null)
     return []

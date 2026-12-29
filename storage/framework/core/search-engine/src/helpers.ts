@@ -10,12 +10,12 @@ export function isString(val: unknown): val is string {
   return typeof val === 'string'
 }
 
-export function determineState(): SearchEngineStore {
+export function determineState<T extends Record<string, unknown> = Record<string, unknown>>(): SearchEngineStore<T> {
   const ls = localStorage.getItem('search-engine')
 
   if (isString(ls)) {
     try {
-      return JSON.parse(ls) as SearchEngineStore
+      return JSON.parse(ls) as SearchEngineStore<T>
     }
     catch {
       // corrupted localStorage data, fall through to defaults

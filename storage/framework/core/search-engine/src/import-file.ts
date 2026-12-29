@@ -3,11 +3,24 @@ import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
 import { createGunzip, createZstdDecompress } from 'node:zlib'
 
+export type JsonlFileExtension =
+  | '.jsonl'
+  | '.ndjson'
+  | '.jsonl.gz'
+  | '.jsonl.zst'
+  | '.jsonl.zstd'
+  | '.ndjson.gz'
+  | '.ndjson.zst'
+  | '.ndjson.zstd'
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type JsonlFilePath = `${string}${JsonlFileExtension}` | (string & {})
+
 /**
  * A `.jsonl` file as a byte stream, decompressed on the fly when it ends in
  * `.zst` / `.zstd` or `.gz`. Read in chunks, never whole.
  */
-export function jsonlFileStream(path: string): ReadableStream<Uint8Array> {
+export function jsonlFileStream(path: JsonlFilePath): ReadableStream<Uint8Array> {
   if (!/\.(?:jsonl|ndjson)(?:\.(?:zstd?|gz))?$/i.test(path))
     throw new TypeError(`[search] ${path}: expected a .jsonl or .ndjson file, optionally .zst or .gz compressed`)
   const source = createReadStream(path)
@@ -29,7 +42,7 @@ export function jsonlFileStream(path: string): ReadableStream<Uint8Array> {
 export async function importJsonlFile(
   driver: Pick<SearchEngineDriver, 'importDocuments'>,
   index: string,
-  path: string,
+  path: JsonlFilePath,
   options: SearchImportOptions = {},
 ): Promise<SearchImportResult> {
   return await driver.importDocuments(index, jsonlFileStream(path), options)

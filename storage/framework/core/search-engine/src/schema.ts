@@ -21,11 +21,18 @@ export const SEARCH_FIELD_TYPES: readonly SearchFieldType[] = [
   'auto',
 ]
 
-const NUMERIC_TYPES: ReadonlySet<string> = new Set(['int32', 'int64', 'float'])
+export type NumericSearchFieldType = 'int32' | 'int64' | 'float'
+
+export interface SchemaSettingsResult {
+  settings: Settings
+  ignored: string[]
+}
+
+const NUMERIC_TYPES: ReadonlySet<string> = new Set<NumericSearchFieldType>(['int32', 'int64', 'float'])
 
 /** A declared schema that cannot be created, naming the offending field. */
 export class SearchSchemaError extends Error {
-  constructor(index: string, public field: string | undefined, detail: string) {
+  constructor(public readonly index: string, public readonly field: string | undefined, detail: string) {
     super(`[search] schema for "${index}"${field ? `, field "${field}"` : ''}: ${detail}`)
     this.name = 'SearchSchemaError'
   }
@@ -84,7 +91,7 @@ export function validateSearchSchema(index: string, schema: SearchCollectionSche
  * (`index: false` aside, which just keeps a field out of `searchable`) is
  * reported in `ignored` so the driver can say so.
  */
-export function settingsFromSchema(schema: SearchCollectionSchema, geoAttribute?: string): { settings: Settings, ignored: string[] } {
+export function settingsFromSchema(schema: SearchCollectionSchema, geoAttribute?: string): SchemaSettingsResult {
   const searchable: string[] = []
   const filterable: string[] = []
   const sortable: string[] = []
