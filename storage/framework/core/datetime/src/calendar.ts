@@ -39,15 +39,18 @@ const DAY_MS = 86_400_000
 const YMD = /^\d{4}-\d{2}-\d{2}$/
 const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/
 
+/** ISO calendar date string in `YYYY-MM-DD` format. */
+export type CalendarDate = `${number}-${number}-${number}`
+
 /** True for a real `YYYY-MM-DD` calendar date. `2026-02-31` and `2026-2-3` are not. */
-export function isCalendarDate(value: unknown): value is string {
+export function isCalendarDate(value: unknown): value is CalendarDate {
   if (typeof value !== 'string' || !YMD.test(value)) return false
   const time = Date.parse(`${value}T00:00:00Z`)
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value
 }
 
 /** True for an IANA time zone this runtime knows (`Europe/Berlin`, `UTC`). */
-export function isTimeZone(value: unknown): value is string {
+export function isTimeZone(value: unknown): value is IanaTimeZone {
   if (typeof value !== 'string' || !value.trim() || value.length > 64) return false
   try {
     zonedFormatter('en-US', { timeZone: value })
@@ -63,11 +66,11 @@ function dayNumber(ymd: string, name: string): number {
   return Date.parse(`${ymd}T00:00:00Z`) / DAY_MS
 }
 
-function fromDayNumber(day: number): string {
+function fromDayNumber(day: number): CalendarDate {
   const result = new Date(day * DAY_MS).toISOString()
   // Years past 9999 print as +010000-...; refuse them rather than return a non-date.
   if (result.length !== 24) throw new RangeError('Calendar date out of range')
-  return result.slice(0, 10)
+  return result.slice(0, 10) as CalendarDate
 }
 
 /**
@@ -81,18 +84,18 @@ function fromDayNumber(day: number): string {
  * @example
  * todayIn('Pacific/Auckland', new Date('2026-10-18T12:00:00Z')) // '2026-10-19'
  */
-export function todayIn(timeZone: IanaTimeZone, now: Date = new Date()): string {
+export function todayIn(timeZone: IanaTimeZone, now: Date = new Date()): CalendarDate {
   if (!isTimeZone(timeZone)) throw new RangeError(`Unknown time zone "${String(timeZone)}"`)
   if (!Number.isFinite(now.getTime())) throw new RangeError('todayIn expects a valid instant')
   const parts = zonedFormatter('en-US', { timeZone, year: 'numeric', era: 'short', month: '2-digit', day: '2-digit' }).formatToParts(now)
   const get = (type: string) => parts.find(part => part.type === type)?.value ?? ''
   const year = get('era') === 'BC' ? 1 - Number(get('year')) : Number(get('year'))
   if (year < 0 || year > 9999) throw new RangeError('Calendar date out of range')
-  return `${String(year).padStart(4, '0')}-${get('month')}-${get('day')}`
+  return `${String(year).padStart(4, '0')}-${get('month')}-${get('day')}` as CalendarDate
 }
 
 /** `ymd` moved by `days` calendar days (negative goes back). Month and year ends roll over. */
-export function addDays(ymd: string, days: number): string {
+export function addDays(ymd: string, days: number): CalendarDate {
   if (!Number.isSafeInteger(days)) throw new RangeError('addDays expects a whole number of days')
   return fromDayNumber(dayNumber(ymd, 'addDays') + days)
 }
@@ -103,7 +106,7 @@ export function daysBetween(from: string, to: string): number {
 }
 
 /** The Monday that starts the ISO week containing `ymd` (a Monday is its own start). */
-export function startOfIsoWeek(ymd: string): string {
+export function startOfIsoWeek(ymd: string): CalendarDate {
   const day = dayNumber(ymd, 'startOfIsoWeek')
   // 1970-01-01 was a Thursday, so day 0 is ISO weekday 4 (Monday = 1).
   const weekday = ((day % 7) + 7 + 3) % 7 // 0 = Monday

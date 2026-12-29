@@ -75,7 +75,7 @@ export { azureDisk, backblazeDisk, configFromEnv, filebaseDisk, gcsDisk, hetzner
 // merges into the exact interface that `DiskName` and `Storage.disk()` read.
 // eslint-disable-next-line ts/no-empty-object-type
 export interface KnownDisks {}
-export type { DiskName, DiskPathRef } from './types/filesystem'
+export type { BuiltinDiskName, DiskName, DiskPathRef } from './types/filesystem'
 
 // Signed-URL helpers (used by Storage.disk('local').signedUrl())
 export {

@@ -9,7 +9,7 @@ import type {
   RoutingContext,
 } from './error-page'
 import { createProblemDetailsResponse } from './exceptions'
-import { HttpError, resolveErrorStatus } from './http-error'
+import { HttpError, type HttpErrorStatus, resolveErrorStatus } from './http-error'
 
 export { HttpError } from './http-error'
 export type { HttpErrorStatus } from './http-error'
@@ -167,7 +167,7 @@ export class HttpErrorHandler {
   /**
    * Handle an error and return a content-negotiated HTTP response
    */
-  async handle(error: Error, status?: number): Promise<Response> {
+  async handle(error: Error, status?: HttpErrorStatus): Promise<Response> {
     const safeStatus = resolveErrorStatus(error, status)
     const format = negotiateExplicitAcceptFormat(this.rawRequest)
 
@@ -307,7 +307,7 @@ export async function renderHttpError(
   error: Error,
   request?: Request,
   options?: {
-    status?: number
+    status?: HttpErrorStatus
     isDevelopment?: boolean
     config?: ErrorPageConfig
   },
@@ -330,7 +330,7 @@ export async function renderHttpError(
 export function errorMiddleware(options?: {
   isDevelopment?: boolean
   config?: ErrorPageConfig
-}) {
+}): (error: Error, request: Request) => Promise<Response> {
   return async (error: Error, request: Request): Promise<Response> => {
     const handler = createHttpErrorHandler(options)
     handler.setRequest(request)

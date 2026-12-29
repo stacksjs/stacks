@@ -1,6 +1,7 @@
 export { DateTime, now } from './now'
 export type { DayOfWeek, DiffForHumansOptions } from './now'
 export { format } from './format'
+export type { DateFormatPreset, DateInput, FormatOptions } from './format'
 export { parse } from './parse'
 export { parseNaturalDate } from './natural'
 export type { NaturalDateOptions } from './natural'
@@ -21,8 +22,10 @@ export { format as dateFormat } from './format'
 export { isoInZone, zonedTimeToUtc, zoneOffsetMinutes } from './zone'
 export type { IanaTimeZone } from './zone'
 export { addCalendarMonths, addDays, daysBetween, isCalendarDate, isTimeZone, minutesUntil, startOfIsoWeek, todayIn } from './calendar'
+export type { CalendarDate } from './calendar'
 
 export { localDateTime } from './local'
+export type { LocalDateTimeResult } from './local'
 
 export { CarbonInterval, DateInterval } from './interval'
 export type { DurationUnit, IntervalHumanOptions, IntervalParts, IntervalSpec } from './interval'

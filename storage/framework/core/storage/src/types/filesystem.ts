@@ -161,22 +161,25 @@ export type DiskConfig = LocalDiskConfig | S3DiskConfig | AzureDiskConfig | GcsD
  */
 export type { KnownDisks }
 
+/** Built-in disk names configured by Stacks out of the box. */
+export type BuiltinDiskName = 'local' | 'public' | 's3' | 'quarantine'
+
 /**
  * A configured disk name (autocompletes to the keys of an augmented
- * {@link KnownDisks}) or any other string. The `(string & {})` branch
- * keeps the union from collapsing back to `string`, so known disks
- * surface in autocomplete while arbitrary names still type-check —
- * apps that haven't augmented `KnownDisks` keep compiling unchanged.
+ * {@link KnownDisks} and the built-in disks `'local' | 'public' | 's3' | 'quarantine'`)
+ * or any other string. The `(string & {})` branch keeps the union from collapsing
+ * back to `string`, so known disks surface in autocomplete while arbitrary names
+ * still type-check — apps that haven't augmented `KnownDisks` keep compiling unchanged.
  */
 // eslint-disable-next-line ts/no-empty-object-type
-export type DiskName = (keyof KnownDisks & string) | (string & {})
+export type DiskName = (keyof KnownDisks & string) | BuiltinDiskName | (string & {})
 
 /**
  * Cross-disk path reference in `<disk>:<path>` form (e.g. `'s3:uploads/a.png'`),
- * with autocomplete for configured {@link KnownDisks} prefixes.
+ * with autocomplete for configured {@link KnownDisks} and built-in disk prefixes.
  */
 // eslint-disable-next-line ts/no-empty-object-type
-export type DiskPathRef = `${keyof KnownDisks & string}:${string}` | (string & {})
+export type DiskPathRef = `${(keyof KnownDisks & string) | BuiltinDiskName}:${string}` | (string & {})
 
 /**
  * Main filesystem configuration
@@ -207,7 +210,7 @@ export type DiskPathRef = `${keyof KnownDisks & string}:${string}` | (string & {
  */
 export interface FilesystemConfig {
   /** Default disk to use when none is specified */
-  default: string
+  default: DiskName
   /** Disk configurations */
   disks: Record<string, DiskConfig>
 }

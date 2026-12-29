@@ -3,12 +3,28 @@ import { parse } from './parse'
 import { dateFromParts } from './parts'
 import { zonedFormatter } from './intl'
 
-type DateInput = Date | string
+export type DateInput = Date | string
 
-interface FormatOptions {
+export interface FormatOptions {
   locale?: string
   tz?: IanaTimeZone
 }
+
+/** Common date/time format token presets with autocomplete while permitting any custom format string. */
+export type DateFormatPreset =
+  | 'YYYY-MM-DD'
+  | 'YYYY-MM-DD HH:mm:ss'
+  | 'YYYY-MM-DD HH:mm'
+  | 'MM/DD/YYYY'
+  | 'DD/MM/YYYY'
+  | 'MMMM D, YYYY'
+  | 'MMM D, YYYY'
+  | 'dddd, MMMM D, YYYY'
+  | 'HH:mm:ss'
+  | 'HH:mm'
+  | 'h:mm A'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
 
 function toDate(input: DateInput): Date {
   if (input instanceof Date) {
@@ -153,7 +169,7 @@ const TOKEN_PATTERN = new RegExp(
  * @param formatStr - Token-based format string (default: 'YYYY-MM-DD')
  * @param localeOrOptions - A locale string or options object with locale and tz (IANA timezone)
  */
-export function format(inputDate: DateInput, formatStr = 'YYYY-MM-DD', localeOrOptions: string | FormatOptions = 'en'): string {
+export function format(inputDate: DateInput, formatStr: DateFormatPreset = 'YYYY-MM-DD', localeOrOptions: string | FormatOptions = 'en'): string {
   const date = toDate(inputDate)
   const opts = typeof localeOrOptions === 'string' ? { locale: localeOrOptions } : localeOrOptions
   const locale = opts.locale ?? 'en'
