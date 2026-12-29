@@ -1,5 +1,26 @@
 import type { TunnelClient } from 'localtunnels'
 
+export interface TunnelConnectInfo {
+  url: string
+  subdomain: string
+}
+
+export interface TunnelRequestInfo {
+  method: string
+  url: string
+}
+
+export interface TunnelResponseInfo {
+  status: number
+  size: number
+  duration?: number
+}
+
+export interface TunnelReconnectInfo {
+  attempt: number
+  delay: number
+}
+
 export interface TunnelOptions {
   /** Local port to expose through the tunnel */
   port: number
@@ -16,15 +37,15 @@ export interface TunnelOptions {
   /** Maximum reconnection attempts */
   maxReconnectAttempts?: number
   /** Called when tunnel connects */
-  onConnect?: (info: { url: string, subdomain: string }) => void
+  onConnect?: (info: TunnelConnectInfo) => void
   /** Called on each proxied request */
-  onRequest?: (req: { method: string, url: string }) => void
+  onRequest?: (req: TunnelRequestInfo) => void
   /** Called on each proxied response */
-  onResponse?: (res: { status: number, size: number, duration?: number }) => void
+  onResponse?: (res: TunnelResponseInfo) => void
   /** Called on error */
   onError?: (error: Error) => void
   /** Called when reconnecting */
-  onReconnecting?: (info: { attempt: number, delay: number }) => void
+  onReconnecting?: (info: TunnelReconnectInfo) => void
 }
 
 export interface LocalTunnel {

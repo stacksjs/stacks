@@ -1,5 +1,33 @@
-import type { LocalTunnel, TunnelOptions } from './tunnel'
+import type { TunnelDeployResult } from 'localtunnels/cloud'
+import type {
+  LocalTunnel,
+  TunnelConnectInfo,
+  TunnelOptions,
+  TunnelReconnectInfo,
+  TunnelRequestInfo,
+  TunnelResponseInfo,
+} from './tunnel'
 import { localTunnel, resolveTunnelPort, validateTunnelOptions } from './tunnel'
+
+export type TunnelTarget = number | TunnelOptions
+
+export interface DeployTunnelServerConfig {
+  domain: string
+  region?: string
+  instanceType?: string
+  prefix?: string
+  enableSsl?: boolean
+  porkbunApiKey?: string
+  porkbunSecretKey?: string
+  verbose?: boolean
+}
+
+export interface DestroyTunnelServerConfig {
+  domain?: string
+  region?: string
+  prefix?: string
+  verbose?: boolean
+}
 
 const activeTunnels = new Map<string, Set<LocalTunnel>>()
 const pendingTunnels = new Map<Promise<LocalTunnel>, { cancelled: boolean }>()
@@ -8,7 +36,7 @@ const pendingTunnels = new Map<Promise<LocalTunnel>, { cancelled: boolean }>()
  * Create a local tunnel and return a closeable handle so callers can cleanly
  * disconnect the underlying tunnel client when done.
  */
-export async function createLocalTunnelHandle(portOrOptions: number | TunnelOptions): Promise<LocalTunnel> {
+export async function createLocalTunnelHandle(portOrOptions: TunnelTarget): Promise<LocalTunnel> {
   const options: TunnelOptions = typeof portOrOptions === 'number'
     ? { port: portOrOptions }
     : portOrOptions
@@ -54,7 +82,7 @@ export async function createLocalTunnelHandle(portOrOptions: number | TunnelOpti
  * The tunnel handle is tracked internally and can be closed via `closeLocalTunnel(url)`
  * or `closeLocalTunnel()`. Prefer `createLocalTunnelHandle()` for explicit lifecycle management.
  */
-export async function createLocalTunnel(portOrOptions: number | TunnelOptions): Promise<string> {
+export async function createLocalTunnel(portOrOptions: TunnelTarget): Promise<string> {
   const tunnel = await createLocalTunnelHandle(portOrOptions)
   return tunnel.url
 }
@@ -86,16 +114,7 @@ export async function closeLocalTunnel(url?: string): Promise<void> {
  * Deploy a tunnel server to AWS EC2.
  * Only needed for custom domains — localtunnel.dev is the shared default.
  */
-export async function deployTunnelServer(config: {
-  domain: string
-  region?: string
-  instanceType?: string
-  prefix?: string
-  enableSsl?: boolean
-  porkbunApiKey?: string
-  porkbunSecretKey?: string
-  verbose?: boolean
-}): Promise<unknown> {
+export async function deployTunnelServer(config: DeployTunnelServerConfig): Promise<TunnelDeployResult> {
   const { deployTunnelInfrastructure } = await import('localtunnels/cloud')
   return deployTunnelInfrastructure(config)
 }
@@ -103,15 +122,18 @@ export async function deployTunnelServer(config: {
 /**
  * Destroy a previously deployed tunnel server from AWS.
  */
-export async function destroyTunnelServer(config: {
-  domain?: string
-  region?: string
-  prefix?: string
-  verbose?: boolean
-}): Promise<unknown> {
+export async function destroyTunnelServer(config: DestroyTunnelServerConfig): Promise<void> {
   const { destroyTunnelInfrastructure } = await import('localtunnels/cloud')
   return destroyTunnelInfrastructure(config)
 }
 
 export { localTunnel, resolveTunnelPort, validateTunnelOptions }
-export type { LocalTunnel, TunnelOptions }
+export type {
+  LocalTunnel,
+  TunnelConnectInfo,
+  TunnelDeployResult,
+  TunnelOptions,
+  TunnelReconnectInfo,
+  TunnelRequestInfo,
+  TunnelResponseInfo,
+}
