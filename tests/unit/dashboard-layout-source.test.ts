@@ -140,7 +140,15 @@ describe('dashboard layout client architecture', () => {
   })
 
   test('contains wide page content inside the dashboard shell', () => {
-    expect(layoutSource).toMatch(/\[data-stx-content\] \{[\s\S]*?overflow-x: hidden;/)
+    expect(layoutSource).toMatch(/\[data-stx-content\] \{[^}]*?overflow-x: clip;/)
+  })
+
+  test('keeps the sticky header measured from the window, under the phone bar', () => {
+    // A scroll container here would take over the header's `top-14`, and push
+    // the impersonation banner a bar's height down over the page title. Only
+    // the pane's own rule: floating desktop layouts scroll inside the pane.
+    expect(layoutSource).not.toMatch(/^\[data-stx-content\] \{[^}]*?overflow(?:-[xy])?: (?:hidden|auto|scroll)/m)
+    expect(layoutSource).toContain('sticky top-14 z-40 lg:top-0')
   })
 
   test('does not carry the legacy raw browser wiring', () => {

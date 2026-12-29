@@ -141,8 +141,11 @@ select:not([multiple]):not([size]):not([data-ui-select]) {
   min-width: 0;
   min-height: 100vh;
   /* Wide tables scroll inside their own overflow containers without widening
-     the document or moving the fixed dashboard shell. */
-  overflow-x: hidden;
+     the document or moving the fixed dashboard shell. `clip`, not `hidden`:
+     `hidden` makes this pane a scroll container, so the sticky header took its
+     offset from the pane instead of the viewport. On a phone the impersonation
+     banner then sat a bar's height too low, over the page title. */
+  overflow-x: clip;
   margin-left: var(--stx-sidebar-width, 240px);
   background: #f6f6f9;
   transition: margin-left var(--dashboard-motion-slow) var(--dashboard-motion-ease-out);
