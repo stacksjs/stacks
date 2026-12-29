@@ -49,11 +49,23 @@ export function serializeHealthCheck(name: string, check: ApplicationHealthCheck
   }
 }
 
-export function orderActivityStatus(status: unknown): 'success' | 'warning' {
+/** A check only for an order that is finished; one on its way is news, not a success. */
+export function orderActivityStatus(status: unknown): 'success' | 'warning' | 'info' {
   const normalized = String(status || '').toLowerCase()
-  return normalized.startsWith('cancel') || normalized === 'failed' || normalized === 'refunded'
-    ? 'warning'
-    : 'success'
+  if (normalized.startsWith('cancel') || normalized === 'failed' || normalized === 'refunded')
+    return 'warning'
+  return ['delivered', 'completed', 'fulfilled', 'paid'].includes(normalized) ? 'success' : 'info'
+}
+
+/** `OUT_FOR_DELIVERY` as a person would write it: `out for delivery`. */
+export function orderStatusLabel(status: unknown): string {
+  return String(status || '').replaceAll(/[_-]+/g, ' ').trim().toLowerCase()
+}
+
+function orderMessage(order: unknown): string {
+  const amount = formatHomeMoney(safeGet(order, 'total_amount', 0), String(safeGet(order, 'currency', 'USD') || 'USD'))
+  const status = orderStatusLabel(safeGet(order, 'status'))
+  return `Order #${safeGet(order, 'id')} - ${amount}${status ? ` (${status})` : ''}`
 }
 
 function issue(source: string, result: PromiseSettledResult<unknown>) {
@@ -139,7 +151,7 @@ export function homeActivities(orders: readonly unknown[], users: readonly unkno
     ...orders.map(order => ({
       id: `order:${safeGet(order, 'id')}`,
       type: 'order',
-      message: `Order #${safeGet(order, 'id')} - ${formatHomeMoney(safeGet(order, 'total_amount', 0), String(safeGet(order, 'currency', 'USD') || 'USD'))} (${safeGet(order, 'status')})`,
+      message: orderMessage(order),
       time: formatRelative(safeGet(order, 'created_at')),
       timestamp: String(safeGet(order, 'created_at', '')),
       user: 'Commerce',

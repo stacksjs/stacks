@@ -23,11 +23,19 @@ test('recent activity keeps an order distinct from a user and follows the order 
     const refreshed = dashboard.recentActivity.value
     expect(refreshed.map(item => item.id)).toEqual(['order:8', 'order:7', 'user:7'])
     expect(refreshed[1]?.status).toBe('warning')
-    expect(refreshed[1]?.title).toContain('REFUNDED')
+    expect(refreshed[1]?.title).toContain('(refunded)')
   }
   finally {
     globalThis.fetch = original
   }
+})
+
+test('an order still on its way is news, not a success, and its status reads as words', () => {
+  const order = (id: number, status: string) => ({ id, status, created_at: `2026-02-0${id}T12:00:00Z`, total_amount: 500, currency: 'USD' })
+  const feed = homeActivities([order(1, 'DELIVERED'), order(2, 'OUT_FOR_DELIVERY'), order(3, 'CANCELED')], [])
+
+  expect(feed.map(item => item.status)).toEqual(['warning', 'info', 'success'])
+  expect(feed[1]?.message).toBe('Order #2 - $5.00 (out for delivery)')
 })
 
 test('the feed merges the latest five ORM records without keying by name or visible text', () => {
