@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **483 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **486 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -62,6 +62,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `mail` | 13 |
 | `make` | 35 |
 | `marketing` | 2 |
+| `marketplace` | 3 |
 | `migrate` | 10 |
 | `model` | 2 |
 | `monitoring` | 2 |
@@ -5425,6 +5426,58 @@ Deactivate the marketing feature bundle
 | `--keep-files` | Don't delete the marketing scaffolding (action/model/view files). Flip the flag only. | boolean, optional | - |
 | `--force` | Delete the marketing scaffolding even where you have edited it. Without this, changed files are kept. | boolean, optional | - |
 | `--dry-run` | Say what marketing:uninstall would change, and change nothing. | boolean, optional | `false` |
+
+### `marketplace:install`
+
+Authorize and resolve a Stacks Marketplace item (free or licensed paid)
+
+- Usage: `$ buddy marketplace:install <id>`
+- Namespace: `marketplace`
+- Aliases: none
+- Arguments: `<id>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--license` | Signed Ed25519 marketplace license token (or STACKS_MARKETPLACE_LICENSE) | value, required | - |
+| `--public-key` | Marketplace Ed25519 public key PEM/base64 (or STACKS_MARKETPLACE_PUBLIC_KEY) | value, required | - |
+| `--catalog` | Path to a verified MarketplaceCatalogSnapshot JSON file | value, required | - |
+| `--dry-run` | Verify install authorization without modifying the project | boolean, optional | `false` |
+| `--json` | Output authorization result as JSON | boolean, optional | `false` |
+
+### `marketplace:search`
+
+Search free and paid Stacks Marketplace libraries, plugins, apps, and stacks
+
+- Usage: `$ buddy marketplace:search [query]`
+- Namespace: `marketplace`
+- Aliases: none
+- Arguments: `[query]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--kind` | Filter by kind: library, component, function, plugin, app, stack | value, required | - |
+| `--pricing` | Filter by pricing: free, paid, one-time, subscription | value, required | - |
+| `--tag` | Filter by tag | value, required | - |
+| `--author` | Filter by author handle | value, required | - |
+| `--verified` | Show verified listings only | boolean, optional | `false` |
+| `--sort` | Sort order: name, newest, price-asc, price-desc | value, required | `"name"` |
+| `--catalog` | Path to a verified MarketplaceCatalogSnapshot JSON file | value, required | - |
+| `--json` | Output search results as JSON | boolean, optional | `false` |
+
+### `marketplace:verify-license`
+
+Verify a signed Stacks Marketplace Ed25519 license token
+
+- Usage: `$ buddy marketplace:verify-license <token>`
+- Namespace: `marketplace`
+- Aliases: none
+- Arguments: `<token>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--listing` | Require the license to match a specific listing ID | value, required | - |
+| `--public-key` | Marketplace Ed25519 public key PEM/base64 (or STACKS_MARKETPLACE_PUBLIC_KEY) | value, required | - |
+| `--json` | Output verification result as JSON | boolean, optional | `false` |
 
 ### `mcp`
 

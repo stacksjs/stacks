@@ -54,6 +54,7 @@
     "@stacksjs/desktop": "^0.2.1088",
     "@stacksjs/i18n": "workspace:*",
     "@stacksjs/mobile": "0.76.24",
+    "@stacksjs/registry": "0.76.24",
     "@stacksjs/sanitizer": "^0.2.1088",
     "@stacksjs/stx": "^0.2.1088",
     "@stacksjs/strings": "0.76.24",

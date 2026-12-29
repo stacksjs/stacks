@@ -213,6 +213,9 @@ const commandRegistry: Record<string, CommandLoader> = {
   'make:cast': { path: './commands/make.ts', load: () => import('./commands/make.ts'), exportName: 'make' },
   // make.ts also registers `scaffold:crud`.
   'scaffold:crud': { path: './commands/make.ts', load: () => import('./commands/make.ts'), exportName: 'make' },
+  'marketplace:search': { path: './commands/marketplace.ts', load: () => import('./commands/marketplace.ts'), exportName: 'marketplace' },
+  'marketplace:install': { path: './commands/marketplace.ts', load: () => import('./commands/marketplace.ts'), exportName: 'marketplace' },
+  'marketplace:verify-license': { path: './commands/marketplace.ts', load: () => import('./commands/marketplace.ts'), exportName: 'marketplace' },
   'mcp': { path: './commands/mcp.ts', load: () => import('./commands/mcp.ts'), exportName: 'mcp' },
   'migrate': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
   'migrate:fresh': { path: './commands/migrate.ts', load: () => import('./commands/migrate.ts'), exportName: 'migrate' },
@@ -378,11 +381,14 @@ export function markLoaded(buddy: CLI, commandName: string): void {
   const loader = commandRegistry[commandName]
   if (!loader)
     return
+
   let set = loadedRegistrars.get(buddy)
+
   if (!set) {
     set = new Set()
     loadedRegistrars.set(buddy, set)
   }
+
   set.add(loaderKey(loader))
 }
 
@@ -398,13 +404,16 @@ export async function loadCommand(commandName: string, buddy: CLI, required = fa
   }
 
   let set = loadedRegistrars.get(buddy)
+
   if (!set) {
     set = new Set()
     loadedRegistrars.set(buddy, set)
   }
+
   const key = loaderKey(loader)
   if (set.has(key))
     return true
+
   set.add(key)
 
   try {
@@ -413,6 +422,7 @@ export async function loadCommand(commandName: string, buddy: CLI, required = fa
 
     if (typeof commandFunction !== 'function')
       throw new Error(`The ${loader.exportName} registrar is missing from ${loader.path}.`)
+
     commandFunction(buddy)
     return true
   }
@@ -420,6 +430,7 @@ export async function loadCommand(commandName: string, buddy: CLI, required = fa
     set.delete(key)
     if (required)
       throw new Error(`Could not load built-in command "${commandName}": ${error instanceof Error ? error.message : String(error)}`, { cause: error })
+
     return false
   }
 }
@@ -438,11 +449,13 @@ export async function loadCommand(commandName: string, buddy: CLI, required = fa
 export async function loadCommands(commandNames: string[], buddy: CLI, requiredCommand?: string): Promise<void> {
   const seen = new Set<string>()
   const unique: string[] = []
+
   for (const name of commandNames) {
     const loader = commandRegistry[name]
     const key = loader ? `${loader.path}#${loader.exportName}` : `name:${name}`
     if (seen.has(key))
       continue
+
     seen.add(key)
     unique.push(name)
   }
@@ -452,6 +465,7 @@ export async function loadCommands(commandNames: string[], buddy: CLI, requiredC
       await loadCommand(name, buddy, true)
       return
     }
+
     try {
       await withTimeout(loadCommand(name, buddy), 5000)
     }
@@ -466,6 +480,7 @@ export async function loadCommands(commandNames: string[], buddy: CLI, requiredC
  */
 export async function loadCommandGroup(groupName: keyof typeof commandGroups, buddy: CLI): Promise<void> {
   const commands = commandGroups[groupName]
+
   if (commands) {
     await loadCommands(commands, buddy)
   }

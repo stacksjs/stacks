@@ -1,0 +1,253 @@
+@extends('layouts/default')
+
+@section('content')
+@title('Marketplace')
+<PageLayout>
+  <section class="mx-auto max-w-6xl space-y-6 px-4 py-6">
+    <header class="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-end sm:justify-between">
+      <div class="space-y-1">
+        <p class="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          Stacks Registry
+        </p>
+        <h1 class="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+          Marketplace
+        </h1>
+        <p class="text-sm text-zinc-600 dark:text-zinc-400">
+          Discover free and licensed plugins, libraries, components, functions, apps, and stacks.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+        <span class="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 font-medium dark:border-zinc-800 dark:bg-zinc-900">
+          Total: {{ counts().total }}
+        </span>
+        <span class="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
+          Free: {{ counts().free }}
+        </span>
+        <span class="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
+          Licensed: {{ counts().paid }}
+        </span>
+      </div>
+    </header>
+
+    <div class="grid gap-3 md:grid-cols-4">
+      <label class="md:col-span-2 block">
+        <span class="sr-only">Search marketplace listings</span>
+        <input
+          type="search"
+          placeholder="Search libraries, plugins, apps, or stacks..."
+          class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          :value="query()"
+          @input="onQueryInput($event)"
+        />
+      </label>
+
+      <label class="block">
+        <span class="sr-only">Filter by item kind</span>
+        <select
+          class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          :value="kind()"
+          @change="onKindChange($event)"
+        >
+          <option value="">All kinds</option>
+          <option value="stack">Stacks</option>
+          <option value="plugin">Plugins</option>
+          <option value="library">Libraries</option>
+          <option value="component">Components</option>
+          <option value="function">Functions</option>
+          <option value="app">Apps</option>
+        </select>
+      </label>
+
+      <label class="block">
+        <span class="sr-only">Filter by pricing</span>
+        <select
+          class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          :value="pricing()"
+          @change="onPricingChange($event)"
+        >
+          <option value="">All pricing</option>
+          <option value="free">Free</option>
+          <option value="paid">Paid</option>
+          <option value="one-time">One-time</option>
+          <option value="subscription">Subscription</option>
+        </select>
+      </label>
+    </div>
+
+    <div
+      :show="statusMessage().length > 0"
+      class="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+    >
+      {{ statusMessage() }}
+    </div>
+
+    <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <article
+        :for="item in listings()"
+        class="flex flex-col justify-between rounded-xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-950"
+      >
+        <div class="space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                {{ item.name }}
+              </h2>
+              <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                {{ item.id }} · v{{ item.version }}
+              </p>
+            </div>
+            <span class="rounded-md border border-zinc-200 px-2 py-0.5 text-xs font-medium text-zinc-700 dark:border-zinc-700 dark:text-zinc-300">
+              {{ formatPrice(item) }}
+            </span>
+          </div>
+
+          <p class="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+            {{ item.description }}
+          </p>
+
+          <div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+            <span class="rounded bg-zinc-100 px-2 py-0.5 dark:bg-zinc-900">{{ item.kind }}</span>
+            <span :show="item.verified" class="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+              <i class="i-hugeicons-checkmark-badge-01 h-3.5 w-3.5"></i>
+              Verified
+            </span>
+          </div>
+        </div>
+
+        <div class="mt-5 flex items-center justify-between gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-900">
+          <span class="text-xs text-zinc-500 dark:text-zinc-400">
+            By {{ item.author.name }}
+          </span>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+            @click="installListing(item)"
+          >
+            <i class="i-hugeicons-download-01 h-3.5 w-3.5"></i>
+            {{ item.pricing.model === 'free' ? 'Install' : 'Authorize / Checkout' }}
+          </button>
+        </div>
+      </article>
+    </div>
+
+    <section class="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+      <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+        Verify License Token
+      </h2>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+        Paste a signed Ed25519 marketplace license token to inspect entitlements before installing paid packages.
+      </p>
+      <div class="mt-4 flex flex-col gap-3 sm:flex-row">
+        <input
+          type="text"
+          placeholder="stx_lic_v1...."
+          class="flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          :value="licenseToken()"
+          @input="onLicenseInput($event)"
+        />
+        <button
+          type="button"
+          class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-900"
+          @click="verifyLicense()"
+        >
+          Verify License
+        </button>
+      </div>
+    </section>
+  </section>
+</PageLayout>
+
+<script client>
+const query = state('')
+const kind = state('')
+const pricing = state('')
+const licenseToken = state('')
+const statusMessage = state('')
+const listings = state([])
+const counts = state({ total: 0, free: 0, paid: 0 })
+
+function formatPrice(item) {
+  if (!item?.pricing || item.pricing.model === 'free')
+    return 'Free'
+  const amount = (item.pricing.amountCents / 100).toFixed(2)
+  const currency = String(item.pricing.currency || 'USD').toUpperCase()
+  return item.pricing.model === 'subscription'
+    ? `${currency} ${amount}/${item.pricing.interval}`
+    : `${currency} ${amount}`
+}
+
+async function fetchCatalog() {
+  const params = new URLSearchParams()
+  if (query().trim()) params.set('q', query().trim())
+  if (kind()) params.set('kind', kind())
+  if (pricing()) params.set('pricing', pricing())
+  const suffix = params.toString() ? `?${params.toString()}` : ''
+  const res = await fetch(`/api/dashboard/marketplace${suffix}`)
+  if (!res.ok) {
+    statusMessage.set('Could not load marketplace catalog.')
+    return
+  }
+  const payload = await res.json()
+  listings.set(Array.isArray(payload.listings) ? payload.listings : [])
+  counts.set(payload.counts || { total: 0, free: 0, paid: 0 })
+}
+
+function onQueryInput(event) {
+  query.set(event?.target?.value ?? '')
+  void fetchCatalog()
+}
+
+function onKindChange(event) {
+  kind.set(event?.target?.value ?? '')
+  void fetchCatalog()
+}
+
+function onPricingChange(event) {
+  pricing.set(event?.target?.value ?? '')
+  void fetchCatalog()
+}
+
+function onLicenseInput(event) {
+  licenseToken.set(event?.target?.value ?? '')
+}
+
+async function installListing(item) {
+  const res = await fetch('/api/dashboard/marketplace/install', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      listingId: item.id,
+      ...(licenseToken().trim() ? { licenseToken: licenseToken().trim() } : {}),
+    }),
+  })
+  const payload = await res.json()
+  if (res.ok && payload.authorized) {
+    statusMessage.set(`Authorized installation of ${item.name} (${item.id}).`)
+    return
+  }
+  statusMessage.set(payload.message || payload.error || `License required for ${item.name}.`)
+}
+
+async function verifyLicense() {
+  if (!licenseToken().trim()) {
+    statusMessage.set('Enter a marketplace license token first.')
+    return
+  }
+  const res = await fetch('/api/dashboard/marketplace/verify-license', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: licenseToken().trim() }),
+  })
+  const payload = await res.json()
+  if (res.ok && payload.valid) {
+    statusMessage.set(`Valid license ${payload.claims.licenseId} for ${payload.claims.listingId}.`)
+    return
+  }
+  statusMessage.set(payload.message || payload.error || 'License verification failed.')
+}
+
+onMount(() => {
+  void fetchCatalog()
+})
+</script>
+@endsection
