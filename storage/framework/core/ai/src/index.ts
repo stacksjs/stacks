@@ -37,6 +37,9 @@ export * from './complete'
 // Image generation & vision
 export * from './image'
 
+// Photo AI: uniform portrait & team avatar generation (stacksjs/stacks#847)
+export * from './photo-ai'
+
 // Text-to-speech & speech-to-text (stacksjs/stacks#306)
 export * from './speech'
 

@@ -57,7 +57,7 @@ ai skill: `stacks-ai`
 ai exports: RealtimeError, assistantTurn, buildMessageWithImages, clearUsageReporters, connectRealtime, estimateMessageTokens, estimateTokens, fetchWithRetry
 ai exports: listUsageReporters, normalizeMessagesForProvider, onUsage, recordUsage, sanitizePrompt, toolResultsTurn
 ai modules: agent, agents/index, buddy, budget, client, complete, context, dev-mcp, documents, drivers/index, durable-retrieval, embedding-client, image
-ai modules: mcp-server, mcp-stdio, mcp, models, personalization, realtime, router-mcp, search, semantic-cache, speech, sse, text, types
+ai modules: mcp-server, mcp-stdio, mcp, models, personalization, photo-ai, realtime, router-mcp, search, semantic-cache, speech, sse, text, types
 ai modules: utils/client-bedrock-runtime, utils/client-bedrock, utils/model-access, utils/retry, utils/tokens, utils/tools, utils/usage, utils/vision
 
 ## @stacksjs/alias
