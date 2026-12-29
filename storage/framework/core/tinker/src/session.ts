@@ -1,4 +1,4 @@
-import type { SerializeOptions, TinkerErrorValue, TinkerValue } from './serialize'
+import type { SerializeOptions, TinkerErrorValue, TinkerModelRelation, TinkerValue } from './serialize'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -26,10 +26,23 @@ import { settleTopLevel, unsettleText } from './settle'
  * function.
  */
 
+// eslint-disable-next-line ts/no-empty-object-type
+export type TinkerLogLevel = 'debug' | 'info' | 'warn' | 'error' | 'log' | (string & {})
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type TinkerQueryKind = 'select' | 'insert' | 'update' | 'delete' | 'ddl' | 'transaction' | 'other' | (string & {})
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type TinkerRouteMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS' | 'ANY' | (string & {})
+
+export type TinkerExplainDialect = 'sqlite' | 'postgres' | 'mysql' | 'unknown'
+
+export type TinkerFeatureSource = 'override' | 'config' | 'env' | 'runtime' | 'database'
+
 export type TinkerFrame =
   | { type: 'stdout' | 'stderr', id: string, text: string }
-  | { type: 'log', id: string, level: string, message: string, timestamp: string, context?: TinkerValue }
-  | { type: 'query', id: string, sql: string, params?: TinkerValue, kind?: string, durationMs?: number, rowCount?: number, error?: string }
+  | { type: 'log', id: string, level: TinkerLogLevel, message: string, timestamp: string, context?: TinkerValue }
+  | { type: 'query', id: string, sql: string, params?: TinkerValue, kind?: TinkerQueryKind, durationMs?: number, rowCount?: number, error?: string }
   | { type: 'dump', id: string, value: TinkerValue }
   /** A magic comment's answer: the value at that line, or the milliseconds the run had taken when it got there. */
   | { type: 'probe', id: string, line: number, kind: 'value', value: TinkerValue }
@@ -70,7 +83,7 @@ export interface TinkerDriverInfo {
 }
 
 export interface TinkerRouteInfo {
-  method: string
+  method: TinkerRouteMethod
   path: string
   name?: string
   middleware?: string[]
@@ -115,7 +128,7 @@ export interface TinkerSqlResult {
 }
 
 export interface TinkerExplainResult {
-  dialect: 'sqlite' | 'postgres' | 'mysql' | 'unknown'
+  dialect: TinkerExplainDialect
   query: string
   plan: Record<string, unknown>[]
   durationMs: number
@@ -166,7 +179,7 @@ export interface TinkerCacheInspection {
 export interface TinkerFeatureFlag {
   name: string
   enabled: boolean
-  source: 'override' | 'config' | 'env' | 'runtime' | 'database'
+  source: TinkerFeatureSource
   value?: unknown
   description?: string
 }
@@ -220,24 +233,35 @@ export interface TinkerSessionOptions extends SerializeOptions {
   maxOutputBytes?: number
 }
 
-export interface TinkerEvaluation {
+export interface TinkerEvaluationBase {
   id: string
-  ok: boolean
-  /** Whether the run ended because `cancel()` aborted it. */
-  cancelled?: boolean
   /** Whether the run executed inside sandbox (always-rollback) mode. */
   sandboxed?: boolean
   /** Whether the sandbox transaction was rolled back. */
   rolledBack?: boolean
   /** Whether the run executed with read-only database enforcement. */
   readOnly?: boolean
-  /** The value of the last expression, when the run succeeded. Not serialized. */
-  value?: unknown
-  /** What was thrown, when it did not. */
-  thrown?: unknown
   frames: TinkerFrame[]
   durationMs: number
 }
+
+export type TinkerEvaluation =
+  | (TinkerEvaluationBase & {
+    ok: true
+    /** Always false or omitted when evaluation succeeded. */
+    cancelled?: false
+    /** The value of the last expression, when the run succeeded. Not serialized. */
+    value?: unknown
+    thrown?: undefined
+  })
+  | (TinkerEvaluationBase & {
+    ok: false
+    /** Whether the run ended because `cancel()` aborted it. */
+    cancelled?: boolean
+    value?: undefined
+    /** What was thrown, when it did not. */
+    thrown?: unknown
+  })
 
 /** One model the app knows, as a relation graph and a completion list need it. */
 export interface TinkerModelSummary {
@@ -245,7 +269,7 @@ export interface TinkerModelSummary {
   table?: string
   primaryKey?: string
   attributes: string[]
-  relations: Array<{ kind: string, model: string, name?: string }>
+  relations: TinkerModelRelation[]
 }
 
 /**

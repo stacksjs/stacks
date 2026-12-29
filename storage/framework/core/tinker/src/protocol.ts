@@ -53,6 +53,8 @@ export type TinkerRequest =
   | { op: 'cancel', id?: string }
   | { op: 'exit', force?: boolean }
 
+export type TinkerRequestOp = TinkerRequest['op']
+
 export type TinkerWireFrame =
   | TinkerFrame
   | { type: 'ready', session: TinkerSessionInfo, protocol: number }
@@ -70,8 +72,14 @@ export type TinkerWireFrame =
   | { type: 'queue', id?: string, status: TinkerQueueStatus }
   | { type: 'cache', id?: string, result: TinkerCacheInspection }
   | { type: 'features', id?: string, features: TinkerFeatureFlag[] }
-  | { type: 'cancelled', id?: string }
+  | { type: 'cancelled', id?: string, aborted?: boolean }
   | { type: 'protocol-error', id?: string, message: string }
+
+export type TinkerWireFrameType = TinkerWireFrame['type']
+
+export type TinkerFrameChunk =
+  | { frame: TinkerWireFrame, stray?: undefined }
+  | { stray: string, frame?: undefined }
 
 /** Bumped when a frame changes shape in a way an older reader would misread. */
 export const PROTOCOL_VERSION = 3
@@ -87,11 +95,11 @@ export function encodeFrame(frame: TinkerWireFrame): string {
  * rest of it comes.
  */
 export function createFrameReader(): {
-  push: (chunk: string) => Array<{ frame: TinkerWireFrame } | { stray: string }>
-  flush: () => Array<{ frame: TinkerWireFrame } | { stray: string }>
+  push: (chunk: string) => TinkerFrameChunk[]
+  flush: () => TinkerFrameChunk[]
 } {
   let pending = ''
-  const read = (line: string): { frame: TinkerWireFrame } | { stray: string } => {
+  const read = (line: string): TinkerFrameChunk => {
     if (line.startsWith(FRAME_MARKER)) {
       try {
         const parsed = JSON.parse(line.slice(FRAME_MARKER.length)) as unknown
@@ -274,7 +282,7 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
     if (request.op === 'cancel') {
       const aborted = session.cancel(request.id)
       if (!aborted)
-        send({ type: 'cancelled', ...withId(request.id), aborted: false } as TinkerWireFrame)
+        send({ type: 'cancelled', ...withId(request.id), aborted: false })
       return true
     }
 

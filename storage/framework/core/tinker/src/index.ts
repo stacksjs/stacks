@@ -57,6 +57,8 @@ export const REPL_DOT_COMMANDS = [
   '.clear-history',
 ] as const
 
+export type ReplDotCommand = (typeof REPL_DOT_COMMANDS)[number]
+
 /**
  * Get the path to the tinker history file.
  */

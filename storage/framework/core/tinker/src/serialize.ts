@@ -51,6 +51,18 @@ export interface TinkerErrorValue {
   entries?: Array<[string, TinkerValue]>
 }
 
+export type TinkerRelationKind = (typeof RELATION_KINDS)[number]
+
+export interface TinkerModelRelation {
+  kind: TinkerRelationKind
+  model: string
+  name?: string
+}
+
+export type TinkerFunctionKind = 'function' | 'async' | 'class' | 'generator'
+export type TinkerHtmlKind = 'mail' | 'view' | 'html'
+export type TinkerCutReason = 'depth' | 'nodes'
+
 /** An ORM model instance: what it is, its visible attributes, and what it relates to. */
 export interface TinkerModelValue {
   t: 'model'
@@ -68,14 +80,14 @@ export interface TinkerModelValue {
   /** Relations already loaded on this instance. */
   loaded?: Array<[string, TinkerValue]>
   /** Every relation the model declares, loaded or not. */
-  relations?: Array<{ kind: string, model: string, name?: string }>
+  relations?: TinkerModelRelation[]
   more?: number
 }
 
 /** Rendered markup to show as a page instead of as text: a mail, a view, any HTML. */
 export interface TinkerHtmlValue {
   t: 'html'
-  kind: 'mail' | 'view' | 'html'
+  kind: TinkerHtmlKind
   title?: string
   html: string
   /** The plain-text part, for a mail that has one. */
@@ -91,7 +103,7 @@ export type TinkerValue =
   | { t: 'bigint', v: string }
   | { t: 'string', v: string, truncated?: number }
   | { t: 'symbol', v: string }
-  | { t: 'function', name: string, kind: 'function' | 'async' | 'class' | 'generator' }
+  | { t: 'function', name: string, kind: TinkerFunctionKind }
   | { t: 'date', v: string | null }
   | { t: 'regexp', v: string }
   | { t: 'url', v: string }
@@ -104,7 +116,7 @@ export type TinkerValue =
   | TinkerModelValue
   | TinkerHtmlValue
   | { t: 'ref', id: number }
-  | { t: 'cut', reason: 'depth' | 'nodes', ctor?: string }
+  | { t: 'cut', reason: TinkerCutReason, ctor?: string }
   | TinkerErrorValue
 
 /**
@@ -143,7 +155,7 @@ export function parseStack(stack: string | undefined): TinkerStackFrame[] {
   return frames
 }
 
-function functionKind(fn: (...args: unknown[]) => unknown): 'function' | 'async' | 'class' | 'generator' {
+function functionKind(fn: (...args: unknown[]) => unknown): TinkerFunctionKind {
   const source = Function.prototype.toString.call(fn)
   if (source.startsWith('class'))
     return 'class'
@@ -182,8 +194,8 @@ export class TinkerPreview {
 const RELATION_KINDS = ['hasOne', 'hasMany', 'belongsTo', 'belongsToMany', 'hasOneThrough', 'hasManyThrough', 'morphOne', 'morphMany', 'morphTo', 'morphToMany'] as const
 
 /** The relations a model definition declares, flattened. */
-export function relationsOf(definition: Record<string, unknown>): Array<{ kind: string, model: string, name?: string }> {
-  const relations: Array<{ kind: string, model: string, name?: string }> = []
+export function relationsOf(definition: Record<string, unknown>): TinkerModelRelation[] {
+  const relations: TinkerModelRelation[] = []
   for (const kind of RELATION_KINDS) {
     const declared = definition[kind]
     if (!declared)
