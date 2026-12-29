@@ -21,8 +21,11 @@ export function toArray<T>(array?: Nullable<Arrayable<T>>): Array<T> {
   return Array.isArray(array) ? array : [array]
 }
 
+export type NestedArray<T> = T | ReadonlyArray<NestedArray<T>>
+export type FlattenElement<T> = T extends readonly (infer U)[] ? FlattenElement<U> : T
+
 /**
- * Flatten `Arrayable<T>` to `Array<T>`
+ * Flatten `Arrayable<T>` (including arbitrarily nested arrays) to `Array<T>`
  *
  * @category Array
  * @example
@@ -30,8 +33,8 @@ export function toArray<T>(array?: Nullable<Arrayable<T>>): Array<T> {
  * flatten([1, [2, [3, [4, [5]]]]]) // [1, 2, 3, 4, 5]
  * ```
  */
-export function flatten<T>(array?: Nullable<Arrayable<T | T[]>>): T[] {
-  const out: T[] = []
+export function flatten<T>(array?: Nullable<NestedArray<T>>): FlattenElement<T>[] {
+  const out: FlattenElement<T>[] = []
   const root: readonly unknown[] = toArray(array)
   const stack = [{ items: root, index: 0 }]
   // Only ancestors are circular. Shared subarrays contribute once per occurrence.
@@ -52,7 +55,7 @@ export function flatten<T>(array?: Nullable<Arrayable<T | T[]>>): T[] {
       stack.push({ items: item, index: 0 })
     }
     else {
-      out.push(item as T)
+      out.push(item as FlattenElement<T>)
     }
   }
   return out
@@ -193,6 +196,7 @@ export function uniqueBy<T>(array: readonly T[], equalFn: (a: T, b: T) => boolea
  * ```
  */
 export function last(array: readonly []): undefined
+export function last<T extends readonly [...unknown[], unknown]>(array: T): T extends readonly [...unknown[], infer L] ? L : never
 export function last<T>(array: readonly T[]): T | undefined
 export function last<T>(array: readonly T[]): T | undefined {
   return at(array, -1)

@@ -1,5 +1,3 @@
-import type { Arrayable, Nullable } from '@stacksjs/types/utils'
-import type { PartitionFilter } from './helpers'
 import { contains, containsAll, containsAny, containsNone, containsOnly, doesNotContain } from './contains'
 import {
   at,
@@ -18,51 +16,49 @@ import {
 } from './helpers'
 import { average, median, mode, range, sum } from './math'
 
-export const Arr = {
-  contains(needle: string, haystack: string[]): boolean {
-    return contains(needle, haystack)
-  },
-
-  containsAll(needles: string[], haystack: string[]): boolean {
-    return containsAll(needles, haystack)
-  },
-
-  containsAny(needles: string[], haystack: string[]): boolean {
-    return containsAny(needles, haystack)
-  },
-
-  containsNone(needles: string[], haystack: string[]): boolean {
-    return containsNone(needles, haystack)
-  },
-
-  containsOnly(needles: string[], haystack: string[]): boolean {
-    return containsOnly(needles, haystack)
-  },
-
-  doesNotContain(needle: string, haystack: string[]): boolean {
-    return doesNotContain(needle, haystack)
-  },
-
-  toArray<T>(array?: Nullable<Arrayable<T>>): Array<T> {
-    return toArray(array)
-  },
-
-  flatten<T>(array?: Nullable<Arrayable<T | T[]>>): T[] {
-    return flatten(array)
-  },
-
-  mergeArrayable<T>(...args: Nullable<Arrayable<T>>[]): Array<T> {
-    return mergeArrayable(...args)
-  },
-
-  partition<T>(array: readonly T[], filter: PartitionFilter<T>): [T[], T[]] {
-    return partition(array, filter)
-  },
+export const Arr: {
+  contains: typeof contains
+  containsAll: typeof containsAll
+  containsAny: typeof containsAny
+  containsNone: typeof containsNone
+  containsOnly: typeof containsOnly
+  doesNotContain: typeof doesNotContain
+  toArray: typeof toArray
+  flatten: typeof flatten
+  mergeArrayable: typeof mergeArrayable
+  partition: typeof partition
+  random: <T>(arr: readonly T[], count?: number) => T[]
+  sample: <T>(arr: readonly T[], count?: number) => T[]
+  unique: typeof uniq
+  uniqueBy: typeof uniqueBy
+  last: typeof last
+  remove: typeof remove
+  at: typeof at
+  range: typeof range
+  move: typeof move
+  clampArrayRange: typeof clampArrayRange
+  shuffle: typeof shuffle
+  sum: typeof sum
+  average: typeof average
+  avg: typeof average
+  median: typeof median
+  mode: typeof mode
+} = {
+  contains,
+  containsAll,
+  containsAny,
+  containsNone,
+  containsOnly,
+  doesNotContain,
+  toArray,
+  flatten,
+  mergeArrayable,
+  partition,
 
   /**
    * Returns a random item/s from the array
    */
-  random<T>(arr: T[], count = 1): T[] {
+  random<T>(arr: readonly T[], count = 1): T[] {
     // Null and undefined items are items: filtering them after sampling
     // returned fewer than `count`.
     return sample(arr, count)
@@ -71,75 +67,22 @@ export const Arr = {
   /**
    * Returns random item/s from the array
    */
-  sample<T>(arr: T[], count = 1): T[] {
+  sample<T>(arr: readonly T[], count = 1): T[] {
     return sample(arr, count)
   },
 
-  unique<T>(arr: T[]): T[] {
-    return uniq(arr)
-  },
-
-  uniqueBy<T>(arr: readonly T[], equalFn: (a: T, b: T) => boolean): T[] {
-    return uniqueBy(arr, equalFn)
-  },
-
-  last<T>(arr: T[]): T | undefined {
-    return last(arr)
-  },
-
-  remove<T>(arr: T[], value: T): boolean {
-    return remove(arr, value)
-  },
-
-  at<T>(arr: readonly T[], index: number): T | undefined {
-    return at(arr, index)
-  },
-
-  range(arr: readonly number[]): number {
-    return range(arr)
-  },
-
-  move<T>(arr: T[], from: number, to: number): T[] {
-    return move(arr, from, to)
-  },
-
-  clampArrayRange(arr: readonly unknown[], n: number): number {
-    return clampArrayRange(arr, n)
-  },
-
-  shuffle<T>(arr: T[]): T[] {
-    return shuffle(arr)
-  },
-
-  /**
-   * Returns the sum of all items in the array
-   */
-  sum(arr: number[]): number {
-    return sum(arr)
-  },
-
-  /**
-   * Returns the average of all items in the array
-   */
-  average(arr: number[]): number {
-    return average(arr)
-  },
-
-  avg(arr: number[]): number {
-    return average(arr)
-  },
-
-  /**
-   * Returns the median of all items in the array
-   */
-  median(arr: number[]): number {
-    return median(arr)
-  },
-
-  /**
-   * Returns the mode of all items in the array
-   */
-  mode(arr: number[]): number {
-    return mode(arr)
-  },
+  unique: uniq,
+  uniqueBy,
+  last,
+  remove,
+  at,
+  range,
+  move,
+  clampArrayRange,
+  shuffle,
+  sum,
+  average,
+  avg: average,
+  median,
+  mode,
 }

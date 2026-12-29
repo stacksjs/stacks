@@ -7,7 +7,7 @@
  * average([1, 2, 3, 4]) // 2.5
  * ```
  */
-export function average(arr: number[]): number {
+export function average(arr: readonly number[]): number {
   if (arr.length === 0)
     throw new Error('Cannot compute average of an empty array')
   const total = sum(arr)
@@ -26,7 +26,7 @@ export function average(arr: number[]): number {
  * avg([1, 2, 3, 4]) // 2.5
  * ```
  */
-export function avg(arr: number[]): number {
+export function avg(arr: readonly number[]): number {
   return average(arr)
 }
 
@@ -39,7 +39,7 @@ export function avg(arr: number[]): number {
  * median([1, 2, 3, 4]) // 2.5
  * ```
  */
-export function median(arr: number[]): number {
+export function median(arr: readonly number[]): number {
   if (arr.length === 0)
     throw new Error('Cannot compute median of an empty array')
 
@@ -69,7 +69,7 @@ export function median(arr: number[]): number {
  * mode([1, 2, 2, 3, 3, 4, 4, 4]) // 4
  * ```
  */
-export function mode(arr: number[]): number {
+export function mode(arr: readonly number[]): number {
   if (arr.length === 0)
     throw new Error('Cannot compute mode of an empty array')
 
@@ -191,7 +191,7 @@ export function range(array: readonly number[]): number {
  * ```
  * @see https://en.wikipedia.org/wiki/Variance
  */
-export function variance(array: number[]): number {
+export function variance(array: readonly number[]): number {
   const centered = centeredValues(array)
   if (centered) return scaledProduct(centered.variance, centered.scale, centered.scale)
   const mean = average(array)
@@ -209,7 +209,7 @@ export function variance(array: number[]): number {
  * @see https://en.wikipedia.org/wiki/Standard_deviation
  * @see https://stackoverflow.com/questions/7343890/standard-deviation-javascript
  */
-export function standardDeviation(array: number[]): number {
+export function standardDeviation(array: readonly number[]): number {
   const centered = centeredValues(array)
   if (centered) return Math.sqrt(centered.variance) * centered.scale
   return Math.sqrt(variance(array))
@@ -228,7 +228,7 @@ export function standardDeviation(array: number[]): number {
  * ```
  * @see https://en.wikipedia.org/wiki/Standard_score
  */
-export function zScore(array: number[], num: number): number {
+export function zScore(array: readonly number[], num: number): number {
   const centered = centeredValues(array)
   if (centered) return (normalizedDifference(num, centered.anchor, centered.scale) - centered.mean) / Math.sqrt(centered.variance)
   return (num - average(array)) / standardDeviation(array)
@@ -249,7 +249,7 @@ export function zScore(array: number[], num: number): number {
  * ```
  * @see https://en.wikipedia.org/wiki/Percentile
  */
-export function percentile(array: number[], num: number): number {
+export function percentile(array: readonly number[], num: number): number {
   if (array.length === 0)
     throw new Error('Cannot compute a percentile of an empty array')
   if (!Number.isFinite(num) || num < 0 || num > 100)
@@ -280,7 +280,7 @@ export function percentile(array: number[], num: number): number {
  * ```
  * @see https://en.wikipedia.org/wiki/Interquartile_range
  */
-export function interquartileRange(array: number[]): number {
+export function interquartileRange(array: readonly number[]): number {
   if (array.length === 0)
     throw new Error('Cannot compute the interquartile range of an empty array')
   // One value has no spread, and no lower or upper half to take a median of.
@@ -304,7 +304,7 @@ export function interquartileRange(array: number[]): number {
  * covariance([1, 2, 3, 4], [4, 3, 2, 1]) // -1.25
  * ```
  */
-export function covariance(array1: number[], array2: number[]): number {
+export function covariance(array1: readonly number[], array2: readonly number[]): number {
   if (array1.length !== array2.length)
     throw new Error('Arrays must have the same length')
 

@@ -73,6 +73,9 @@ export function compact<T>(array: readonly T[]): NonNullable<T>[] {
  * first([])        // undefined
  * ```
  */
+export function first(array: readonly []): undefined
+export function first<T extends readonly [unknown, ...unknown[]]>(array: T): T[0]
+export function first<T>(array: readonly T[]): T | undefined
 export function first<T>(array: readonly T[]): T | undefined {
   return array[0]
 }
@@ -88,6 +91,9 @@ export function first<T>(array: readonly T[]): T | undefined {
  * tail([])        // []
  * ```
  */
+export function tail(array: readonly []): []
+export function tail<T extends readonly [unknown, ...unknown[]]>(array: T): T extends readonly [unknown, ...infer Rest] ? Rest : never
+export function tail<T>(array: readonly T[]): T[]
 export function tail<T>(array: readonly T[]): T[] {
   return array.slice(1)
 }
@@ -139,6 +145,8 @@ export function takeLast<T>(array: readonly T[], count: number): T[] {
  * takeWhile([1, 2, 5, 1], n => n < 3) // [1, 2]
  * ```
  */
+export function takeWhile<T, S extends T>(array: readonly T[], predicate: (value: T, index: number) => value is S): S[]
+export function takeWhile<T>(array: readonly T[], predicate: (value: T, index: number) => boolean): T[]
 export function takeWhile<T>(array: readonly T[], predicate: (value: T, index: number) => boolean): T[] {
   const result: T[] = []
   for (const [index, value] of array.entries()) {
@@ -159,6 +167,8 @@ export function takeWhile<T>(array: readonly T[], predicate: (value: T, index: n
  * takeLastWhile([1, 5, 2, 1], n => n < 3) // [2, 1]
  * ```
  */
+export function takeLastWhile<T, S extends T>(array: readonly T[], predicate: (value: T, index: number) => value is S): S[]
+export function takeLastWhile<T>(array: readonly T[], predicate: (value: T, index: number) => boolean): T[]
 export function takeLastWhile<T>(array: readonly T[], predicate: (value: T, index: number) => boolean): T[] {
   for (let index = array.length - 1; index >= 0; index--) {
     if (!predicate(array[index] as T, index))
@@ -589,8 +599,8 @@ export function intersection<T>(array: readonly T[], other: readonly T[]): T[] {
  * union([1, 2], [2, 3], [3, 4]) // [1, 2, 3, 4]
  * ```
  */
-export function union<T>(...arrays: ReadonlyArray<readonly T[]>): T[] {
-  return [...new Set(arrays.flat() as T[])]
+export function union<T extends ReadonlyArray<readonly unknown[]>>(...arrays: T): T[number][number][] {
+  return [...new Set(arrays.flat() as T[number][number][])]
 }
 
 /**

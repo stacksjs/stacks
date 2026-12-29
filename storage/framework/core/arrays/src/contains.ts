@@ -9,7 +9,7 @@
  * contains('foo', ['bar']) // false
  * ```
  */
-export function contains(needle: string, haystack: string[]): boolean {
+export function contains(needle: string, haystack: readonly string[]): boolean {
   return haystack.some(hay => hay.includes(needle))
 }
 
@@ -23,7 +23,7 @@ export function contains(needle: string, haystack: string[]): boolean {
  * containsAll(['foo', 'bar'], ['foo', 'baz']) // false
  * ```
  */
-export function containsAll(needles: string[], haystack: string[]): boolean {
+export function containsAll(needles: readonly string[], haystack: readonly string[]): boolean {
   return needles.every(needle => contains(needle, haystack))
 }
 
@@ -38,7 +38,7 @@ export function containsAll(needles: string[], haystack: string[]): boolean {
  * containsAny(['foo', 'bar'], ['baz']) // false
  * ```
  */
-export function containsAny(needles: string[], haystack: string[]): boolean {
+export function containsAny(needles: readonly string[], haystack: readonly string[]): boolean {
   return needles.some(needle => contains(needle, haystack))
 }
 
@@ -53,7 +53,7 @@ export function containsAny(needles: string[], haystack: string[]): boolean {
  * containsNone(['foo', 'bar'], ['baz']) // true
  * ```
  */
-export function containsNone(needles: string[], haystack: string[]): boolean {
+export function containsNone(needles: readonly string[], haystack: readonly string[]): boolean {
   return !containsAny(needles, haystack)
 }
 
@@ -68,7 +68,7 @@ export function containsNone(needles: string[], haystack: string[]): boolean {
  * containsOnly(['foo', 'bar'], ['foo', 'bar']) // true
  * ```
  */
-export function containsOnly(needles: string[], haystack: string[]): boolean {
+export function containsOnly(needles: readonly string[], haystack: readonly string[]): boolean {
   return containsAll(haystack, needles)
 }
 
@@ -82,6 +82,6 @@ export function containsOnly(needles: string[], haystack: string[]): boolean {
  * doesNotContain('foo', ['bar']) // true
  * ```
  */
-export function doesNotContain(needle: string, haystack: string[]): boolean {
+export function doesNotContain(needle: string, haystack: readonly string[]): boolean {
   return !contains(needle, haystack)
 }

@@ -7,6 +7,16 @@ export type LazySource<T> = SyncSource<T> | AsyncSource<T>
 
 type MaybePromise<T, IsAsync extends boolean> = IsAsync extends true ? Promise<T> : T
 
+type NumericKeyOf<T> = {
+  [K in keyof T]: [NonNullable<T[K]>] extends [never]
+    ? never
+    : [NonNullable<T[K]>] extends [number]
+        ? K
+        : never
+}[keyof T]
+
+type SumKeyOf<T> = [NumericKeyOf<T>] extends [never] ? keyof T : NumericKeyOf<T>
+
 export class ItemNotFoundError extends Error {
   constructor(message = 'Item not found.') {
     super(message)
@@ -403,12 +413,15 @@ implements Iterable<T>, AsyncIterable<T> {
   reject(
     predicate: (item: T, index: number) => Promise<boolean>,
   ): LazyCollection<T, true>
+  reject<S extends T>(
+    predicate: (item: T, index: number) => item is S,
+  ): LazyCollection<Exclude<T, S>, IsAsync>
   reject(
     predicate: (item: T, index: number) => boolean,
   ): LazyCollection<T, IsAsync>
-  reject(
+  reject<S extends T = never>(
     predicate: (item: T, index: number) => boolean | Promise<boolean>,
-  ): LazyCollection<T, boolean> {
+  ): LazyCollection<T, boolean> | LazyCollection<Exclude<T, S>, boolean> {
     const self = this
     const asyncCallback = isAsyncFunction(predicate)
     const rejectAsync = async function* (source: AsyncIterable<T>, index = 0) {
@@ -620,6 +633,8 @@ implements Iterable<T>, AsyncIterable<T> {
     )
   }
 
+  takeWhile<S extends T>(predicate: (item: T, index: number) => item is S): LazyCollection<S, IsAsync>
+  takeWhile(valueOrPredicate: T | ((item: T, index: number) => boolean)): LazyCollection<T, IsAsync>
   takeWhile(valueOrPredicate: T | ((item: T, index: number) => boolean)): LazyCollection<T, IsAsync> {
     const self = this
     const pred = toPredicate(valueOrPredicate)
@@ -654,7 +669,9 @@ implements Iterable<T>, AsyncIterable<T> {
     )
   }
 
-  takeUntil(valueOrPredicate: T | ((item: T, index: number) => boolean)): LazyCollection<T, IsAsync> {
+  takeUntil<S extends T>(predicate: (item: T, index: number) => item is S): LazyCollection<Exclude<T, S>, IsAsync>
+  takeUntil(valueOrPredicate: T | ((item: T, index: number) => boolean)): LazyCollection<T, IsAsync>
+  takeUntil<S extends T = never>(valueOrPredicate: T | ((item: T, index: number) => boolean)): LazyCollection<T, IsAsync> | LazyCollection<Exclude<T, S>, IsAsync> {
     const self = this
     const pred = toPredicate(valueOrPredicate)
     return this.createDerived<T, IsAsync>(
@@ -1324,10 +1341,14 @@ implements Iterable<T>, AsyncIterable<T> {
     return total as MaybePromise<number, IsAsync>
   }
 
-  first(
+  first<S extends T>(predicate: (item: T, index: number) => item is S): MaybePromise<S | undefined, IsAsync>
+  first<S extends T, D>(predicate: (item: T, index: number) => item is S, defaultValue: D): MaybePromise<S | D, IsAsync>
+  first(predicate?: (item: T, index: number) => boolean): MaybePromise<T | undefined, IsAsync>
+  first<D>(predicate: ((item: T, index: number) => boolean) | undefined, defaultValue: D): MaybePromise<T | D, IsAsync>
+  first<D = undefined>(
     predicate?: (item: T, index: number) => boolean,
-    defaultValue?: T,
-  ): MaybePromise<T | undefined, IsAsync> {
+    defaultValue?: D,
+  ): MaybePromise<T | D | undefined, IsAsync> {
     if (this.isAsync) {
       return (async () => {
         let index = 0
@@ -1337,14 +1358,14 @@ implements Iterable<T>, AsyncIterable<T> {
           }
         }
         return defaultValue
-      })() as MaybePromise<T | undefined, IsAsync>
+      })() as MaybePromise<T | D | undefined, IsAsync>
     }
 
     let index = 0
     try {
       for (const item of this.rawSyncIterable()) {
         if (!predicate || predicate(item, index++)) {
-          return item as MaybePromise<T | undefined, IsAsync>
+          return item as MaybePromise<T | D | undefined, IsAsync>
         }
       }
     }
@@ -1357,17 +1378,21 @@ implements Iterable<T>, AsyncIterable<T> {
             }
           }
           return defaultValue
-        })() as MaybePromise<T | undefined, IsAsync>
+        })() as MaybePromise<T | D | undefined, IsAsync>
       }
       throw err
     }
-    return defaultValue as MaybePromise<T | undefined, IsAsync>
+    return defaultValue as MaybePromise<T | D | undefined, IsAsync>
   }
 
-  last(
+  last<S extends T>(predicate: (item: T, index: number) => item is S): MaybePromise<S | undefined, IsAsync>
+  last<S extends T, D>(predicate: (item: T, index: number) => item is S, defaultValue: D): MaybePromise<S | D, IsAsync>
+  last(predicate?: (item: T, index: number) => boolean): MaybePromise<T | undefined, IsAsync>
+  last<D>(predicate: ((item: T, index: number) => boolean) | undefined, defaultValue: D): MaybePromise<T | D, IsAsync>
+  last<D = undefined>(
     predicate?: (item: T, index: number) => boolean,
-    defaultValue?: T,
-  ): MaybePromise<T | undefined, IsAsync> {
+    defaultValue?: D,
+  ): MaybePromise<T | D | undefined, IsAsync> {
     if (this.isAsync) {
       return (async () => {
         let found = false
@@ -1380,7 +1405,7 @@ implements Iterable<T>, AsyncIterable<T> {
           }
         }
         return found ? lastItem : defaultValue
-      })() as MaybePromise<T | undefined, IsAsync>
+      })() as MaybePromise<T | D | undefined, IsAsync>
     }
 
     let found = false
@@ -1404,13 +1429,15 @@ implements Iterable<T>, AsyncIterable<T> {
             }
           }
           return found ? lastItem : defaultValue
-        })() as MaybePromise<T | undefined, IsAsync>
+        })() as MaybePromise<T | D | undefined, IsAsync>
       }
       throw err
     }
-    return (found ? lastItem : defaultValue) as MaybePromise<T | undefined, IsAsync>
+    return (found ? lastItem : defaultValue) as MaybePromise<T | D | undefined, IsAsync>
   }
 
+  sole<S extends T>(predicate: (item: T, index: number) => item is S): MaybePromise<S, IsAsync>
+  sole(predicate?: (item: T, index: number) => boolean): MaybePromise<T, IsAsync>
   sole(predicate?: (item: T, index: number) => boolean): MaybePromise<T, IsAsync> {
     if (this.isAsync) {
       return (async () => {
@@ -1525,7 +1552,7 @@ implements Iterable<T>, AsyncIterable<T> {
     return false as MaybePromise<boolean, IsAsync>
   }
 
-  sum(keyOrCallback?: keyof T | ((item: T) => number)): MaybePromise<number, IsAsync> {
+  sum(keyOrCallback?: SumKeyOf<T> | ((item: T) => number)): MaybePromise<number, IsAsync> {
     const extract = (item: T): number => {
       if (typeof keyOrCallback === 'function') {
         return Number(keyOrCallback(item)) || 0
