@@ -69,7 +69,7 @@ describe('dashboard layout client architecture', () => {
     // page and doubled each page's first render (stacksjs/stacks#3177).
     expect(layoutSource.match(/<Sidebar\s/g)?.length).toBe(1)
     expect(layoutSource.match(/<SidebarHeader\s/g)?.length).toBe(1)
-    expect(layoutSource).toContain('<MobileSidebar @open="showSidebarInDrawer()" @close="returnSidebarFromDrawer()">')
+    expect(layoutSource).toContain('<MobileSidebar :pageTitle="currentPage().label" @open="showSidebarInDrawer()" @close="returnSidebarFromDrawer()">')
     // The component wrapper moves, not just the pane: the layout's itemClick
     // listener is on the wrapper, so a bare pane never navigated.
     expect(layoutSource).toContain("pane?.closest<HTMLElement>('[data-stx-component-wrapper]')")

@@ -6,6 +6,8 @@ export const barTitle = brand.custom ? brand.name : 'Dashboard'
 </script>
 <script client>
 import { useScrollLock } from '@stacksjs/composables'
+// The page this phone is on, as the desktop bar names it.
+const pageTitle = useReactiveProp('pageTitle', '')
 const isOpen = state(false)
 const isDesktop = useMediaQuery('(min-width: 1024px)')
 const scrollLocked = useScrollLock()
@@ -114,7 +116,8 @@ onDestroy(() => {
   >
     <span aria-hidden="true" class="h-5 w-5 i-hugeicons-menu-01"></span>
   </button>
-  <span class="font-semibold text-neutral-900 text-sm dark:text-white">{{ barTitle }}</span>
+  <span :if="!pageTitle()" class="font-semibold text-neutral-900 text-sm truncate dark:text-white">{{ barTitle }}</span>
+  <span :if="pageTitle()" class="font-semibold text-neutral-900 text-sm truncate dark:text-white" :text="pageTitle()"></span>
   <slot name="actions" />
 </div>
 
