@@ -978,13 +978,20 @@ useEventListener('craft:ready', () => {
 })
 
 const toastHost = useRef<HTMLElement>('dashboardToastHost')
+let shownToasts = 0
 effect(() => {
   const count = toasts().length
+  const added = count > shownToasts
+  shownToasts = count
   const host = toastHost.current as (HTMLElement & { showPopover?: () => void, hidePopover?: () => void }) | null
   if (!host || typeof host.showPopover !== 'function')
     return
   try {
     if (count > 0) {
+      // A dialog opened after the first toast sits above it, so the next one, a
+      // failed save, was hidden behind the form. Reopening puts it back on top.
+      if (added && host.matches(':popover-open') && host.ownerDocument.querySelector('dialog[open]'))
+        host.hidePopover?.()
       if (!host.matches(':popover-open'))
         host.showPopover()
     }

@@ -42,6 +42,13 @@ describe('feedback after Save changes', () => {
     expect(phone?.[2]).toMatch(/top: 4rem;\s*bottom: auto;/)
   })
 
+  test('a toast that arrives over an open dialog is lifted above it', () => {
+    const start = layout.indexOf('let shownToasts = 0')
+    const lift = layout.slice(start, layout.indexOf('onMount(() => {', start))
+    expect(lift).toContain(`if (added && host.matches(':popover-open') && host.ownerDocument.querySelector('dialog[open]'))\n        host.hidePopover?.()`)
+    expect(lift.indexOf('host.hidePopover?.()')).toBeLessThan(lift.indexOf('host.showPopover()'))
+  })
+
   test('a save with nothing changed says so before returning', () => {
     const save = edit.slice(edit.indexOf('async function save()'), edit.indexOf('/** The record and its rows in one request'))
     const unchanged = save.slice(save.indexOf('if (Object.keys(fields).length === 0 && related.length === 0) {'), save.indexOf('saving.set(true)'))
