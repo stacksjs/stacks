@@ -6,14 +6,14 @@ export const inboxAvailable = dashboardPageVisibility()('/inbox')
 defineClientPayload({ inboxAvailable })
 </script>
 <template>
-<div class="min-h-screen dark:bg-neutral-800">
+<div data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
   <div class="flex flex-col md:flex-row min-h-[calc(100vh-8rem)]">
     <EmailSidebar :activeFolder="activeFolder" :folders="folders" :mailbox="mailbox" @update:active-folder="handleFolderChange" @compose="handleCompose" />
 
     <div class="flex overflow-hidden flex-1 flex-col">
-      <div class="px-6 py-4 bg-white dark:bg-neutral-700 border-b border-gray-200 dark:border-neutral-600">
-        <div class="flex items-center justify-between">
-          <div class="flex gap-4 items-center">
+      <div class="px-6 py-4 border-b border-gray-200 dark:border-neutral-700">
+        <div class="flex flex-wrap gap-3 items-center justify-between">
+          <div class="flex flex-wrap gap-x-4 gap-y-2 items-center min-w-0">
             <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Settings</h1>
             <EmailNavigation active="settings" />
           </div>
@@ -39,7 +39,7 @@ defineClientPayload({ inboxAvailable })
 
         <div class="overflow-y-auto flex-1 p-6">
           <div :show="isGeneralSection" class="space-y-6">
-            <div class="p-6 bg-white dark:bg-neutral-700 rounded-lg shadow">
+            <div data-dashboard-card="default" class="p-6 bg-white dark:bg-neutral-800 rounded-lg">
               <h2 class="mb-4 font-medium text-gray-900 text-lg dark:text-white">Display Settings</h2>
 
               <div class="space-y-4">
@@ -74,7 +74,7 @@ defineClientPayload({ inboxAvailable })
               </div>
             </div>
 
-            <div class="p-6 bg-white dark:bg-neutral-700 rounded-lg shadow">
+            <div data-dashboard-card="default" class="p-6 bg-white dark:bg-neutral-800 rounded-lg">
               <h2 class="mb-4 font-medium text-gray-900 text-lg dark:text-white">Email Behavior</h2>
 
               <div class="space-y-4">
@@ -107,7 +107,7 @@ defineClientPayload({ inboxAvailable })
           </div>
 
           <div :show="isAccountsSection" class="space-y-6">
-            <div class="p-6 bg-white dark:bg-neutral-700 rounded-lg shadow">
+            <div data-dashboard-card="default" class="p-6 bg-white dark:bg-neutral-800 rounded-lg">
               <h2 class="mb-4 font-medium text-gray-900 text-lg dark:text-white">Account Information</h2>
 
               <div class="space-y-4">
@@ -124,7 +124,7 @@ defineClientPayload({ inboxAvailable })
               </div>
             </div>
 
-            <div class="p-6 bg-white dark:bg-neutral-700 rounded-lg shadow">
+            <div data-dashboard-card="default" class="p-6 bg-white dark:bg-neutral-800 rounded-lg">
               <h2 class="mb-4 font-medium text-gray-900 text-lg dark:text-white">Email Signature</h2>
 
               <div>
@@ -136,7 +136,7 @@ defineClientPayload({ inboxAvailable })
               </div>
             </div>
 
-            <div class="p-6 bg-white dark:bg-neutral-700 rounded-lg shadow">
+            <div data-dashboard-card="default" class="p-6 bg-white dark:bg-neutral-800 rounded-lg">
               <div class="flex items-center justify-between mb-4">
                 <h2 class="font-medium text-gray-900 text-lg dark:text-white">Vacation Responder</h2>
                 <div class="flex items-center">
@@ -172,7 +172,7 @@ defineClientPayload({ inboxAvailable })
           </div>
 
           <div :show="isNotificationsSection" class="space-y-6">
-            <div class="p-6 bg-white dark:bg-neutral-700 rounded-lg shadow">
+            <div data-dashboard-card="default" class="p-6 bg-white dark:bg-neutral-800 rounded-lg">
               <h2 class="font-medium text-gray-900 text-lg dark:text-white">Notification Delivery</h2>
               <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Choose how new mailbox activity is announced on this device.</p>
 
@@ -228,7 +228,7 @@ defineClientPayload({ inboxAvailable })
           </div>
 
           <div :show="isSecuritySection" class="space-y-6">
-            <div class="p-6 bg-white dark:bg-neutral-700 rounded-lg shadow">
+            <div data-dashboard-card="default" class="p-6 bg-white dark:bg-neutral-800 rounded-lg">
               <h2 class="font-medium text-gray-900 text-lg dark:text-white">External Content</h2>
               <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Remote content stays blocked by default to reduce tracking and untrusted requests.</p>
 

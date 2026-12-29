@@ -38,7 +38,7 @@ function listClass(): string {
 </script>
 
 <section aria-label="Message list" :class="listClass()">
-  <div class="px-4 py-2 bg-white dark:bg-neutral-700 border-b border-gray-200 dark:border-neutral-600">
+  <div class="px-4 py-2 border-b border-gray-200 dark:border-neutral-700">
     <SearchFilter v-model:searchValue="search" placeholder="Search messages" ariaLabel="Search messages" @search="emit('search', $event)" />
   </div>
 

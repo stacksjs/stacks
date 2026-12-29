@@ -152,8 +152,8 @@ function resetFilters(): void {
 onMount(loadDeliveries)
 </script>
 
-<section class="py-4 lg:py-8 min-h-screen dark:bg-neutral-800">
-  <div class="px-4 sm:px-6 lg:px-8">
+<section>
+  <div>
     <div class="mb-6">
       <NotificationNavigation :active="channel" />
     </div>
@@ -171,19 +171,19 @@ onMount(loadDeliveries)
     </div>
 
     <dl class="grid gap-3 grid-cols-2 lg:grid-cols-4 mt-6">
-      <div class="px-4 py-3 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Attempts</dt>
         <dd class="mt-1 font-semibold text-gray-900 text-xl dark:text-white">{{ deliveries.length }}</dd>
       </div>
-      <div class="px-4 py-3 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Sent</dt>
         <dd class="mt-1 font-semibold text-green-700 text-xl dark:text-green-300">{{ sentCount }}</dd>
       </div>
-      <div class="px-4 py-3 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Failed</dt>
         <dd class="mt-1 font-semibold text-red-700 text-xl dark:text-red-300">{{ failedCount }}</dd>
       </div>
-      <div class="px-4 py-3 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Pending</dt>
         <dd class="mt-1 font-semibold text-amber-700 text-xl dark:text-amber-300">{{ pendingCount }}</dd>
       </div>

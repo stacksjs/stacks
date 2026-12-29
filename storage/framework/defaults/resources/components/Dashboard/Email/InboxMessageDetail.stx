@@ -26,7 +26,7 @@ function formatDate(value: string): string {
 
 </script>
 
-<section :if="message()" aria-label="Selected message" class="flex flex-col w-full md:w-3/5 bg-white dark:bg-neutral-700">
+<section :if="message()" aria-label="Selected message" class="flex flex-col w-full md:w-3/5">
   <div class="flex items-center justify-between px-4 py-2 border-b border-gray-200 dark:border-neutral-600">
     <div class="flex gap-2 items-center min-w-0">
       <Button variant="ghost" iconOnly ariaLabel="Close message" @click="emit('close')">
@@ -78,7 +78,7 @@ function formatDate(value: string): string {
     />
   </div>
 
-  <div class="p-4 bg-white dark:bg-neutral-700 border-gray-200 border-t dark:border-neutral-600">
+  <div class="p-4 border-gray-200 border-t dark:border-neutral-600">
     <label for="inbox-reply" class="sr-only">Reply</label>
     <textarea id="inbox-reply" x-model="replyText" placeholder="Reply..." class="block p-3 w-full text-gray-900 text-sm dark:text-white bg-white dark:bg-neutral-600 border border-gray-300 rounded-md dark:border-neutral-600 focus:outline-none focus:ring-1 focus:ring-blue-500" rows="3" @input="emit('update:reply', $event.target.value)"></textarea>
     <div class="flex justify-end mt-2">

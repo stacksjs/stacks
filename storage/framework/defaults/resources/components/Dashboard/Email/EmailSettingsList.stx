@@ -16,7 +16,7 @@ function addItem(): void {
 }
 </script>
 
-<section class="p-6 bg-white dark:bg-neutral-700 rounded-lg shadow">
+<section data-dashboard-card="default" class="p-6 bg-white dark:bg-neutral-800 rounded-lg">
   <h2 class="font-medium text-gray-900 text-lg dark:text-white">{{ title() }}</h2>
   <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">{{ description() }}</p>
 

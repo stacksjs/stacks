@@ -241,7 +241,7 @@ onMount(() => {
 })
 </script>
 
-<div class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+<div data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
   <div class="flex flex-col md:flex-row min-h-[calc(100vh-8rem)]">
     <EmailSidebar
       activeFolder="inbox"
@@ -252,7 +252,7 @@ onMount(() => {
     />
 
     <div class="flex overflow-hidden flex-1 flex-col min-w-0">
-      <header class="px-4 py-3 bg-white dark:bg-neutral-700 border-b border-gray-200 dark:border-neutral-600">
+      <header data-dashboard-page-heading class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="flex flex-col gap-2 sm:flex-row sm:gap-4 sm:items-center min-w-0">
             <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Inbox</h1>
@@ -315,7 +315,7 @@ onMount(() => {
           @send="sendEmail"
         />
 
-        <section :if="!selectedEmail() && !isComposing()" aria-label="Inbox empty selection" class="hidden md:flex flex-col items-center justify-center p-8 md:w-3/5 bg-white dark:bg-neutral-700">
+        <section :if="!selectedEmail() && !isComposing()" aria-label="Inbox empty selection" class="hidden md:flex flex-col items-center justify-center p-8 md:w-3/5">
           <div class="text-center">
             <span aria-hidden="true" class="block mb-5 mx-auto h-16 w-16 text-blue-500 i-hugeicons-mail-02"></span>
             <h2 class="font-semibold text-gray-900 text-xl dark:text-white">No message selected</h2>

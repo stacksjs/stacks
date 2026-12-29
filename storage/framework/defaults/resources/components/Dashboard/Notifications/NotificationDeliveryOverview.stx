@@ -86,8 +86,8 @@ async function loadOverview(): Promise<void> {
 onMount(loadOverview)
 </script>
 
-<section class="py-4 lg:py-8 min-h-screen dark:bg-neutral-800">
-  <div class="px-4 sm:px-6 lg:px-8">
+<section>
+  <div>
     <div class="mb-6">
       <NotificationNavigation active="overview" />
     </div>
@@ -107,23 +107,23 @@ onMount(loadOverview)
     </div>
 
     <dl class="grid gap-3 grid-cols-2 lg:grid-cols-5 mt-6">
-      <div class="px-4 py-3 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Attempts</dt>
         <dd class="mt-1 font-semibold tabular-nums text-gray-900 text-xl dark:text-white">{{ formatNumber(overview.stats.total) }}</dd>
       </div>
-      <div class="px-4 py-3 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Successful</dt>
         <dd class="mt-1 font-semibold tabular-nums text-green-700 text-xl dark:text-green-300">{{ formatNumber(overview.stats.successful) }}</dd>
       </div>
-      <div class="px-4 py-3 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Failed</dt>
         <dd class="mt-1 font-semibold tabular-nums text-red-700 text-xl dark:text-red-300">{{ formatNumber(overview.stats.failed) }}</dd>
       </div>
-      <div class="px-4 py-3 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Success Rate</dt>
         <dd class="mt-1 font-semibold tabular-nums text-gray-900 text-xl dark:text-white">{{ overview.stats.success_rate }}%</dd>
       </div>
-      <div class="px-4 py-3 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Active Channels</dt>
         <dd class="mt-1 font-semibold tabular-nums text-gray-900 text-xl dark:text-white">{{ overview.stats.active_channels }}</dd>
       </div>
@@ -133,7 +133,7 @@ onMount(loadOverview)
       <div class="flex items-center justify-between mb-3">
         <div>
           <h2 class="font-semibold text-gray-900 text-sm dark:text-neutral-100">Recent Delivery Attempts</h2>
-          <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">The eight most recent persisted transport results.</p>
+          <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">The eight most recent deliveries.</p>
         </div>
       </div>
       <NotificationDeliveryTable
@@ -152,10 +152,10 @@ onMount(loadOverview)
         <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Exact totals grouped by transport.</p>
       </div>
       <div class="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
-        <div :if="!isLoading && overview.channels.length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+        <div :if="!isLoading && overview.channels.length === 0" data-dashboard-card="default" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
           No active channels yet.
         </div>
-        <article :for="channel in overview.channels" :key="channel.channel" class="px-4 py-4 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+        <article :for="channel in overview.channels" :key="channel.channel" data-dashboard-card="default" class="px-4 py-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
           <div class="flex items-center justify-between">
             <div class="inline-flex gap-2 items-center font-medium text-gray-900 text-sm dark:text-neutral-100">
               <span :class="'h-5 w-5 ' + channelIcon(channel.channel)"></span>

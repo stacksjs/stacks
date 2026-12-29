@@ -104,8 +104,8 @@ onMount(() => {
 })
 </script>
 
-<div class="overflow-hidden min-h-[calc(100vh-3rem)] bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
-  <header class="px-4 py-3 bg-white dark:bg-neutral-700 border-b border-gray-200 dark:border-neutral-600">
+<div data-dashboard-card="default" class="overflow-hidden min-h-[calc(100vh-3rem)] bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <header data-dashboard-page-heading class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <div class="flex gap-4 items-center">

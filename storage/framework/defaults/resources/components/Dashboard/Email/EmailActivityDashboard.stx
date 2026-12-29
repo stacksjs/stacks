@@ -56,7 +56,7 @@ const statCards = derived(() => [
     value: formatNumber(activity().stats.unread),
     detail: `${activity().stats.unread_rate}% of received`,
     icon: 'i-hugeicons-mail-open-01',
-    tone: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40',
+    tone: 'text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40',
   },
   {
     name: 'Failed sends',
@@ -269,7 +269,7 @@ onDestroy(() => {
 })
 </script>
 
-<div class="min-h-screen dark:bg-neutral-800">
+<div data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
   <div class="flex flex-col md:flex-row min-h-[calc(100vh-8rem)]">
     <EmailSidebar
       :activeFolder="activeFolder"
@@ -284,7 +284,7 @@ onDestroy(() => {
       <div class="px-4 py-4 sm:px-6 lg:px-8">
         <EmailNavigation active="activity" />
 
-        <header class="flex gap-4 items-start justify-between mt-6">
+        <header data-dashboard-page-heading class="flex gap-4 items-start justify-between mt-6">
           <div>
             <h1 class="font-bold text-2xl text-gray-900 dark:text-neutral-100">Mail Activity</h1>
             <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">
@@ -304,7 +304,7 @@ onDestroy(() => {
         </div>
 
         <dl class="grid gap-3 grid-cols-2 xl:grid-cols-4 mt-6">
-          <div :for="stat in statCards" class="px-4 py-3 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+          <div :for="stat in statCards" data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
             <div class="flex items-start justify-between">
               <div>
                 <dt class="text-gray-500 text-xs dark:text-neutral-400">{{ stat.name }}</dt>
@@ -318,7 +318,7 @@ onDestroy(() => {
           </div>
         </dl>
 
-        <section class="mt-6 px-4 py-4 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+        <section data-dashboard-card="default" class="mt-6 px-4 py-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
           <div class="flex items-center justify-between">
             <div>
               <h2 class="font-semibold text-gray-900 text-sm dark:text-neutral-100">Message volume</h2>
@@ -332,7 +332,7 @@ onDestroy(() => {
         </section>
 
         <div class="grid gap-4 grid-cols-1 lg:grid-cols-2 mt-6">
-          <section class="px-4 py-4 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+          <section data-dashboard-card="default" class="px-4 py-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
             <h2 class="font-semibold text-gray-900 text-sm dark:text-neutral-100">Mailbox state</h2>
             <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Read state of inbound messages in this period.</p>
             <div class="mt-5 space-y-4">
@@ -357,9 +357,9 @@ onDestroy(() => {
             </div>
           </section>
 
-          <section class="px-4 py-4 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+          <section data-dashboard-card="default" class="px-4 py-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
             <h2 class="font-semibold text-gray-900 text-sm dark:text-neutral-100">Outbound delivery state</h2>
-            <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Persisted email transport outcomes in this period.</p>
+            <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Email deliveries in this period.</p>
             <dl class="grid gap-3 grid-cols-2 mt-5">
               <div class="px-3 py-2 bg-gray-50 dark:bg-neutral-800 rounded-md">
                 <dt class="text-gray-500 text-xs dark:text-neutral-400">Successful</dt>
@@ -381,7 +381,7 @@ onDestroy(() => {
           </section>
         </div>
 
-        <section class="overflow-hidden mt-6 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+        <section data-dashboard-card="default" class="overflow-hidden mt-6 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
           <div class="px-4 py-4 border-b border-gray-200 dark:border-neutral-600">
             <h2 class="font-semibold text-gray-900 text-sm dark:text-neutral-100">Recent activity</h2>
             <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Newest real inbound messages and recorded outbound delivery attempts.</p>
