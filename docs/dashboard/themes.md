@@ -50,7 +50,7 @@ A theme is a JSON object. Both palettes must provide all the color fields listed
 | `name` | Name | Nonblank string, at most 64 characters before trimming. |
 | `description` | Description | Optional string, at most 180 characters before trimming. |
 | `layout` | Layout | `flush` or `inset`. |
-| `navigation` | Navigation | `plain`, `tiles`, `badges`, or `sections`. `badges` also draws the page's cards as borderless washes. |
+| `navigation` | Navigation | `plain`, `tiles`, `badges`, or `sections`. `badges` colors every sidebar badge with the theme's accent, and draws the page's cards as borderless washes. |
 | `overview` | Overview | `panel` or `immersive`. Defaults to `panel` when omitted. |
 | `radius` | Corner radius (px) | Integer from 0 to 24. |
 | `light` | Light palette | Object with every palette field. |

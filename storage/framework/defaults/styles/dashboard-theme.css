@@ -484,7 +484,8 @@ html[data-dashboard-navigation="tiles"] [data-sidebar-selection][data-window-key
 }
 
 /* Badges: glass capsule rows, each led by a small lit screen, beside a page
-   whose cards are quiet washes rather than outlined boxes. */
+   whose cards are quiet washes rather than outlined boxes. Every badge takes
+   the theme's accent: Stacks blue in Studio, an app's own color in its brand. */
 html[data-dashboard-navigation="badges"] {
   --dashboard-glass: light-dark(rgb(255 255 255 / .88), rgb(255 255 255 / .13));
   --dashboard-glass-shadow:
@@ -558,18 +559,6 @@ html[data-dashboard-navigation="badges"] [data-sidebar-selection][data-window-ke
   height: 10px;
   color: #fff;
 }
-
-/* One hue to a section, so a glance finds the right part of a long list. */
-html[data-dashboard-navigation="badges"] [data-section-id="library"] { --dashboard-tile: #2f6fe4; }
-html[data-dashboard-navigation="badges"] [data-section-id="app"] { --dashboard-tile: #e0662b; }
-html[data-dashboard-navigation="badges"] [data-section-id="data"] { --dashboard-tile: #1492a6; }
-html[data-dashboard-navigation="badges"] [data-section-id="content"] { --dashboard-tile: #2a9d5f; }
-html[data-dashboard-navigation="badges"] [data-section-id="commerce"] { --dashboard-tile: #6a5be2; }
-html[data-dashboard-navigation="badges"] [data-section-id="delivery"] { --dashboard-tile: #10897f; }
-html[data-dashboard-navigation="badges"] [data-section-id="marketing"] { --dashboard-tile: #d2438f; }
-html[data-dashboard-navigation="badges"] [data-section-id="analytics"] { --dashboard-tile: #cf8a12; }
-html[data-dashboard-navigation="badges"] [data-section-id="management"] { --dashboard-tile: #7a58c9; }
-html[data-dashboard-navigation="badges"] [data-section-id="utilities"] { --dashboard-tile: #64708a; }
 
 html[data-dashboard-sidebar-override="macos"] [data-sidebar-item] {
   width: 100%;
