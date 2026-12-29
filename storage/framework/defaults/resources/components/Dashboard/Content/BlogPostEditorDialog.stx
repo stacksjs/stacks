@@ -1,5 +1,7 @@
 @import('../UI/Button', '../UI/Textarea')
 <script client>
+import { localDay } from '@stacksjs/defaults/functions/dashboard-dates'
+
 interface BlogPostRecord {
   slug: string
   title: string
@@ -74,29 +76,52 @@ effect(() => {
     postTitle.set(record?.title || '')
     slug.set(record?.slug || '')
     descriptionText.set(record?.description || '')
-    date.set(record?.date || new Date().toISOString().slice(0, 10))
+    date.set(record?.date || localDay())
     author.set(record?.author || '')
     authorBio.set(record?.authorBio || '')
     poster.set(record?.poster || '')
     draft.set(record?.draft ?? true)
     featured.set(Boolean(record?.featured))
     body.set(record ? '' : loadedBody())
+    confirmingDiscard.set(false)
+    opened.set(peek(contents))
   }
   wasOpen = isOpen
 })
 
 effect(() => {
-  if (open() && editing()?.slug === activeSlug && !bodyLoading())
+  if (open() && editing()?.slug === activeSlug && !bodyLoading()) {
     body.set(loadedBody())
+    opened.set(peek(contents))
+  }
 })
 
 function valid(): boolean {
   return postTitle().trim().length > 0 && !bodyLoading() && !bodyLoadFailed()
 }
 
+// What the fields held when the dialog opened, to tell whether anything
+// would be lost by closing it.
+const opened = state('')
+const confirmingDiscard = state(false)
+
+function contents(): string {
+  return JSON.stringify([postTitle(), slug(), descriptionText(), date(), author(), authorBio(), poster(), draft(), featured(), body()])
+}
+
 function close(): void {
-  if (!busy())
+  if (busy())
+    return
+  // The content of a post still loading is not the writer's to lose.
+  if (!bodyLoading() && !bodyLoadFailed() && contents() !== opened())
+    confirmingDiscard.set(true)
+  else
     emit('close')
+}
+
+function discard(): void {
+  confirmingDiscard.set(false)
+  emit('close')
 }
 
 function submit(): void {
@@ -178,3 +203,13 @@ function submit(): void {
     </div>
   </template>
 </Modal>
+
+<ConfirmDialog
+  :isOpen="confirmingDiscard()"
+  title="Discard unsaved changes?"
+  description="What you wrote in this post has not been saved and will be lost."
+  variant="warning"
+  confirmLabel="Discard"
+  @close="confirmingDiscard.set(false)"
+  @confirm="discard"
+/>
