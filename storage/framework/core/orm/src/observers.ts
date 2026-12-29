@@ -12,6 +12,7 @@
  */
 
 import { settle, wait } from '@stacksjs/query-builder'
+import type { ModelFieldsRegistry } from '@stacksjs/types'
 
 import type { ModelRow } from './model-types'
 
@@ -123,6 +124,10 @@ export function observe<TModel extends { readonly getDefinition?: () => unknown 
   model: TModel,
   observerOrClass: ModelObserverInput<ModelRow<TModel>>,
 ): () => void
+export function observe<K extends keyof ModelFieldsRegistry & string>(
+  model: K,
+  observerOrClass: ModelObserverInput<ModelFieldsRegistry[K]>,
+): () => void
 export function observe<T = Record<string, unknown>>(
   model: unknown,
   observerOrClass: ModelObserverInput<T>,
@@ -154,6 +159,8 @@ export function observe<T = Record<string, unknown>>(
 }
 
 /** Return registered observers for a model or definition. */
+export function getObservers<K extends keyof ModelFieldsRegistry & string>(modelOrDef: K): readonly ModelObserver<ModelFieldsRegistry[K]>[]
+export function getObservers(modelOrDef: unknown): readonly ModelObserver[]
 export function getObservers(modelOrDef: unknown): readonly ModelObserver[] {
   const key = resolveObserverKey(modelOrDef)
   if (!key) return []
@@ -161,6 +168,8 @@ export function getObservers(modelOrDef: unknown): readonly ModelObserver[] {
 }
 
 /** Clear registered observers for a specific model, or for all models if omitted. */
+export function clearObservers(model?: (keyof ModelFieldsRegistry & string) | object): void
+export function clearObservers(model?: unknown): void
 export function clearObservers(model?: unknown): void {
   const store = getObserverStore()
   if (model === undefined) {

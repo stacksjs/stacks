@@ -1,11 +1,13 @@
 import type { applyCasts, dropHiddenInputs, stampOwnership, toSnakeCaseKeys } from '../src/auto-crud'
+import { defineModel } from '../src/define-model'
+import { observe } from '../src/observers'
 import type {
   createModelStateMachineHelper,
-  defineStateMachine,
   ModelStateMachineMethods,
   StateGuardFn,
   StateMachine,
 } from '../src/state-machine'
+import { defineStateMachine } from '../src/state-machine'
 import type {
   DiscardedAttributeViolationHandler,
   LazyLoadingViolationHandler,
@@ -51,6 +53,74 @@ type _BillableConnectParam = Expect<Equal<Parameters<BillableBag['chargeWithSpli
 // Trail hooks receive TrailModel instead of any
 type _TrailAfterCreate = Expect<Equal<Parameters<NonNullable<TrailHooks['afterCreate']>>[0], TrailModel>>
 
+// defineStateMachine infers literal state union with zero `as const`
+const orderStatusMachine = defineStateMachine({
+  initial: 'pending',
+  transitions: {
+    pending: ['paid', 'cancelled'],
+    paid: ['shipped'],
+  },
+  guards: {
+    'pending->paid': () => true,
+  },
+})
+type _InferredMachineStates = Expect<Equal<ReturnType<typeof orderStatusMachine.availableTransitions>, Array<'pending' | 'paid' | 'cancelled' | 'shipped'>>>
+
+// defineModel({ states }) narrows transitionTo / transitionFieldTo / availableTransitions / stateHistory per field
+const StatefulOrder = defineModel({
+  name: 'StatefulOrder',
+  table: 'stateful_orders',
+  states: {
+    status: orderStatusMachine,
+    fulfillment: {
+      initial: 'unfulfilled',
+      transitions: {
+        unfulfilled: ['packed'],
+        packed: ['delivered'],
+      },
+    },
+  },
+  attributes: {
+    status: { type: 'string', fillable: true },
+    fulfillment: { type: 'string', fillable: true },
+  },
+} as const)
+
+export async function checkModelStateMachineNarrowing(): Promise<void> {
+  const order = await StatefulOrder.find(1)
+  if (!order) return
+  await order.transitionTo('paid')
+  await order.canTransitionTo('shipped')
+  const availStatus = order.availableTransitions()
+  const _statusAvail: Expect<Equal<typeof availStatus, Array<'pending' | 'paid' | 'cancelled' | 'shipped'>>> = true
+  await order.transitionFieldTo('fulfillment', 'packed')
+  const availFulfill = order.availableTransitions('fulfillment')
+  const _fulfillAvail: Expect<Equal<typeof availFulfill, Array<'unfulfilled' | 'packed' | 'delivered'>>> = true
+  const history = order.stateHistory('fulfillment')
+  const _historyFrom: 'unfulfilled' | 'packed' | 'delivered' | undefined = history[0]?.from
+
+  // @ts-expect-error `'packed'` belongs to `fulfillment`, not default `status`
+  await order.transitionTo('packed')
+  // @ts-expect-error `'paid'` belongs to `status`, not `fulfillment`
+  await order.transitionFieldTo('fulfillment', 'paid')
+  // @ts-expect-error `'ghost'` is not a configured state field
+  await order.transitionFieldTo('ghost', 'paid')
+
+  void [_statusAvail, _fulfillAvail, _historyFrom]
+}
+
+// observe(Model, ...) narrows hook argument directly from defineModel()
+export function checkModelObserver(): void {
+  observe(StatefulOrder, {
+    creating(order) {
+      const status: string = order.status
+      // @ts-expect-error StatefulOrder has no `nonexistentField`
+      void order.nonexistentField
+      void status
+    },
+  })
+}
+
 type _All = [
   _GuardDefault,
   _MachineDefault,
@@ -67,5 +137,6 @@ type _All = [
   _BillableParam,
   _BillableConnectParam,
   _TrailAfterCreate,
+  _InferredMachineStates,
 ]
 export type { _All }

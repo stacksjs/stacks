@@ -40,13 +40,22 @@ export type StateTransitionHookFn<TModel = Record<string, unknown>, TState exten
   bivarianceHack(payload: StateTransitionHookPayload<TModel, TState, TContext>): void | Promise<void>
 }['bivarianceHack']
 
+export type StateTransitionPattern<TState extends string = string> =
+  | `${TState}->${TState}`
+  | `${TState}->*`
+  | `*->${TState}`
+  | TState
+  | '*'
+  // eslint-disable-next-line ts/no-empty-object-type -- `(string & {})` preserves edge autocomplete while keeping dynamic keys valid
+  | (string & {})
+
 export type StateTransitionHooks<
   TModel = Record<string, unknown>,
   TState extends string = string,
   TContext = StateTransitionContext,
 > =
   | StateTransitionHookFn<TModel, TState, TContext>
-  | Readonly<Record<string, StateTransitionHookFn<TModel, TState, TContext>>>
+  | Readonly<Partial<Record<StateTransitionPattern<TState>, StateTransitionHookFn<TModel, TState, TContext>>>>
 
 export interface StateMachineConfig<
   TState extends string = string,
@@ -67,7 +76,7 @@ export interface StateMachineConfig<
    * - `'*->to'` (entering target state)
    * - `'*'` (all transitions)
    */
-  readonly guards?: Readonly<Record<string, StateGuardFn<TModel, TContext>>>
+  readonly guards?: Readonly<Partial<Record<StateTransitionPattern<TState>, StateGuardFn<TModel, TContext>>>>
   /** Hook(s) invoked after validation/guards pass and before persisting the new state. */
   readonly before?: StateTransitionHooks<TModel, TState, TContext>
   /** Hook(s) invoked after the new state is persisted. */
@@ -127,13 +136,76 @@ export interface StateMachine<
   history(model: TModel): StateTransitionHistoryEntry<TState>[]
 }
 
-export interface ModelStateMachineMethods<TModel = Record<string, unknown>> {
-  canTransitionTo: (target: string, context?: StateTransitionContext) => Promise<boolean>
-  canTransitionFieldTo: (field: string, target: string, context?: StateTransitionContext) => Promise<boolean>
-  availableTransitions: (field?: string) => string[]
-  transitionTo: (target: string, context?: StateTransitionContext) => Promise<TModel>
-  transitionFieldTo: (field: string, target: string, context?: StateTransitionContext) => Promise<TModel>
-  stateHistory: (field?: string) => StateTransitionHistoryEntry[]
+type TransitionTargetsOf<TTrans> = {
+  [K in keyof TTrans]: TTrans[K] extends readonly (infer TTarget)[] ? TTarget : never
+}[keyof TTrans]
+
+/** Extract the union of valid state literals from a `StateMachine` or inline `StateMachineConfig`. */
+export type StateValuesOf<TMachine> =
+  TMachine extends { readonly isValidState: (state: string) => state is infer TState extends string }
+    ? TState
+    : TMachine extends {
+      readonly initial?: infer TInit
+      readonly transitions: infer TTrans extends Readonly<Record<string, readonly unknown[]>>
+    }
+      ? Extract<
+          | (TInit extends string ? TInit : never)
+          | Exclude<keyof TTrans & string, '*'>
+          | TransitionTargetsOf<TTrans>,
+          string
+        > extends infer TResolved extends string
+        ? [TResolved] extends [never] ? string : TResolved
+        : string
+      : string
+
+/** Union of state-managed field names declared under a model's `states` map. */
+export type StateFieldNameOf<TStates> =
+  TStates extends Readonly<Record<string, unknown>>
+    ? string extends keyof TStates ? string : keyof TStates & string
+    : string
+
+/** Default state field (`'status'` when declared, otherwise the configured field union). */
+export type DefaultStateFieldOf<TStates> =
+  'status' extends StateFieldNameOf<TStates>
+    ? 'status'
+    : StateFieldNameOf<TStates>
+
+/** Union of valid states for a specific field on a model's `states` map. */
+export type StateValueForField<TStates, TField extends string> =
+  TStates extends Readonly<Record<string, unknown>>
+    ? TField extends keyof TStates
+      ? StateValuesOf<TStates[TField]>
+      : string
+    : string
+
+export interface ModelStateMachineMethods<
+  TModel = Record<string, unknown>,
+  TStates = unknown,
+> {
+  canTransitionTo: (
+    target: StateValueForField<TStates, DefaultStateFieldOf<TStates>>,
+    context?: StateTransitionContext,
+  ) => Promise<boolean>
+  canTransitionFieldTo: <TField extends StateFieldNameOf<TStates>>(
+    field: TField,
+    target: StateValueForField<TStates, TField>,
+    context?: StateTransitionContext,
+  ) => Promise<boolean>
+  availableTransitions: <TField extends StateFieldNameOf<TStates> = DefaultStateFieldOf<TStates>>(
+    field?: TField,
+  ) => StateValueForField<TStates, TField>[]
+  transitionTo: (
+    target: StateValueForField<TStates, DefaultStateFieldOf<TStates>>,
+    context?: StateTransitionContext,
+  ) => Promise<TModel>
+  transitionFieldTo: <TField extends StateFieldNameOf<TStates>>(
+    field: TField,
+    target: StateValueForField<TStates, TField>,
+    context?: StateTransitionContext,
+  ) => Promise<TModel>
+  stateHistory: <TField extends StateFieldNameOf<TStates> = DefaultStateFieldOf<TStates>>(
+    field?: TField,
+  ) => StateTransitionHistoryEntry<StateValueForField<TStates, TField>>[]
 }
 
 interface StateMachineModelRecord {
@@ -248,7 +320,7 @@ function allowedTargetsFor<TState extends string>(
 }
 
 function matchingGuards<TModel, TContext>(
-  guards: Readonly<Record<string, StateGuardFn<TModel, TContext>>> | undefined,
+  guards: Readonly<Partial<Record<string, StateGuardFn<TModel, TContext>>>> | undefined,
   from: string,
   to: string,
 ): Array<[string, StateGuardFn<TModel, TContext>]> {
@@ -462,7 +534,7 @@ async function executeTransition<TState extends string, TModel, TContext>(
  * or be attached directly to `defineModel({ states: { status: machine } })`.
  */
 export function defineStateMachine<
-  TState extends string = string,
+  const TState extends string = string,
   TModel = Record<string, unknown>,
   TContext = StateTransitionContext,
 >(config: StateMachineConfig<TState, TModel, TContext>): StateMachine<TState, TModel, TContext> {
@@ -560,10 +632,13 @@ export function applyStateDefaultsToPayload(
 /**
  * Build the state machine instance methods for a wrapped `ModelInstance`.
  */
-export function createModelStateMachineHelper<TModel = Record<string, unknown>>(
+export function createModelStateMachineHelper<
+  TModel = Record<string, unknown>,
+  const TStates extends ModelStatesConfig = ModelStatesConfig,
+>(
   instance: TModel,
-  states: ModelStatesConfig,
-): ModelStateMachineMethods<TModel> {
+  states: TStates,
+): ModelStateMachineMethods<TModel, TStates> {
   const getMachine = (field?: string): { field: string, config: StateMachineConfig<string, TModel, StateTransitionContext> } => {
     const resolvedField = resolveDefaultStateField(states, field)
     return {
@@ -585,7 +660,7 @@ export function createModelStateMachineHelper<TModel = Record<string, unknown>>(
       const result = await evaluateTransition(config, from, target, instance, context)
       return result.allowed
     },
-    availableTransitions(field?: string): string[] {
+    availableTransitions(field?: string) {
       const { field: resolvedField, config } = getMachine(field)
       const from = readModelStateValue(instance, resolvedField, config.initial)
       return allowedTargetsFor(config, from)
@@ -598,9 +673,9 @@ export function createModelStateMachineHelper<TModel = Record<string, unknown>>(
       const { field: resolvedField, config } = getMachine(field)
       return await executeTransition(config, resolvedField, instance, target, context)
     },
-    stateHistory(field?: string): StateTransitionHistoryEntry[] {
+    stateHistory(field?: string) {
       const { field: resolvedField } = getMachine(field)
       return getRecordedStateHistory(instance, resolvedField)
     },
-  }
+  } as ModelStateMachineMethods<TModel, TStates>
 }

@@ -6068,10 +6068,19 @@ type ApplyModelPivot<TDef, TRecord> = [PivotNames<TDef>] extends [never]
   : Omit<TRecord, PivotNames<TDef>>
     & { [Key in PivotNames<TDef>]: () => PivotWrites }
     & { pivot: (relation: PivotNames<TDef>) => PivotWrites }
+type HasModelStates<TDef> = TDef extends { readonly states: infer TStates extends ModelStatesConfig }
+  ? [LiteralStringKeys<TStates>] extends [never] ? false : true
+  : false
+type ApplyModelStateMachines<TDef, TRecord> =
+  TDef extends { readonly states: infer TStates extends ModelStatesConfig }
+    ? [LiteralStringKeys<TStates>] extends [never]
+        ? TRecord
+        : TRecord & ModelStateMachineMethods<TRecord, TStates>
+    : TRecord
 type HasModelInstanceAugmentations<TDef> = [PivotNames<TDef>] extends [never]
   ? [keyof ModelCastMap<TDef>] extends [never]
       ? [keyof ModelAccessorMap<TDef>] extends [never]
-          ? false
+          ? HasModelStates<TDef>
           : true
       : true
   : true
@@ -6080,7 +6089,7 @@ type PivotResult<TDef, TResult> = HasModelInstanceAugmentations<TDef> extends fa
   : TResult extends Promise<infer Value> ? Promise<PivotResult<TDef, Value>>
     : TResult extends ReadonlyArray<infer Value> ? PivotResult<TDef, Value>[]
       : TResult extends { getAttributes: () => object }
-        ? ApplyModelPivot<TDef, ApplyModelAccessors<TDef, ApplyModelCasts<TDef, TResult>>>
+        ? ApplyModelStateMachines<TDef, ApplyModelPivot<TDef, ApplyModelAccessors<TDef, ApplyModelCasts<TDef, TResult>>>>
         : TResult
 type ApplyNonNull<TRow, TNonNull extends PropertyKey> =
   [Extract<TNonNull, keyof TRow>] extends [never]

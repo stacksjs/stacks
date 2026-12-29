@@ -12,7 +12,7 @@
 
 import type { RequestInstance, SafeData } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions'
-import { defineModel } from '@stacksjs/orm'
+import { defineModel, observe } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
@@ -178,4 +178,16 @@ export function modelParameterizedRequests(
   byName.only(['nonexistent'])
 
   void [title, jsonTitle, userEmail, userJsonEmail]
+}
+
+// String-named observe() narrows hook argument directly from app/Models via ModelFieldsRegistry.
+export function stringNamedModelObserver(): void {
+  observe('User', {
+    creating(user) {
+      const email: string = user.email
+      // @ts-expect-error User has no `nonexistentField`
+      void user.nonexistentField
+      void email
+    },
+  })
 }
