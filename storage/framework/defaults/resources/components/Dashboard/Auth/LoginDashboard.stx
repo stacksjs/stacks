@@ -115,7 +115,7 @@ async function handleTwoFactor(code: string): Promise<void> {
       return
     }
 
-    navigate(safeRedirect(), { replace: true, reload: true })
+    navigate(afterSignIn(result, safeRedirect()), { replace: true, reload: true })
     handedOff = true
   }
   catch (err) {
@@ -139,7 +139,7 @@ async function handlePasskey(options: { remember?: boolean } = {}): Promise<void
       return
     }
 
-    navigate(safeRedirect(), { replace: true, reload: true })
+    navigate(afterSignIn(result, safeRedirect()), { replace: true, reload: true })
     handedOff = true
   }
   catch (err) {

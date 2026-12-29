@@ -348,7 +348,10 @@ export function user(buddy: CLI): void {
       if (existed) {
         // A query-builder update runs no model setter: hash it here.
         const { make } = await import('@stacksjs/security')
-        await User.where('email', address).update({ password: await make(password) })
+        const updates: Record<string, unknown> = { password: await make(password) }
+        if (options.name?.trim())
+          updates.name = options.name.trim()
+        await User.where('email', address).update(updates)
       }
       else {
         await User.create({ email: address, name, password })

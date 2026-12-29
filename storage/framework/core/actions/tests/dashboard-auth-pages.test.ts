@@ -137,3 +137,36 @@ test('a sign-in the database cannot check answers 503, not the sign-in page', as
   expect(page.headers.get('cache-control')).toContain('no-store')
   expect(await page.text()).toContain('Reload the page to try again.')
 }, 45_000)
+
+test('a signed-in non-admin receives an HTML 403 page with a link to sign in with another account', async () => {
+  const plainToken = 'non-admin-valid-browser-token'
+  const tokenHash = new Bun.CryptoHasher('sha256').update(plainToken).digest('hex')
+  const origin = await startDashboard(false, `
+    CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT, password TEXT, disabled_at TEXT, password_change_required_at TEXT);
+    INSERT INTO users (id, name, email, password) VALUES (1, 'Customer', 'customer@example.test', 'x');
+    CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT, guard_name TEXT, description TEXT, created_at TEXT, updated_at TEXT);
+    CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, scope_key TEXT DEFAULT '');
+    CREATE TABLE oauth_clients (id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, secret TEXT, provider TEXT, redirect TEXT, personal_access_client INTEGER, password_client INTEGER, revoked INTEGER, created_at TEXT, updated_at TEXT);
+    INSERT INTO oauth_clients (id, name, personal_access_client, password_client, revoked) VALUES (1, 'Personal Access', 1, 0, 0);
+    CREATE TABLE oauth_access_tokens (id INTEGER PRIMARY KEY, user_id INTEGER, oauth_client_id INTEGER, name TEXT, token TEXT, scopes TEXT, oauth_grant_id TEXT, resources TEXT, audiences TEXT, workspace_id TEXT, tokenable_type TEXT, tokenable_id INTEGER, revoked INTEGER, expires_at TEXT, last_used_at TEXT, created_at TEXT, updated_at TEXT);
+    INSERT INTO oauth_access_tokens (id, user_id, oauth_client_id, name, token, scopes, tokenable_type, tokenable_id, revoked, expires_at) VALUES (1, 1, 1, 'auth-token', '${tokenHash}', '["*"]', 'users', 1, 0, '2099-01-01 00:00:00');
+  `)
+  const htmlRes = await fetch(`${origin}/models/user`, {
+    redirect: 'manual',
+    headers: { cookie: `auth-token=${plainToken}`, accept: 'text/html' },
+  })
+  const log = await Bun.file(join(projects.at(-1)!.directory, 'dashboard.log')).text()
+  expect(htmlRes.status, log).toBe(403)
+  expect(htmlRes.headers.get('content-type')).toContain('text/html')
+  expect(htmlRes.headers.get('cache-control')).toContain('no-store')
+  const body = await htmlRes.text()
+  expect(body).toContain('Access denied')
+  expect(body).toContain('/login?next=%2Fmodels%2Fuser')
+
+  const textRes = await fetch(`${origin}/models/user`, {
+    redirect: 'manual',
+    headers: { cookie: `auth-token=${plainToken}`, accept: 'application/json' },
+  })
+  expect(textRes.status).toBe(403)
+  expect(await textRes.text()).toBe('Forbidden')
+}, 45_000)

@@ -319,6 +319,21 @@ const server = await serve({
       }
 
       if (decision.reason === 'forbidden') {
+        const accept = req.headers.get('accept') || ''
+        if (accept.includes('text/html')) {
+          const next = encodeURIComponent(url.pathname + url.search)
+          return new Response(
+            `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Access denied</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;font:15px/1.6 system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}main{max-width:420px;width:100%;padding:32px;background:#fff;border:1px solid #e2e8f0;border-radius:16px}h1{margin:0 0 8px;font-size:20px}p{margin:0 0 20px;color:#475569}a{display:inline-flex;align-items:center;justify-content:center;padding:10px 16px;border-radius:10px;background:#0f172a;color:#fff;text-decoration:none;font-weight:600;font-size:14px}@media(prefers-color-scheme:dark){body{background:#0a0a0a;color:#f8fafc}main{background:#171717;border-color:#262626}p{color:#a3a3a3}a{background:#f8fafc;color:#0a0a0a}}</style></head><body><main><h1>Access denied</h1><p>This account does not have permission to open the admin panel.</p><a href="/login?next=${next}">Sign in with another account</a></main></body></html>`,
+            {
+              status: 403,
+              headers: {
+                'content-type': 'text/html; charset=utf-8',
+                'cache-control': 'no-store, private',
+                'x-robots-tag': 'noindex, nofollow',
+              },
+            },
+          )
+        }
         return new Response('Forbidden', {
           status: 403,
           headers: { 'cache-control': 'no-store, private' },
