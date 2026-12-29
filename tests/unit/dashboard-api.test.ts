@@ -126,3 +126,33 @@ describe('dashboard API authentication', () => {
     })
   })
 })
+
+describe('a request that gets no answer', () => {
+  it('says the server could not be reached, not what the browser threw', async () => {
+    for (const thrown of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.']) {
+      globalThis.fetch = mock(async () => { throw new TypeError(thrown) }) as unknown as typeof fetch
+      const failure = await dashboardApi('/api/dashboard/home').catch(error => error)
+      expect(failure.message).toBe('Could not reach the server. Check your connection and try again.')
+      expect(String(failure)).toBe(failure.message)
+      expect(failure.status).toBe(0)
+    }
+  })
+
+  it('says a slow server took too long', async () => {
+    globalThis.fetch = mock((_input: RequestInfo | URL, init?: RequestInit) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))
+    })) as unknown as typeof fetch
+    const failure = await dashboardApi('/api/dashboard/home', { timeoutMs: 5 }).catch(error => error)
+    expect(failure.message).toBe('The server took too long to answer. Try again in a moment.')
+  })
+
+  it('leaves a request the page called off, and a bug, as they were', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    globalThis.fetch = mock(async () => { throw controller.signal.reason }) as unknown as typeof fetch
+    expect((await dashboardApi('/x', { signal: controller.signal }).catch(error => error)).name).toBe('AbortError')
+
+    globalThis.fetch = mock(async () => { throw new TypeError('undefined is not an object') }) as unknown as typeof fetch
+    expect(await dashboardApi('/x').catch(error => error)).toBeInstanceOf(TypeError)
+  })
+})

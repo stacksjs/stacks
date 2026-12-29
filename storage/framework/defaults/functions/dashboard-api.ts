@@ -1,6 +1,6 @@
 import type { ApiErrorBody } from '@stacksjs/browser/composables/request-error'
 import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
-import { describeResponseError } from '@stacksjs/browser/composables/request-error'
+import { describeResponseError, describeThrownError } from '@stacksjs/browser/composables/request-error'
 import { clearDashboardClientCaches, useAuth } from './auth'
 
 /**
@@ -44,6 +44,11 @@ export class DashboardApiError extends Error {
     this.status = status
     this.fields = fields
     this.body = body
+  }
+
+  /** The message alone: a toast shows `String(error)` to a person, class name and all. */
+  override toString(): string {
+    return this.message
   }
 }
 
@@ -105,6 +110,22 @@ function composedSignal(signal?: AbortSignal, timeoutMs?: number): { signal: Abo
       timeoutSignal.removeEventListener('abort', abortFromTimeout)
     },
   }
+}
+
+/**
+ * What went wrong before an answer came, in words for the page. Pages show an
+ * error's message as it is, so a server that was down read "TypeError: Failed
+ * to fetch". A request the page called off itself is passed through untouched.
+ */
+function readableFailure(error: unknown): unknown {
+  if (error instanceof DashboardApiError)
+    return error
+  if (error instanceof DOMException && error.name === 'TimeoutError')
+    return new DashboardApiError('The server took too long to answer. Try again in a moment.', 0)
+  const failure = describeThrownError(error)
+  return error instanceof TypeError && !failure.unexpected
+    ? new DashboardApiError(failure.message, 0)
+    : error
 }
 
 function refreshCsrfCookie(signal?: AbortSignal): Promise<boolean> {
@@ -197,6 +218,9 @@ async function dashboardResponse(path: string, options: ApiRequestOptions, accep
     })
     return { res, sentToken }
   }
+  catch (error) {
+    throw readableFailure(error)
+  }
   finally {
     composed.cleanup()
   }
@@ -280,6 +304,9 @@ export async function dashboardApi<T = unknown>(path: string, options: ApiReques
       throw new DashboardApiError('The server returned an unexpected non-JSON response.', res.status, undefined, null)
 
     return payload as T
+  }
+  catch (error) {
+    throw readableFailure(error)
   }
   finally {
     composed.cleanup()
