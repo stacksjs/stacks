@@ -89,7 +89,7 @@ export interface DashboardThemeOptions {
   name: string
   description?: string
   layout: 'flush' | 'inset'
-  navigation: 'plain' | 'tiles' | 'sections'
+  navigation: 'plain' | 'tiles' | 'badges' | 'sections'
   overview?: 'panel' | 'immersive'
   /** Corner radius in pixels, 0 to 24. */
   radius: number

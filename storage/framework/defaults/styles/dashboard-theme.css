@@ -478,6 +478,94 @@ html[data-dashboard-navigation="tiles"] [data-sidebar-selection][data-window-key
   color: var(--dashboard-muted);
 }
 
+/* Badges: glass capsule rows, each led by a small lit screen, beside a page
+   whose cards are quiet washes rather than outlined boxes. */
+html[data-dashboard-navigation="badges"] {
+  --dashboard-glass: light-dark(rgb(255 255 255 / .88), rgb(255 255 255 / .13));
+  --dashboard-glass-shadow:
+    0 0 0 .5px light-dark(rgb(0 0 0 / .09), rgb(255 255 255 / .16)),
+    0 1px 5px light-dark(rgb(0 0 0 / .08), rgb(0 0 0 / .25)),
+    inset 0 1px 1px light-dark(#fff, rgb(255 255 255 / .18));
+  --dashboard-tint-wash: linear-gradient(165deg, color-mix(in srgb, var(--dashboard-accent) 9%, var(--dashboard-window)), var(--dashboard-window) 46%);
+}
+
+/* The window takes a breath of the accent from its top corner, the way an Arc
+   space colors the frame around the page. */
+html[data-dashboard-navigation="badges"]:not([data-dashboard-tint="false"]) body:not([data-dashboard-guest]) {
+  background-image: var(--dashboard-tint-wash);
+}
+
+html[data-dashboard-navigation="badges"] [data-dashboard-web-sidebar] [data-stx-sidebar] {
+  background: transparent;
+  border-color: transparent;
+}
+
+html[data-dashboard-navigation="badges"] [data-sidebar-item] {
+  height: 30px;
+  padding-inline: 2px 10px;
+  border-radius: 15px;
+  color: color-mix(in srgb, var(--dashboard-text) 78%, var(--dashboard-window));
+}
+
+html[data-dashboard-navigation="badges"] [data-sidebar-item]:hover {
+  background-color: color-mix(in srgb, var(--dashboard-text) 6.5%, transparent);
+  color: var(--dashboard-text);
+}
+
+html[data-dashboard-navigation="badges"] [data-sidebar-selection][data-window-key] [data-sidebar-item][data-active="true"],
+html[data-dashboard-navigation="badges"] [data-sidebar-selection][data-window-key] [data-sidebar-item][data-active="true"]:hover {
+  background: var(--dashboard-glass);
+  box-shadow: var(--dashboard-glass-shadow);
+  color: var(--dashboard-text);
+  font-weight: 500;
+}
+
+html[data-dashboard-navigation="badges"] [data-sidebar-selection][data-window-key] [data-sidebar-item][data-active="true"] :is([data-sidebar-count], [data-sidebar-chevron]) {
+  color: var(--dashboard-muted);
+}
+
+/* A narrow gutter, so the badges stand near the edge the header icons keep. */
+html[data-dashboard-navigation="badges"] [data-sidebar-item] > span:first-child {
+  width: 13px;
+}
+
+html[data-dashboard-navigation="badges"] [data-sidebar-count] {
+  font-size: 11px;
+  font-weight: 500;
+}
+
+html[data-dashboard-navigation="badges"] [data-sidebar-item] span:has(> [data-sidebar-icon]) {
+  --dashboard-badge: var(--dashboard-tile, var(--dashboard-accent-fill));
+  width: 20px;
+  height: 16px;
+  margin-right: 8px;
+  border: 1px solid light-dark(#fff, #2b3038);
+  border-radius: 5px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dashboard-badge) 68%, white), var(--dashboard-badge) 55%, color-mix(in srgb, var(--dashboard-badge) 84%, black));
+  box-shadow:
+    0 0 0 .75px light-dark(#cfd3da, rgb(255 255 255 / .26)),
+    0 1px 2px light-dark(rgb(0 0 0 / .16), rgb(0 0 0 / .5)),
+    inset 0 .75px .5px rgb(255 255 255 / .45);
+}
+
+html[data-dashboard-navigation="badges"] [data-sidebar-selection][data-window-key] [data-sidebar-item] [data-sidebar-icon] {
+  width: 10px;
+  height: 10px;
+  color: #fff;
+}
+
+/* One hue to a section, so a glance finds the right part of a long list. */
+html[data-dashboard-navigation="badges"] [data-section-id="library"] { --dashboard-tile: #2f6fe4; }
+html[data-dashboard-navigation="badges"] [data-section-id="app"] { --dashboard-tile: #e0662b; }
+html[data-dashboard-navigation="badges"] [data-section-id="data"] { --dashboard-tile: #1492a6; }
+html[data-dashboard-navigation="badges"] [data-section-id="content"] { --dashboard-tile: #2a9d5f; }
+html[data-dashboard-navigation="badges"] [data-section-id="commerce"] { --dashboard-tile: #6a5be2; }
+html[data-dashboard-navigation="badges"] [data-section-id="delivery"] { --dashboard-tile: #10897f; }
+html[data-dashboard-navigation="badges"] [data-section-id="marketing"] { --dashboard-tile: #d2438f; }
+html[data-dashboard-navigation="badges"] [data-section-id="analytics"] { --dashboard-tile: #cf8a12; }
+html[data-dashboard-navigation="badges"] [data-section-id="management"] { --dashboard-tile: #7a58c9; }
+html[data-dashboard-navigation="badges"] [data-section-id="utilities"] { --dashboard-tile: #64708a; }
+
 html[data-dashboard-sidebar-override="macos"] [data-sidebar-item] {
   width: 100%;
   margin-inline: 0;
@@ -486,6 +574,7 @@ html[data-dashboard-sidebar-override="macos"] [data-sidebar-item] {
 
 html[data-dashboard-sidebar-override="macos"] [data-sidebar-selection][data-window-key="true"] [data-sidebar-item][data-active="true"] {
   background-color: var(--dashboard-accent-fill);
+  box-shadow: none;
   color: var(--dashboard-accent-text);
 }
 
@@ -682,6 +771,95 @@ html[data-dashboard-overview="immersive"]:where(:not([data-dashboard-tint="false
   color: var(--dashboard-hero-text, #f6f1ff);
   background-color: transparent;
   border-color: rgba(255, 255, 255, 0.28);
+}
+
+/* Badges, the page: washes of its own ink where other themes draw boxes. The
+   surface colors are replaced here so every card, table and field follows;
+   menus and dialogs keep the opaque ones through the overlay colors. */
+html[data-dashboard-navigation="badges"] [data-dashboard-content]:not([data-dashboard-settings-content]) {
+  --dashboard-surface: color-mix(in srgb, var(--dashboard-text) 3.5%, var(--dashboard-canvas));
+  --dashboard-surface-muted: color-mix(in srgb, var(--dashboard-text) 7%, var(--dashboard-canvas));
+  --dashboard-border: color-mix(in srgb, var(--dashboard-text) 9%, var(--dashboard-canvas));
+}
+
+html[data-dashboard-navigation="badges"] [data-dashboard-overview-page] {
+  --overview-border: transparent;
+}
+
+html[data-dashboard-navigation="badges"][data-dashboard-layout="inset"] [data-stx-content][data-dashboard-content]:not([data-dashboard-settings-content]) {
+  box-shadow:
+    0 0 0 .5px light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .13)),
+    0 1.5px 10px light-dark(rgb(0 0 0 / .07), rgb(0 0 0 / .34));
+}
+
+html[data-dashboard-navigation="badges"] [data-dashboard-top-bar] {
+  background-color: color-mix(in srgb, var(--dashboard-canvas) 86%, transparent);
+  border-color: transparent;
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+}
+
+html[data-dashboard-navigation="badges"] [data-dashboard-content] :is([data-dashboard-card="default"], [data-dashboard-card="elevated"], [data-dashboard-table][data-dashboard-framed="true"]) {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html[data-dashboard-navigation="badges"] [data-dashboard-content] [data-dashboard-card] > footer {
+  background: transparent;
+}
+
+html[data-dashboard-navigation="badges"] [data-dashboard-content] :is(a[data-dashboard-card], [data-dashboard-navigation-card]):hover {
+  background: var(--dashboard-surface-muted);
+  border-color: transparent;
+}
+
+/* The overview's numbers stand on the page, each in its own wash. */
+html[data-dashboard-navigation="badges"] [data-dashboard-overview-page] [data-dashboard-metrics] {
+  padding: 0;
+  background: none;
+}
+
+html[data-dashboard-navigation="badges"] [data-dashboard-button]:is([data-dashboard-button="primary"], [data-dashboard-button="secondary"], [data-dashboard-button="outline"], [data-dashboard-button="danger"]) {
+  border-radius: 999px;
+}
+
+html[data-dashboard-navigation="badges"] [data-dashboard-button="secondary"]:not([aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--dashboard-text) 6.5%, transparent);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html[data-dashboard-navigation="badges"] [data-dashboard-button="secondary"]:not([aria-pressed="true"]):hover {
+  background: color-mix(in srgb, var(--dashboard-text) 10%, transparent);
+}
+
+/* The bar already names the page, so the overview needs no banner. */
+html[data-dashboard-navigation="badges"][data-dashboard-overview="panel"] [data-dashboard-hero] {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+html[data-dashboard-navigation="badges"] [data-dashboard-page-heading] h1 {
+  font-size: 1.25rem;
+  font-weight: 650;
+  line-height: 1.75rem;
+}
+
+html[data-dashboard-navigation="badges"] [data-dashboard-page-heading] p {
+  margin-top: 0;
+  font-size: 13px;
+}
+
+html[data-dashboard-navigation="badges"][data-dashboard-overview="panel"] [data-dashboard-hero] [data-dashboard-page-heading] h1 {
+  color: var(--dashboard-text);
+  font-size: 1.25rem;
+}
+
+html[data-dashboard-navigation="badges"][data-dashboard-overview="panel"] [data-dashboard-hero] [data-dashboard-page-heading] p {
+  color: var(--dashboard-muted);
+  opacity: 1;
 }
 
 /* The Original follows the dashboard's explicit appearance choice, including

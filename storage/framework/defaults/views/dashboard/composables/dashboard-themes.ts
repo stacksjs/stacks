@@ -19,7 +19,7 @@ export interface DashboardTheme {
   name: string
   description?: string
   layout: 'flush' | 'inset'
-  navigation: 'plain' | 'tiles' | 'sections'
+  navigation: 'plain' | 'tiles' | 'badges' | 'sections'
   overview: 'panel' | 'immersive'
   radius: number
   light: ThemePalette
@@ -179,8 +179,8 @@ export function parseDashboardTheme(value: unknown): DashboardTheme {
     throw new Error('Keep the description to 180 characters or fewer.')
   if (layout !== 'flush' && layout !== 'inset')
     throw new Error('Choose either flush or inset for layout.')
-  if (navigation !== 'plain' && navigation !== 'tiles' && navigation !== 'sections')
-    throw new Error('Choose plain, tiles, or sections for navigation.')
+  if (navigation !== 'plain' && navigation !== 'tiles' && navigation !== 'badges' && navigation !== 'sections')
+    throw new Error('Choose plain, tiles, badges, or sections for navigation.')
   if (overview !== 'panel' && overview !== 'immersive')
     throw new Error('Choose either panel or immersive for overview.')
   if (typeof radius !== 'number' || !Number.isInteger(radius) || radius < 0 || radius > 24)

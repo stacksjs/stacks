@@ -112,6 +112,7 @@ function cancel(): void {
       <select data-dashboard-field data-ui-select name="navigation" @change="updateSelect('navigation', $event)">
         <option value="plain" :selected="draft()?.navigation === 'plain'">Plain</option>
         <option value="tiles" :selected="draft()?.navigation === 'tiles'">Tiles</option>
+        <option value="badges" :selected="draft()?.navigation === 'badges'">Badges</option>
         <option value="sections" :selected="draft()?.navigation === 'sections'">Sections</option>
       </select>
     </label>
