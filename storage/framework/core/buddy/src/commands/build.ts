@@ -1,6 +1,6 @@
 import type { BuildOptions, CLI, DmgOptions } from '@stacksjs/types'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { intro, log, multiselect, onUnknownSubcommand, outro } from "@stacksjs/cli"
 import { Action } from '@stacksjs/enums'
@@ -14,6 +14,7 @@ import { resultFailed } from '../result'
 // imports generators, database tooling and dev servers that are unrelated to
 // the selected target. Keep help lazy and let the child load its own action.
 let _runAction: typeof import('@stacksjs/actions/run-action').runAction | undefined
+
 async function runAction(...args: Parameters<typeof import('@stacksjs/actions/run-action').runAction>): ReturnType<typeof import('@stacksjs/actions/run-action').runAction> {
   if (!_runAction) _runAction = (await import('@stacksjs/actions/run-action')).runAction
   return _runAction(...args)
@@ -26,6 +27,7 @@ interface DesktopBuildTarget {
 
 export async function configuredDesktopAction(native = false, root: string = projectPath()): Promise<DesktopBuildTarget | undefined> {
   if (!existsSync(join(root, 'config/desktop.ts'))) return
+
   const { loadDesktopConfig } = await import('@stacksjs/desktop-build')
   const config = await loadDesktopConfig(root)
   if (config?.webview && !native) return { action: Action.BuildDesktopWebview }
@@ -36,7 +38,67 @@ export async function configuredDesktopAction(native = false, root: string = pro
 async function runDesktopBuild(target: DesktopBuildTarget, options: BuildOptions): Promise<boolean> {
   if (!await runBuildAction(target.action, 'desktop application', options))
     return false
+
   return !target.packageLauncher || await runBuildAction(Action.BuildDmg, 'macOS installer', options)
+}
+
+export interface FrameworkAdapterBuildOptions {
+  readonly framework: 'react' | 'svelte'
+  readonly manifest?: string
+  readonly outDir?: string
+  readonly elementsImport?: string
+  readonly prefix?: string
+  readonly root?: string
+}
+
+/**
+ * Resolve the project's Custom Elements Manifest (`custom-elements.json`) and
+ * emit typed React (#1251) or Svelte (#1277) component wrappers and ambient
+ * declarations using `@stacksjs/ui`.
+ */
+export async function buildFrameworkAdapters(options: FrameworkAdapterBuildOptions): Promise<{
+  readonly framework: 'react' | 'svelte'
+  readonly manifestPath: string
+  readonly outDir: string
+  readonly components: readonly string[]
+  readonly files: ReadonlyArray<{ readonly path: string, readonly bytes: number, readonly sha256: string }>
+}> {
+  const root = options.root ?? projectPath()
+  const candidates = options.manifest
+    ? [resolve(root, options.manifest)]
+    : [
+        join(root, 'storage/framework/libs/components/stx/dist/custom-elements.json'),
+        join(root, 'dist/custom-elements.json'),
+        join(root, 'custom-elements.json'),
+      ]
+
+  const manifestPath = candidates.find(candidate => existsSync(candidate))
+  if (!manifestPath) {
+    throw new Error(
+      `Could not find custom-elements.json (checked: ${candidates.join(', ')}). `
+      + 'Run `buddy build:web-components` first or pass `--manifest <path>`.',
+    )
+  }
+
+  const outDir = resolve(root, options.outDir ?? join('storage/framework/libs/components', options.framework))
+  const rawManifest = readFileSync(manifestPath, 'utf8')
+  const { generateReactPackage, generateSveltePackage, writeFrameworkAdapterPackage } = await import('@stacksjs/ui')
+  const adapterOptions = {
+    ...(options.elementsImport ? { elementsImport: options.elementsImport } : {}),
+    ...(options.prefix ? { componentPrefix: options.prefix } : {}),
+  }
+  const pkg = options.framework === 'react'
+    ? generateReactPackage(rawManifest, adapterOptions)
+    : generateSveltePackage(rawManifest, adapterOptions)
+  const written = await writeFrameworkAdapterPackage(pkg, outDir)
+
+  return {
+    framework: options.framework,
+    manifestPath,
+    outDir: written.outDir,
+    components: pkg.components,
+    files: written.files,
+  }
 }
 
 export function build(buddy: CLI): void {
@@ -137,11 +199,13 @@ export function build(buddy: CLI): void {
           if (selected.has('libs')) options.libs = true
           if (selected.has('desktop')) options.desktop = true
           if (selected.has('tray')) options.tray = true
+
           if (selected.has('mobile')) {
             options.mobile = true
             options.android = true
             options.ios = true
           }
+
           if (selected.has('android')) options.android = true
           if (selected.has('ios')) options.ios = true
           if (selected.has('docs')) options.docs = true
@@ -176,14 +240,17 @@ export function build(buddy: CLI): void {
         succeeded = (await runBuildAction(Action.BuildFunctionLib, 'function library', options)) && succeeded
       if (options.libs)
         succeeded = (await runBuildAction(Action.BuildLibs, 'library packages', options)) && succeeded
+
       if (options.desktop) {
         const target = defaultDesktop ?? await configuredDesktopAction(false, desktopSelection.root) ?? { action: Action.BuildDesktop }
         succeeded = (await runDesktopBuild(target, options)) && succeeded
       }
+
       if (options.tray) {
         process.env.STACKS_BUILD_TRAY = '1'
         succeeded = (await runBuildAction(Action.BuildDesktop, 'system tray application', options)) && succeeded
       }
+
       if (options.android)
         succeeded = (await runBuildAction(Action.BuildAndroid, 'Android application', options)) && succeeded
       if (options.ios)
@@ -368,6 +435,7 @@ export function build(buddy: CLI): void {
       if (options.tray)
         process.env.STACKS_BUILD_TRAY = '1'
       let desktopSelection: { root: string, explicit: boolean }
+
       try {
         desktopSelection = resolveDesktopCommandRoot(options, projectPath())
       }
@@ -378,12 +446,14 @@ export function build(buddy: CLI): void {
         )
         process.exit(ExitCode.InvalidArgument)
       }
+
       if (desktopSelection.explicit)
         process.env[DESKTOP_ROOT_ENV] = desktopSelection.root
       // `webview` in config/desktop.ts is a web view window on a local agent, on
       // every platform; `macos` is the AppKit app (no web view); a project with
       // neither keeps the older Craft web-view build.
       const configured = options.tray ? undefined : await configuredDesktopAction(options.native, desktopSelection.root)
+
       if (!options.tray && desktopSelection.explicit && !configured) {
         await outro(
           options.native
@@ -393,13 +463,16 @@ export function build(buddy: CLI): void {
         )
         process.exit(ExitCode.FatalError)
       }
+
       const target = options.tray ? { action: Action.BuildDesktop } : (configured ?? { action: Action.BuildDesktop })
+
       if (target.action === Action.BuildDesktopWebview) {
         if (options.target) process.env.DESKTOP_TARGETS = options.target
         if (options.package) process.env.DESKTOP_PACKAGE = '1'
         if (options.import) process.env.DESKTOP_IMPORT = options.import
         if (options.identity) process.env.DESKTOP_SIGNING_IDENTITY = options.identity
       }
+
       const result = await runAction(target.action, options)
 
       if (resultFailed(result)) {
@@ -410,6 +483,7 @@ export function build(buddy: CLI): void {
         )
         process.exit(ExitCode.FatalError)
       }
+
       if (target.packageLauncher && !await runBuildAction(Action.BuildDmg, 'macOS installer', options))
         process.exit(ExitCode.FatalError)
 
@@ -478,6 +552,7 @@ export function build(buddy: CLI): void {
 
       const perf = await intro('buddy build:android')
       const result = await runAction(Action.BuildAndroid, options)
+
       if (resultFailed(result)) {
         await outro('While building the Android application, there was an issue', { startTime: perf, useSeconds: true }, result.error)
         process.exit(ExitCode.FatalError)
@@ -496,6 +571,7 @@ export function build(buddy: CLI): void {
 
       const perf = await intro('buddy build:ios')
       const result = await runAction(Action.BuildIos, options)
+
       if (resultFailed(result)) {
         await outro('While building the iOS application, there was an issue', { startTime: perf, useSeconds: true }, result.error)
         process.exit(ExitCode.FatalError)
@@ -524,6 +600,7 @@ export function build(buddy: CLI): void {
 
       const perf = options.json ? undefined : await intro('buddy build:native')
       const result = await runAction(Action.BuildNative, options)
+
       if (resultFailed(result)) {
         if (!options.json)
           await outro('While building the native application(s), there was an issue', { startTime: perf, useSeconds: true }, result.error)
@@ -544,6 +621,7 @@ export function build(buddy: CLI): void {
 
       const perf = await intro('buddy build:tvos')
       const result = await runAction(Action.BuildTvos, options)
+
       if (resultFailed(result)) {
         await outro('While building the tvOS application, there was an issue', { startTime: perf, useSeconds: true }, result.error)
         process.exit(ExitCode.FatalError)
@@ -586,6 +664,80 @@ export function build(buddy: CLI): void {
       console.log('')
       await outro('Exited', { startTime: perf, useSeconds: true })
       process.exit(ExitCode.Success)
+    })
+
+  buddy
+    .command('build:react', 'Generate typed React component wrappers and JSX declarations from custom-elements.json')
+    .option('--manifest <path>', 'Path to custom-elements.json manifest')
+    .option('--out-dir <dir>', 'Output directory for generated React wrappers')
+    .option('--elements-import <specifier>', 'Import specifier for the custom elements registration bundle')
+    .option('--prefix <prefix>', 'Optional prefix prepended to generated component names')
+    .option('--json', 'Emit JSON report')
+    .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .action(async (options: { manifest?: string, outDir?: string, elementsImport?: string, prefix?: string, json?: boolean }) => {
+      log.debug('Running `buddy build:react` ...', options)
+      const startTime = options.json ? 0 : await intro('buddy build:react')
+
+      try {
+        const result = await buildFrameworkAdapters({
+          framework: 'react',
+          manifest: options.manifest,
+          outDir: options.outDir,
+          elementsImport: options.elementsImport,
+          prefix: options.prefix,
+        })
+
+        if (options.json) {
+          console.log(JSON.stringify(result, null, 2))
+          process.exit(ExitCode.Success)
+        }
+
+        await outro(`Generated ${result.components.length} React components in ${result.outDir}`, { startTime, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error(error instanceof Error ? error.message : String(error))
+        await log.flush()
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('build:svelte', 'Generate typed Svelte 5 component wrappers and svelteHTML declarations from custom-elements.json')
+    .option('--manifest <path>', 'Path to custom-elements.json manifest')
+    .option('--out-dir <dir>', 'Output directory for generated Svelte wrappers')
+    .option('--elements-import <specifier>', 'Import specifier for the custom elements registration bundle')
+    .option('--prefix <prefix>', 'Optional prefix prepended to generated component names')
+    .option('--json', 'Emit JSON report')
+    .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--verbose', descriptions.verbose, { default: false })
+    .action(async (options: { manifest?: string, outDir?: string, elementsImport?: string, prefix?: string, json?: boolean }) => {
+      log.debug('Running `buddy build:svelte` ...', options)
+      const startTime = options.json ? 0 : await intro('buddy build:svelte')
+
+      try {
+        const result = await buildFrameworkAdapters({
+          framework: 'svelte',
+          manifest: options.manifest,
+          outDir: options.outDir,
+          elementsImport: options.elementsImport,
+          prefix: options.prefix,
+        })
+
+        if (options.json) {
+          console.log(JSON.stringify(result, null, 2))
+          process.exit(ExitCode.Success)
+        }
+
+        await outro(`Generated ${result.components.length} Svelte components in ${result.outDir}`, { startTime, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error(error instanceof Error ? error.message : String(error))
+        await log.flush()
+        process.exit(ExitCode.FatalError)
+      }
     })
 
   buddy

@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **479 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **481 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -18,7 +18,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `api-key` | 1 |
 | `audit-log` | 3 |
 | `auth` | 4 |
-| `build` | 19 |
+| `build` | 21 |
 | `cache` | 3 |
 | `cdn` | 1 |
 | `cloud` | 15 |
@@ -669,6 +669,25 @@ Build and package native desktop and mobile applications from shared STX/TS sour
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
+### `build:react`
+
+Generate typed React component wrappers and JSX declarations from custom-elements.json
+
+- Usage: `$ buddy build:react`
+- Namespace: `build`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--manifest` | Path to custom-elements.json manifest | value, required | - |
+| `--out-dir` | Output directory for generated React wrappers | value, required | - |
+| `--elements-import` | Import specifier for the custom elements registration bundle | value, required | - |
+| `--prefix` | Optional prefix prepended to generated component names | value, required | - |
+| `--json` | Emit JSON report | boolean, optional | - |
+| `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
 ### `build:server`
 
 Build the Stacks cloud server (Docker image)
@@ -695,6 +714,25 @@ Build the Stacks framework
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `-s`, `--stacks` | Build Stacks framework | boolean, optional | `true` |
+| `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `build:svelte`
+
+Generate typed Svelte 5 component wrappers and svelteHTML declarations from custom-elements.json
+
+- Usage: `$ buddy build:svelte`
+- Namespace: `build`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--manifest` | Path to custom-elements.json manifest | value, required | - |
+| `--out-dir` | Output directory for generated Svelte wrappers | value, required | - |
+| `--elements-import` | Import specifier for the custom elements registration bundle | value, required | - |
+| `--prefix` | Optional prefix prepended to generated component names | value, required | - |
+| `--json` | Emit JSON report | boolean, optional | - |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -4795,13 +4833,14 @@ Create a new controller class in app/Controllers/
 | --- | --- | --- | --- |
 | `--resource` | Generate full CRUD resource methods (index, create, store, show, edit, update, destroy) | boolean, optional | `false` |
 | `--api` | Generate API resource methods (index, store, show, update, destroy) | boolean, optional | `false` |
+| `--model` | Narrow controller request methods to a model (e.g. --model Order) | value, required | - |
 | `--force` | Overwrite an existing controller file | boolean, optional | `false` |
 | `--dry-run` | Preview the generated file without writing | boolean, optional | `false` |
 
 Examples:
 
 ```bash
-buddy make:controller OrderController --api
+buddy make:controller OrderController --api --model Order
 ```
 
 ### `make:database`
