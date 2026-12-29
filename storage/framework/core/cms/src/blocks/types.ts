@@ -1,8 +1,11 @@
 /** One block in a page document: stable id, registered type, typed props. */
-export interface PageBlock {
+export interface PageBlock<
+  TType extends string = string,
+  TProps extends Record<string, unknown> = Record<string, unknown>,
+> {
   id: string
-  type: string
-  props: Record<string, unknown>
+  type: TType
+  props: TProps
 }
 
 /**
@@ -46,5 +49,5 @@ export interface BlockError {
 }
 
 export type ValidateBlocksResult
-  = | { ok: true, blocks: PageBlock[] }
-    | { ok: false, errors: BlockError[] }
+  = | { ok: true, blocks: PageBlock[], errors?: undefined }
+    | { ok: false, errors: BlockError[], blocks?: undefined }

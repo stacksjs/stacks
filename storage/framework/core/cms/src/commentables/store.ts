@@ -1,4 +1,4 @@
-import { assertValidCommentStatus, moderationDates } from './statuses'
+import { assertValidCommentStatus, type CommentStatus, moderationDates } from './statuses'
 import type { CommentablesTable } from '@stacksjs/orm'
 import type { CmsDatabaseHandle } from '../database'
 import { getDb } from '../database'
@@ -26,11 +26,11 @@ export interface BeforeCommentContext {
   commentables_type: string
   parent_id: number | null
   user_id?: number | null
-  status?: string
+  status?: CommentStatus
 }
 
 export type BeforeCommentDecision =
-  | { allowed: true, status?: 'pending' | 'approved' | 'rejected' | 'spam', reason?: undefined }
+  | { allowed: true, status?: CommentStatus, reason?: undefined }
   | { allowed: false, reason?: string, status?: undefined }
 
 export type BeforeCommentHook = (
@@ -92,7 +92,7 @@ export interface CreateCommentInput {
   /** Snake-case alias for `parentId`. */
   parent_id?: number | null
   user_id?: number | null
-  status?: string
+  status?: CommentStatus
 }
 
 export interface UpdateCommentInput {
@@ -244,7 +244,7 @@ export async function deleteComment(id: number): Promise<void> {
 export interface CommentStore {
   title: string
   body: string
-  status?: string
+  status?: CommentStatus
   user_id: number
   commentables_id: number
   commentables_type: string
@@ -280,9 +280,9 @@ export async function store(
       throw new Error('Comment commentables_type is required')
     }
 
-    if (data.status !== undefined) {
-      assertValidCommentStatus(data.status)
-    }
+    const validatedStatus = data.status !== undefined
+      ? assertValidCommentStatus(data.status)
+      : undefined
 
     const parentId = resolveParentId(data)
     if (parentId !== null) {
@@ -296,12 +296,12 @@ export async function store(
       commentables_type: data.commentables_type,
       parent_id: parentId,
       user_id: data.user_id,
-      status: data.status,
+      status: validatedStatus,
     }, options.onBeforeComment)
 
     const resolvedStatus = hookResult.statusOverride !== undefined
       ? assertValidCommentStatus(hookResult.statusOverride)
-      : data.status
+      : validatedStatus
 
     // An absent status or is_active is left out so the column defaults
     // ('pending', true) apply. Written as undefined it binds NULL, which

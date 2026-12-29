@@ -24,9 +24,11 @@ export interface PreviewTokenPayload {
   iat: number
 }
 
+export type PreviewTokenFailureReason = 'missing-secret' | 'malformed' | 'invalid-signature' | 'expired'
+
 export type PreviewTokenVerificationResult =
-  | { valid: true, payload: PreviewTokenPayload }
-  | { valid: false, reason: 'missing-secret' | 'malformed' | 'invalid-signature' | 'expired' }
+  | { valid: true, payload: PreviewTokenPayload, reason?: undefined }
+  | { valid: false, reason: PreviewTokenFailureReason, payload?: undefined }
 
 const DEFAULT_PREVIEW_TTL_MS = 60 * 60 * 1000 // 1 hour
 

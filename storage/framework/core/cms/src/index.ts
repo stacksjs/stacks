@@ -56,6 +56,7 @@ export type { CmsBlockType } from './blocks/registry'
 export type { BlockDefinition, BlockError, PageBlock, ValidateBlocksResult } from './blocks/types'
 export { buildCommentTree, onBeforeComment } from './commentables/store'
 export { VALID_COMMENT_STATUSES } from './commentables/statuses'
+export type { CommentStatus } from './commentables/statuses'
 export type {
   BeforeCommentContext,
   BeforeCommentDecision,
@@ -78,6 +79,7 @@ export type {
   BuildCmsFeedOptions,
   BuildCmsSitemapOptions,
   FeedEnclosure,
+  FeedEnclosureMimeType,
   FeedItem,
   RssFeedOptions,
   SitemapChangeFreq,
@@ -93,6 +95,7 @@ export { cmsNotFoundFallback, cmsPageFallback, isStaticAssetPath, STATIC_ASSET_E
 export { signPreviewToken, verifyPreviewToken } from './public/preview'
 export type {
   PreviewEntityType,
+  PreviewTokenFailureReason,
   PreviewTokenInput,
   PreviewTokenPayload,
   PreviewTokenVerificationResult,
@@ -115,6 +118,7 @@ export type {
   CreateRedirectInput,
   DetailedResolvedRedirect,
   PathMove,
+  RedirectSource,
   RedirectStatusCode,
   ResolvedRedirect,
   ResolveRedirectOptions,

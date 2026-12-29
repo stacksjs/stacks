@@ -3,10 +3,20 @@ import { normalizePath } from './public/resolve'
 import { sanitizeRichText } from './public/sanitize'
 import { cmsTable, cmsTableRef } from './tables'
 
+export type FeedEnclosureMimeType =
+  | 'audio/mpeg'
+  | 'video/mp4'
+  | 'image/jpeg'
+  | 'image/png'
+  | 'image/webp'
+  | 'application/pdf'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 export interface FeedEnclosure {
   url: string
   length: number
-  type: string
+  type: FeedEnclosureMimeType
 }
 
 export interface FeedItem {
@@ -19,7 +29,7 @@ export interface FeedItem {
   pubDate?: Date | string | number | null
   updatedAt?: Date | string | number | null
   author?: string
-  categories?: string[]
+  categories?: readonly string[]
   enclosure?: FeedEnclosure
 }
 
