@@ -1,5 +1,5 @@
 import type { PushResult } from '@stacksjs/types'
-import type { VapidKeys, WebPushResult, WebPushSubscription } from './drivers/web-push'
+import type { VapidKeys, WebPushResult, WebPushSubject, WebPushSubscription } from './drivers/web-push'
 import process from 'node:process'
 import { appServices, present } from './app-config'
 import * as apns from './drivers/apns'
@@ -29,8 +29,11 @@ export type {
   SendWebPushOptions,
   VapidKeys,
   WebPushResult,
+  WebPushSubject,
   WebPushSubscription,
 } from './drivers/web-push'
+
+export type WebPushDeliveryResult = WebPushResult & { endpoint?: string }
 
 export type PushPriority = 'high' | 'normal' | 'default'
 
@@ -48,7 +51,7 @@ export type PushTarget =
 export interface PushNotification {
   title?: string
   body?: string
-  data?: Record<string, unknown>
+  data?: Readonly<Record<string, unknown>>
   badge?: number
   sound?: PushSound
   priority?: PushPriority
@@ -76,7 +79,7 @@ export interface WebPushConfig {
   vapid?: VapidKeys
   publicKey?: string
   privateKey?: string
-  subject?: string
+  subject?: WebPushSubject
   ttl?: number
   urgency?: WebPushUrgency
   topic?: string
@@ -98,8 +101,8 @@ export type DeadPushTokenEvent =
     result: unknown
   }
 
-export interface SendOptions {
-  driver?: PushDriver
+export interface SendOptions<D extends PushDriver = PushDriver> {
+  driver?: D
   /**
    * APNs credentials for this send alone (team, key, topic, sandbox), for a
    * server that sends for more than one app. What they leave out comes from
@@ -111,7 +114,7 @@ export interface SendOptions {
   /** Optional Web Push VAPID & transport overrides; auto-resolves from config.services / env when omitted. */
   webPush?: WebPushConfig
   /** Invoked for every permanently invalid/unregistered token detected across APNs, FCM, Expo, and Web Push. */
-  onDeadToken?: (event: DeadPushTokenEvent) => Promise<void> | void
+  onDeadToken?: (event: Extract<DeadPushTokenEvent, { driver: D }>) => Promise<void> | void
 }
 
 let webPushConfigured: WebPushConfig = {}
@@ -322,17 +325,48 @@ async function notifyDeadTokens(
 /**
  * Send a push notification using the specified driver (`'expo' | 'fcm' | 'apns' | 'web-push'`).
  */
+// eslint-disable-next-line pickier/no-unused-vars
+export async function send(
+  to: WebPushSubscription | readonly WebPushSubscription[] | string | readonly string[],
+  notification: PushNotification,
+  options: SendOptions<'web-push'> & { driver: 'web-push' },
+): Promise<PushResult<{ results: WebPushDeliveryResult[] }>>
+// eslint-disable-next-line pickier/no-unused-vars
+export async function send(
+  to: string | readonly string[],
+  notification: PushNotification,
+  options: SendOptions<'apns'> & { driver: 'apns' },
+): Promise<PushResult<{ results: apns.APNSDeliveryResult[] }>>
+// eslint-disable-next-line pickier/no-unused-vars
+export async function send(
+  to: string | readonly string[],
+  notification: PushNotification,
+  options?: SendOptions<'expo'> & { driver?: 'expo' },
+): Promise<PushResult<{ tickets: expo.ExpoPushTicket[] }>>
+// eslint-disable-next-line pickier/no-unused-vars
+export async function send(
+  to: string | readonly string[],
+  notification: PushNotification,
+  options: SendOptions<'fcm'> & { driver: 'fcm' },
+): Promise<PushResult>
+// eslint-disable-next-line pickier/no-unused-vars
 export async function send(
   to: PushTarget,
   notification: PushNotification,
-  options: SendOptions = {},
+  options?: SendOptions,
+): Promise<PushResult>
+export async function send(
+  to: PushTarget,
+  notification: PushNotification,
+  options: Omit<SendOptions, 'onDeadToken'> & { onDeadToken?: (event: never) => Promise<void> | void } = {},
 ): Promise<PushResult> {
   const driver = options.driver ?? 'expo'
+  const onDeadToken = options.onDeadToken as SendOptions['onDeadToken']
   const tokenList: Array<string | WebPushSubscription> = Array.isArray(to) ? [...to] : [to as string | WebPushSubscription]
 
   if (driver === 'apns') {
     const result = await apns.send(Array.isArray(to) ? [...(to as readonly string[])] : (to as string), notification, options.apns)
-    await notifyDeadTokens('apns', tokenList, result, options.onDeadToken)
+    await notifyDeadTokens('apns', tokenList, result, onDeadToken)
     return result
   }
 
@@ -346,7 +380,7 @@ export async function send(
       sound: notification.sound,
       priority: notification.priority,
     })
-    await notifyDeadTokens('expo', tokenList, result, options.onDeadToken)
+    await notifyDeadTokens('expo', tokenList, result, onDeadToken)
     return result
   }
 
@@ -382,7 +416,7 @@ export async function send(
         data: { results },
       }
     }
-    await notifyDeadTokens('fcm', tokens, result, options.onDeadToken)
+    await notifyDeadTokens('fcm', tokens, result, onDeadToken)
     return result
   }
 
@@ -435,7 +469,7 @@ export async function send(
       message: `Web Push accepted ${accepted}/${results.length} notifications`,
       data: { results },
     }
-    await notifyDeadTokens('web-push', tokenList, result, options.onDeadToken)
+    await notifyDeadTokens('web-push', tokenList, result, onDeadToken)
     return result
   }
 

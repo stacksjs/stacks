@@ -77,6 +77,9 @@ export type WebPushResult =
     error: string
   }
 
+// eslint-disable-next-line ts/no-empty-object-type
+export type WebPushSubject = `mailto:${string}` | `https://${string}` | (string & {})
+
 export interface SendWebPushOptions {
   subscription: WebPushSubscription
   /** Any bytes. JSON is conventional; the protocol does not care. */
@@ -89,7 +92,7 @@ export interface SendWebPushOptions {
    * somebody when a deployment starts misbehaving, and the alternative to
    * reaching them is being blocked.
    */
-  subject: string
+  subject: WebPushSubject
   /** Seconds the push service should hold it for an offline browser. */
   ttl?: number
   /**

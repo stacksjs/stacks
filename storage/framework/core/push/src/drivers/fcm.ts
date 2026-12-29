@@ -6,34 +6,40 @@ import { apnsCollapseId } from './apns'
 
 const FCM_V1_URL = 'https://fcm.googleapis.com/v1/projects'
 
+export type FCMPriority = 'high' | 'normal'
+
+export interface FCMNotification {
+  title: string
+  body: string
+  icon?: string
+  image?: string
+  sound?: string
+  badge?: string
+  clickAction?: string
+  tag?: string
+}
+
 export interface FCMMessage {
   to?: string
   topic?: string
   condition?: string
-  notification?: {
-    title: string
-    body: string
-    icon?: string
-    image?: string
-    sound?: string
-    badge?: string
-    clickAction?: string
-    tag?: string
-  }
+  notification?: FCMNotification
   /** Sent as a map of strings, FCM's only form: a value that is not a string goes as its JSON text. */
-  data?: Record<string, unknown>
+  data?: Readonly<Record<string, unknown>>
   /** `high` unless set, on Android and on iOS alike. */
-  priority?: 'high' | 'normal'
+  priority?: FCMPriority
   ttl?: number
   collapseKey?: string
 }
 
+export interface FCMServiceAccount {
+  clientEmail: string
+  privateKey: string
+}
+
 export interface FCMConfig {
   projectId?: string
-  serviceAccount?: {
-    clientEmail: string
-    privateKey: string
-  }
+  serviceAccount?: FCMServiceAccount
 }
 
 let config: FCMConfig = {}
@@ -45,7 +51,7 @@ let config: FCMConfig = {}
  * here. A value that is not a string goes as its JSON text; an undefined one
  * is left out, as JSON would leave it out.
  */
-export function fcmData(data: Record<string, unknown> | undefined): Record<string, string> | undefined {
+export function fcmData(data: Readonly<Record<string, unknown>> | undefined): Record<string, string> | undefined {
   if (!data)
     return undefined
   const entries = Object.entries(data).filter(([, value]) => value !== undefined)
@@ -496,7 +502,7 @@ export async function send(message: FCMMessage, credentialsOverride?: FCMConfig)
  * Send to multiple tokens
  */
 export async function sendMulticast(
-  tokens: string[],
+  tokens: readonly string[],
   message: Omit<FCMMessage, 'to'>,
   credentials?: FCMConfig,
 ): Promise<PushResult[]> {
@@ -573,7 +579,7 @@ async function setTopicSubscription(credentials: FCMConfig, token: string, topic
   return false
 }
 
-async function mapTopicSubscriptions(credentials: FCMConfig, tokens: string[], topic: string, subscribe: boolean): Promise<boolean> {
+async function mapTopicSubscriptions(credentials: FCMConfig, tokens: readonly string[], topic: string, subscribe: boolean): Promise<boolean> {
   const results: boolean[] = Array.from({ length: tokens.length })
   let cursor = 0
   const workers = Array.from({ length: Math.min(MAX_MULTICAST_CONCURRENCY, tokens.length) }, async () => {
@@ -603,7 +609,7 @@ async function requireServiceAccount(operation: string): Promise<FCMConfig> {
 /**
  * Subscribe tokens to a topic
  */
-export async function subscribeToTopic(tokens: string[], topic: string): Promise<boolean> {
+export async function subscribeToTopic(tokens: readonly string[], topic: string): Promise<boolean> {
   const credentials = await requireServiceAccount('topic subscription')
   return mapTopicSubscriptions(credentials, tokens, topic, true)
 }
@@ -611,7 +617,7 @@ export async function subscribeToTopic(tokens: string[], topic: string): Promise
 /**
  * Unsubscribe tokens from a topic
  */
-export async function unsubscribeFromTopic(tokens: string[], topic: string): Promise<boolean> {
+export async function unsubscribeFromTopic(tokens: readonly string[], topic: string): Promise<boolean> {
   const credentials = await requireServiceAccount('topic unsubscription')
   return mapTopicSubscriptions(credentials, tokens, topic, false)
 }

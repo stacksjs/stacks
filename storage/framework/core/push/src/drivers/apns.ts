@@ -24,7 +24,7 @@ export type APNSPushType = 'alert' | 'background'
 export interface APNSMessage {
   title?: string
   body?: string
-  data?: Record<string, unknown>
+  data?: Readonly<Record<string, unknown>>
   badge?: number
   // eslint-disable-next-line ts/ban-types -- `(string & {})` preserves `'default'` autocomplete
   sound?: 'default' | (string & {}) | null

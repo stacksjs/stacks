@@ -73,10 +73,10 @@ async function requestHeaders(extra: Record<string, string> = {}): Promise<Recor
 }
 
 export interface ExpoPushMessage {
-  to: string | string[]
+  to: string | readonly string[]
   title?: string
   body: string
-  data?: Record<string, unknown>
+  data?: Readonly<Record<string, unknown>>
   /**
    * `'default'` unless set; `null` is silent. A custom sound is its file name
    * with the extension (`bells.wav`), bundled with the app by the
@@ -90,6 +90,12 @@ export interface ExpoPushMessage {
   ttl?: number
 }
 
+export type ExpoPushTicketErrorCode =
+  | 'DeviceNotRegistered'
+  | 'MessageTooBig'
+  | 'MessageRateExceeded'
+  | 'InvalidCredentials'
+
 export type ExpoPushTicket =
   | {
     id: string
@@ -102,17 +108,29 @@ export type ExpoPushTicket =
     status: 'error'
     message?: string
     details?: {
-      error?: 'DeviceNotRegistered' | 'MessageTooBig' | 'MessageRateExceeded' | 'InvalidCredentials'
+      error?: ExpoPushTicketErrorCode
     }
   }
 
-export interface ExpoPushReceipt {
-  status: 'ok' | 'error'
-  message?: string
-  details?: {
-    error?: string
+export type ExpoPushReceiptErrorCode =
+  | ExpoPushTicketErrorCode
+  | 'MismatchSenderId'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+export type ExpoPushReceipt =
+  | {
+    status: 'ok'
+    message?: undefined
+    details?: undefined
   }
-}
+  | {
+    status: 'error'
+    message?: string
+    details?: {
+      error?: ExpoPushReceiptErrorCode
+    }
+  }
 
 /**
  * Validates an Expo push token
@@ -128,8 +146,8 @@ export function isExpoPushToken(token: string): boolean {
  * one ticket per token in `to`, in the same order, an invalid token included
  * as an error, so a caller can match each ticket to its token.
  */
-export async function send(message: ExpoPushMessage): Promise<PushResult> {
-  const messages = Array.isArray(message.to) ? message.to : [message.to]
+export async function send(message: ExpoPushMessage): Promise<PushResult<{ tickets: ExpoPushTicket[] }>> {
+  const messages: readonly string[] = Array.isArray(message.to) ? message.to : [message.to as string]
 
   // Validate tokens
   const invalidTokens = messages.filter(token => !isExpoPushToken(token))
@@ -252,7 +270,7 @@ export async function send(message: ExpoPushMessage): Promise<PushResult> {
 /**
  * Get push notification receipts from Expo, 1000 IDs per request.
  */
-export async function getReceipts(ticketIds: string[]): Promise<Record<string, ExpoPushReceipt>> {
+export async function getReceipts(ticketIds: readonly string[]): Promise<Record<string, ExpoPushReceipt>> {
   const headers = await requestHeaders()
   const receipts: Record<string, ExpoPushReceipt> = {}
 
@@ -283,8 +301,8 @@ export async function getReceipts(ticketIds: string[]): Promise<Record<string, E
  * Send several messages, `chunkSize` of them at a time. Each message's own
  * tokens go out in requests of at most 100, which `send` does.
  */
-export async function sendBatch(messages: ExpoPushMessage[], chunkSize = 100): Promise<PushResult[]> {
-  const results: PushResult[] = []
+export async function sendBatch(messages: readonly ExpoPushMessage[], chunkSize = 100): Promise<Array<PushResult<{ tickets: ExpoPushTicket[] }>>> {
+  const results: Array<PushResult<{ tickets: ExpoPushTicket[] }>> = []
   const step = Number.isFinite(chunkSize) && chunkSize >= 1 ? Math.floor(chunkSize) : 100
 
   for (let i = 0; i < messages.length; i += step) {
