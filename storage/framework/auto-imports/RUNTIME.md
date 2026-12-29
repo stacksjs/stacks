@@ -55,18 +55,18 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `@stacksjs/datetime` | `CarbonInterval`, `CarbonPeriod`, `DateTime`, `now` |
 | `auto-imports/functions.ts` | `AI_PROMPT_PRESETS`, `AUTH_DEFAULT_MESSAGES`, `BUILDER_BLOCK_CATALOG`, `BUILDER_HISTORY_LIMIT`, `BUILDER_PALETTE_PRESETS` |
 | `auto-imports/functions.ts` | `DASHBOARD_LOADER_DELAY`, `DASHBOARD_ONBOARDING_SHORTCUTS`, `DASHBOARD_SHORTCUT_GROUPS`, `DashboardApiEnvironmentError` |
-| `auto-imports/functions.ts` | `DashboardApiError`, `LARGEST_PAGE`, `MARKDOWN_MARKS`, `MARKDOWN_PREVIEW_POLICY`, `MFA_ENROLLMENT_PAGE`, `MODEL_BADGE_COLUMNS` |
-| `auto-imports/functions.ts` | `MODEL_FILTER_PRESETS`, `NO_WRITES`, `PASSWORD_CHANGE_PAGE`, `addProject`, `afterSignIn`, `applicationSearchPages` |
-| `auto-imports/functions.ts` | `applyMarkdown`, `applyMigrationOperations`, `askBuddy`, `assignLocation`, `authGuard`, `authMessage`, `badgeClassToggles` |
-| `auto-imports/functions.ts` | `badgeClasses`, `badgeDotClassToggles`, `badgeDotClasses`, `badgeShowsDot`, `blockIconFor`, `blockLabelFor` |
-| `auto-imports/functions.ts` | `buildStarterTemplate`, `buttonIconOnlySizeClasses`, `buttonSizeClasses`, `buttonStateToggles`, `buttonVariantClasses` |
-| `auto-imports/functions.ts` | `buttonVariantToggles`, `clearAllToasts`, `clearBuddyChat`, `clearDashboardClientCaches`, `cloneBuilderDocument` |
-| `auto-imports/functions.ts` | `closeTerminalSession`, `compareTableValues`, `compileClientStxPreview`, `copyToClipboard`, `count`, `createBuilderHistory` |
-| `auto-imports/functions.ts` | `createClientBlock`, `createCommerceResource`, `createDashboardResource`, `createDashboardShortcutHandler` |
-| `auto-imports/functions.ts` | `createDashboardSidebarOrder`, `createDefaultClientBlockProps`, `createHoneypot`, `createModelRecord` |
-| `auto-imports/functions.ts` | `createRecoveryDestination`, `createRecoveryPolicy`, `createResource`, `dashboardApi`, `dashboardDownload` |
-| `auto-imports/functions.ts` | `dashboardLoaderTimer`, `dashboardReloadingClass`, `dashboardStream`, `decideRelease`, `decrement`, `del`, `deleteBlogPost` |
-| `auto-imports/functions.ts` | `deleteInboxEmail`, `deleteModelRecord`, `deleteModelRecords`, `describeAuthError`, `dismissToast` |
+| `auto-imports/functions.ts` | `DashboardApiError`, `DashboardConnectionError`, `LARGEST_PAGE`, `MARKDOWN_MARKS`, `MARKDOWN_PREVIEW_POLICY` |
+| `auto-imports/functions.ts` | `MFA_ENROLLMENT_PAGE`, `MODEL_BADGE_COLUMNS`, `MODEL_FILTER_PRESETS`, `NO_WRITES`, `PASSWORD_CHANGE_PAGE`, `addProject` |
+| `auto-imports/functions.ts` | `afterSignIn`, `applicationSearchPages`, `applyMarkdown`, `applyMigrationOperations`, `askBuddy`, `assignLocation` |
+| `auto-imports/functions.ts` | `authGuard`, `authMessage`, `badgeClassToggles`, `badgeClasses`, `badgeDotClassToggles`, `badgeDotClasses`, `badgeShowsDot` |
+| `auto-imports/functions.ts` | `blockIconFor`, `blockLabelFor`, `buildStarterTemplate`, `buttonIconOnlySizeClasses`, `buttonSizeClasses` |
+| `auto-imports/functions.ts` | `buttonStateToggles`, `buttonVariantClasses`, `buttonVariantToggles`, `clearAllToasts`, `clearBuddyChat` |
+| `auto-imports/functions.ts` | `clearDashboardClientCaches`, `cloneBuilderDocument`, `closeTerminalSession`, `compareTableValues`, `compileClientStxPreview` |
+| `auto-imports/functions.ts` | `copyToClipboard`, `count`, `createBuilderHistory`, `createClientBlock`, `createCommerceResource`, `createDashboardResource` |
+| `auto-imports/functions.ts` | `createDashboardShortcutHandler`, `createDashboardSidebarOrder`, `createDefaultClientBlockProps`, `createHoneypot` |
+| `auto-imports/functions.ts` | `createModelRecord`, `createRecoveryDestination`, `createRecoveryPolicy`, `createResource`, `dashboardApi` |
+| `auto-imports/functions.ts` | `dashboardDownload`, `dashboardLoaderTimer`, `dashboardReloadingClass`, `dashboardStream`, `decideRelease`, `decrement`, `del` |
+| `auto-imports/functions.ts` | `deleteBlogPost`, `deleteInboxEmail`, `deleteModelRecord`, `deleteModelRecords`, `describeAuthError`, `dismissToast` |
 | `auto-imports/functions.ts` | `downloadDashboardInboxAttachment`, `ensureCraftNativeSidebarMarker`, `errorGroupParams`, `escapeDashboardCsvCell` |
 | `auto-imports/functions.ts` | `fetchAuditOperations`, `fetchBillingOverview`, `fetchBlogPost`, `fetchBlogPosts`, `fetchBuddyChat`, `fetchCampaignAnalytics` |
 | `auto-imports/functions.ts` | `fetchCapturedMail`, `fetchCapturedMailMessage`, `fetchChangeOperations`, `fetchDashboardData`, `fetchDashboardHome` |

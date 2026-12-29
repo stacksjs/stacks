@@ -49,7 +49,7 @@ export { useWaitlistProducts } from '../defaults/functions/commerce/waitlist/pro
 export { useWaitlistRestaurants } from '../defaults/functions/commerce/waitlist/restaurants'
 export { isCraftNative, ensureCraftNativeSidebarMarker, useCraft, useCraftSidebarSelection, useWindowControls, useAppControls } from '../defaults/functions/craft'
 export type { CraftSidebarSelectEvent } from '../defaults/functions/craft'
-export { dashboardApi, dashboardStream, dashboardDownload, DashboardApiError } from '../defaults/functions/dashboard-api'
+export { dashboardApi, dashboardStream, dashboardDownload, DashboardApiError, DashboardConnectionError } from '../defaults/functions/dashboard-api'
 export type { ApiRequestOptions } from '../defaults/functions/dashboard-api'
 export { badgeClasses, badgeDotClasses, badgeShowsDot, badgeClassToggles, badgeDotClassToggles } from '../defaults/functions/dashboard-badge'
 export type { BadgeVariant, BadgeSize } from '../defaults/functions/dashboard-badge'
