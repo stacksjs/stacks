@@ -515,6 +515,9 @@ const VALID_LEVELS: ReadonlySet<string> = new Set<LogLevel>(['debug', 'info', 's
  * unknown value warns once and falls back. Accepts `warn` as an alias
  * for clarity's `warning`.
  */
+export function parseLogLevel<L extends LogLevel>(raw: L, fallback?: LogLevel): L
+export function parseLogLevel(raw: 'warn', fallback?: LogLevel): 'warning'
+export function parseLogLevel(raw: string | undefined, fallback?: LogLevel): LogLevel
 export function parseLogLevel(raw: string | undefined, fallback: LogLevel = 'info'): LogLevel {
   if (!raw) return fallback
 
@@ -562,6 +565,9 @@ export function currentLevel(): LogLevel {
 }
 
 /** Parse + validate `LOG_FORMAT`; defaults to json in prod, text in dev. */
+export function parseLogFormat(raw: 'json'): 'json'
+export function parseLogFormat(raw: 'text'): 'text'
+export function parseLogFormat(raw: string | undefined): LogFormat
 export function parseLogFormat(raw: string | undefined): LogFormat {
   if (raw === 'json' || raw === 'text') return raw
 
@@ -585,8 +591,10 @@ export interface ResolvedLogSettings {
 export function resolveLogSettings(input: {
   envLevel?: string
   envFormat?: string
-  cfgLevel?: string
-  cfgFormat?: string
+  // eslint-disable-next-line ts/no-empty-object-type
+  cfgLevel?: LogLevel | (string & {})
+  // eslint-disable-next-line ts/no-empty-object-type
+  cfgFormat?: LogFormat | (string & {})
   cfgWriteToFile?: boolean
   isProduction?: boolean
 }): ResolvedLogSettings {
@@ -595,10 +603,11 @@ export function resolveLogSettings(input: {
     ? parseLogLevel(input.envLevel)
     : (input.cfgLevel ? parseLogLevel(input.cfgLevel) : 'info')
 
+  const cfgFormat: string | undefined = input.cfgFormat
   const format: LogFormat = input.envFormat
     ? parseLogFormat(input.envFormat)
-    : (input.cfgFormat === 'json' || input.cfgFormat === 'text'
-        ? input.cfgFormat
+    : (cfgFormat === 'json' || cfgFormat === 'text'
+        ? cfgFormat
         : (input.isProduction ? 'json' : 'text'))
 
   return { level, format, writeToFile: input.cfgWriteToFile ?? true }
@@ -1280,7 +1289,7 @@ export interface Log {
   warning: (arg: string) => Promise<void>
   debug: (...args: unknown[]) => Promise<void>
   dump: (...args: unknown[]) => Promise<void>
-  dd: (...args: unknown[]) => Promise<void>
+  dd: (...args: unknown[]) => Promise<never>
   echo: (...args: unknown[]) => Promise<void>
   time: (label: string) => (metadata?: LogContext) => Promise<void>
   /**
@@ -1354,6 +1363,8 @@ export interface Log {
   withContext: (ctx: LogContext) => ChannelLogger
   /** Return a child logger suppressing all context or only the specified keys. */
   withoutContext: (keys?: string | readonly string[]) => ChannelLogger
+  /** Structured logging shorthands for HTTP requests, DB queries, jobs, and cache ops. */
+  struct: LogStructured
 }
 
 export type ErrorMessage = string
@@ -1611,7 +1622,7 @@ export const log: Log = {
     await writeLine('debug', `DUMP: ${message}`, logger => logger.debug(`DUMP: ${message}`))
   },
 
-  dd: async (...args: unknown[]) => {
+  dd: async (...args: unknown[]): Promise<never> => {
     const message = formatMessage(...args)
     const logger = await getLogger()
     await logger.error(message)
@@ -1711,6 +1722,9 @@ export const log: Log = {
     defaultLoggerBridge,
     deriveWithoutContext(emptyScope(), keys),
   ),
+  get struct(): LogStructured {
+    return struct
+  },
 }
 
 const defaultLoggerBridge = {
@@ -1889,7 +1903,18 @@ export function report(error: unknown, options: ReportOptions = {}): void {
  * top-level `log` namespace, and so users can opt out by routing
  * `log.struct` to a custom transport in tests.
  */
-interface StructuredFields { [key: string]: unknown }
+export type LogJobPhase = 'started' | 'succeeded' | 'failed' | 'released'
+export type LogCacheOperation = 'hit' | 'miss' | 'set' | 'del'
+export type StructuredFields = Readonly<Record<string, unknown>>
+
+export interface LogStructured {
+  // eslint-disable-next-line ts/no-empty-object-type
+  request: (method: HttpMethod | (string & {}), path: string, status: number, durationMs: number, fields?: StructuredFields) => void
+  query: (sql: string, durationMs: number, fields?: StructuredFields) => void
+  slowQuery: (sql: string, durationMs: number, fields?: StructuredFields) => void
+  job: (name: string, phase: LogJobPhase, fields?: StructuredFields) => void
+  cache: (op: LogCacheOperation, key: string, fields?: StructuredFields) => void
+}
 
 function emit(level: 'debug' | 'info' | 'warn' | 'error', event: string, fields: StructuredFields): void {
   const ctx = getLogContext()
@@ -1917,7 +1942,7 @@ function emit(level: 'debug' | 'info' | 'warn' | 'error', event: string, fields:
   }
 }
 
-export const struct = {
+export const struct: LogStructured = {
   /**
    * HTTP request completed. `status` is the response status code,
    * `durationMs` the wall time from request start to response sent.
@@ -1948,7 +1973,7 @@ export const struct = {
    * Queue job lifecycle event. `phase` is `'started' | 'succeeded' |
    * 'failed' | 'released'`.
    */
-  job(name: string, phase: 'started' | 'succeeded' | 'failed' | 'released', fields: StructuredFields = {}): void {
+  job(name: string, phase: LogJobPhase, fields: StructuredFields = {}): void {
     const level = phase === 'failed' ? 'error' : 'info'
     emit(level, `job.${phase}`, { jobName: name, ...fields })
   },
@@ -1956,12 +1981,7 @@ export const struct = {
   /**
    * Cache hit/miss event for warm-path debugging.
    */
-  cache(op: 'hit' | 'miss' | 'set' | 'del', key: string, fields: StructuredFields = {}): void {
+  cache(op: LogCacheOperation, key: string, fields: StructuredFields = {}): void {
     emit('debug', `cache.${op}`, { key, ...fields })
   },
 }
-
-// Hang the structured surface off the canonical `log` export so consumers
-// can do `log.struct.request(...)`. The mutation is safe because `log`
-// is a singleton object literal we own.
-;(log as Log & { struct: typeof struct }).struct = struct

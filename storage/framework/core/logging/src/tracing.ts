@@ -185,7 +185,7 @@ export function parseTraceparent(
  */
 export function formatTraceparent(
   ctx: Pick<TraceContext, 'traceId' | 'spanId'> & { traceFlags?: string, sampled?: boolean },
-): string {
+): `00-${string}-${string}-${string}` {
   const flags = ctx.traceFlags && TRACE_FLAGS_RE.test(ctx.traceFlags)
     ? ctx.traceFlags
     : ctx.sampled === false
