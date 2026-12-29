@@ -28,10 +28,12 @@ export function forSite<QB extends { where(_column: string, _operator: string, _
  * never ride this - they go through dedicated routes that call
  * `requireSite()` and scope by the request's host instead.
  */
-export function siteOwnership(): {
-  field: string
+export interface SiteOwnershipConfig {
+  readonly field: 'site_id'
   resolve: (user: unknown, req: unknown) => Promise<number[] | null>
-} {
+}
+
+export function siteOwnership(): SiteOwnershipConfig {
   return {
     field: 'site_id',
     resolve: async (_user: unknown, req: unknown) => {

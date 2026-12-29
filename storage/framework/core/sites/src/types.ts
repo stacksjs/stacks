@@ -41,9 +41,11 @@ export interface ResolvedSitesOptions {
 }
 
 export type HostKind
-  = | { kind: 'platform' }
-    | { kind: 'subdomain', subdomain: string }
-    | { kind: 'custom', domain: string }
+  = | { kind: 'platform', subdomain?: undefined, domain?: undefined }
+    | { kind: 'subdomain', subdomain: string, domain?: undefined }
+    | { kind: 'custom', domain: string, subdomain?: undefined }
+
+export type HostKindName = HostKind['kind']
 
 /**
  * The storage seam the resolver reads through, injectable so the pure

@@ -22,12 +22,19 @@ import { mergeSettings, parseSettings } from './settings'
  * since edited.
  */
 
+export type SiteProvisionPageStatus = 'draft' | 'published' | 'scheduled'
+
+export interface SiteProvisionBlock {
+  type: string
+  props?: Readonly<Record<string, unknown>>
+}
+
 export interface SiteProvisionPage {
   title: string
   /** '/' for the root page; anything else is slugified under its parent. */
   slug: string
-  status?: 'draft' | 'published' | 'scheduled'
-  blocks?: Array<{ type: string, props?: Record<string, unknown> }>
+  status?: SiteProvisionPageStatus
+  blocks?: readonly SiteProvisionBlock[]
   parentId?: number
 }
 
@@ -40,9 +47,9 @@ export interface SiteProvisionInput {
   teamId?: number | null
   timezone?: string
   /** Render-time knobs stored as JSON - theme tokens, locale, analytics id. */
-  settings?: Record<string, unknown>
+  settings?: Readonly<Record<string, unknown>>
   /** Pages to seed. Existing paths are left alone. */
-  pages?: SiteProvisionPage[]
+  pages?: readonly SiteProvisionPage[]
   /**
    * A site id the caller already knows about (the tenant's `site_id`). When
    * given, that site is refreshed rather than a second one being created for
@@ -183,7 +190,7 @@ export async function provisionSite(input: SiteProvisionInput): Promise<SiteProv
           title: page.title,
           slug: normalizedSlug,
           status: page.status ?? 'published',
-          blocks: page.blocks ?? [],
+          blocks: page.blocks ? page.blocks.map(block => ({ type: block.type, ...(block.props ? { props: { ...block.props } } : {}) })) : [],
           parentId: page.parentId,
         })
         pagesCreated.push(saved.path)

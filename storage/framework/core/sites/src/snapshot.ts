@@ -14,6 +14,12 @@ export interface SiteSnapshotShape {
   settings?: Record<string, unknown>
 }
 
+// eslint-disable-next-line pickier/no-unused-vars
+export function toSiteSnapshot(site: SiteContext): SiteSnapshotShape
+// eslint-disable-next-line pickier/no-unused-vars
+export function toSiteSnapshot(site: null | undefined): null
+// eslint-disable-next-line pickier/no-unused-vars
+export function toSiteSnapshot(site: SiteContext | null | undefined): SiteSnapshotShape | null
 export function toSiteSnapshot(site: SiteContext | null | undefined): SiteSnapshotShape | null {
   if (!site)
     return null

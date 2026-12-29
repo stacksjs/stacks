@@ -16,8 +16,8 @@ export function parseSettings(raw: unknown): Record<string, unknown> {
 }
 
 export function mergeSettings(
-  existing: Record<string, unknown>,
-  incoming?: Record<string, unknown>,
+  existing: Readonly<Record<string, unknown>>,
+  incoming?: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
   if (!incoming)
     return { ...existing }

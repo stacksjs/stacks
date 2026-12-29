@@ -18,8 +18,9 @@ export {
   sitesOptions,
 } from './resolver'
 export { provisionSite } from './provision'
-export type { SiteProvisionInput, SiteProvisionPage, SiteProvisionResult } from './provision'
+export type { SiteProvisionBlock, SiteProvisionInput, SiteProvisionPage, SiteProvisionPageStatus, SiteProvisionResult } from './provision'
 export { forSite, siteOwnership } from './scoping'
+export type { SiteOwnershipConfig } from './scoping'
 export { toSiteSnapshot } from './snapshot'
 export type { SiteSnapshotShape } from './snapshot'
-export type { HostKind, ResolvedSitesOptions, SiteContext, SiteStatus, SiteStore } from './types'
+export type { HostKind, HostKindName, ResolvedSitesOptions, SiteContext, SiteStatus, SiteStore } from './types'
