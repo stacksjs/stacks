@@ -1,11 +1,54 @@
-import type { AIDriver, AIModelName, ConfiguredAIClient, InferJsonSchema } from '../src'
-import { defineTool, getModelPricing } from '../src'
+import type {
+  AIBudgetLimitType,
+  AIConfiguredSource,
+  AIDriver,
+  AIFinishReason,
+  AIMessageRole,
+  AIModelName,
+  AIProviderConfiguration,
+  AIToolChoice,
+  ConfiguredAIClient,
+  InferJsonSchema,
+  SemanticCacheHit,
+  UnpricedModelPolicy,
+} from '../src'
+import { calculateCostUsd, defineTool, getModelPricing } from '../src'
+
+type Expect<T extends true> = T
+type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends (<T>() => T extends Y ? 1 : 2) ? true : false
 
 const claude: AIModelName = 'claude-sonnet-5-5'
 const openai: AIModelName = 'gpt-5-mini'
 const bedrock: AIModelName = 'anthropic.claude-haiku-4-5'
 const local: AIModelName = 'llama3.2:latest'
-void [claude, openai, bedrock, local, getModelPricing('claude-opus-5-5')]
+const _cost: number = calculateCostUsd('claude-sonnet-5-5', { promptTokens: 100, completionTokens: 50 })
+const _role: AIMessageRole = 'assistant'
+const _choice: AIToolChoice = 'auto'
+const _finish: AIFinishReason = 'tool_calls'
+const _limitType: AIBudgetLimitType = 'cost'
+const _unpricedPolicy: UnpricedModelPolicy = 'error'
+void [claude, openai, bedrock, local, _cost, _role, _choice, _finish, _limitType, _unpricedPolicy, getModelPricing('claude-opus-5-5')]
+
+// Discriminated AIProviderConfiguration
+declare const providerCfg: AIProviderConfiguration
+if (providerCfg.configured) {
+  type _ConfiguredSource = Expect<Equal<typeof providerCfg.source, AIConfiguredSource>>
+  const _src: AIConfiguredSource = providerCfg.source
+  void _src
+}
+else {
+  type _UnconfiguredSource = Expect<Equal<typeof providerCfg.source, 'none'>>
+  const _none: 'none' = providerCfg.source
+  void _none
+}
+
+// Discriminated SemanticCacheHit
+declare const cacheHit: SemanticCacheHit<string>
+if (cacheHit.hitType === 'exact') {
+  type _ExactSim = Expect<Equal<typeof cacheHit.similarity, 1>>
+  const _one: 1 = cacheHit.similarity
+  void _one
+}
 
 // ── AIDriver.embed narrows single vs batch return types ───────────────────
 

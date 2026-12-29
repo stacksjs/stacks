@@ -43,11 +43,30 @@ export interface SemanticCacheWrapOptions<TArgs extends unknown[] = unknown[]> e
   threshold?: number
 }
 
-export interface SemanticCacheHit<T = string> {
-  value: T
-  hitType: 'exact' | 'semantic'
-  similarity: number
-  key: string
+export type SemanticCacheHitType = 'exact' | 'semantic'
+
+export type SemanticCacheHit<T = string> =
+  | {
+    value: T
+    hitType: 'exact'
+    similarity: 1
+    key: string
+  }
+  | {
+    value: T
+    hitType: 'semantic'
+    similarity: number
+    key: string
+  }
+
+export interface SemanticCacheGetOptions extends SemanticCacheScopeOptions {
+  embedding?: readonly number[]
+  threshold?: number
+}
+
+export interface SemanticCacheSetOptions extends SemanticCacheScopeOptions {
+  embedding?: readonly number[]
+  ttlMs?: number
 }
 
 export interface SemanticCacheStats {
@@ -61,8 +80,8 @@ export interface SemanticCacheStats {
 }
 
 export interface SemanticCache<T = string> {
-  get: (key: string, options?: SemanticCacheScopeOptions & { embedding?: number[], threshold?: number }) => Promise<SemanticCacheHit<T> | undefined>
-  set: (key: string, value: T, options?: SemanticCacheScopeOptions & { embedding?: number[], ttlMs?: number }) => Promise<void>
+  get: (key: string, options?: SemanticCacheGetOptions) => Promise<SemanticCacheHit<T> | undefined>
+  set: (key: string, value: T, options?: SemanticCacheSetOptions) => Promise<void>
   wrap: <TArgs extends unknown[]>(
     fn: (prompt: string, ...rest: TArgs) => Promise<T> | T,
     options?: SemanticCacheWrapOptions<TArgs>,
@@ -77,7 +96,7 @@ interface CacheEntry<T> {
   scope: string
   key: string
   value: T
-  embedding?: number[]
+  embedding?: readonly number[]
   expiresAt?: number
 }
 
@@ -194,7 +213,7 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
     }
   }
 
-  async function resolveEmbedding(key: string, provided?: number[]): Promise<number[] | undefined> {
+  async function resolveEmbedding(key: string, provided?: readonly number[]): Promise<readonly number[] | undefined> {
     if (provided)
       return provided
     if (!embedder)
@@ -204,7 +223,7 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
 
   async function get(
     key: string,
-    getOptions: SemanticCacheScopeOptions & { embedding?: number[], threshold?: number } = {},
+    getOptions: SemanticCacheGetOptions = {},
   ): Promise<SemanticCacheHit<T> | undefined> {
     const timestamp = now()
     const scope = resolveScope(getOptions)
@@ -277,7 +296,7 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
   async function set(
     key: string,
     value: T,
-    setOptions: SemanticCacheScopeOptions & { embedding?: number[], ttlMs?: number } = {},
+    setOptions: SemanticCacheSetOptions = {},
   ): Promise<void> {
     const scope = resolveScope(setOptions)
     const hash = hashPrompt(scope, key)

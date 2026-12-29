@@ -76,7 +76,7 @@ function configuredModel(config: ConfiguredAIOptions, provider: AIProvider): str
 export function getAIProviderConfiguration(
   config: ConfiguredAIOptions,
   override?: AIProvider,
-  environment: Record<string, string | undefined> = process.env,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
 ): AIProviderConfiguration {
   const provider = resolveAIProvider(config, override)
   const model = configuredModel(config, provider)

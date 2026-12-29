@@ -2,6 +2,7 @@
  * AI Model Pricing, Cost Calculation & Per-Tenant Budget Guard.
  */
 import type { AIModelName, ModelPricingRate } from './models'
+import type { AIProvider } from './types'
 import type { UsageRecord } from './utils/usage'
 import process from 'node:process'
 import { ANTHROPIC_MODEL_PRICING } from './models'
@@ -148,7 +149,7 @@ function nonNegativeFinite(value: number | undefined): number {
  * the model has no known pricing entry (e.g. local Ollama models), so check
  * {@link getModelPricing} first where an unknown price must not pass as free.
  */
-export function calculateCostUsd(model: string, usage: TokenUsageInput): number {
+export function calculateCostUsd(model: AIModelName, usage: TokenUsageInput): number {
   const rates = getModelPricing(model)
   if (!rates)
     return 0
@@ -168,13 +169,22 @@ export function calculateCostUsd(model: string, usage: TokenUsageInput): number 
   return Math.round(cost * 1e10) / 1e10
 }
 
+export type AIBudgetLimitType = 'cost' | 'tokens'
+
+export type UnpricedModelPolicy = 'error' | 'warn' | 'allow'
+
+export interface BudgetEstimate {
+  costUsd?: number
+  tokens?: number
+}
+
 export class AIBudgetExceededError extends Error {
   readonly tenantId: string
-  readonly limitType: 'cost' | 'tokens'
+  readonly limitType: AIBudgetLimitType
   readonly current: number
   readonly limit: number
 
-  constructor(params: { tenantId: string, limitType: 'cost' | 'tokens', current: number, limit: number }) {
+  constructor(params: { tenantId: string, limitType: AIBudgetLimitType, current: number, limit: number }) {
     const formattedCurrent = params.limitType === 'cost' ? `$${params.current.toFixed(6)}` : `${params.current} tokens`
     const formattedLimit = params.limitType === 'cost' ? `$${params.limit.toFixed(6)}` : `${params.limit} tokens`
     super(`AI ${params.limitType} budget exceeded for "${params.tenantId}": ${formattedCurrent} >= ${formattedLimit}`)
@@ -232,7 +242,7 @@ export interface AIBudgetGuardOptions {
    * until `registerModelPricing()` names the price. `'warn'` logs it once and
    * `'allow'` ignores it. Models run by Ollama are free and never count.
    */
-  unpricedModels?: 'error' | 'warn' | 'allow'
+  unpricedModels?: UnpricedModelPolicy
   /** Maximum total tokens per tenant per window. */
   maxTokens?: number
   /** Sliding/fixed window duration in milliseconds. Omit for lifetime accumulation. */
@@ -263,8 +273,9 @@ export interface BudgetReservation {
 export interface BudgetRecordInput {
   tenantId?: string
   /** Set to `'ollama'` for a model that runs locally and costs nothing. */
-  provider?: string
-  model?: string
+  // eslint-disable-next-line ts/no-empty-object-type
+  provider?: AIProvider | (string & {})
+  model?: AIModelName
   costUsd?: number
   promptTokens?: number
   completionTokens?: number
@@ -509,7 +520,7 @@ export class BudgetGuard {
    * {@link AIBudgetExceededError} if over limit, and
    * {@link AIUnpricedModelError} if a cost limit cannot be worked out.
    */
-  check(tenantId: string = this.defaultTenant, estimate?: { costUsd?: number, tokens?: number }): void {
+  check(tenantId: string = this.defaultTenant, estimate?: BudgetEstimate): void {
     const snap = this.getActiveSnapshot(tenantId)
     this.assertPriced(tenantId, snap)
     const reserved = this.getReservedTotals(tenantId)
@@ -544,7 +555,7 @@ export class BudgetGuard {
    * callers cannot bypass limits before actual usage is recorded. Always call
    * `reservation.release()` (or `guard.release(reservation)`) in a `finally` block.
    */
-  reserve(tenantId: string = this.defaultTenant, estimate: { costUsd?: number, tokens?: number } = {}): BudgetReservation {
+  reserve(tenantId: string = this.defaultTenant, estimate: BudgetEstimate = {}): BudgetReservation {
     this.check(tenantId, estimate)
     const costUsd = nonNegativeFinite(estimate.costUsd)
     const tokens = nonNegativeFinite(estimate.tokens)

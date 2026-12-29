@@ -8,8 +8,10 @@
 import type { AIModelName } from './models'
 import type { InferJsonSchema, TypedJsonSchema } from './schema'
 import type {
+  AIFinishReason,
   AIMessage,
   AIResult,
+  AITokenUsage,
   AITool,
   AIToolCall,
   AIToolResult,
@@ -86,16 +88,12 @@ export interface AgentStepResult {
   step: number
   text: string
   toolCalls: AgentToolCallRecord[]
-  finishReason?: string
+  finishReason?: AIFinishReason
   usage?: AIResult['usage']
   model: string
 }
 
-export interface AgentUsageSummary {
-  promptTokens: number
-  completionTokens: number
-  totalTokens: number
-}
+export type AgentUsageSummary = AITokenUsage
 
 export interface RunAgentOptions {
   /** Configured AI client (or any object exposing `generate`). */
@@ -103,7 +101,7 @@ export interface RunAgentOptions {
   /** Initial user prompt (shorthand for `messages: [{ role: 'user', content: prompt }]`). */
   prompt?: string
   /** Initial conversation history. Merged before `prompt` when both are provided. */
-  messages?: AIMessage[]
+  messages?: readonly AIMessage[]
   /** Optional system prompt. */
   system?: string
   /** Registered executable tools keyed by tool name. */
@@ -120,7 +118,7 @@ export interface RunAgentOptions {
   temperature?: number
   topP?: number
   stop?: string | readonly string[]
-  usageMetadata?: Record<string, unknown>
+  usageMetadata?: Readonly<Record<string, unknown>>
   /** Hook fired after every completed step (including the final step). */
   onStepFinish?: (step: AgentStepResult) => void | Promise<void>
 }
@@ -140,7 +138,7 @@ export interface AgentRunResult {
    * on. Calls made on the last allowed step were not run, and their results say so.
    */
   messages: AIMessage[]
-  finishReason?: string
+  finishReason?: AIFinishReason
 }
 
 function createAbortError(signal?: AbortSignal): Error {

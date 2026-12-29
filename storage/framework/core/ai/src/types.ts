@@ -6,15 +6,27 @@
 import type { AIModelName } from './models'
 import type { InferJsonSchema, TypedJsonSchema } from './schema'
 
+export type AIMessageRole = 'user' | 'assistant' | 'system'
+
+export type AIImageDetail = 'auto' | 'low' | 'high'
+
+export type AIImageMediaType =
+  | 'image/jpeg'
+  | 'image/png'
+  | 'image/webp'
+  | 'image/gif'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
 export interface AIMessage {
-  role: 'user' | 'assistant' | 'system'
+  role: AIMessageRole
   content: string | AIMessageContent[]
 }
 
 export type AIMessageContent =
   | { type: 'text', text: string }
-  | { type: 'image_url', image_url: { url: string, detail?: 'auto' | 'low' | 'high' } }
-  | { type: 'image', source: { type: 'base64', media_type: string, data: string } }
+  | { type: 'image_url', image_url: { url: string, detail?: AIImageDetail } }
+  | { type: 'image', source: { type: 'base64', media_type: AIImageMediaType, data: string } }
   | { type: 'tool_call', toolCall: AIToolCall }
   | { type: 'tool_result', toolResult: AIToolResult }
 
@@ -111,6 +123,25 @@ export type AIResponseFormat =
       }
     }
 
+export type AIToolChoice = 'auto' | 'required' | 'none' | { name: string }
+
+export type AIFinishReason =
+  | 'stop'
+  | 'length'
+  | 'tool_calls'
+  | 'end_turn'
+  | 'max_tokens'
+  | 'tool_use'
+  | 'content_filter'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+export interface AITokenUsage {
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+}
+
 export interface ChatCompletionOptions {
   model?: AIModelName
   maxTokens?: number
@@ -121,7 +152,7 @@ export interface ChatCompletionOptions {
    */
   signal?: AbortSignal
   /** Tag carried on the usage record the driver reports, e.g. `{ feature: 'completion' }`. */
-  usageMetadata?: Record<string, unknown>
+  usageMetadata?: Readonly<Record<string, unknown>>
   /** Retries on 429 / 5xx for the HTTP drivers. Defaults to 3; latency-bound callers pass 0. */
   maxRetries?: number
   /**
@@ -148,7 +179,7 @@ export interface ChatCompletionOptions {
    * `'auto'` and name the tool in the prompt, or `responseFormat`
    * when the call only existed to get JSON back.
    */
-  toolChoice?: 'auto' | 'required' | 'none' | { name: string }
+  toolChoice?: AIToolChoice
   /**
    * Force structured output (stacksjs/stacks#1878 A-1).
    * - `{ type: 'text' }` → freeform (the default)
@@ -167,12 +198,8 @@ export interface AIResult {
    */
   toolCalls?: AIToolCall[]
   model: string
-  usage?: {
-    promptTokens: number
-    completionTokens: number
-    totalTokens: number
-  }
-  finishReason?: string
+  usage?: AITokenUsage
+  finishReason?: AIFinishReason
 }
 
 /**
@@ -313,16 +340,25 @@ export type AIProvider = 'anthropic' | 'openai' | 'ollama' | 'bedrock'
  */
 export type AIConfigurationSource = 'config' | 'environment' | 'base-url' | 'local' | 'aws-credential-chain' | 'none'
 
+export type AIConfiguredSource = Exclude<AIConfigurationSource, 'none'>
+
 /**
  * Safe, provider-neutral configuration metadata for diagnostics and UI.
  * Never includes credentials.
  */
-export interface AIProviderConfiguration {
-  provider: AIProvider
-  model?: string
-  configured: boolean
-  source: AIConfigurationSource
-}
+export type AIProviderConfiguration =
+  | {
+    provider: AIProvider
+    model?: string
+    configured: true
+    source: AIConfiguredSource
+  }
+  | {
+    provider: AIProvider
+    model?: string
+    configured: false
+    source: 'none'
+  }
 
 export interface ConfiguredAIOptions extends AIConfig {
   drivers?: {

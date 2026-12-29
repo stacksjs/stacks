@@ -262,7 +262,7 @@ async function createEmbeddingOllama(
 /**
  * Calculate cosine similarity between two vectors.
  */
-export function cosineSimilarity(a: number[], b: number[]): number {
+export function cosineSimilarity(a: readonly number[], b: readonly number[]): number {
   if (a.length !== b.length) {
     throw new Error(`Vector dimensions must match: ${a.length} vs ${b.length}`)
   }
