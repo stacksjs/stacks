@@ -8,5 +8,10 @@ export {
   SupportError,
   verifySupportWebhookSignature,
 } from './server'
-export type { AuthenticatedSupportRequest, VerifyWebhookSignatureOptions } from './server'
+export type {
+  AuthenticatedSupportRequest,
+  AuthenticatedSupportSessionOptions,
+  CanonicalOriginOptions,
+  VerifyWebhookSignatureOptions,
+} from './server'
 export type * from './types'

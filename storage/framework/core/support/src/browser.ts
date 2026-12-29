@@ -1,10 +1,19 @@
+import type { SupportAttributes } from './types'
+
+export type SupportNativeErrorCode = 'unavailable'
+
+export interface SupportBrowserUpdateOptions {
+  sessionToken?: string
+  locale?: string
+}
+
 /** The compiled stx messenger supplies this interface; no page globals are used. */
 export interface SupportWidget {
   boot: (options: { url: string, project: string, token?: string, locale?: string }) => Promise<void>
   open: () => void
   close: () => void
   update: (options: { token?: string, locale?: string }) => void | Promise<void>
-  track: (input: { event: string, attributes?: Record<string, string | number | boolean | null> }) => Promise<unknown>
+  track: (input: { event: string, attributes?: SupportAttributes }) => Promise<unknown>
   shutdown: () => void
 }
 
@@ -19,8 +28,8 @@ export interface SupportBrowser {
   boot: (options: BrowserBootOptions) => Promise<void>
   open: () => void
   close: () => void
-  update: (options: { sessionToken?: string, locale?: string }) => Promise<void>
-  track: (event: string, attributes?: Record<string, string | number | boolean | null>) => Promise<void>
+  update: (options: SupportBrowserUpdateOptions) => Promise<void>
+  track: (event: string, attributes?: SupportAttributes) => Promise<void>
   shutdown: () => void
 }
 
@@ -85,10 +94,10 @@ export function createSupportBrowser(widget: SupportWidget): SupportBrowser {
   }
 }
 
-export const DEFAULT_ALLOWED_LOADER_ORIGINS: readonly string[] = [
+export const DEFAULT_ALLOWED_LOADER_ORIGINS = [
   'https://hq.support',
   'https://cdn.hq.support',
-]
+] as const satisfies readonly string[]
 
 function normalizeAllowedOrigin(origin: string): string | null {
   try {
@@ -159,7 +168,7 @@ export interface NativeSupportMountOptions {
   /** Explicit origin allowlist permitted for dynamic `loaderUrl` imports. Defaults to `DEFAULT_ALLOWED_LOADER_ORIGINS`. */
   allowedLoaderOrigins?: readonly string[]
   events?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>
-  onError?: (code: 'unavailable') => void
+  onError?: (code: SupportNativeErrorCode) => void
 }
 
 /** Opt-in native layout bridge. Every refresh clears the previous customer's state first. */

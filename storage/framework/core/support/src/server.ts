@@ -1,4 +1,4 @@
-import type { CloseConversationInput, ConversationPage, ConversationSummary, CustomerSession, MessagePage, MessageQuery, ReplyInput, SupportClient, SupportClientOptions, SupportErrorCode, SupportMessage } from './types'
+import type { CloseConversationInput, ConversationPage, ConversationSummary, CustomerSession, MessagePage, MessageQuery, ReplyInput, SupportClient, SupportClientOptions, SupportConversationResponse, SupportErrorCode, SupportErrorSource, SupportExposedField, SupportMessage, SupportMessageResponse, SupportTrackResult } from './types'
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 
@@ -16,7 +16,7 @@ export class SupportError extends Error {
   constructor(
     public readonly code: SupportErrorCode,
     public readonly status: number = 0,
-    public readonly source: 'local' | 'upstream' = 'local',
+    public readonly source: SupportErrorSource = 'local',
   ) {
     super(`HQ.support request failed (${code}).`)
     this.name = 'SupportError'
@@ -372,11 +372,11 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
     const usingNativeFetch = !options.fetch && fetcher === NATIVE_FETCH
     try {
       const body = input === undefined ? undefined : JSON.stringify(input)
-      let pinnedAddresses: string[] = []
+      let pinnedAddresses: readonly string[] = []
       if (!options.allowPrivateHosts && (options.resolve || usingNativeFetch)) {
         const host = parsedTarget.hostname.replace(/^\[|\]$/g, '')
         if (!isIP(host.split('%')[0]!)) {
-          let addresses: string[]
+          let addresses: readonly string[]
           try {
             addresses = await resolveBeforeAbort(() => (options.resolve ?? resolveSystemAddresses)(host), controller.signal)
           }
@@ -443,12 +443,12 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
     finally { clearTimeout(timer) }
   }
 
-  function sendMessage(id: string, input: ReplyInput): Promise<{ message: SupportMessage }> {
+  function sendMessage(id: string, input: ReplyInput): Promise<SupportMessageResponse> {
     validate(id)
     validate(input.body, 20000)
     validate(input.idempotencyKey, 200)
     if (!['public', 'internal'].includes(input.visibility)) throw new SupportError('validation')
-    return request(`/conversations/${encodeURIComponent(id)}/messages`, (value): value is { message: SupportMessage } => record(value) && message(value.message) && value.message.conversation_id === id, input, input.idempotencyKey)
+    return request(`/conversations/${encodeURIComponent(id)}/messages`, (value): value is SupportMessageResponse => record(value) && message(value.message) && value.message.conversation_id === id, input, input.idempotencyKey)
   }
 
   return {
@@ -460,7 +460,7 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
       validate(event.externalId)
       validate(event.event, 200)
       validate(event.idempotencyKey, 200)
-      return request('/events', (value): value is { id: string, accepted: true } => record(value) && nonEmpty(value.id) && value.accepted === true, event, event.idempotencyKey)
+      return request('/events', (value): value is SupportTrackResult => record(value) && nonEmpty(value.id) && value.accepted === true, event, event.idempotencyKey)
     },
     conversations: {
       create(input) {
@@ -468,11 +468,11 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
         validate(input.subject, 200)
         validate(input.body, 20000)
         validate(input.idempotencyKey, 200)
-        return request('/conversations', (value): value is { conversation: ConversationSummary } => record(value) && summary(value.conversation), input, input.idempotencyKey)
+        return request('/conversations', (value): value is SupportConversationResponse => record(value) && summary(value.conversation), input, input.idempotencyKey)
       },
       get(id) {
         validate(id)
-        return request(`/conversations/${encodeURIComponent(id)}`, (value): value is { conversation: ConversationSummary } => record(value) && summary(value.conversation) && value.conversation.id === id, undefined, undefined, true)
+        return request(`/conversations/${encodeURIComponent(id)}`, (value): value is SupportConversationResponse => record(value) && summary(value.conversation) && value.conversation.id === id, undefined, undefined, true)
       },
       reply: sendMessage,
       sendMessage,
@@ -491,7 +491,7 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
         validate(input.idempotencyKey, 200)
         if (input.reason !== undefined) validate(input.reason, 500)
         const body = input.reason !== undefined ? { reason: input.reason } : {}
-        return request(`/conversations/${encodeURIComponent(id)}/close`, (value): value is { conversation: ConversationSummary } => record(value) && summary(value.conversation) && value.conversation.id === id, body, input.idempotencyKey)
+        return request(`/conversations/${encodeURIComponent(id)}/close`, (value): value is SupportConversationResponse => record(value) && summary(value.conversation) && value.conversation.id === id, body, input.idempotencyKey)
       },
       list(query = {}) {
         const params = new URLSearchParams()
@@ -628,12 +628,22 @@ export interface AuthenticatedSupportRequest {
   user: () => Promise<{ id: number | string, email?: unknown, name?: unknown } | null | undefined>
 }
 
-/** Identity is read from the authenticated server request, never a submitted user ID. */
-export async function createAuthenticatedSupportSession(client: Pick<SupportClient, 'createSession'>, request: AuthenticatedSupportRequest, options: {
-  expose?: readonly ('email' | 'name')[]
+export interface AuthenticatedSupportSessionOptions {
+  expose?: readonly SupportExposedField[]
   /** Resolve a tenant from authorized server context, not an unchecked request parameter. */
   resolveTenant?: (request: AuthenticatedSupportRequest) => string | number | Promise<string | number>
-} = {}): Promise<CustomerSession> {
+}
+
+export interface CanonicalOriginOptions {
+  readonly allowLoopbackHttp?: boolean
+}
+
+/** Identity is read from the authenticated server request, never a submitted user ID. */
+export async function createAuthenticatedSupportSession(
+  client: Pick<SupportClient, 'createSession'>,
+  request: AuthenticatedSupportRequest,
+  options: AuthenticatedSupportSessionOptions = {},
+): Promise<CustomerSession> {
   const user = await request.user()
   if (!user || !['string', 'number'].includes(typeof user.id) || (typeof user.id === 'number' && !Number.isSafeInteger(user.id)) || !String(user.id).trim()) throw new SupportError('unauthorized', 401)
   const encodedUserId = encodeURIComponent(String(user.id))
@@ -667,7 +677,7 @@ export function canonicalJson(value: unknown): string {
 }
 
 /** Validate and normalize an origin URL (rejecting credentials, query, hash, and non-https except explicit loopback). */
-export function canonicalOrigin(raw: string, options: { allowLoopbackHttp?: boolean } = {}): string | null {
+export function canonicalOrigin(raw: string, options: CanonicalOriginOptions = {}): string | null {
   if (typeof raw !== 'string' || !raw.trim() || raw.length > 2048)
     return null
   let parsed: URL

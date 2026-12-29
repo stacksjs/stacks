@@ -1,5 +1,15 @@
 export type SupportErrorCode = 'configuration' | 'validation' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'quota_exceeded' | 'unavailable' | 'timeout' | 'network' | 'bad_response'
 
+export type SupportErrorSource = 'local' | 'upstream'
+
+export type SupportVisibility = 'public' | 'internal'
+
+export type SupportAttributeValue = string | number | boolean | null
+
+export type SupportAttributes = Readonly<Record<string, SupportAttributeValue>>
+
+export type SupportExposedField = 'email' | 'name'
+
 export type SupportFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
 export interface SupportIdentity {
@@ -7,7 +17,7 @@ export interface SupportIdentity {
   email?: string
   name?: string
   company?: { id: string, name?: string }
-  attributes?: Record<string, string | number | boolean | null>
+  attributes?: SupportAttributes
 }
 
 export interface CustomerSession {
@@ -45,7 +55,7 @@ export interface CreateConversation {
 
 export interface ReplyInput {
   body: string
-  visibility: 'public' | 'internal'
+  visibility: SupportVisibility
   idempotencyKey: string
 }
 
@@ -53,7 +63,7 @@ export interface SupportMessage {
   id: string
   conversation_id: string
   body: string
-  visibility: 'public' | 'internal'
+  visibility: SupportVisibility
   created_at: string
 }
 
@@ -75,8 +85,21 @@ export interface CloseConversationInput {
 export interface SupportEvent {
   externalId: string
   event: string
-  attributes?: Record<string, string | number | boolean | null>
+  attributes?: SupportAttributes
   idempotencyKey: string
+}
+
+export interface SupportTrackResult {
+  id: string
+  accepted: true
+}
+
+export interface SupportConversationResponse {
+  conversation: ConversationSummary
+}
+
+export interface SupportMessageResponse {
+  message: SupportMessage
 }
 
 export interface SupportClientOptions {
@@ -90,20 +113,20 @@ export interface SupportClientOptions {
   /** Allow private/internal/loopback network hostnames (disabled by default to prevent SSRF). */
   allowPrivateHosts?: boolean
   /** Optional DNS resolver override for deterministic SSRF/rebinding verification. */
-  resolve?: (hostname: string) => Promise<string[]>
+  resolve?: (hostname: string) => Promise<readonly string[]>
   fetch?: SupportFetch
 }
 
 export interface SupportClient {
   createSession: (identity: SupportIdentity) => Promise<CustomerSession>
-  track: (event: SupportEvent) => Promise<{ id: string, accepted: true }>
+  track: (event: SupportEvent) => Promise<SupportTrackResult>
   conversations: {
-    create: (input: CreateConversation) => Promise<{ conversation: ConversationSummary }>
-    get: (id: string) => Promise<{ conversation: ConversationSummary }>
-    reply: (id: string, input: ReplyInput) => Promise<{ message: SupportMessage }>
-    sendMessage: (id: string, input: ReplyInput) => Promise<{ message: SupportMessage }>
+    create: (input: CreateConversation) => Promise<SupportConversationResponse>
+    get: (id: string) => Promise<SupportConversationResponse>
+    reply: (id: string, input: ReplyInput) => Promise<SupportMessageResponse>
+    sendMessage: (id: string, input: ReplyInput) => Promise<SupportMessageResponse>
     listMessages: (id: string, query?: MessageQuery) => Promise<MessagePage>
-    close: (id: string, input: CloseConversationInput) => Promise<{ conversation: ConversationSummary }>
+    close: (id: string, input: CloseConversationInput) => Promise<SupportConversationResponse>
     list: (query?: ConversationQuery) => Promise<ConversationPage>
   }
 }
