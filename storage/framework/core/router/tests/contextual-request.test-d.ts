@@ -5,6 +5,8 @@
  * accessor to the path's own parameters.
  */
 
+import type { EnhancedRequest, RequestFor } from '@stacksjs/bun-router/runtime'
+import type { Request as StacksRequest } from '@stacksjs/router'
 import { route, setValidationResponse } from '@stacksjs/router'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
@@ -17,16 +19,17 @@ route.get('/ctx/users/{id}/posts/{postId?}', async (request) => {
   const postId: string | undefined = request.params.postId
   const viaGetParam: string = request.getParam('id')
   const viaOptionalParam: string | undefined = request.getParam('postId')
+  const viaGetParamWithDefault: string = request.getParam('postId', 'latest')
   const viaParamWithDefault: string = request.param('postId', 'latest')
   const asInt: number | null = request.getParamAsInt('id')
-  const viaRoute: number | string | null = request.route('id')
+  const matchedRoutePath: string | undefined = request.route?.path
   const allParams = request.getParams()
   const _checkAll: Expect<Equal<typeof allParams, { id: string, postId?: string }>> = true
   const user = await request.user()
   const isContact: boolean = request.routeIs('contact.send')
   const isWildcard: boolean = request.routeIs('email.*')
 
-  return { id, postId, viaGetParam, viaOptionalParam, viaParamWithDefault, asInt, viaRoute, user, isContact, isWildcard, _checkAll }
+  return { id, postId, viaGetParam, viaOptionalParam, viaGetParamWithDefault, viaParamWithDefault, asInt, matchedRoutePath, user, isContact, isWildcard, _checkAll }
 })
 
 route.head('/ctx/assets/{assetId}', (request) => {
@@ -92,8 +95,6 @@ export function negativeChecks(): void {
     void request.param('slug')
     // @ts-expect-error `slug` is not in `/ctx/only/{id}`
     void request.getParamAsInt('slug')
-    // @ts-expect-error `slug` is not in `/ctx/only/{id}`
-    void request.route('slug')
     // @ts-expect-error unregistered non-wildcard route name
     void request.routeIs('does.not.exist')
     return { ok: true }
@@ -272,4 +273,59 @@ export function resourceAndSingletonChecks(): void {
   route.apiSingleton('ghost', 'Cms/NoSuchSingleton')
   // @ts-expect-error `Cms/Post` has no EditAction required by full web singleton
   route.singleton('post', 'Cms/Post')
+}
+
+// Named handlers using StacksRequest, RouteRequest<TPath>, and EnhancedRequest
+
+type RouteRequest<TPath extends string> = Omit<StacksRequest, 'params' | 'getParam' | 'getParamAsInt'>
+  & Pick<RequestFor<TPath>, 'params' | 'getParam'>
+  & {
+    getParamAsInt: (key: keyof RequestFor<TPath>['params'] & string) => number | null
+  }
+
+async function handleStaticRouteRequest(request: RouteRequest<'/ctx/extracted/saved'>) {
+  const business = request.get('business') ?? ''
+  return { business, matched: request.route?.path }
+}
+
+async function handleParamRouteRequest(request: RouteRequest<'/ctx/extracted/groups/{code}'>) {
+  const code: string = request.getParam('code')
+  const business = request.get('business') ?? ''
+  return { code, business, matched: request.route?.path }
+}
+
+async function handleOptionalParamRouteRequest(request: RouteRequest<'/ctx/extracted/groups/{code}/{tab?}'>) {
+  const code: string = request.getParam('code')
+  const tab: string | undefined = request.getParam('tab')
+  const tabFallback: string = request.getParam('tab', 'overview')
+  return { code, tab, tabFallback }
+}
+
+async function handlePlainStacksRequest(request: StacksRequest) {
+  const business = request.get('business') ?? ''
+  const wantsJson: boolean = request.expectsJson()
+  return { business, wantsJson }
+}
+
+async function handleLegacyEnhancedRequest(request: EnhancedRequest) {
+  return { url: request.url, hasGet: typeof request.get === 'function' }
+}
+
+export function extractedHandlerChecks(): void {
+  route.get('/ctx/extracted/saved', handleStaticRouteRequest)
+  route.post('/ctx/extracted/saved', handleStaticRouteRequest)
+  route.get('/ctx/extracted/groups/{code}', handleParamRouteRequest)
+  route.get('/ctx/extracted/groups/{code}/{tab?}', handleOptionalParamRouteRequest)
+  route.get('/ctx/extracted/plain', handlePlainStacksRequest)
+  route.post('/ctx/extracted/plain/{id}', handlePlainStacksRequest)
+  route.get('/ctx/extracted/legacy', handleLegacyEnhancedRequest)
+
+  route.group({ prefix: '/ctx/extracted' }, (group) => {
+    group.get('/saved', handleStaticRouteRequest)
+    group.get('/groups/{code}', handleParamRouteRequest)
+    group.post('/plain/{id}', handlePlainStacksRequest)
+  })
+
+  // @ts-expect-error handler expects `{code}` but route declares `{wrong}`
+  route.get('/ctx/extracted/groups/{wrong}', handleParamRouteRequest)
 }

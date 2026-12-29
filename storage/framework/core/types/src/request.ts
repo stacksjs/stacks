@@ -471,7 +471,7 @@ export interface RequestInstance<
    */
   params: TParams
   jsonBody?: unknown
-  formBody?: unknown
+  formBody?: Record<string, unknown>
   files: Record<string, File | File[]>
 
   /**

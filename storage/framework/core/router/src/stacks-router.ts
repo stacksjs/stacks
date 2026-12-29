@@ -682,7 +682,9 @@ function rememberStacksRouteHandler(handler: RouteHandlerFn): RouteHandlerFn {
  * `RouteHandlerFn` stays as it is: that is what a WRAPPED handler returns, and
  * by then `formatResult` has already run.
  */
-type InlineRouteHandler = (_req: EnhancedRequest) => ActionResult | Promise<ActionResult>
+type InlineRouteHandler
+  = ((_req: StacksRequest) => ActionResult | Promise<ActionResult>)
+    | ((_req: EnhancedRequest) => ActionResult | Promise<ActionResult>)
 
 /** Format an inline result without retaining one wrapper closure per route. */
 function invokeInlineHandler(
@@ -690,7 +692,7 @@ function invokeInlineHandler(
   handler: InlineRouteHandler,
   _unused: undefined,
 ): Response | Promise<Response> {
-  const result = handler(req)
+  const result = (handler as (_req: StacksRequest) => ActionResult | Promise<ActionResult>)(req as unknown as StacksRequest)
   if (result instanceof Promise)
     return result.then(value => formatResult(value, req))
 
@@ -735,8 +737,8 @@ type JoinRoutePath<TPrefix extends string, TPath extends string> =
  * unconditionally installed request macros (including `get`, `string`,
  * `integer`, `user()`, `getJsonBody`, `can`, `authorize`, etc.) and narrows
  * every route parameter accessor (`params`, `getParams`, `getParam`, `param`,
- * `route`, `getParamAsInt`) to the route's own path parameters so route
- * callbacks never need `(request: Request)` annotations.
+ * `getParamAsInt`) to the route's own path parameters so route callbacks
+ * never need `(request: Request)` annotations.
  */
 type KnownPathParamKeys<TPath extends string> =
   string extends PathParamKey<TPath> ? never : PathParamKey<TPath>
@@ -749,7 +751,7 @@ type BoundModelFor<TName extends string> =
 export type StacksInlineRequest<TPath extends string = string>
   = Omit<
     RequestFor<StripParamColumns<TPath>>,
-    'param' | 'getParam' | 'getParams' | 'getParamAsInt' | 'route' | 'boundModels' | keyof RequiredStacksRequestMacros
+    'param' | 'getParam' | 'getParams' | 'getParamAsInt' | 'boundModels' | keyof RequiredStacksRequestMacros
   >
   & Omit<RequiredStacksRequestMacros, 'get' | 'input' | 'getModel'>
   & {
@@ -768,12 +770,14 @@ export type StacksInlineRequest<TPath extends string = string>
       <T = unknown>(key: string, defaultValue?: T): T
     }
     getParams: () => PathParamsOf<TPath>
-    getParam: <K extends PathParamKey<TPath>>(key: K) => PathParamsOf<TPath>[K]
+    getParam: {
+      <K extends PathParamKey<TPath>>(key: K): PathParamsOf<TPath>[K]
+      <K extends PathParamKey<TPath>, D>(key: K, defaultValue: D): Exclude<PathParamsOf<TPath>[K], undefined> | D
+    }
     param: {
       <K extends PathParamKey<TPath>>(key: K): PathParamsOf<TPath>[K]
       <K extends PathParamKey<TPath>, D>(key: K, defaultValue: D): Exclude<PathParamsOf<TPath>[K], undefined> | D
     }
-    route: <K extends PathParamKey<TPath>>(key: K) => number | string | null
     getParamAsInt: (key: PathParamKey<TPath>) => number | null
     getModel: {
       <K extends KnownPathParamKeys<TPath>>(name: K): BoundModelFor<K> | undefined
@@ -3057,7 +3061,7 @@ function createMiddlewareHandler(
         const invokeBase = () => (hasPreparedBaseResult
           ? preparedBaseResult!
           : asynchronousInlineHandler
-            ? asynchronousInlineHandler(enhancedReq)
+            ? (asynchronousInlineHandler as (_req: StacksRequest) => ActionResult | Promise<ActionResult>)(enhancedReq as unknown as StacksRequest)
             : synchronousInlineHandler
               ? invokeInlineHandler(enhancedReq, synchronousInlineHandler, undefined)
               : wrappedBase!(enhancedReq))
@@ -5387,9 +5391,9 @@ function wrapHandler(handler: StacksHandler, skipParsing = false, handlerKey = '
   // primitive → JSON-encoded scalar, same Response passthrough.
   // Without this wrapper, function handlers would return strings to
   // bun-router and end up as `text/plain` regardless of the client.
-  const fn = handler as InlineRouteHandler
+  const fn = handler as (_req: StacksRequest) => ActionResult | Promise<ActionResult>
   return (req: EnhancedRequest) => {
-    const result = fn(req)
+    const result = fn(req as unknown as StacksRequest)
     if (result instanceof Promise)
       return result.then(value => formatResult(value, req))
 
@@ -5766,21 +5770,21 @@ function resolveGroupControllerHandler(handler: StacksHandler, controller: Contr
     if (typeof controller === 'function') {
       const staticMethod = (controller as unknown as Record<string, unknown>)[methodName]
       if (typeof staticMethod === 'function')
-        return (staticMethod as InlineRouteHandler).call(controller, req)
+        return (staticMethod as (_req: StacksRequest) => ActionResult | Promise<ActionResult>).call(controller, req as unknown as StacksRequest)
 
       const instance = cachedInstance ?? (cachedInstance = new (controller as new () => object)() as Record<string, unknown>)
       const method = instance[methodName]
       if (typeof method !== 'function')
         throw new TypeError(`[Router] Controller '${controller.name || 'Anonymous'}' has no method '${methodName}'`)
 
-      return (method as InlineRouteHandler).call(instance, req)
+      return (method as (_req: StacksRequest) => ActionResult | Promise<ActionResult>).call(instance, req as unknown as StacksRequest)
     }
 
     const method = (controller as Record<string, unknown>)[methodName]
     if (typeof method !== 'function')
       throw new TypeError(`[Router] Controller object has no method '${methodName}'`)
 
-    return (method as InlineRouteHandler).call(controller, req)
+    return (method as (_req: StacksRequest) => ActionResult | Promise<ActionResult>).call(controller, req as unknown as StacksRequest)
   }
 }
 
