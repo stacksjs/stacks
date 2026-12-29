@@ -1,8 +1,11 @@
 <script server>
-import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
+import { dashboardPageVisibility, readDashboardPageAvailability } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
 import { buildWebSidebarSections } from '@stacksjs/defaults/resources/functions/dashboard/sidebar'
 
-export const applicationSections = buildWebSidebarSections().filter(section => section.id.startsWith('app-nav-'))
+// The pages below are the framework's. A panel made of listed pages has none
+// of them, so every row it does have is one of the app's.
+const listsPages = readDashboardPageAvailability().pages !== null
+export const applicationSections = buildWebSidebarSections().filter(section => section.id.startsWith('app-nav-') || (listsPages && section.label))
 const isPageAvailable = dashboardPageVisibility()
 const SPOTLIGHT_PATHS = [
   '/',
@@ -27,7 +30,7 @@ const SPOTLIGHT_PATHS = [
   '/onboarding',
 ]
 
-export const availableSpotlightPaths = SPOTLIGHT_PATHS.filter(path => path === '/' || path === '/docs/api' || isPageAvailable(path))
+export const availableSpotlightPaths = SPOTLIGHT_PATHS.filter(path => path === '/' || (path === '/docs/api' && !listsPages) || isPageAvailable(path))
 
 defineClientPayload({ availableSpotlightPaths, applicationSections })
 </script>

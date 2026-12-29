@@ -43,6 +43,8 @@ const STANDING_PAGES = [
   '/terms',
   '/settings/account',
   '/settings/appearance',
+  // The hub of a sidebar section. It answers only for one that has rows.
+  '/sections',
 ] as const
 
 /** Pages under `/data` that are a model's list by another address. */

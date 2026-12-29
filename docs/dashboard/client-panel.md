@@ -35,7 +35,7 @@ export default {
 
 ## Choose the pages
 
-`pages` is the whole panel, in sidebar order. Beside the pages you list, a visitor gets a home page and their own account and appearance settings. Every other built-in page answers as if it did not exist, and the model API answers for the listed models only.
+`pages` is the whole panel. The sidebar keeps the full dashboard's headings, so an app's models are under Data and articles under Content, with the pages of each in the order you list them. Beside the pages you list, a visitor gets a home page and their own account and appearance settings. Every other built-in page answers as if it did not exist, and the model API answers for the listed models only.
 
 An entry is a path, or an object with a path and any of these:
 
@@ -46,7 +46,7 @@ An entry is a path, or an object with a path and any of these:
 | `icon` | An Iconify class, such as `i-hugeicons-mail-01`. |
 | `roles` | The roles that see the row. This hides the row. To close the page itself, set `dashboard.roles` on the model. |
 
-The home page shows how many records each listed model has and its newest ones, and a link to each other page. An app's own pages in `resources/views/dashboard/` can be listed too.
+The home page is the dashboard's own, with an overview of how many records each listed model has, the newest of each, and a link to every page. An app's own pages in `resources/views/dashboard/` can be listed too.
 
 Leave `pages` out for the full dashboard, where `sections` decides what is shown.
 
@@ -93,9 +93,17 @@ export default defineModel({
 
 ## Add the brand
 
-`brand.name` replaces the framework's name in page titles. `logo` and `logoDark` are images in `public/`, for light and dark surfaces, and appear above the sidebar and the sign-in form.
+A client's panel is the Stacks dashboard with their name on it, not a different one. The layout, the colors and the light and dark modes are the standard ones.
 
-`brand.theme` sets the panel's colors until a person picks others. Design one in **Settings > Appearance** on your local dashboard, choose **Export theme**, and paste the JSON as the value. [Dashboard themes](/dashboard/themes) lists every field. A theme that is missing a color stops the panel from starting, and the message names the field.
+`brand.name` replaces the framework's name in page titles, and stands at the top of the sidebar beside the app's icon, `resources/assets/images/app-icon.png`. `logo` and `logoDark` are images in `public/`, for light and dark surfaces, and appear above the sign-in form.
+
+`brand.theme` is optional. It sets the panel's colors until a person picks others. Design one in **Settings > Appearance** on your local dashboard, choose **Export theme**, and paste the JSON as the value. [Dashboard themes](/dashboard/themes) lists every field. A theme that is missing a color stops the panel from starting, and the message names the field.
+
+## Open it as a Mac app
+
+`buddy dev:dashboard` opens the panel in a window of its own, as an app with the brand's name in the title, the menu bar and the Dock. Its Dock icon is `resources/assets/images/app-icon.png`: replace the one that comes with a new app with a 1024 by 1024 PNG of yours. Pass `--no-native` to use a browser instead.
+
+This runs the panel on your machine, against your local database. The published panel is the one at `deploy.domain`.
 
 ## Publish it
 

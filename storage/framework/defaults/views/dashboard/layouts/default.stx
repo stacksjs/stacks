@@ -30,12 +30,15 @@ export const tourAvailable = isShortcutPageAvailable('/onboarding')
 /** The order of a listed panel is the list's. */
 export const sidebarSortable = readDashboardPageAvailability().pages === null
 export const brand = dashboardBrand()
+export const appIcon = brand.custom ? '/__deps/dashboard-app-icon.png' : ''
 export const availableShortcutPaths = ['/', '/deployments', '/logs', '/settings'].filter(path => path === '/' || isShortcutPageAvailable(path))
 
 // The project this dashboard serves, for the switcher at the top of the
 // sidebar. Only its name: the list of other projects is fetched by the
 // switcher itself, because this layout is rendered once and kept.
 export const dashboardProject = dashboardProjectIdentity()
+/** The developer's own tools in the top bar, which a panel made of listed pages leaves out. */
+export const showWorkspaceNav = dashboardProject.enabled && isShortcutPageAvailable('/github-issues')
 
 // Role gating (stacksjs/stacks#1843). Models can declare
 // `dashboard.roles: ['admin', 'dev']`; rows for those models are hidden from
@@ -423,7 +426,7 @@ html[data-appearance="arc"]:where(:not([data-dashboard-layout])) [data-sidebar-s
   height: min(38px, var(--craft-window-controls-width, 0px));
   min-height: 0;
 }
-.dashboard-sidebar-chrome:not(:has(~ [data-project-switcher])) [class*="h-[52px]"] {
+.dashboard-sidebar-chrome:not(:has(~ [data-project-switcher], ~ [data-dashboard-identity])) [class*="h-[52px]"] {
   height: max(12px, min(38px, var(--craft-window-controls-width, 0px)));
 }
 
@@ -922,10 +925,9 @@ onDestroy(() => {
         <SidebarHeader windowControls="native" />
       </div>
       @if(dashboardProject.enabled)
-        <ProjectSwitcher :name="dashboardProject.name" />
-      @endif
-      @if(brand.custom)
-        <DashboardBrand />
+        <ProjectSwitcher :name="dashboardProject.name" :icon="appIcon" />
+      @elseif(brand.custom)
+        <DashboardIdentity :name="brand.name" :icon="appIcon" />
       @endif
     </template>
     <div data-dashboard-sidebar-tree>
@@ -963,7 +965,7 @@ onDestroy(() => {
       >
         <span aria-hidden="true" class="h-4 w-4 i-hugeicons-search-01"></span>
       </Button>
-      @if(dashboardProject.enabled)
+      @if(showWorkspaceNav)
         <nav aria-label="Workspace" data-dashboard-top-nav>
           <DashboardGitHubIssuesLink />
         </nav>
@@ -991,7 +993,7 @@ onDestroy(() => {
           <span class="text-neutral-500 dark:text-neutral-400">Search…</span>
           <kbd class="ml-1 px-1 py-0.5 font-sans text-[10px] text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">⌘K</kbd>
         </Button>
-        @if(dashboardProject.enabled)
+        @if(showWorkspaceNav)
           <nav aria-label="Workspace" data-dashboard-top-nav>
             <DashboardGitHubIssuesLink />
           </nav>

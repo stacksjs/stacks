@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { brandDashboardTitle, dashboardBrand, installBrandTheme } from '../../storage/framework/defaults/resources/functions/dashboard/brand'
 import { dashboardPageAvailable, dashboardViewExclusions, unavailableDashboardPages } from '../../storage/framework/defaults/resources/functions/dashboard/page-availability'
 import { dashboardPageModel, listsDashboardModel, listsDashboardPage, matchesListedView, resolveDashboardPages } from '../../storage/framework/defaults/resources/functions/dashboard/pages'
-import { buildListedPageItems } from '../../storage/framework/defaults/resources/functions/dashboard/sidebar'
+import { buildListedPageItems, buildListedSections } from '../../storage/framework/defaults/resources/functions/dashboard/sidebar'
 
 const root = join(import.meta.dir, '../../storage/framework/defaults/views/dashboard')
 const pages = ['/models/lead', '/content/blog', '/data/subscribers']
@@ -29,7 +29,7 @@ describe('dashboard.pages', () => {
   })
 
   it('serves a listed page, what is under it, and the pages every panel keeps', () => {
-    for (const path of ['/', '/models/lead', '/models/lead/4/edit', '/content/blog?x=1', '/login', '/setup', '/password/reset/abc', '/two-factor/setup', '/settings/account'])
+    for (const path of ['/', '/models/lead', '/models/lead/4/edit', '/content/blog?x=1', '/login', '/setup', '/password/reset/abc', '/two-factor/setup', '/settings/account', '/sections/data'])
       expect(listsDashboardPage(path, pages)).toBe(true)
     for (const path of ['/models', '/models/user', '/models/leads', '/settings', '/settings/config/app', '/commerce/orders', '/onboarding', '/queue'])
       expect(listsDashboardPage(path, pages)).toBe(false)
@@ -79,6 +79,16 @@ describe('dashboard.pages', () => {
     const rows = buildListedPageItems(resolveDashboardPages({ pages: ['/models/lead', { href: '/content/blog', label: 'Articles' }, '/data/subscribers'] })!, [lead])
     expect(rows.map(row => [row.to, row.text])).toEqual([['/models/lead', 'Inquiries'], ['/content/blog', 'Articles'], ['/data/subscribers', 'Subscribers']])
     expect(rows[0]!.icon).toBe('i-hugeicons-mail-01')
+  })
+
+  it('keeps each row under the heading the full panel has it under', () => {
+    const rows = buildListedPageItems(resolveDashboardPages({ pages: ['/models/lead', '/content/blog', '/data/subscribers', '/bookings'] })!)
+    expect(buildListedSections(rows).map(([id, , items]) => [id, items.map(item => item.to)])).toEqual([
+      ['data', ['/models/lead', '/data/subscribers']],
+      ['content', ['/content/blog']],
+      ['app', ['/bookings']],
+    ])
+    expect(buildListedSections([])).toEqual([])
   })
 })
 

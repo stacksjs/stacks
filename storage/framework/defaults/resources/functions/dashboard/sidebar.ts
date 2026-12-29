@@ -1023,6 +1023,31 @@ export function buildListedPageItems(pages: readonly DashboardPage[], models: Di
   })
 }
 
+/**
+ * Listed pages under the headings they have in the full panel: a model under
+ * Data, `/content/blog` under Content. A page the framework does not ship goes
+ * under App. The headings come in the order the app first lists a page of each.
+ */
+export function buildListedSections(items: readonly NavItem[]): Array<[string, string, NavItem[]]> {
+  const homes = new Map<string, string>()
+  const collect = (section: string, rows: readonly NavItem[]): void => {
+    for (const row of rows) {
+      if (row.to && !homes.has(row.to))
+        homes.set(row.to, section)
+      collect(section, row.children ?? [])
+    }
+  }
+  for (const [section, , rows] of buildNavSections())
+    collect(section, rows)
+
+  const sections = new Map<string, NavItem[]>()
+  for (const item of items) {
+    const section = homes.get(item.to ?? '') ?? (dashboardPageModel(item.to ?? '') ? 'data' : 'app')
+    sections.set(section, [...sections.get(section) ?? [], item])
+  }
+  return [...sections].map(([section, rows]) => [section, section, rows])
+}
+
 // ============================================================================
 // macOS web sidebar (@stacksjs/components' <Sidebar theme="macos">)
 // ============================================================================
@@ -1195,7 +1220,7 @@ export function buildWebSidebarSections(): WebSidebarSection[] {
     ? buildListedPageItems(pages, manifest.models).filter(item => dashboardPageAvailable(item.to, unavailable, capabilities.pages))
     : []
   const nav = pages
-    ? buildNavSections([], NO_SECTIONS, appNav).filter(([id]) => id.startsWith('app-nav-'))
+    ? [...buildListedSections(listed), ...buildNavSections([], NO_SECTIONS, appNav).filter(([id]) => id.startsWith('app-nav-'))]
     : buildNavSections(manifest.models, toggles, appNav, dashboard?.access?.['/models'])
   const sections = pages ? nav : filterSchemaNavSections(nav, schemaModels, capabilities, toggles)
   const locale = scopedRequestSnapshot()?.locale ?? undefined
@@ -1226,7 +1251,7 @@ export function buildWebSidebarSections(): WebSidebarSection[] {
         icon: NAV_ICON_CLASSES.home!,
         iconColor,
         href: '/',
-      }, ...listed.map(webItem)],
+      }],
     },
     ...sections.map(([key, label, items]) => ({
       id: key,
@@ -1244,7 +1269,7 @@ export function listedPageLabel(pathname: string): string | undefined {
     return undefined
 
   const path = dashboardPagePath(pathname)
-  const rows = buildWebSidebarSections()[0]?.items ?? []
+  const rows = buildWebSidebarSections().flatMap(section => section.items)
   return rows.find(row => row.href && (path === row.href || (row.href !== '/' && path.startsWith(`${row.href}/`))))?.label
 }
 

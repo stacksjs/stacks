@@ -1,0 +1,30 @@
+<script server>
+/**
+ * Whose panel this is: the app's icon and name at the top of the sidebar, in
+ * the place and shape of the project switcher, which only a developer's
+ * machine has.
+ */
+const { name = '', icon = '' } = defineProps<{ name?: string, icon?: string }>()
+
+export const identityName = name
+export const identityIcon = icon
+</script>
+
+<a
+  href="/"
+  data-stx-link
+  data-dashboard-identity
+  class="flex gap-2 items-center px-3.5 h-12 text-neutral-900 dark:text-white no-underline border-b border-black/5 dark:border-white/5"
+>
+  <img
+    src="{{ identityIcon }}"
+    alt=""
+    width="24"
+    height="24"
+    class="shrink-0 h-6 w-6"
+  />
+  <span
+    data-dashboard-ink
+    class="flex-1 min-w-0 font-semibold text-[13px] truncate"
+  >{{ identityName }}</span>
+</a>

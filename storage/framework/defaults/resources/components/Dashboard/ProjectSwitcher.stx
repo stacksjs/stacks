@@ -6,9 +6,11 @@
 // does not shift when the page hydrates. The list is fetched in the browser,
 // when the menu opens: which projects have a dashboard up changes from one
 // minute to the next, and the layout this sits in is rendered once and kept.
-const { name = '' } = defineProps<{ name?: string }>()
+const { name = '', icon = '' } = defineProps<{ name?: string, icon?: string }>()
 
 export const projectName = name
+/** The app's own icon, in place of its initial. */
+export const projectIcon = icon
 export const projectInitial = (name.trim()[0] || 'S').toUpperCase()
 </script>
 
@@ -271,7 +273,11 @@ onDestroy(() => {
     class="flex gap-2 items-center px-1.5 py-1.5 w-full text-left hover:bg-black/5 dark:hover:bg-white/10 rounded-lg focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px] transition-colors"
     @click="toggle()"
   >
-    <span aria-hidden="true" class="flex items-center justify-center shrink-0 h-6 w-6 font-semibold text-[11px] text-white dark:text-neutral-900 bg-neutral-800 dark:bg-neutral-100 rounded-md">{{ projectInitial }}</span>
+    @if(projectIcon)
+      <img src="{{ projectIcon }}" alt="" width="24" height="24" class="shrink-0 h-6 w-6" />
+    @else
+      <span aria-hidden="true" class="flex items-center justify-center shrink-0 h-6 w-6 font-semibold text-[11px] text-white dark:text-neutral-900 bg-neutral-800 dark:bg-neutral-100 rounded-md">{{ projectInitial }}</span>
+    @endif
     <span class="flex-1 min-w-0 font-semibold text-[13px] truncate">{{ projectName }}</span>
     <span aria-hidden="true" class="shrink-0 h-4 w-4 opacity-50 i-hugeicons-unfold-more"></span>
   </button>

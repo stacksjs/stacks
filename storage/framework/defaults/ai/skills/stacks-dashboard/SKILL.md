@@ -1,6 +1,6 @@
 ---
 name: stacks-dashboard
-description: Use for Stacks admin dashboard - views, model CRUD, analytics/CMS/jobs panels, 493 built-in dashboard components. Covers defaults/.
+description: Use for Stacks admin dashboard - views, model CRUD, analytics/CMS/jobs panels, 494 built-in dashboard components. Covers defaults/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -8,7 +8,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 
 # Stacks Admin Panel
 
-The Stacks admin dashboard provides a full-featured admin panel with 140+ route views, 493 components, and a multi-section layout on port 3002 (`config/ports.ts` `admin`).
+The Stacks admin dashboard provides a full-featured admin panel with 140+ route views, 494 components, and a multi-section layout on port 3002 (`config/ports.ts` `admin`).
 
 ## Disclosed References
 
@@ -53,7 +53,8 @@ After dashboard changes, run the live HTTP audit + browser crawl documented in [
 `config/dashboard.ts` alone turns the dashboard into a business's own admin panel (`docs/dashboard/client-panel.md`); do not write views for it:
 
 - `pages: ['/models/inquiry', { href, label, icon, roles }]` is the whole panel. Unlisted pages 404 and the model API refuses unlisted models. Logic: `defaults/resources/functions/dashboard/pages.ts`. A link to a built-in page (`/onboarding`, `/settings/*`) must first ask `dashboardPageVisibility()`.
-- `brand: { name, logo, logoDark, theme }`. `theme` is the JSON Settings exports. Logic: `brand.ts` beside it.
+- A client's panel keeps the standard layout, sidebar headings and colors. Change those only when asked.
+- `brand: { name, logo, logoDark, theme }`. Name and `app-icon.png` head the sidebar, the logo the sign-in pages. `theme` is optional: the JSON Settings exports. Logic: `brand.ts` beside it.
 - `deploy: { domain, port, apiPort }` makes `buddy deploy` run sites `admin` and `admin-api` from the main site's env (`core/buddy/src/deploy-dashboard.ts`). Then `buddy admin:setup` on the server.
 - The client's words go on the model: `dashboard: { label, singular, columns, fields, writes: [], actions }`.
 - Posts written in the panel need `STACKS_BLOG_CONTENT_DIR` outside the release, on every site.
