@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { Window } from 'very-happy-dom'
 import {
   createDashboardThemeDraft,
@@ -53,6 +54,14 @@ test('a dashboard nobody has themed starts on Studio, and a saved Original stays
   expect(readDashboardThemes(localStorage)).toMatchObject({ light: 'original', dark: 'original' })
   expect(parseDashboardPreferences({ themes: { installed: [] } }).themes).toMatchObject({ light: STUDIO_THEME.id, dark: STUDIO_THEME.id })
   expect(STUDIO_THEME).toMatchObject({ layout: 'inset', navigation: 'badges' })
+})
+
+test('Studio is Stacks blue, and its badges take the accent in every section', () => {
+  expect([STUDIO_THEME.light.accent, STUDIO_THEME.light.accentFill]).toEqual(['#1747c9', '#1747c9'])
+  expect([STUDIO_THEME.dark.accent, STUDIO_THEME.dark.accentFill]).toEqual(['#7ea3ff', '#2f5fe6'])
+  const css = readFileSync(new URL('../../storage/framework/defaults/styles/dashboard-theme.css', import.meta.url), 'utf8')
+  expect(css).toContain('--dashboard-badge: var(--dashboard-tile, var(--dashboard-accent-fill));')
+  expect(css).not.toMatch(/data-dashboard-navigation="badges"\][^{]*data-section-id[^{]*\{[^}]*--dashboard-tile/)
 })
 
 test('bundled theme text meets WCAG AA contrast in both palettes', () => {
