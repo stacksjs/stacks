@@ -14,7 +14,7 @@ export async function createErrorsTable(): Promise<void> {
       return
 
     let migrationContent = `import type { Database } from '@stacksjs/database'\nimport { sql } from '@stacksjs/database'\n\n`
-    migrationContent += `export async function up(db: Database<any>) {\n`
+    migrationContent += `export async function up(db: Database) {\n`
     migrationContent += `  await db.schema\n`
     migrationContent += `    .createTable('errors')\n`
     migrationContent += `    .addColumn('id', 'integer', col => col.primaryKey().autoIncrement())\n`

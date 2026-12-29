@@ -359,7 +359,7 @@ function toProject(row: Row | undefined): HqProject | null {
 
 export const sqlProjectStore: ProjectStore = {
   async findOwnedByName(ownerId, name) {
-    return toProject(await (db as any).selectFrom('hq_projects')
+    return toProject(await db.selectFrom('hq_projects')
       .where('owner_id', '=', ownerId)
       .where('name_key', '=', name.toLowerCase())
       .selectAll()
@@ -368,7 +368,7 @@ export const sqlProjectStore: ProjectStore = {
   async create(ownerId, name) {
     try {
       const project = { id: crypto.randomUUID(), name, ownerId }
-      await (db as any).insertInto('hq_projects').values({
+      await db.insertInto('hq_projects').values({
         id: project.id,
         owner_id: ownerId,
         name,
@@ -396,7 +396,7 @@ export const sqlProjectStore: ProjectStore = {
     const verified = await verifyApiKeyValue(readKey, { scopes: [READ_SCOPE] })
     if (!verified.ok || verified.key.ownerType !== PROJECT_KEY_OWNER)
       return null
-    return toProject(await (db as any).selectFrom('hq_projects').where('id', '=', verified.key.ownerId).selectAll().executeTakeFirst())
+    return toProject(await db.selectFrom('hq_projects').where('id', '=', verified.key.ownerId).selectAll().executeTakeFirst())
   },
 }
 

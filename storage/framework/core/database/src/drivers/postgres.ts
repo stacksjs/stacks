@@ -189,7 +189,7 @@ async function createTableMigration(modelPath: string) {
   // signature naming its parameter `_db`, and the shared index helpers
   // below emit `db`.
   // eslint-disable-next-line pickier/no-unused-vars
-  migrationContent += `export async function up(db: Database<any>) {\n`
+  migrationContent += `export async function up(db: Database) {\n`
   migrationContent += `  await db.schema\n`
   migrationContent += `    .createTable('${tableName}')\n`
 
@@ -354,7 +354,7 @@ async function createPivotTableMigration(model: Model, modelPath: string) {
     let migrationContent = `import type { Database } from '@stacksjs/database'\n`
     migrationContent += `import { sql } from '@stacksjs/database'\n\n`
     // eslint-disable-next-line pickier/no-unused-vars
-    migrationContent += `export async function up(db: Database<any>) {\n`
+    migrationContent += `export async function up(db: Database) {\n`
     migrationContent += `  await db.schema\n`
     migrationContent += `    .createTable('${pivotTable.table}')\n`
     migrationContent += `    .addColumn('id', 'serial', (col) => col.primaryKey())\n`
@@ -429,7 +429,7 @@ async function createAlterTableMigration(modelPath: string) {
   let migrationContent = `import type { Database } from '@stacksjs/database'\n`
   migrationContent += `import { sql } from '@stacksjs/database'\n\n`
   // eslint-disable-next-line pickier/no-unused-vars
-  migrationContent += `export async function up(db: Database<any>) {\n`
+  migrationContent += `export async function up(db: Database) {\n`
 
   if (fieldsToAdd.length || fieldsToRemove.length) {
     hasChanged = true

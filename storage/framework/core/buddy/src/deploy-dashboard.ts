@@ -10,8 +10,8 @@ interface PanelSite {
   start?: string
   port?: number
   preStart?: Array<string | { command?: string, cmd?: string, [key: string]: unknown }>
-  env?: Record<string, any>
-  [key: string]: any
+  env?: Record<string, unknown>
+  [key: string]: unknown
 }
 
 interface PanelCloudConfig {
