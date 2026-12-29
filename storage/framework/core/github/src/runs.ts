@@ -9,7 +9,9 @@ function request(path: string, options?: GitHubClientOptions): Promise<Response>
 
 const NON_FAILING_JOB_CONCLUSIONS = new Set(['success', 'skipped', 'cancelled', 'neutral'])
 
-export function classifyRunConclusion(conclusion: string | null): RepoStatusKind {
+export type ClassifiedRunConclusion = Extract<RepoStatusKind, 'success' | 'failure' | 'skipped' | 'cancelled'>
+
+export function classifyRunConclusion(conclusion: string | null): ClassifiedRunConclusion {
   switch (conclusion) {
     case 'success':
     case 'neutral':

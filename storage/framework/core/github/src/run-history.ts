@@ -13,13 +13,33 @@ import { ghFetch, GITHUB_API } from './client'
  * one module.
  */
 
+// eslint-disable-next-line ts/ban-types -- preserve literal autocomplete while accepting unknown GH statuses
+export type WorkflowRunStatus = 'queued' | 'in_progress' | 'completed' | (string & {})
+
+export type WorkflowRunConclusion =
+  | 'success'
+  | 'failure'
+  | 'cancelled'
+  | 'skipped'
+  | 'timed_out'
+  | 'action_required'
+  | 'neutral'
+  | 'startup_failure'
+
+export interface WorkflowStep {
+  name: string
+  status: WorkflowRunStatus
+  conclusion: WorkflowRunConclusion | null
+  number: number
+}
+
 export interface WorkflowRun {
   id: number
   /** GH's `status` field: queued / in_progress / completed. */
-  status: 'queued' | 'in_progress' | 'completed' | string
+  status: WorkflowRunStatus
   /** GH's `conclusion` field: success / failure / cancelled / null
    *  (null while in flight). */
-  conclusion: 'success' | 'failure' | 'cancelled' | 'skipped' | 'timed_out' | 'action_required' | 'neutral' | 'startup_failure' | null
+  conclusion: WorkflowRunConclusion | null
   /** Workflow display name. */
   name: string
   /** Branch / ref the run was triggered on. */
@@ -41,8 +61,8 @@ export interface WorkflowRun {
 export interface WorkflowJob {
   id: number
   name: string
-  status: 'queued' | 'in_progress' | 'completed' | string
-  conclusion: WorkflowRun['conclusion']
+  status: WorkflowRunStatus
+  conclusion: WorkflowRunConclusion | null
   startedAt: string | null
   completedAt: string | null
   durationMs: number | null
@@ -50,15 +70,10 @@ export interface WorkflowJob {
   url: string
   /** Step-level breakdown. UI usually only renders failed/cancelled
    *  steps but the full list is here for completeness. */
-  steps: Array<{
-    name: string
-    status: WorkflowJob['status']
-    conclusion: WorkflowRun['conclusion']
-    number: number
-  }>
+  steps: WorkflowStep[]
 }
 
-interface FetchRunsOptions {
+export interface FetchRunsOptions {
   /** Max runs to return. Defaults to 20. Hard-capped at 100 — anything
    *  larger should paginate (separate workstream). */
   limit?: number
