@@ -30,9 +30,20 @@ export function exportCalendarYahoo(link: CalendarLink): string {
 }
 
 // Subscribable multi-event feeds + server-side recurrence expansion.
+export type { CalendarLink } from './types'
 export { buildCalendarFeed, calendarFeedHeaders, escapeIcsText, exclusiveAllDayEnd, foldIcsLine } from './feed'
-export type { CalendarFeedEvent, CalendarFeedOptions } from './feed'
+export type { CalendarFeedEvent, CalendarFeedHeaders, CalendarFeedOptions } from './feed'
 export { expandRecurrence, isValidCalendarDate, parseRRule } from './recurrence'
-export type { ExpandRecurrenceOptions, RecurrenceRule } from './recurrence'
+export type { DayCode, ExpandRecurrenceOptions, RecurrenceFrequency, RecurrenceRule } from './recurrence'
 export { buildIcsRsvpReply, parseIcsEvent } from './parse'
-export type { ParsedIcsAttendee, ParsedIcsEvent, ParseIcsOptions, RsvpPartstat } from './parse'
+export type {
+  BuildIcsRsvpReplyInput,
+  IcsAttendeeRole,
+  IcsEventStatus,
+  IcsMethod,
+  IcsPartstat,
+  ParsedIcsAttendee,
+  ParsedIcsEvent,
+  ParseIcsOptions,
+  RsvpPartstat,
+} from './parse'

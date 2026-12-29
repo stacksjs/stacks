@@ -12,11 +12,23 @@ import { ianaZoneOf, instantInZone, TimeZoneReader, wallClockMs } from './timezo
 
 export type RsvpPartstat = 'ACCEPTED' | 'TENTATIVE' | 'DECLINED'
 
+// eslint-disable-next-line ts/no-empty-object-type
+export type IcsPartstat = 'NEEDS-ACTION' | RsvpPartstat | 'DELEGATED' | (string & {})
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type IcsAttendeeRole = 'CHAIR' | 'REQ-PARTICIPANT' | 'OPT-PARTICIPANT' | 'NON-PARTICIPANT' | (string & {})
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type IcsMethod = 'PUBLISH' | 'REQUEST' | 'REPLY' | 'ADD' | 'CANCEL' | 'REFRESH' | 'COUNTER' | 'DECLINECOUNTER' | (string & {})
+
+// eslint-disable-next-line ts/no-empty-object-type
+export type IcsEventStatus = 'TENTATIVE' | 'CONFIRMED' | 'CANCELLED' | (string & {})
+
 export interface ParsedIcsAttendee {
   email: string
   name?: string
-  partstat?: string
-  role?: string
+  partstat?: IcsPartstat
+  role?: IcsAttendeeRole
 }
 
 export interface ParsedIcsEvent {
@@ -29,8 +41,8 @@ export interface ParsedIcsEvent {
   startMs: number
   endMs: number
   allDay: boolean
-  method: string
-  status: string
+  method: IcsMethod
+  status: IcsEventStatus
   sequence: number
   rrule?: string
   organizerEmail: string
@@ -42,6 +54,14 @@ export interface ParsedIcsEvent {
    * on that zone's clock: pass it to `expandRecurrence` as `timezone`.
    */
   timeZone?: string
+}
+
+export interface BuildIcsRsvpReplyInput {
+  event: ParsedIcsEvent
+  attendeeEmail: string
+  attendeeName?: string
+  partstat: RsvpPartstat
+  prodId?: string
 }
 
 export interface ParseIcsOptions {
@@ -343,13 +363,7 @@ function formatUtcIcsStamp(ms: number): string {
   return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`
 }
 
-export function buildIcsRsvpReply(input: {
-  event: ParsedIcsEvent
-  attendeeEmail: string
-  attendeeName?: string
-  partstat: RsvpPartstat
-  prodId?: string
-}): string {
+export function buildIcsRsvpReply(input: BuildIcsRsvpReplyInput): string {
 
   const { event, attendeeEmail, attendeeName, partstat } = input
   const prodId = input.prodId || '-//Stacks//Calendar RSVP//EN'

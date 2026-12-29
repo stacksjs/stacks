@@ -18,7 +18,7 @@ export interface CalendarFeedEvent {
   /** RFC 5545 RRULE value (no `RRULE:` prefix); clients expand it themselves. */
   rrule?: string
   /** Excluded occurrence instants (RFC 5545 EXDATE). */
-  exdates?: Date[]
+  exdates?: readonly Date[]
   /** Bump on every edit so clients pick the newer copy. */
   sequence?: number
   /** Last modification, for SEQUENCE tie-breaking. */
@@ -35,7 +35,14 @@ export interface CalendarFeedOptions {
   /** Optional explicit X-PUBLISHED-TTL override; defaults to refreshInterval ('PT1H'). */
   publishedTtl?: string
   prodId?: string
-  events: CalendarFeedEvent[]
+  events: readonly CalendarFeedEvent[]
+}
+
+export interface CalendarFeedHeaders {
+  'Content-Type': 'text/calendar; charset=utf-8'
+  'Content-Disposition': string
+  'Cache-Control': 'public, max-age=300'
+  [key: string]: string
 }
 
 /** RFC 5545 TEXT escaping: backslash, semicolon, comma, newline (CRLF, bare CR, or LF). */
@@ -201,7 +208,7 @@ export function buildCalendarFeed(options: CalendarFeedOptions): string {
 }
 
 /** Response headers for serving a feed at a stable URL. */
-export function calendarFeedHeaders(filename = 'calendar.ics'): Record<string, string> {
+export function calendarFeedHeaders(filename = 'calendar.ics'): CalendarFeedHeaders {
   // eslint-disable-next-line no-control-regex
   const safeName = filename.replace(/[\u0000-\u001F\u007F"\\/;]/g, '').trim() || 'calendar.ics'
   return {
