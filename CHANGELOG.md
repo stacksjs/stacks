@@ -1,5 +1,31 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.25...v0.76.26)
+
+## ✨ Features
+
+- **whois**: overload lookup/whois/rdap and parameterize WhoIsOptions ([0cd8246](https://github.com/stacksjs/stacks/commit/0cd8246)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dns**: discriminate sync plan/results and narrow AWS driver types ([5a17516](https://github.com/stacksjs/stacks/commit/5a17516)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **sites**: overload toSiteSnapshot and narrow host/ownership types ([ca4e4dc](https://github.com/stacksjs/stacks/commit/ca4e4dc)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **hq**: discriminate rate-limit, results, and narrow period/policy ([51d6df4](https://github.com/stacksjs/stacks/commit/51d6df4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: discriminate loyalty, promo, holds, and kitchen ([102a5ff](https://github.com/stacksjs/stacks/commit/102a5ff)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **ai**: discriminate provider config, cache hits, and narrow types ([0d1081d](https://github.com/stacksjs/stacks/commit/0d1081d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **socials**: narrow publishingDriver overloads and readonly inputs ([c605ef8](https://github.com/stacksjs/stacks/commit/c605ef8)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cms**: narrow CommentStatus, PageBlock, preview, and feeds ([a2f3a20](https://github.com/stacksjs/stacks/commit/a2f3a20)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **payments**: discriminate webhook/admission and narrow currencies ([0dd65b0](https://github.com/stacksjs/stacks/commit/0dd65b0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **notifications**: discriminate broadcast results and narrow hooks ([1bec0ba](https://github.com/stacksjs/stacks/commit/1bec0ba)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **newsletter**: discriminate results and narrow delivery/headers ([e0bb960](https://github.com/stacksjs/stacks/commit/e0bb960)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **desktop**: let an app's own launcher run on Home ([68949b4](https://github.com/stacksjs/stacks/commit/68949b4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **cms**: keep a new comment's status typed as pending ([b515247](https://github.com/stacksjs/stacks/commit/b515247)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: keep the panel search in apps without a shop ([e5d8bc1](https://github.com/stacksjs/stacks/commit/e5d8bc1)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.24...v0.76.25)
 
 ## ✨ Features
