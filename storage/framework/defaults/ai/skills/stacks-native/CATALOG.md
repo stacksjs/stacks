@@ -744,6 +744,7 @@ realtime modules: replay-buffer, server-instance, stream, terminal-bridge, ws
 
 registry skill: `stacks-registry`
 registry exports: default, registry
+registry modules: marketplace
 
 ## @stacksjs/repl
 

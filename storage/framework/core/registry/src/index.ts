@@ -10,4 +10,6 @@ export const registry: Registry = Object.entries(stackExtensionRegistry).map(([n
   description: entry.description,
 }))
 
+export * from './marketplace'
+
 export default registry
