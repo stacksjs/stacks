@@ -173,6 +173,11 @@ html[data-dashboard-layout] [data-dashboard-overlay] {
   color: var(--dashboard-text);
 }
 
+/* A cell of a ruled grid paints its own surface, so the rules show between cells. */
+html[data-dashboard-layout] .dashboard-surface-cell {
+  background: var(--dashboard-surface);
+}
+
 html[data-dashboard-layout] [data-dashboard-card="outline"] {
   border-color: var(--dashboard-border);
 }
@@ -224,6 +229,26 @@ html[data-dashboard-layout] [data-dashboard-page-heading] h1 {
 html[data-dashboard-layout] [data-dashboard-muted],
 html[data-dashboard-layout] [data-dashboard-page-heading] p,
 html[data-dashboard-layout] [data-dashboard-card] > header p {
+  color: var(--dashboard-muted);
+}
+
+/* A screen-reader label in a scrolling table is absolutely placed, so without a
+   positioned parent it lands off the side of a phone and the page scrolls to it. */
+html[data-dashboard-layout] [data-dashboard-content] :is(.overflow-x-auto, .overflow-auto):not(.absolute, .fixed, .sticky) {
+  position: relative;
+}
+
+/* Two metric cards to a row on a phone: an odd one out takes the whole row. */
+@media (max-width: 639px) {
+  html[data-dashboard-layout] [data-dashboard-content] .grid.grid-cols-2 > [data-dashboard-card]:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Muted copy written with a gray utility follows the theme too: those grays are
+   mixed for a white page, and fall under 4.5:1 on a tinted card. A link's own
+   hover color still wins, and text on a dark panel keeps its utility. */
+html[data-dashboard-layout] [data-dashboard-content] :is(.text-neutral-500, .text-gray-500, .text-stone-500, .text-zinc-500):not([class*="hover:text-"]:hover, [class*="group-hover:text-"], :is(.bg-neutral-900, .bg-neutral-950, .bg-stone-950) *) {
   color: var(--dashboard-muted);
 }
 
@@ -798,6 +823,11 @@ html[data-dashboard-navigation="badges"] [data-dashboard-content] :is([data-dash
   box-shadow: none;
 }
 
+/* A card inside a card would vanish into the same wash. */
+html[data-dashboard-navigation="badges"] [data-dashboard-content] [data-dashboard-card] [data-dashboard-card] {
+  background: var(--dashboard-surface-muted);
+}
+
 html[data-dashboard-navigation="badges"] [data-dashboard-content] [data-dashboard-card] > footer {
   background: transparent;
 }
@@ -807,7 +837,6 @@ html[data-dashboard-navigation="badges"] [data-dashboard-content] :is(a[data-das
   border-color: transparent;
 }
 
-/* The overview's numbers stand on the page, each in its own wash. */
 /* The home page's icons only decorate, so they take the accent like the badges
    do. Icons that carry a status, such as a failed count, keep their color. */
 html[data-dashboard-navigation="badges"] [data-dashboard-overview-page] [data-dashboard-metrics] [data-dashboard-stat-icon] {
@@ -820,6 +849,7 @@ html[data-dashboard-navigation="badges"] [data-dashboard-overview-page] [data-da
   color: var(--dashboard-accent-text);
 }
 
+/* The overview's numbers stand on the page, each in its own wash. */
 html[data-dashboard-navigation="badges"] [data-dashboard-overview-page] [data-dashboard-metrics] {
   padding: 0;
   background: none;
@@ -847,10 +877,11 @@ html[data-dashboard-navigation="badges"][data-dashboard-overview="panel"] [data-
   box-shadow: none;
 }
 
-html[data-dashboard-navigation="badges"] [data-dashboard-page-heading] h1 {
+html[data-dashboard-navigation="badges"] :is([data-dashboard-page-heading] h1, [data-dashboard-content] h1:is(.text-2xl, .text-3xl)) {
   font-size: 1.25rem;
   font-weight: 650;
   line-height: 1.75rem;
+  letter-spacing: -.025em;
 }
 
 html[data-dashboard-navigation="badges"] [data-dashboard-page-heading] p {
