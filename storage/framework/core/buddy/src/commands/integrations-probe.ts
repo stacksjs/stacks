@@ -68,6 +68,9 @@ export const PROBE_TARGETS: ProbeTarget[] = [
   // listed would read as a sunset the day it is taken down.
   { name: 'Mozilla add-ons v5', url: 'https://addons.mozilla.org/api/v5/addons/search/?q=test', method: 'GET', observed: 200 },
   { name: 'Hetzner Cloud', url: 'https://api.hetzner.cloud/v1/servers', method: 'GET', observed: 401 },
+  // Forge checks sign-in before the route, so a path that does not exist also
+  // answers 403. This sees the whole API go away, not v1 on its own.
+  { name: 'Laravel Forge v1', url: 'https://forge.laravel.com/api/v1/servers', method: 'GET', observed: 403 },
   { name: 'fiskaly SIGN DE v2', url: 'https://kassensichv-middleware.fiskaly.com/api/v2/tss', method: 'GET', observed: 401 },
   { name: 'Lemon Squeezy', url: 'https://api.lemonsqueezy.com/v1/products', method: 'GET', observed: 401 },
   { name: 'Vonage Messages v1', url: 'https://api.nexmo.com/v1/messages', method: 'POST', observed: 401 },
