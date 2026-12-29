@@ -118,8 +118,8 @@ function parseThemes(value: unknown): DashboardThemePreferences {
     throw new InvalidDashboardPreference('themes.tint', 'Enter true or false.')
   return {
     installed: themes,
-    light: selection(light === undefined ? active ?? ORIGINAL_DASHBOARD_THEME : light, 'themes.light'),
-    dark: selection(dark === undefined ? active ?? ORIGINAL_DASHBOARD_THEME : dark, 'themes.dark'),
+    light: selection(light === undefined ? active ?? DEFAULT_DASHBOARD_THEMES.light : light, 'themes.light'),
+    dark: selection(dark === undefined ? active ?? DEFAULT_DASHBOARD_THEMES.dark : dark, 'themes.dark'),
     tint: tint ?? DEFAULT_DASHBOARD_THEMES.tint,
   }
 }

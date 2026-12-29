@@ -22,6 +22,7 @@ import {
   parseInstalledDashboardTheme,
   readDashboardThemes,
   removeDashboardTheme,
+  STUDIO_THEME,
   SYSTEM_CLEANER_THEME,
 } from '../../storage/framework/defaults/views/dashboard/composables/dashboard-themes'
 
@@ -42,7 +43,16 @@ test('bundled IDs remain reserved in uploaded themes and account preferences', (
   expect(() => parseDashboardPreferences({ themes: { light: lookalike.id, dark: 'original', installed: [lookalike] } })).toThrow('belongs to a bundled theme')
   const { localStorage } = new Window()
   localStorage.setItem(DASHBOARD_THEME_STORAGE_KEY, JSON.stringify({ light: lookalike.id, installed: [lookalike] }))
-  expect(readDashboardThemes(localStorage)).toEqual({ light: lookalike.id, dark: 'original', installed: [], tint: true })
+  expect(readDashboardThemes(localStorage)).toEqual({ light: lookalike.id, dark: STUDIO_THEME.id, installed: [], tint: true })
+})
+
+test('a dashboard nobody has themed starts on Studio, and a saved Original stays', () => {
+  const { localStorage } = new Window()
+  expect(readDashboardThemes(localStorage)).toMatchObject({ light: STUDIO_THEME.id, dark: STUDIO_THEME.id })
+  localStorage.setItem(DASHBOARD_THEME_STORAGE_KEY, JSON.stringify({ light: 'original', dark: 'original' }))
+  expect(readDashboardThemes(localStorage)).toMatchObject({ light: 'original', dark: 'original' })
+  expect(parseDashboardPreferences({ themes: { installed: [] } }).themes).toMatchObject({ light: STUDIO_THEME.id, dark: STUDIO_THEME.id })
+  expect(STUDIO_THEME).toMatchObject({ layout: 'inset', navigation: 'badges' })
 })
 
 test('bundled theme text meets WCAG AA contrast in both palettes', () => {
@@ -158,8 +168,8 @@ test('edits follow the theme ID without replacing a separately selected dark the
   const edited = { ...theme, name: 'Renamed' }
   const updated = installDashboardTheme(saved, edited, false)
   expect(updated).toMatchObject({ light: theme.id, dark: SYSTEM_CLEANER_THEME.id, installed: [edited] })
-  expect(removeDashboardTheme(updated, theme.id)).toMatchObject({ light: 'original', dark: SYSTEM_CLEANER_THEME.id, installed: [] })
-  expect(removeDashboardTheme({ ...updated, dark: theme.id }, theme.id)).toMatchObject({ light: 'original', dark: 'original', installed: [] })
+  expect(removeDashboardTheme(updated, theme.id)).toMatchObject({ light: STUDIO_THEME.id, dark: SYSTEM_CLEANER_THEME.id, installed: [] })
+  expect(removeDashboardTheme({ ...updated, dark: theme.id }, theme.id)).toMatchObject({ light: STUDIO_THEME.id, dark: STUDIO_THEME.id, installed: [] })
 })
 
 test('draft color previews use safe values and report the exact pairs that need more contrast', () => {

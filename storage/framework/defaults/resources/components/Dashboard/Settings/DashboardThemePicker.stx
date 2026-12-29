@@ -29,13 +29,16 @@ const initialThemeCount = 8
 
 type ThemeOption = Pick<DashboardTheme, 'id' | 'name' | 'description'>
 
+// The theme a dashboard starts with leads, then the look it had before.
+const [startingTheme, ...otherThemes] = bundledDashboardThemes()
 const bundled: readonly ThemeOption[] = [
+  startingTheme!,
   {
     id: ORIGINAL_DASHBOARD_THEME,
     name: 'The Original',
     description: 'The classic Stacks Admin Panel with your choice of sidebar style.',
   },
-  ...bundledDashboardThemes(),
+  ...otherThemes,
 ]
 const showSearch = derived(() => expanded() && bundled.length + installed().length > 12)
 const groups = derived(() => [

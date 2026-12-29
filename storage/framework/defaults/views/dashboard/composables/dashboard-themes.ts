@@ -57,8 +57,8 @@ export function brandDashboardTheme(): DashboardTheme | undefined {
 
 /** Looked up when read: a page loads this module before the script that names the app's theme. */
 export const DEFAULT_DASHBOARD_THEMES: DashboardThemePreferences = {
-  get light() { return brandDashboardTheme()?.id ?? ORIGINAL_DASHBOARD_THEME },
-  get dark() { return brandDashboardTheme()?.id ?? ORIGINAL_DASHBOARD_THEME },
+  get light() { return brandDashboardTheme()?.id ?? STUDIO_THEME.id },
+  get dark() { return brandDashboardTheme()?.id ?? STUDIO_THEME.id },
   installed: [],
   tint: true,
 }
@@ -139,7 +139,49 @@ export const SYSTEM_CLEANER_THEME: DashboardTheme = {
   },
 }
 
-export const BUNDLED_DASHBOARD_THEMES: readonly DashboardTheme[] = [SYSTEM_CLEANER_THEME, ...DASHBOARD_THEME_LIBRARY]
+/** What a dashboard looks like until its app or its viewer picks something else. */
+export const STUDIO_THEME: DashboardTheme = {
+  version: 1,
+  id: 'stacks-studio',
+  name: 'Studio',
+  description: 'A floating page beside glass rows, icon badges, and quiet cards.',
+  layout: 'inset',
+  navigation: 'badges',
+  overview: 'panel',
+  radius: 10,
+  light: {
+    window: '#eff1f6',
+    canvas: '#fdfdfe',
+    surface: '#ffffff',
+    surfaceMuted: '#f3f4f7',
+    text: '#20242c',
+    muted: '#5d6472',
+    border: '#e2e5eb',
+    accent: '#1d5fd6',
+    accentFill: '#1f63e0',
+    accentText: '#ffffff',
+    heroStart: '#e6edfc',
+    heroEnd: '#f5f8fe',
+    heroText: '#20242c',
+  },
+  dark: {
+    window: '#171b22',
+    canvas: '#11151b',
+    surface: '#1d222a',
+    surfaceMuted: '#262c36',
+    text: '#e3e8f1',
+    muted: '#9aa4b3',
+    border: '#303743',
+    accent: '#76b0ff',
+    accentFill: '#2d6be0',
+    accentText: '#ffffff',
+    heroStart: '#1f3153',
+    heroEnd: '#151b26',
+    heroText: '#eef3fc',
+  },
+}
+
+export const BUNDLED_DASHBOARD_THEMES: readonly DashboardTheme[] = [STUDIO_THEME, SYSTEM_CLEANER_THEME, ...DASHBOARD_THEME_LIBRARY]
 
 /** The themes a person can pick without installing one: the app's own first. */
 export function bundledDashboardThemes(): readonly DashboardTheme[] {
