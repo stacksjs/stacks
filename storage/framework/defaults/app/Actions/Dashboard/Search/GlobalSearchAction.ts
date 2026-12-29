@@ -1,10 +1,12 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
-import { overridesReady } from '@stacksjs/config'
+import { config, overridesReady } from '@stacksjs/config'
 import { hiddenModelColumns } from '../../../../resources/functions/dashboard/model-columns'
 import { canAccessDashboardModel, dashboardModelSources, resolveDashboardModelDefinition } from '../../../../resources/functions/dashboard/model-access'
+import { resolveDashboardPages } from '../../../../resources/functions/dashboard/pages'
 import { containsPattern } from '../Content/content-list'
 import { dashboardOperationalError, dashboardOperationalIssue } from '../dashboard-response'
+import { modelTextColumns } from '../Models/ModelShowAction'
 
 interface SearchQueryGroup {
   whereRaw: (sql: string, ...bindings: unknown[]) => SearchQueryGroup
@@ -30,6 +32,8 @@ type SearchableModelDefinition = NonNullable<Awaited<ReturnType<typeof resolveDa
 
 interface SearchableModel {
   name: string
+  /** What its group of results is called. */
+  label: string
   table: string
   slug: string
   fields: string[]
@@ -106,8 +110,21 @@ function iconForModel(name: string): string {
   return icons[name] || 'i-hugeicons-database-02'
 }
 
+/**
+ * What a listed model is searched by when it has no `useSearch` trait: the
+ * text its list shows. In a panel made of listed pages (`dashboard.pages`) the
+ * search box stands above every list, and found none of their records.
+ */
+export function listedSearchFields(definition: Pick<SearchableModelDefinition, 'attributes' | 'dashboard'>): string[] {
+  const text = modelTextColumns(definition)
+  const columns = definition.dashboard?.columns
+  return Array.isArray(columns) ? columns.map(column => snakeCase(String(column))).filter(column => text.has(column)) : []
+}
+
 async function loadSearchableModels(): Promise<SearchableModel[]> {
   await overridesReady
+  // An unlisted model of such a panel has no definition below.
+  const isListed = resolveDashboardPages(config.dashboard) !== null
   const sources = dashboardModelSources()
 
   const models: SearchableModel[] = []
@@ -118,11 +135,12 @@ async function loadSearchableModels(): Promise<SearchableModel[]> {
       if (!definition) continue
       const name = String(definition.name || fallbackName)
       const search = definition.traits?.useSearch
-      if (!search || typeof search !== 'object' || !Array.isArray(search.searchable)) continue
+      const declared: unknown[] | null = search && typeof search === 'object' && Array.isArray(search.searchable) ? search.searchable : null
+      if (!declared && !isListed) continue
 
       const hidden = hiddenModelColumns(definition)
       const stored = new Set(Object.keys(definition.attributes ?? {}).map(snakeCase))
-      const fields: string[] = (search.searchable as unknown[])
+      const fields: string[] = (declared ?? listedSearchFields(definition as SearchableModelDefinition))
         .map((field: unknown) => snakeCase(String(field)))
         .filter((field: string) => isSafeIdentifier(field) && !HIDDEN_FIELDS.has(field) && !hidden.has(field) && stored.has(field))
       const table = String(definition.table || pluralize(snakeCase(name)))
@@ -130,6 +148,7 @@ async function loadSearchableModels(): Promise<SearchableModel[]> {
 
       models.push({
         name,
+        label: String(definition.dashboard?.label || name),
         table,
         slug: kebabCase(name),
         fields: [...new Set(fields)],
@@ -165,6 +184,8 @@ function rowValue(row: Record<string, unknown>, field: string): string {
 }
 
 function resultTitle(model: SearchableModel, row: Record<string, unknown>): string {
+  const person = [rowValue(row, 'first_name'), rowValue(row, 'last_name')].map(part => part.trim()).filter(Boolean).join(' ')
+  if (person) return person
   for (const field of ['name', 'title', 'subject', 'version', 'code', 'email', ...model.fields]) {
     const value = rowValue(row, field).trim()
     if (value) return value
@@ -210,7 +231,7 @@ export async function searchModelRows(Model: { query: () => SearchModelQuery }, 
 
 export default new Action({
   name: 'GlobalSearchAction',
-  description: 'Searches fields declared by model useSearch traits and groups matching records by model.',
+  description: 'Searches the fields models declare with useSearch, or the listed ones of a panel made of listed pages, and groups matching records by model.',
   method: 'GET',
   apiResponse: true,
   async handle(request) {
@@ -249,7 +270,7 @@ export default new Action({
           }
           if (rows.length === 0 || Object.keys(results).length >= MAX_GROUPS)
             continue
-          results[model.name] = rows.map((row) => {
+          results[model.label] = rows.map((row) => {
             const title = resultTitle(model, row)
             return {
               id: `${model.slug}-${String(row[model.primaryKey] ?? '')}`,
