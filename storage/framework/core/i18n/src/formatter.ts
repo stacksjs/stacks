@@ -6,6 +6,7 @@
 
 import { intlLocale } from './intl-locale'
 import { getLocale } from './translator'
+import type { LocaleCode, TextDirection } from './types'
 
 // =============================================================================
 // Date Formatting
@@ -13,6 +14,68 @@ import { getLocale } from './translator'
 
 export type DateStyle = 'full' | 'long' | 'medium' | 'short'
 export type TimeStyle = 'full' | 'long' | 'medium' | 'short'
+export type RelativeTimeStyle = 'long' | 'short' | 'narrow'
+export type DisplayNameStyle = 'long' | 'short' | 'narrow'
+
+/** Common ISO 4217 currency codes with literal autocomplete while accepting any currency code. */
+export type CurrencyCode =
+  | 'USD'
+  | 'EUR'
+  | 'GBP'
+  | 'JPY'
+  | 'CAD'
+  | 'AUD'
+  | 'CHF'
+  | 'CNY'
+  | 'INR'
+  | 'BRL'
+  | 'MXN'
+  | 'KRW'
+  | 'SEK'
+  | 'NOK'
+  | 'DKK'
+  | 'PLN'
+  | 'TRY'
+  | 'ZAR'
+  | 'SGD'
+  | 'HKD'
+  | 'NZD'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
+
+/** Common ECMA-402 sanctioned units with literal autocomplete while accepting any unit identifier. */
+export type IntlUnit =
+  | 'second'
+  | 'minute'
+  | 'hour'
+  | 'day'
+  | 'week'
+  | 'month'
+  | 'year'
+  | 'byte'
+  | 'kilobyte'
+  | 'megabyte'
+  | 'gigabyte'
+  | 'terabyte'
+  | 'meter'
+  | 'kilometer'
+  | 'centimeter'
+  | 'millimeter'
+  | 'mile'
+  | 'foot'
+  | 'inch'
+  | 'gram'
+  | 'kilogram'
+  | 'pound'
+  | 'ounce'
+  | 'celsius'
+  | 'fahrenheit'
+  | 'percent'
+  | 'liter'
+  | 'milliliter'
+  | 'gallon'
+  // eslint-disable-next-line ts/no-empty-object-type
+  | (string & {})
 
 export interface DateFormatOptions extends Intl.DateTimeFormatOptions {
   dateStyle?: DateStyle
@@ -25,7 +88,7 @@ export interface DateFormatOptions extends Intl.DateTimeFormatOptions {
 export function formatDate(
   date: Date | number | string,
   style: DateStyle | DateFormatOptions = 'medium',
-  locale?: string,
+  locale?: LocaleCode,
 ): string {
   const targetLocale = intlLocale(locale || getLocale())
   const dateObj = toDate(date)
@@ -43,7 +106,7 @@ export function formatDate(
 export function formatTime(
   date: Date | number | string,
   style: TimeStyle | DateFormatOptions = 'short',
-  locale?: string,
+  locale?: LocaleCode,
 ): string {
   const targetLocale = intlLocale(locale || getLocale())
   const dateObj = toDate(date)
@@ -62,7 +125,7 @@ export function formatDateTime(
   date: Date | number | string,
   dateStyle: DateStyle = 'medium',
   timeStyle: TimeStyle = 'short',
-  locale?: string,
+  locale?: LocaleCode,
 ): string {
   const targetLocale = intlLocale(locale || getLocale())
   const dateObj = toDate(date)
@@ -76,8 +139,8 @@ export function formatDateTime(
 export function formatRelativeTime(
   date: Date | number | string,
   baseDate: Date | number | string = new Date(),
-  style: 'long' | 'short' | 'narrow' = 'long',
-  locale?: string,
+  style: RelativeTimeStyle = 'long',
+  locale?: LocaleCode,
 ): string {
   const targetLocale = intlLocale(locale || getLocale())
   const dateObj = toMoment(date)
@@ -155,7 +218,7 @@ function buildIntlNumberOptions(options: NumberFormatOptions): Intl.NumberFormat
 export function formatNumber(
   value: number,
   options: NumberFormatOptions = {},
-  locale?: string,
+  locale?: LocaleCode,
 ): string {
   const targetLocale = intlLocale(locale || getLocale())
   return new Intl.NumberFormat(targetLocale, buildIntlNumberOptions(options)).format(value)
@@ -166,9 +229,9 @@ export function formatNumber(
  */
 export function formatCurrency(
   value: number,
-  currency = 'USD',
+  currency: CurrencyCode = 'USD',
   options: Omit<NumberFormatOptions, 'style' | 'currency'> = {},
-  locale?: string,
+  locale?: LocaleCode,
 ): string {
   const targetLocale = intlLocale(locale || getLocale())
 
@@ -185,7 +248,7 @@ export function formatCurrency(
 export function formatPercent(
   value: number,
   options: Omit<NumberFormatOptions, 'style'> = {},
-  locale?: string,
+  locale?: LocaleCode,
 ): string {
   const targetLocale = intlLocale(locale || getLocale())
 
@@ -200,9 +263,9 @@ export function formatPercent(
  */
 export function formatUnit(
   value: number,
-  unit: string,
-  unitDisplay: 'long' | 'short' | 'narrow' = 'short',
-  locale?: string,
+  unit: IntlUnit,
+  unitDisplay: DisplayNameStyle = 'short',
+  locale?: LocaleCode,
 ): string {
   const targetLocale = intlLocale(locale || getLocale())
 
@@ -219,7 +282,7 @@ export function formatUnit(
 export function formatBytes(
   bytes: number,
   decimals = 2,
-  locale?: string,
+  locale?: LocaleCode,
 ): string {
   const targetLocale = intlLocale(locale || getLocale())
 
@@ -258,10 +321,10 @@ export type ListStyle = 'long' | 'short' | 'narrow'
  * Format a list of items
  */
 export function formatList(
-  items: string[],
+  items: readonly string[],
   type: ListType = 'conjunction',
   style: ListStyle = 'long',
-  locale?: string,
+  locale?: LocaleCode,
 ): string {
   const targetLocale = intlLocale(locale || getLocale())
 
@@ -277,7 +340,7 @@ export function formatList(
  */
 export function formatPlural(
   value: number,
-  locale?: string,
+  locale?: LocaleCode,
 ): Intl.LDMLPluralRule {
   const targetLocale = intlLocale(locale || getLocale())
   const pr = new Intl.PluralRules(targetLocale)
@@ -290,7 +353,7 @@ export function formatPlural(
 export function selectPlural<T>(
   value: number,
   options: Partial<Record<Intl.LDMLPluralRule, T>> & { other: T },
-  locale?: string,
+  locale?: LocaleCode,
 ): T {
   const category = formatPlural(value, locale)
   return options[category] ?? options.other
@@ -308,8 +371,8 @@ export type DisplayNameType = 'language' | 'region' | 'script' | 'currency' | 'c
 export function getDisplayName(
   code: string,
   type: DisplayNameType = 'language',
-  style: 'long' | 'short' | 'narrow' = 'long',
-  locale?: string,
+  style: DisplayNameStyle = 'long',
+  locale?: LocaleCode,
 ): string | undefined {
   const targetLocale = intlLocale(locale || getLocale())
 
@@ -326,8 +389,8 @@ export function getDisplayName(
  * Get language name
  */
 export function getLanguageName(
-  languageCode: string,
-  locale?: string,
+  languageCode: LocaleCode,
+  locale?: LocaleCode,
 ): string | undefined {
   return getDisplayName(languageCode, 'language', 'long', locale)
 }
@@ -337,7 +400,7 @@ export function getLanguageName(
  */
 export function getRegionName(
   regionCode: string,
-  locale?: string,
+  locale?: LocaleCode,
 ): string | undefined {
   return getDisplayName(regionCode, 'region', 'long', locale)
 }
@@ -346,8 +409,8 @@ export function getRegionName(
  * Get currency name
  */
 export function getCurrencyName(
-  currencyCode: string,
-  locale?: string,
+  currencyCode: CurrencyCode,
+  locale?: LocaleCode,
 ): string | undefined {
   return getDisplayName(currencyCode, 'currency', 'long', locale)
 }
@@ -363,7 +426,7 @@ export function compareStrings(
   a: string,
   b: string,
   options: Intl.CollatorOptions = {},
-  locale?: string,
+  locale?: LocaleCode,
 ): number {
   const targetLocale = intlLocale(locale || getLocale())
   const collator = new Intl.Collator(targetLocale, options)
@@ -374,9 +437,9 @@ export function compareStrings(
  * Sort an array of strings in locale-aware order
  */
 export function sortStrings(
-  strings: string[],
+  strings: readonly string[],
   options: Intl.CollatorOptions = {},
-  locale?: string,
+  locale?: LocaleCode,
 ): string[] {
   const targetLocale = intlLocale(locale || getLocale())
   const collator = new Intl.Collator(targetLocale, options)
@@ -419,7 +482,7 @@ function toDate(date: Date | number | string): Date {
 /**
  * Get the text direction for a locale
  */
-export function getTextDirection(locale?: string): 'ltr' | 'rtl' {
+export function getTextDirection(locale?: LocaleCode): TextDirection {
   const targetLocale = intlLocale(locale || getLocale())
   // `ar_SA` as well as `ar-SA`: the translator accepts both spellings.
   const lang = (targetLocale.split(/[-_]/)[0] ?? targetLocale).toLowerCase()
@@ -433,6 +496,6 @@ export function getTextDirection(locale?: string): 'ltr' | 'rtl' {
 /**
  * Check if a locale uses RTL text direction
  */
-export function isRTL(locale?: string): boolean {
+export function isRTL(locale?: LocaleCode): boolean {
   return getTextDirection(locale) === 'rtl'
 }

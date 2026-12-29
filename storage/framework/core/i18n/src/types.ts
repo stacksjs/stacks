@@ -32,8 +32,8 @@ export type InterpolationValuesFor<K extends string> =
       : InterpolationValues
     : InterpolationValues
 
-/** Known BCP-47 locale codes with literal autocomplete while accepting any locale string. */
-export type LocaleCode =
+/** Built-in BCP-47 locale literals with metadata in {@link LOCALE_INFO}. */
+export type KnownLocaleCode =
   | 'en'
   | 'en-US'
   | 'en-GB'
@@ -57,8 +57,12 @@ export type LocaleCode =
   | 'vi'
   | 'th'
   | 'hi'
-  // eslint-disable-next-line ts/no-empty-object-type
-  | (string & {})
+
+/** Known BCP-47 locale codes with literal autocomplete while accepting any locale string. */
+// eslint-disable-next-line ts/no-empty-object-type
+export type LocaleCode = KnownLocaleCode | (string & {})
+
+export type TextDirection = 'ltr' | 'rtl'
 
 /**
  * Translation messages - can be nested objects or strings
@@ -110,7 +114,7 @@ export interface I18nConfig {
   /**
    * Available locales
    */
-  availableLocales?: LocaleCode[]
+  availableLocales?: readonly LocaleCode[]
 
   /**
    * Initial translations
@@ -264,7 +268,7 @@ export interface LocaleInfo {
   code: LocaleCode
   name: string
   nativeName: string
-  direction: 'ltr' | 'rtl'
+  direction: TextDirection
   region?: string
   script?: string
 }

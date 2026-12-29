@@ -56,20 +56,20 @@ export class I18n implements I18nInstance {
     this._messages = { ...this._config.messages }
   }
 
-  get locale(): string {
+  get locale(): LocaleCode {
     this.track()
     return this._locale
   }
 
-  set locale(value: string) {
+  set locale(value: LocaleCode) {
     this.setLocale(value)
   }
 
-  get fallbackLocale(): string {
+  get fallbackLocale(): LocaleCode {
     return this._fallbackLocale
   }
 
-  get availableLocales(): string[] {
+  get availableLocales(): LocaleCode[] {
     this.track()
     return Object.keys(this._messages)
   }
@@ -301,7 +301,7 @@ export function setLocale(locale: LocaleCode): void {
 /**
  * Get the current locale
  */
-export function getLocale(): string {
+export function getLocale(): LocaleCode {
   return currentLocale
 }
 
@@ -315,7 +315,7 @@ export function setFallbackLocale(locale: LocaleCode): void {
 /**
  * Get available locales
  */
-export function getAvailableLocales(): string[] {
+export function getAvailableLocales(): LocaleCode[] {
   return Object.keys(translations)
 }
 
