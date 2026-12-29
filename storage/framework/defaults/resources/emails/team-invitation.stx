@@ -1,12 +1,17 @@
 <script server>
 const appName = props.appName || process.env.APP_NAME || 'Our App'
 const appUrl = props.appUrl || ''
+const brandIconUrl = props.brandIconUrl === false || props.brandIconUrl === 'false'
+  ? 'false'
+  : (props.brandIconUrl || props.logo || '')
+const brandBadge = props.brandBadge || ''
 const teamName = props.teamName || 'a team'
 const role = props.role || 'member'
 const invitationUrl = props.invitationUrl || '#'
 const expiresInDays = props.expiresInDays || 7
 const primaryColor = props.primaryColor || '#3451b2'
 const subject = props.subject || `You are invited to join ${teamName}`
+const preheader = props.preheader || `You've been invited to join ${teamName} on ${appName} as a ${role}.`
 const year = props.year || new Date().getFullYear()
 const details = [
   { label: 'Team', value: teamName },
@@ -17,9 +22,11 @@ const details = [
 
 <EmailLayout
   title="{{ subject }}"
-  preheader="You've been invited to join {{ teamName }} on {{ appName }} as a {{ role }}."
+  preheader="{{ preheader }}"
   brand="{{ appName }}"
   brandUrl="{{ appUrl }}"
+  brandIconUrl="{{ brandIconUrl }}"
+  brandBadge="{{ brandBadge }}"
   accent="{{ primaryColor }}"
 >
   <EmailText size="heading">Join {{ teamName }}</EmailText>

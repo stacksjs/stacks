@@ -1,22 +1,29 @@
 <script server>
-// Email-verification message — sent after sign-up so the user confirms
+// Email-verification message sent after sign-up so the user confirms
 // ownership of the address. Uses bundled <EmailLayout> components with
 // light and dark mode support.
 const appName = props.appName || process.env.APP_NAME || 'Our App'
 const appUrl = props.appUrl || ''
+const brandIconUrl = props.brandIconUrl === false || props.brandIconUrl === 'false'
+  ? 'false'
+  : (props.brandIconUrl || props.logo || '')
+const brandBadge = props.brandBadge || ''
 const verificationUrl = props.verificationUrl || '#'
 const expiryMinutes = props.expiryMinutes || 60
 const userName = props.userName || 'there'
 const primaryColor = props.primaryColor || '#3451b2'
 const subject = props.subject || `Verify your email for ${appName}`
+const preheader = props.preheader || `Confirm your email address to finish setting up your ${appName} account.`
 const year = props.year || new Date().getFullYear()
 </script>
 
 <EmailLayout
   title="{{ subject }}"
-  preheader="Confirm your email address to finish setting up your {{ appName }} account."
+  preheader="{{ preheader }}"
   brand="{{ appName }}"
   brandUrl="{{ appUrl }}"
+  brandIconUrl="{{ brandIconUrl }}"
+  brandBadge="{{ brandBadge }}"
   accent="{{ primaryColor }}"
 >
   <EmailText size="heading">Verify your email address</EmailText>
