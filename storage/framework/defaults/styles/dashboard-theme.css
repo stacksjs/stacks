@@ -808,6 +808,18 @@ html[data-dashboard-navigation="badges"] [data-dashboard-content] :is(a[data-das
 }
 
 /* The overview's numbers stand on the page, each in its own wash. */
+/* The home page's icons only decorate, so they take the accent like the badges
+   do. Icons that carry a status, such as a failed count, keep their color. */
+html[data-dashboard-navigation="badges"] [data-dashboard-overview-page] [data-dashboard-metrics] [data-dashboard-stat-icon] {
+  background-color: color-mix(in srgb, var(--dashboard-accent) 14%, transparent);
+  color: var(--dashboard-accent);
+}
+
+html[data-dashboard-navigation="badges"] [data-dashboard-overview-page] [data-dashboard-link-icon] {
+  background-color: var(--dashboard-accent-fill);
+  color: var(--dashboard-accent-text);
+}
+
 html[data-dashboard-navigation="badges"] [data-dashboard-overview-page] [data-dashboard-metrics] {
   padding: 0;
   background: none;
