@@ -48,9 +48,9 @@ export {
   evaluateVpcFlowLogsTemplate,
   REQUIRED_CIS_CLOUDTRAIL_CONTROLS,
 } from './cloud'
-export { complianceExitCode, formatComplianceReport, runComplianceChecks, type RunComplianceOptions } from './report'
+export { complianceExitCode, formatComplianceReport, runComplianceChecks, type ComplianceExitCode, type RunComplianceOptions } from './report'
 export { EVIDENCE_ITEMS, evidenceCriteria, evidenceFile, evidenceReadme } from './evidence'
-export type { EvidenceContext, EvidenceFile, EvidenceId, EvidenceItem } from './evidence'
+export type { EvidenceContext, EvidenceFile, EvidenceFileMetadata, EvidenceId, EvidenceItem, EvidenceStatus } from './evidence'
 export type {
   CloudComplianceInputs,
   ComplianceCheck,

@@ -73,8 +73,10 @@ export function runComplianceChecks(inputs: ComplianceInputs, options: RunCompli
   }
 }
 
+export type ComplianceExitCode = 0 | 1
+
 /** 1 when any check failed, so a deploy can gate on the command. */
-export function complianceExitCode(report: Pick<ComplianceReport, 'summary'>): 0 | 1 {
+export function complianceExitCode(report: Pick<ComplianceReport, 'summary'>): ComplianceExitCode {
   return report.summary.fail > 0 ? 1 : 0
 }
 

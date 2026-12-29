@@ -18,7 +18,7 @@ export type EvidenceId = 'compliance-check' | 'authentication' | 'transport' | '
 export interface EvidenceItem {
   id: EvidenceId
   /** The file's name in the bundle. */
-  file: string
+  file: `${string}.json`
   title: string
   /** What the file shows, for the bundle's README. */
   shows: string
@@ -112,24 +112,38 @@ export interface EvidenceContext {
   profile: ComplianceStandard
 }
 
-/** One file in the bundle. */
-export interface EvidenceFile<T = unknown> {
-  evidence: {
-    id: EvidenceId
-    title: string
-    supports: Record<ComplianceStandard, string[]>
-    collectedAt: string
-    collectedBy: 'buddy compliance:evidence'
-    app: EvidenceContext['app']
-  }
-  /** `unavailable` when it could not be collected; `reason` says why. */
-  status: 'collected' | 'unavailable'
-  reason?: string
-  data: T | null
+export type EvidenceStatus = 'collected' | 'unavailable'
+
+export interface EvidenceFileMetadata {
+  id: EvidenceId
+  title: string
+  supports: Record<ComplianceStandard, string[]>
+  collectedAt: string
+  collectedBy: 'buddy compliance:evidence'
+  app: EvidenceContext['app']
 }
 
+/** One file in the bundle, discriminated by collection `status`. */
+export type EvidenceFile<T = unknown> =
+  | {
+    evidence: EvidenceFileMetadata
+    status: 'collected'
+    reason?: undefined
+    data: T
+  }
+  | {
+    evidence: EvidenceFileMetadata
+    /** `unavailable` when it could not be collected; `reason` says why. */
+    status: 'unavailable'
+    reason: string
+    data: null
+  }
+
+// eslint-disable-next-line pickier/no-unused-vars
+export function evidenceFile(item: EvidenceItem, context: EvidenceContext, result: { reason: string }): Extract<EvidenceFile<never>, { status: 'unavailable' }>
+export function evidenceFile<T>(item: EvidenceItem, context: EvidenceContext, result: { data: T } | { reason: string }): EvidenceFile<T>
 export function evidenceFile<T>(item: EvidenceItem, context: EvidenceContext, result: { data: T } | { reason: string }): EvidenceFile<T> {
-  const evidence: EvidenceFile['evidence'] = {
+  const evidence: EvidenceFileMetadata = {
     id: item.id,
     title: item.title,
     supports: evidenceCriteria(item),
