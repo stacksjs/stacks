@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runHostBackup } from '../src/host-backup/backup'
 import { discoverManagedProjects, retireMissingDatabase } from '../src/host-backup/inventory'
-import { readJson, saveJson, sqliteSnapshot, withScratch } from '../src/host-backup/io'
+import { atomicDump, readJson, saveJson, sqliteSnapshot, withScratch } from '../src/host-backup/io'
 import { staleRecoveryProviders } from '../src/host-backup/project-recovery'
 import { ResticArchive } from '../src/host-backup/restic'
 
@@ -89,6 +89,67 @@ test.skipIf(!Bun.which('sqlite3'))('snapshots committed WAL data without modifyi
     using recovered = new Database(target, { readonly: true })
     expect(recovered.query('SELECT body FROM messages').get()).toEqual({ body: 'committed' })
     expect(readdirSync(root).filter(name => name.startsWith('.sqlite-'))).toEqual([])
+  })
+})
+
+test.skipIf(!Bun.which('sqlite3'))('finishes a snapshot while another process keeps writing', async () => {
+  await withScratch(join(tmpdir(), 'host-sqlite-busy-'), async (root) => {
+    const source = join(root, 'source.sqlite')
+    const target = join(root, 'snapshot.sqlite')
+    using db = new Database(source)
+    db.run('PRAGMA journal_mode = WAL')
+    db.run('CREATE TABLE payload (body BLOB)')
+    db.run('CREATE TABLE writes (id INTEGER PRIMARY KEY)')
+    db.run('WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000) INSERT INTO payload SELECT randomblob(100000) FROM n')
+    const writer = Bun.spawn([process.execPath, '-e', `
+      const { Database } = require('bun:sqlite')
+      const db = new Database(${JSON.stringify(source)})
+      db.run('PRAGMA busy_timeout = 30000')
+      while (true) { db.run('INSERT INTO writes DEFAULT VALUES'); Bun.sleepSync(2) }
+    `], { cwd: root, stdout: 'ignore', stderr: 'ignore' })
+    const writes = () => db.query<{ total: number }, []>('SELECT count(*) AS total FROM writes').get()!.total
+    try {
+      while (writes() === 0) {
+        expect(writer.exitCode).toBeNull()
+        await Bun.sleep(10)
+      }
+      const before = writes()
+      await sqliteSnapshot(source, target)
+      expect(writes()).toBeGreaterThan(before)
+    }
+    finally {
+      writer.kill('SIGKILL')
+      await writer.exited
+    }
+    using recovered = new Database(target, { readonly: true })
+    expect(recovered.query('SELECT count(*) AS total FROM payload').get()).toEqual({ total: 1000 })
+  })
+}, 20_000)
+
+test.skipIf(!Bun.which('sqlite3'))('snapshots a database that does not use WAL', async () => {
+  await withScratch(join(tmpdir(), 'host-sqlite-rollback-'), async (root) => {
+    const source = join(root, 'source.sqlite')
+    const target = join(root, 'snapshot.sqlite')
+    using db = new Database(source)
+    db.run('CREATE TABLE messages (body TEXT)')
+    db.run("INSERT INTO messages VALUES ('committed')")
+    await sqliteSnapshot(source, target)
+    using recovered = new Database(target, { readonly: true })
+    expect(recovered.query('SELECT body FROM messages').get()).toEqual({ body: 'committed' })
+  })
+})
+
+test.skipIf(!Bun.which('prlimit'))('stops a dump that would leave no room for its recovery copies', async () => {
+  await withScratch(join(tmpdir(), 'host-dump-limit-'), async (root) => {
+    const target = join(root, 'fixture.dump')
+    await atomicDump(target, ['head', '-c', '4096', '/dev/zero'], undefined, 1)
+    expect(Bun.file(target).size).toBe(4096)
+
+    // Enough copies to shrink this dump's share of the disk below its size.
+    const oversized = atomicDump(target, ['head', '-c', '8000000', '/dev/zero'], undefined, 1_000_000)
+    await expect(oversized).rejects.toThrow(`Insufficient snapshot/recovery space in ${root}`)
+    expect(Bun.file(target).size).toBe(4096)
+    expect(readdirSync(root)).toEqual(['fixture.dump'])
   })
 })
 

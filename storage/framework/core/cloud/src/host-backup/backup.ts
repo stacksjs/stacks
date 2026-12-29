@@ -1,7 +1,7 @@
 import type { BackupInventory, BackupSelection, MysqlSource } from './inventory'
 import { existsSync, lstatSync, mkdirSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { databaseName, postgresCommand, psql } from './inventory'
+import { databaseName, postgresCommand } from './inventory'
 import { atomicDump, command, digest, envValues, freeBytes, GiB, readJson, requirePrivateDirectory, saveJson, sqliteSnapshot, validateSqlite, withScratch } from './io'
 import { mysqlRecovery, postgresRecovery } from './recovery'
 import { ResticArchive } from './restic'
@@ -115,14 +115,13 @@ async function backupProject(
     sources.push(target)
     mapping[target] = { source, engine: 'sqlite', sha256: await digest(target) }
   }
+  // Profile runs restore from every provider at once, the others in turn.
+  const recoveryCopies = options.profile ? Object.keys(archives).length : 1
   for (const name of selection.postgres ?? []) {
     const database = databaseName(name)
     const target = join(databases, `${database}.dump`)
-    const bytes = await command([...psql, `SELECT pg_database_size('${database}')`])
-    if (!Number.isFinite(Number(bytes)) || freeBytes(root) < Number(bytes) * 2 + 2 * GiB)
-      throw new Error('Insufficient PostgreSQL snapshot/recovery space')
     await atomicDump(target, [...postgresCommand, '/usr/local/bin/pg_dump', '--format=custom', '--no-owner', '--dbname', database],
-      path => command(['/usr/local/bin/pg_restore', '--list', path]))
+      path => command(['/usr/local/bin/pg_restore', '--list', path]), recoveryCopies)
     sources.push(target)
     mapping[target] = { source: database, engine: 'postgres', sha256: await digest(target) }
   }

@@ -174,16 +174,31 @@ export async function command(args: string[], options: CommandOptions = {}): Pro
   }
 }
 
-export async function atomicDump(target: string, args: string[], validate?: (file: string) => Promise<unknown>): Promise<void> {
+/**
+ * Write a database dump that never takes the last 2 GiB of its filesystem.
+ *
+ * `recoveryCopies` is how many restored copies must fit beside the dump while
+ * it is verified. The dump is stopped at its share of the free space, so the
+ * space it needs is measured by writing it. A live database is a poor estimate:
+ * a compressed dump leaves out indexes and can be a tenth of its size.
+ */
+export async function atomicDump(target: string, args: string[], validate?: (file: string) => Promise<unknown>, recoveryCopies = 0): Promise<void> {
   await withScratch(join(dirname(target), '.dump-'), async (scratch) => {
     const partial = join(scratch, basename(target))
-    const limit = freeBytes(scratch) - 2 * GiB
+    const limit = Math.floor((freeBytes(scratch) - 2 * GiB) / (1 + recoveryCopies))
     if (limit <= 0)
       throw new Error('Insufficient free space for dump')
     // runuser resets RLIMIT_FSIZE. Apply the limit after switching users.
     const position = args[0] === 'runuser' ? args.indexOf('--') + 1 : 0
     const bounded = [...args.slice(0, position), 'prlimit', `--fsize=${limit}:${limit}`, '--', ...args.slice(position)]
-    await command(bounded, { output: partial })
+    try {
+      await command(bounded, { output: partial })
+    }
+    catch (error) {
+      if (Bun.file(partial).size >= limit)
+        throw new Error(`Insufficient snapshot/recovery space in ${dirname(target)} (the dump reached its limit of ${limit} bytes)`, { cause: error })
+      throw error
+    }
     if (Bun.file(partial).size === 0)
       throw new Error('Empty database dump')
     await validate?.(partial)
@@ -210,9 +225,15 @@ export async function sqliteSnapshot(source: string, target: string): Promise<vo
     const partial = join(scratch, 'snapshot.sqlite')
     if (CONTROL_CHARS_RE.test(partial))
       throw new Error('SQLite snapshot scratch path contains control characters')
-    // SQLite's online backup includes committed WAL pages. Use a child deadline
-    // because a busy database can keep the online backup retrying.
-    await command(['sqlite3', '-readonly', '-cmd', '.timeout 30000', source, `.backup "${partial.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`], { timeoutMs: 600_000 })
+    // SQLite's online backup includes committed WAL pages, but starts over
+    // whenever another process commits, so a busy database never finishes. In
+    // WAL mode an open read transaction pins one version for the whole copy
+    // without blocking writers. In other modes it would block them, so those
+    // keep the plain backup. The deadline covers both.
+    const sqlite = ['sqlite3', '-readonly', '-bail', '-cmd', '.timeout 30000', source]
+    const copy = `.backup "${partial.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+    const wal = (await command([...sqlite, 'PRAGMA journal_mode'])).trim() === 'wal'
+    await command([...sqlite, ...(wal ? ['BEGIN', 'SELECT count(*) FROM sqlite_schema', copy, 'COMMIT'] : [copy])], { timeoutMs: 600_000 })
     // The archive contains a single database file. Leaving the copied header
     // in WAL mode would make some read-only SQLite readers require sidecars.
     await command(['sqlite3', partial, 'PRAGMA journal_mode = DELETE'])
