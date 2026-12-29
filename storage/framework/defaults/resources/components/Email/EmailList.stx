@@ -1,0 +1,39 @@
+<script server>
+// Bullet or ordered list for transactional emails with 30px left indentation so
+// markers sit clearly inside the card's copy edge across Gmail, Apple Mail, and
+// Outlook. Accepts either an `items` array prop or slotted `<li>` elements.
+interface EmailListProps {
+  items?: readonly string[]
+  ordered?: boolean | string
+  spacing?: string
+  color?: string
+}
+
+const props = defineProps<EmailListProps>()
+const items = Array.isArray(props.items) ? props.items : []
+const ordered = props.ordered === true || props.ordered === 'true'
+const spacing = props.spacing ?? '16px'
+const color = props.color || '#3f3f46'
+const listStyle = `margin:0 0 ${spacing} 0;padding:0 0 0 30px;color:${color};font-size:14px;line-height:1.6;`
+</script>
+@if(ordered)
+  <ol class="email-list" style="{{ listStyle }}">
+    @if(items.length > 0)
+      @foreach(items as item)
+        <li style="margin-bottom:6px;padding-left:2px;">{{ item }}</li>
+      @endforeach
+    @else
+      <slot />
+    @endif
+  </ol>
+@else
+  <ul class="email-list" style="{{ listStyle }}">
+    @if(items.length > 0)
+      @foreach(items as item)
+        <li style="margin-bottom:6px;padding-left:2px;">{{ item }}</li>
+      @endforeach
+    @else
+      <slot />
+    @endif
+  </ul>
+@endif

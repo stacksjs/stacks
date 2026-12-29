@@ -2,7 +2,7 @@ import type { EmailTemplateReference } from './mailable'
 import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { fs } from '@stacksjs/storage'
-import { defaultsResourcesPath, resolveModulePath, resourcesPath, storagePath } from '@stacksjs/path'
+import { defaultsResourcesPath, projectPath, resolveModulePath, resourcesPath, storagePath } from '@stacksjs/path'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { inlineCss, shouldInlineByDefault } from './css-inliner'
 
@@ -91,6 +91,63 @@ export interface TemplateOptions {
   inline?: boolean
 }
 
+function normalizeEmailUrl(raw: unknown): string {
+  if (typeof raw !== 'string')
+    return ''
+
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.startsWith('//'))
+    return ''
+
+  const schemeMatch = /^([a-z][a-z0-9+.-]*):/i.exec(trimmed)
+
+  if (schemeMatch) {
+    const scheme = schemeMatch[1]!.toLowerCase()
+    if (scheme !== 'http' && scheme !== 'https' && !/^[a-z0-9.-]+:\d+(?:[/?#]|$)/i.test(trimmed))
+      return ''
+  }
+
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+  return withScheme.replace(/\/+$/, '')
+}
+
+function emailSiteOrigin(rawUrl: unknown): string {
+  const normalized = normalizeEmailUrl(rawUrl)
+  if (!normalized)
+    return ''
+
+  return /^https?:\/\/[^/?#]+/i.exec(normalized)?.[0] || normalized
+}
+
+function isRasterIconUrl(url: string): boolean {
+  return !/\.svg(?:[?#]|$)/i.test(url)
+}
+
+function resolveBrandIconUrl(appUrl: unknown, explicitIconUrl: unknown, appName: unknown): string {
+  const origin = emailSiteOrigin(appUrl)
+
+  if (typeof explicitIconUrl === 'string' && explicitIconUrl.trim()) {
+    const raw = explicitIconUrl.trim()
+
+    if (raw.startsWith('/') && !raw.startsWith('//')) {
+      const candidate = origin ? `${origin}${raw}` : ''
+      return candidate && isRasterIconUrl(candidate) ? candidate : ''
+    }
+
+    const normalized = normalizeEmailUrl(raw)
+    return normalized && isRasterIconUrl(normalized) ? normalized : ''
+  }
+
+  if (!origin)
+    return ''
+
+  const isHqBrand = typeof appName === 'string' && /^.+HQ$/.test(appName.trim())
+  if (isHqBrand || fs.existsSync(projectPath('public/email-mark.png')))
+    return `${origin}/email-mark.png`
+
+  return ''
+}
+
 /**
  * Get default template variables from config
  */
@@ -99,7 +156,7 @@ function getDefaultVariables(): TemplateVariables {
 
   return {
     appName: config.app.name || 'Stacks',
-    appUrl: config.app.url || 'https://localhost',
+    appUrl: normalizeEmailUrl(config.app.url) || 'https://localhost',
     primaryColor,
     primaryColorDark: darkenColor(primaryColor, 15),
     year: new Date().getFullYear(),
@@ -503,6 +560,22 @@ export async function templateByName(
     ...getDefaultVariables(),
     subject,
     ...variables,
+  }
+
+  if (typeof allVariables.appUrl === 'string' && allVariables.appUrl.trim()) {
+    allVariables.appUrl = normalizeEmailUrl(allVariables.appUrl)
+  }
+
+  if (allVariables.brandIconUrl === false || allVariables.brandIconUrl === 'false') {
+    allVariables.brandIconUrl = false
+  }
+  else {
+    const explicitIcon = allVariables.brandIconUrl ?? allVariables.logo
+    const resolvedIcon = resolveBrandIconUrl(allVariables.appUrl, explicitIcon, allVariables.appName)
+    if (resolvedIcon)
+      allVariables.brandIconUrl = resolvedIcon
+    else if (allVariables.brandIconUrl !== undefined)
+      allVariables.brandIconUrl = ''
   }
 
   // Resolve template path (prefers .stx over .html)

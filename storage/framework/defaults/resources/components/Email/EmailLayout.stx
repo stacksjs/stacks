@@ -11,11 +11,13 @@
 //     card lost its edge in the most-used client.
 //   - `preheader`: the line an inbox shows after the subject. Without it the
 //     inbox shows whatever text comes first - usually the brand name again.
-//   - `brand` / `accent` / `brandUrl`: a restrained brand header (an accent
-//     dot and the name, plus an optional status badge) when the template does
-//     not fill the `header` slot itself.
+//   - `brand` / `accent` / `brandUrl` / `brandIconUrl` / `brandBadge`:
+//     renders a full brand lockup (site-root raster PNG mark in a rounded-square
+//     white tile, tight-tracked product name, and soft mono chip when `brand`
+//     ends with `HQ` or `brandBadge` is set), falling back cleanly to a
+//     restrained accent dot + name for non-HQ apps without a raster mark.
 //   - `accentBar`: optional 3px top accent bar in `accent` colour for alerts
-//     and high-priority transactional mail.
+//     and high-priority transactional mail (accepts boolean or interpolated string).
 //   - `footer`: a muted, centred line under the card when the template does
 //     not fill the `footer` slot.
 //   - dark mode (`@media (prefers-color-scheme: dark)` + Outlook `[data-ogsc]`
@@ -34,10 +36,14 @@ interface EmailLayoutProps {
   preheader?: string
   brand?: string
   brandUrl?: string
+  brandIconUrl?: string | boolean
+  logo?: string
+  brandBadge?: string
   accent?: string
-  accentBar?: boolean
+  accentBar?: boolean | string
   badge?: string
-  badgeTone?: 'neutral' | 'info' | 'success' | 'warning' | 'error'
+  // eslint-disable-next-line ts/ban-types -- stx passes interpolated attributes as string
+  badgeTone?: 'neutral' | 'info' | 'success' | 'warning' | 'error' | (string & {})
   footer?: string
   lang?: string
 }
@@ -48,15 +54,71 @@ const width = props.width || 600
 const bodyBg = props.bodyBg || '#f4f4f5'
 const contentBg = props.contentBg || '#ffffff'
 const preheader = props.preheader || ''
-const brand = props.brand || ''
+const brand = (props.brand || '').trim()
 const brandUrl = props.brandUrl || ''
 const accent = props.accent || '#3451b2'
-const accentBar = props.accentBar === true
+const accentBar = props.accentBar === true || props.accentBar === 'true'
 const badge = props.badge || ''
 const badgeTone = props.badgeTone || 'neutral'
 const footer = props.footer || ''
 const lang = props.lang || 'en'
 const fontStack = '-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,\'Helvetica Neue\',Arial,sans-serif'
+const monoStack = 'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace'
+
+const normalizeUrl = (raw: unknown): string => {
+  if (typeof raw !== 'string')
+    return ''
+
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.startsWith('//'))
+    return ''
+
+  const schemeMatch = /^([a-z][a-z0-9+.-]*):/i.exec(trimmed)
+  if (schemeMatch) {
+    const scheme = schemeMatch[1]!.toLowerCase()
+    if (scheme !== 'http' && scheme !== 'https' && !/^[a-z0-9.-]+:\d+(?:[/?#]|$)/i.test(trimmed))
+      return ''
+  }
+
+  return (/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`).replace(/\/+$/, '')
+}
+
+// Scheme-safe link and site-root origin for raster marks (Gmail and Outlook strip SVG).
+const siteUrl = normalizeUrl(brandUrl)
+const siteOrigin = /^https?:\/\/[^/?#]+/i.exec(siteUrl)?.[0] || siteUrl
+
+const resolveRasterIcon = (raw: unknown): string => {
+  if (typeof raw !== 'string')
+    return ''
+
+  const trimmed = raw.trim()
+  if (!trimmed)
+    return ''
+
+  const resolved = trimmed.startsWith('/') && !trimmed.startsWith('//')
+    ? (siteOrigin ? `${siteOrigin}${trimmed}` : '')
+    : normalizeUrl(trimmed)
+
+  if (!resolved || /\.svg(?:[?#]|$)/i.test(resolved))
+    return ''
+
+  return resolved
+}
+
+const hqMatch = /^(.+?)HQ$/.exec(brand)
+const wordmark = hqMatch ? hqMatch[1]!.trim() : brand
+const brandBadge = typeof props.brandBadge === 'string' && props.brandBadge.trim()
+  ? props.brandBadge.trim()
+  : (hqMatch ? 'HQ' : '')
+const iconDisabled = props.brandIconUrl === false || props.brandIconUrl === 'false'
+const explicitIcon = resolveRasterIcon(props.brandIconUrl || props.logo)
+const brandIconUrl = iconDisabled
+  ? ''
+  : (explicitIcon || (hqMatch && siteOrigin ? `${siteOrigin}/email-mark.png` : ''))
+const useBrandLockup = Boolean(brandIconUrl || brandBadge)
+const iconStyle = 'display:inline-block;width:32px;height:32px;background-color:#ffffff;border:1px solid #e4e4e7;border-radius:9px;vertical-align:middle;margin-right:10px;'
+const wordmarkStyle = `color:#121317;text-decoration:none;font-size:17px;font-weight:600;letter-spacing:-0.04em;line-height:1;vertical-align:middle;font-family:${fontStack};`
+const chipStyle = `display:inline-block;margin-left:4px;padding:3px 6px 2px;border:1px solid #e4e4e7;border-radius:5px;background-color:#f4f4f5;color:#121317;font-size:10.5px;font-weight:600;letter-spacing:0.06em;line-height:1;vertical-align:middle;font-family:${monoStack};`
 
 const badgeToneStyles: Record<string, string> = {
   neutral: 'background-color:#f4f4f5;color:#3f3f46;border:1px solid #e4e4e7;',
@@ -80,7 +142,11 @@ const responsiveCss = [
   '  .email-code { font-size: 18px !important; letter-spacing: 0.04em !important; }',
   '  .email-kv-label { width: 100px !important; }',
   '}',
+  '.email-list { padding-left: 30px !important; }',
+  '.email-list li { padding-left: 2px !important; }',
   '@media (prefers-color-scheme: dark) {',
+  '  .email-brand-icon { background-color: #ffffff !important; border-color: #27272a !important; }',
+  '  .email-brand-chip { background-color: #27272a !important; border-color: #3f3f46 !important; color: #f4f4f5 !important; }',
   '  .email-body, .email-outer { background-color: #09090b !important; }',
   '  .email-card { background-color: #141417 !important; border-color: #27272a !important; }',
   '  .email-card-footer { background-color: #111114 !important; border-top-color: #27272a !important; }',
@@ -110,6 +176,8 @@ const responsiveCss = [
   '[data-ogsc] .email-heading, [data-ogsc] .email-brand-name, [data-ogsc] .email-kv-value { color: #f4f4f5 !important; }',
   '[data-ogsc] .email-text, [data-ogsc] .email-list { color: #d4d4d8 !important; }',
   '[data-ogsc] .email-muted, [data-ogsc] .email-eyebrow, [data-ogsc] .email-kv-label { color: #a1a1aa !important; }',
+  '[data-ogsc] .email-brand-icon { background-color: #ffffff !important; border-color: #27272a !important; }',
+  '[data-ogsc] .email-brand-chip { background-color: #27272a !important; border-color: #3f3f46 !important; color: #f4f4f5 !important; }',
   '</style>',
 ].join('\n')
 </script>
@@ -145,11 +213,35 @@ const responsiveCss = [
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">
                   <tr>
                     <td style="vertical-align:middle;">
-                      <span style="display:inline-block;width:9px;height:9px;border-radius:5px;background-color:{{ accent }};vertical-align:middle;margin-right:9px;"></span>
-                      @if(brandUrl)
-                        <a class="email-brand-name" href="{{ brandUrl }}" style="color:#18181b;text-decoration:none;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:{{ fontStack }};">{{ brand }}</a>
+                      @if(useBrandLockup)
+                        @if(siteUrl)
+                          <a href="{{ siteUrl }}" style="text-decoration:none;color:#121317;" aria-label="{{ brand }}">
+                            @if(brandIconUrl)
+                              <img class="email-brand-icon" src="{{ brandIconUrl }}" width="32" height="32" alt="" style="{{ iconStyle }}">
+                            @endif
+                            <span class="email-brand-name" style="{{ wordmarkStyle }}">{{ wordmark }}</span>
+                            @if(brandBadge)
+                              <span class="email-brand-chip" style="{{ chipStyle }}">{{ brandBadge }}</span>
+                            @endif
+                          </a>
+                        @else
+                          <span aria-label="{{ brand }}">
+                            @if(brandIconUrl)
+                              <img class="email-brand-icon" src="{{ brandIconUrl }}" width="32" height="32" alt="" style="{{ iconStyle }}">
+                            @endif
+                            <span class="email-brand-name" style="{{ wordmarkStyle }}">{{ wordmark }}</span>
+                            @if(brandBadge)
+                              <span class="email-brand-chip" style="{{ chipStyle }}">{{ brandBadge }}</span>
+                            @endif
+                          </span>
+                        @endif
                       @else
-                        <span class="email-brand-name" style="color:#18181b;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:{{ fontStack }};">{{ brand }}</span>
+                        <span style="display:inline-block;width:9px;height:9px;border-radius:5px;background-color:{{ accent }};vertical-align:middle;margin-right:9px;"></span>
+                        @if(siteUrl)
+                          <a class="email-brand-name" href="{{ siteUrl }}" style="color:#18181b;text-decoration:none;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:{{ fontStack }};">{{ brand }}</a>
+                        @else
+                          <span class="email-brand-name" style="color:#18181b;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:{{ fontStack }};">{{ brand }}</span>
+                        @endif
                       @endif
                     </td>
                     @if(badge)
