@@ -379,7 +379,7 @@
     "@stacksjs/server": "0.76.23",
     "@stacksjs/storage": "0.76.23",
     "@stacksjs/strings": "0.76.23",
-    "@stacksjs/tlsx": "^0.13.19",
+    "@stacksjs/tlsx": "^0.13.20",
     "@stacksjs/ts-cloud": "^0.17.14",
     "@stacksjs/tunnel": "0.76.23",
     "@stacksjs/types": "0.76.23",
@@ -420,13 +420,13 @@
     "@stacksjs/i18n": "0.76.23",
     "@stacksjs/cron": "0.76.23",
     "@stacksjs/sites": "0.76.23",
-    "bun-query-builder": "^0.6.16",
+    "bun-query-builder": "^0.6.17",
     "@stacksjs/desktop-build": "0.76.23",
     "@stacksjs/support": "0.76.23",
     "@stacksjs/telephony": "0.76.23",
     "@stacksjs/waf": "0.76.23"
   },
   "devDependencies": {
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }

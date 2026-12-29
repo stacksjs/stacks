@@ -14,9 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Set up published Pantry and managed Bun
-        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
-          version: '0.11.231'
+          version: '0.11.239'
           install: 'false'
           packages: bun.com@1.4.4 git-scm.org
       - name: Install normal frozen workspace dependencies
@@ -99,9 +99,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Set up published Pantry and managed Bun
-        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
-          version: '0.11.231'
+          version: '0.11.239'
           install: 'false'
           packages: bun.com@1.4.4 git-scm.org
       - name: Install normal frozen workspace dependencies
@@ -125,9 +125,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Set up published Pantry and isolated native database services
-        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
         with:
-          version: '0.11.231'
+          version: '0.11.239'
           install: 'false'
           packages: bun.com@1.4.4 git-scm.org curl.se sqlite.org
           services: postgres@17.11 mysql@26.7.0

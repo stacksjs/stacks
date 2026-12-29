@@ -82,7 +82,7 @@
     "@stacksjs/strings": "workspace:*",
     "@stacksjs/ts-validation": "^0.5.8",
     "@stacksjs/validation": "workspace:*",
-    "bun-query-builder": "^0.6.16",
+    "bun-query-builder": "^0.6.17",
     "stripe": "^23.2.0",
     "ts-slug": "^0.2.2"
   },
@@ -105,6 +105,6 @@
   },
   "devDependencies": {
     "@stacksjs/types": "workspace:*",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }

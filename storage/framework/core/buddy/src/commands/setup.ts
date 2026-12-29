@@ -225,7 +225,7 @@ export function setup(buddy: CLI): void {
   onUnknownSubcommand(buddy, "setup")
 }
 
-const PINNED_PANTRY_VERSION = '0.11.231'
+const PINNED_PANTRY_VERSION = '0.11.239'
 
 /** The installer of one pantry version, from the pantry repository. */
 export function pantryInstallerUrl(version: string): string {

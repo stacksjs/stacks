@@ -100,7 +100,7 @@ describe('the Pantry a release regenerates pantry.lock with', () => {
     for (const pin of pins)
       expect(Bun.semver.satisfies(pin.version, declared!.range), `${pin.file} (${pin.job}) uses Pantry ${pin.version}`).toBe(true)
 
-    const result = resolvePantryToolchain({ cwd: root, env: {}, probe: answers('pantry 0.11.231') })
+    const result = resolvePantryToolchain({ cwd: root, env: {}, probe: answers('pantry 0.11.239') })
     expect(result.ok, result.ok ? '' : result.message).toBe(true)
   })
 
