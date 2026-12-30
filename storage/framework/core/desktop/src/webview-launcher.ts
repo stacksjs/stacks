@@ -4,7 +4,7 @@ import type { BeforeDesktopInstall, BeforeDesktopUpdate, DesktopUpdater } from '
 import type { SecondInstanceLaunch, WebviewAgent, WebviewAgentContext, WebviewHandler, WebviewViews, WebviewWebSocketHandler } from './webview-agent'
 import { createHash } from 'node:crypto'
 import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { newAgentToken } from './agent'
@@ -695,8 +695,11 @@ export function renderWebviewEntry(options: {
   migrationRunner?: string
   /** The project's config files to compile in: name (`app`) to its file on the build machine (`agent.config`). */
   configFiles?: Record<string, string>
+  /** Modules the app can run in a process of their own: name to file on the build machine (`agent.processes`). */
+  processes?: Record<string, string>
 } & AgentBundleFiles): string {
   const launcher = options.launcherModule ?? fileURLToPath(import.meta.url)
+  const processes = Object.entries(options.processes ?? {})
   const hasBundle = Boolean(
     options.routes?.length
     || (options.validators && Object.keys(options.validators).length)
@@ -706,8 +709,11 @@ export function renderWebviewEntry(options: {
   const files = Object.entries(options.viewFiles ?? {})
   const imports = files.map(([, file], index) => `import view${index} from ${JSON.stringify(file)} with { type: 'file' }`)
   const migrations = options.migrations ? Object.entries(options.migrations) : undefined
+  const loads = [`{ runWebviewApp } = await import(${JSON.stringify(launcher)})`]
   if (migrations) {
-    imports.push(`import { migrateCompiledDatabase } from ${JSON.stringify(options.migrationRunner ?? '@stacksjs/database/compiled-migrations')}`)
+    const runner = JSON.stringify(options.migrationRunner ?? '@stacksjs/database/compiled-migrations')
+    if (processes.length) loads.push(`{ migrateCompiledDatabase } = await import(${runner})`)
+    else imports.push(`import { migrateCompiledDatabase } from ${runner}`)
     migrations.forEach(([, file], index) => imports.push(`import migration${index} from ${JSON.stringify(file)} with { type: 'text' }`))
     if (options.schemaDump) imports.push(`import schemaDump from ${JSON.stringify(options.schemaDump)} with { type: 'text' }`)
   }
@@ -738,16 +744,34 @@ export function renderWebviewEntry(options: {
     : files.length
       ? `{ kind: 'embedded', files: {\n${files.map(([path], index) => `    ${JSON.stringify(path)}: view${index},`).join('\n')}\n  } }`
       : `{ kind: 'none' }`
-  return `// Written by buddy build:desktop and buddy dev:desktop (desktop.webview). Do not edit.
-import process from 'node:process'
-import { runWebviewApp } from ${JSON.stringify(launcher)}
-${imports.join('\n')}
-
-process.exit(await runWebviewApp({
+  const run = `process.exit(await runWebviewApp({
   manifest: ${JSON.stringify(options.manifest, null, 2).replace(/\n/g, '\n  ')},
   views: ${views},
   module: ${options.agentEntry ? `() => import(${JSON.stringify(options.agentEntry)})` : 'undefined'},${options.embeddedRuntime ? '\n  embeddedRuntime,' : ''}${bundled ? `\n  app: {\n    routes: ${bundled.routes.replace(/\n/g, '\n  ')},\n    actions: ${bundled.actions.replace(/\n/g, '\n  ')},\n    middleware: ${bundled.middleware.replace(/\n/g, '\n  ')},\n    validators: ${bundled.validators.replace(/\n/g, '\n  ')},\n    validatorAliases: ${bundled.validatorAliases.replace(/\n/g, '\n  ')},\n  },` : ''}${prepare}${database}${config}
-}))
+}))`
+  const header = `// Written by buddy build:desktop and buddy dev:desktop (desktop.webview). Do not edit.
+import process from 'node:process'`
+  if (!processes.length) {
+    return `${header}
+import { runWebviewApp } from ${JSON.stringify(launcher)}
+${imports.join('\n')}
+
+${run}
+`
+  }
+
+  // A helper loads its own module and nothing of the app: no window, no lock, no config, no database.
+  return `${header}
+import { enterAgentProcess } from ${JSON.stringify(options.launcherModule ?? join(dirname(launcher), `agent-process${extname(launcher)}`))}
+${imports.join('\n')}
+
+const helper = await enterAgentProcess({
+${processes.map(([name, file]) => `  ${JSON.stringify(name)}: () => import(${JSON.stringify(file)}),`).join('\n')}
+})
+if (!helper) {
+${loads.map(load => `  const ${load}`).join('\n')}
+  ${run.replace(/\n/g, '\n  ')}
+}
 `
 }
 
@@ -760,6 +784,15 @@ export function webviewAgentEntry(root: string, entry?: string): string | undefi
   }
   const conventional = join(root, 'app/Desktop/Agent.ts')
   return existsSync(conventional) ? conventional : undefined
+}
+
+/** The modules of `agent.processes`, as absolute files. A missing one stops the build. */
+export function webviewAgentProcesses(root: string, processes: Record<string, string> = {}): Record<string, string> {
+  return Object.fromEntries(Object.entries(processes).map(([name, entry]) => {
+    const file = resolve(root, entry)
+    if (!existsSync(file)) throw new Error(`desktop.webview.agent.processes.${name} does not exist: ${file}`)
+    return [name, file]
+  }))
 }
 
 /** Copy a file and keep it executable. */

@@ -6,6 +6,7 @@ import { craftBinaryNotFoundMessage, resolveCraftBinary as resolveCraftNativeBin
 
 export * from './agent'
 export * from './agent-launcher'
+export * from './agent-process'
 export * from './keychain'
 export * from './invites'
 export * from './updater'

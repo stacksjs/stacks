@@ -392,8 +392,9 @@ desktop-build exports: describeRuntimeDuplication, desktopAppVersion, desktopLau
 desktop-build exports: isCraftActivationScript, isMachO, looksLikeBunExecutable, notarizationOutcome, notarytoolAuthArgs, openDevWindow, plistValue
 desktop-build exports: renderInfoPlist, renderUserlandPlistEntries, resolveCraftBinary, resolveCraftExecutable, resolveDesktopLauncher, resolveDevWindowUrl
 desktop-build exports: resolveDmgPackaging, xmlEscape
-desktop-build modules: agent-launcher, agent, apple-platforms, craft-runtime, home-app, hq-client, invites, keychain, macos-app, macos-bundle, macos-release
-desktop-build modules: support, update-feed, update-install, update-signing, updater, webview-agent, webview-app, webview-build-record, webview-launcher
+desktop-build modules: agent-launcher, agent-process, agent, apple-platforms, craft-runtime, home-app, hq-client, invites, keychain, macos-app, macos-bundle
+desktop-build modules: macos-release, support, update-feed, update-install, update-signing, updater, webview-agent, webview-app, webview-build-record
+desktop-build modules: webview-launcher
 
 ## @stacksjs/development
 

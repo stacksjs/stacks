@@ -187,6 +187,16 @@ export interface WebviewAgentConfig {
   /** A module whose default function prepares the workspace before migrations and config load. */
   prepare?: string
   /**
+   * Modules the agent can run in a process of their own, by name, relative to
+   * the project root: `{ engine: 'app/Desktop/Engine.ts' }`. Each is compiled
+   * into the app and its default export is a function. Start one with
+   * `spawnAgentProcess('engine')` from `@stacksjs/desktop-build/agent-process`;
+   * the app's own executable runs it, so nothing else has to be installed. For
+   * work that must be stoppable or may run out of memory without taking the
+   * window with it. Default none.
+   */
+  processes?: Record<string, string>
+  /**
    * Compile the project's `config/*.ts` into the app, so it runs on its own
    * config wherever it is installed rather than the framework defaults. The
    * app logs which config it booted with, and a file that throws stops the

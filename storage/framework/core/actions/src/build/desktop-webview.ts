@@ -31,6 +31,7 @@ import {
   splitDesktopTarget,
   validateWebviewDesktop,
   webviewAgentEntry,
+  webviewAgentProcesses,
   webviewCompileArgs,
   webviewManifest,
   webviewPackageConfig,
@@ -74,6 +75,7 @@ mkdirSync(work, { recursive: true })
 const agentEntry = webviewAgentEntry(root, config.agent.entry)
 const prepareEntry = config.agent.prepare ? resolve(root, config.agent.prepare) : undefined
 if (prepareEntry && !existsSync(prepareEntry)) throw new Error(`desktop.webview.agent.prepare does not exist: ${prepareEntry}`)
+const processes = webviewAgentProcesses(root, config.agent.processes)
 // The project's routes, actions and middleware, named so the bundler carries them (stacksjs/stacks#3368).
 const appFiles = config.agent.appRoutes ? await appBundleFiles(root, agentEntry ? [agentEntry] : []) : undefined
 if (appFiles) await log.info(`Bundling ${appFiles.routes.length} route file(s), ${Object.keys(appFiles.actions).length} action(s), ${Object.keys(appFiles.middleware).length} middleware and ${Object.keys(appFiles.validators).length} validator(s) into the agent`)
@@ -137,6 +139,7 @@ if (process.env.STACKS_DESKTOP_LAUNCH === '1') {
     manifest: webviewManifest(config, { runtime: devRuntime, runtimeFlags: probeCraftFlags(devRuntime), development: true }),
     agentEntry,
     prepareEntry,
+    processes,
     databaseFilename: databaseOptions?.filename,
     databaseAuth: databaseOptions?.auth,
     ...appFiles,
@@ -285,6 +288,7 @@ for (const target of targets) {
     manifest,
     agentEntry,
     prepareEntry,
+    processes,
     databaseFilename: databaseOptions?.filename,
     databaseAuth: databaseOptions?.auth,
     ...appFiles,

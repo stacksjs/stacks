@@ -92,6 +92,14 @@ inside it (`database/desktop/schema/sqlite-schema.sql`), so no table of the site
 running buddy with `DB_MIGRATIONS_PATH=database/desktop DB_SCHEMA_PATH=database/desktop/schema`, a `DB_SNAPSHOT_PATH`
 and `DB_DATABASE_PATH` of its own, and `database.models.include` in `config/database.ts` naming the app's models.
 
+`agent.processes: { engine: 'app/Desktop/Engine.ts' }` compiles modules the agent can run in a process of their own,
+for work that must be stoppable (a SQLite query cannot be interrupted from inside its process) or could run out of
+memory without taking the window with it. The module's default export is a function. Start one with
+`spawnAgentProcess('engine', { ipc: message => ... })` from `@stacksjs/desktop-build/agent-process`: the app starts its
+own executable again, which runs that module and nothing else of the app - no window, lock, config or database. Have the
+helper call `process.on('disconnect', () => process.exit())` so it ends with the app. An IPC message is an object,
+string, number or boolean; with `serialization: 'advanced'` an object may hold bigints and byte arrays.
+
 A launch that fails once the instance lock is held (the database, config, the agent module or its `start`) says why in
 a small window of its own as well as the log, since nobody reads the log of an app opened from Finder or a desktop
 entry. The agent is stopped first. The page is static and escaped, served from loopback only while the window is open,
