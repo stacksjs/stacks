@@ -93,7 +93,7 @@ afterAll(async () => {
 /** The value the page's client setup reads for `name` from the page's own client payload. */
 function clientValue(html: string, name: string): unknown {
   const payload = html.match(/<script[^>]*\bdata-stx-client-payload\b[^>]*>([\s\S]*?)<\/script>/)?.[1]
-  const key = html.match(new RegExp(`\\bvar ${name} = JSON\\.parse\\([\\s\\S]*?\\)\\[("[0-9a-f]+")\\]\\);`))?.[1]
+  const key = html.match(new RegExp(`\\bvar ${name}\\s*=\\s*JSON\\.parse\\([^;]*?\\)\\[("[0-9a-f]+")\\]\\)`))?.[1]
   if (!payload || !key) return undefined
   const encoded = (JSON.parse(payload) as Record<string, string>)[JSON.parse(key) as string]
   return encoded === undefined ? undefined : JSON.parse(encoded)
