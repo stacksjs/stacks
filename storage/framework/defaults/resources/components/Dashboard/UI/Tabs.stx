@@ -79,30 +79,37 @@ function handleTabKeydown(event: KeyboardEvent, currentTab: DashboardTab): void 
 
 function tabClass(tab: DashboardTab): string {
   const selected = activeTab() === tab.id
+  const disabled = Boolean(tab.disabled)
   const common = [
-    'inline-flex shrink-0 items-center justify-center gap-2 font-medium whitespace-nowrap transition-all duration-150 focus-visible:outline-offset-[-2px]',
+    'inline-flex shrink-0 items-center justify-center gap-2 font-medium whitespace-nowrap transition-all duration-150 ease-in-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 focus-visible:outline-offset-[-2px]',
     sizeClasses[size()],
     fullWidth() ? 'flex-1' : '',
-    tab.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer',
+    disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer active:scale-[0.98] motion-reduce:active:scale-100',
   ]
 
   if (variant() === 'pills') {
     common.push('rounded-md')
     common.push(selected
       ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white shadow-sm'
-      : 'text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200')
+      : disabled
+        ? 'text-neutral-500 dark:text-neutral-400'
+        : 'text-neutral-500 hover:text-neutral-800 hover:bg-black/5 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-white/6')
   }
   else if (variant() === 'boxed') {
     common.push('rounded-md')
     common.push(selected
       ? 'bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-white'
-      : 'text-neutral-500 hover:text-neutral-700 hover:bg-neutral-50 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:bg-neutral-800/50')
+      : disabled
+        ? 'text-neutral-500 dark:text-neutral-400'
+        : 'text-neutral-500 hover:text-neutral-800 hover:bg-neutral-100/70 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-neutral-800/60')
   }
   else {
     common.push('border-b-2')
     common.push(selected
       ? 'border-blue-500 text-blue-600 dark:text-blue-400'
-      : 'border-transparent text-neutral-500 hover:text-neutral-700 hover:border-neutral-300 dark:text-neutral-400 dark:hover:text-neutral-200')
+      : disabled
+        ? 'border-transparent text-neutral-500 dark:text-neutral-400'
+        : 'border-transparent text-neutral-500 hover:text-neutral-800 hover:border-neutral-300 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:border-neutral-600')
   }
 
   return common.filter(Boolean).join(' ')

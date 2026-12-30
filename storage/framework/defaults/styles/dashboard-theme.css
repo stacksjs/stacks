@@ -1,5 +1,7 @@
 /* Shared timing for the dashboard shell, overlays, and page changes. */
 :root {
+  --dashboard-motion-interaction: 150ms;
+  --dashboard-motion-ease-in-out: ease-in-out;
   --dashboard-motion-fast: 160ms;
   --dashboard-motion-normal: 220ms;
   --dashboard-motion-slow: 300ms;
@@ -22,6 +24,7 @@
 }
 
 :root:where([data-dashboard-motion="off"]) {
+  --dashboard-motion-interaction: 0s;
   --dashboard-motion-fast: 0s;
   --dashboard-motion-normal: 0s;
   --dashboard-motion-slow: 0s;
@@ -32,6 +35,7 @@
 /* The system preference wins without changing the saved dashboard setting. */
 @media (prefers-reduced-motion: reduce) {
   :root {
+    --dashboard-motion-interaction: 0s;
     --dashboard-motion-fast: 0s;
     --dashboard-motion-normal: 0s;
     --dashboard-motion-slow: 0s;
@@ -90,8 +94,50 @@ html [data-dashboard-button]:not(:disabled):not([aria-disabled="true"]) {
   cursor: pointer;
 }
 
+/* Smooth 150ms ease-in-out defaults for interactive controls across the dashboard. */
+html[data-dashboard-layout] :is(
+  a,
+  button,
+  [role="tab"],
+  [data-dashboard-button],
+  [data-sidebar-item],
+  [data-dashboard-section-entry],
+  [data-dashboard-navigation-card]
+) {
+  transition-property: color, background-color, border-color, opacity, box-shadow, transform;
+  transition-duration: var(--dashboard-motion-interaction);
+  transition-timing-function: var(--dashboard-motion-ease-in-out);
+}
+
+/* Tactile press feedback on enabled buttons; suppressed on disabled or reduced motion. */
+html[data-dashboard-layout] [data-dashboard-button]:not(:disabled, [aria-disabled="true"], [data-dashboard-button="bare"]):active {
+  transform: scale(0.985);
+}
+
 html :is(button:disabled, [data-dashboard-button]:disabled, [data-dashboard-button][aria-disabled="true"]) {
   cursor: not-allowed !important;
+  transform: none !important;
+}
+
+html[data-dashboard-layout] a:not(
+  [data-dashboard-button],
+  [data-dashboard-card],
+  [data-sidebar-item],
+  [data-dashboard-navigation-card],
+  [data-dashboard-section-entry],
+  [aria-disabled="true"]
+):hover {
+  opacity: 0.85;
+}
+
+html[data-dashboard-motion="off"] [data-dashboard-button]:active {
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-dashboard-layout] [data-dashboard-button]:active {
+    transform: none !important;
+  }
 }
 
 /* STX also falls back to an inline opacity transition where the View
@@ -728,12 +774,12 @@ html[data-dashboard-layout] :is([data-dashboard-top-bar], [data-dashboard-mobile
   color: var(--dashboard-text);
 }
 
-html[data-dashboard-layout] [data-dashboard-mobile-bar] > button:hover,
+html[data-dashboard-layout] [data-dashboard-mobile-bar] > button:not(:disabled, [aria-disabled="true"]):hover,
 html[data-dashboard-layout] :is([data-dashboard-top-bar], [data-dashboard-mobile-bar]) :is(
   [data-dashboard-top-nav] a,
   [data-dashboard-color-mode-switch],
   [data-dashboard-button="ghost"]
-):hover,
+):not(:disabled, [aria-disabled="true"]):hover,
 html[data-dashboard-layout] :is([data-dashboard-top-bar], [data-dashboard-mobile-bar]) [data-dashboard-top-nav] a[aria-current="page"] {
   background-color: var(--dashboard-surface-muted);
 }
@@ -878,7 +924,7 @@ html[data-dashboard-navigation="badges"] [data-dashboard-button="secondary"]:not
   box-shadow: none;
 }
 
-html[data-dashboard-navigation="badges"] [data-dashboard-button="secondary"]:not([aria-pressed="true"]):hover {
+html[data-dashboard-navigation="badges"] [data-dashboard-button="secondary"]:not([aria-pressed="true"], :disabled, [aria-disabled="true"]):hover {
   background: color-mix(in srgb, var(--dashboard-text) 10%, transparent);
 }
 

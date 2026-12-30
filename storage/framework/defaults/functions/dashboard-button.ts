@@ -9,13 +9,13 @@
  */
 
 export const buttonVariantClasses: Record<string, string> & { primary: string } = {
-  primary: 'bg-gradient-to-b from-blue-500 to-blue-600 text-white shadow-sm shadow-blue-600/25 hover:from-blue-400 hover:to-blue-500 active:from-blue-600 active:to-blue-700 dark:from-blue-600 dark:to-blue-700 dark:hover:from-blue-500 dark:hover:to-blue-600',
-  secondary: 'bg-white/80 dark:bg-white/10 text-neutral-800 dark:text-neutral-100 border border-black/10 dark:border-white/10 shadow-sm hover:bg-white dark:hover:bg-white/15 active:bg-neutral-100 dark:active:bg-white/5',
-  outline: 'bg-transparent text-neutral-700 dark:text-neutral-200 border border-black/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/8 active:bg-black/10 dark:active:bg-white/10',
-  ghost: 'bg-transparent text-neutral-600 dark:text-neutral-300 hover:bg-black/5 dark:hover:bg-white/8 active:bg-black/10 dark:active:bg-white/12',
-  danger: 'bg-gradient-to-b from-red-600 to-red-700 text-white shadow-sm shadow-red-700/25 hover:from-red-500 hover:to-red-600 active:from-red-700 active:to-red-800',
-  success: 'bg-gradient-to-b from-green-700 to-green-800 text-white shadow-sm shadow-green-800/25 hover:from-green-600 hover:to-green-700 active:from-green-800 active:to-green-900',
-  warning: 'bg-gradient-to-b from-amber-700 to-amber-800 text-white shadow-sm shadow-amber-800/25 hover:from-amber-600 hover:to-amber-700 active:from-amber-800 active:to-amber-900',
+  primary: 'bg-gradient-to-b from-blue-500 to-blue-600 text-white shadow-sm shadow-blue-600/25 hover:from-blue-400 hover:to-blue-500 hover:shadow-md hover:shadow-blue-600/30 active:from-blue-600 active:to-blue-700 active:shadow-sm dark:from-blue-600 dark:to-blue-700 dark:hover:from-blue-500 dark:hover:to-blue-600',
+  secondary: 'bg-white/85 dark:bg-white/10 text-neutral-800 dark:text-neutral-100 border border-black/10 dark:border-white/10 shadow-sm hover:bg-white dark:hover:bg-white/15 hover:border-black/15 dark:hover:border-white/20 active:bg-neutral-100 dark:active:bg-white/6 active:shadow-none',
+  outline: 'bg-transparent text-neutral-700 dark:text-neutral-200 border border-black/15 dark:border-white/15 hover:text-neutral-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 hover:border-black/25 dark:hover:border-white/25 active:bg-black/10 dark:active:bg-white/14',
+  ghost: 'bg-transparent text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-black/6 dark:hover:bg-white/10 active:bg-black/12 dark:active:bg-white/14',
+  danger: 'bg-gradient-to-b from-red-600 to-red-700 text-white shadow-sm shadow-red-700/25 hover:from-red-500 hover:to-red-600 hover:shadow-md hover:shadow-red-700/30 active:from-red-700 active:to-red-800 active:shadow-sm',
+  success: 'bg-gradient-to-b from-green-700 to-green-800 text-white shadow-sm shadow-green-800/25 hover:from-green-600 hover:to-green-700 hover:shadow-md hover:shadow-green-800/30 active:from-green-800 active:to-green-900 active:shadow-sm',
+  warning: 'bg-gradient-to-b from-amber-700 to-amber-800 text-white shadow-sm shadow-amber-800/25 hover:from-amber-600 hover:to-amber-700 hover:shadow-md hover:shadow-amber-800/30 active:from-amber-800 active:to-amber-900 active:shadow-sm',
   /**
    * No chrome at all: the caller supplies every visual through `class`.
    *

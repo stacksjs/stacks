@@ -263,12 +263,14 @@
    * ======================================== */
 
   --transition-fast: 100ms;
+  --transition-interaction: 150ms;
   --transition-normal: 200ms;
   --transition-slow: 300ms;
   --transition-slower: 400ms;
 
   /* macOS spring-like easings */
   --ease-default: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-interaction: ease-in-out;
   --ease-in: cubic-bezier(0.42, 0, 1, 1);
   --ease-out: cubic-bezier(0, 0, 0.58, 1);
   --ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);
@@ -553,26 +555,26 @@
 /* Transitions */
 .transition-colors {
   transition-property: color, background-color, border-color, fill, stroke;
-  transition-duration: var(--transition-normal);
-  transition-timing-function: var(--ease-default);
+  transition-duration: var(--transition-interaction);
+  transition-timing-function: var(--ease-interaction);
 }
 
 .transition-all {
   transition-property: all;
-  transition-duration: var(--transition-normal);
-  transition-timing-function: var(--ease-default);
+  transition-duration: var(--transition-interaction);
+  transition-timing-function: var(--ease-interaction);
 }
 
 .transition-transform {
   transition-property: transform;
-  transition-duration: var(--transition-normal);
-  transition-timing-function: var(--ease-default);
+  transition-duration: var(--transition-interaction);
+  transition-timing-function: var(--ease-interaction);
 }
 
 .transition-opacity {
   transition-property: opacity;
-  transition-duration: var(--transition-normal);
-  transition-timing-function: var(--ease-default);
+  transition-duration: var(--transition-interaction);
+  transition-timing-function: var(--ease-interaction);
 }
 
 /* Spring animation */
@@ -580,9 +582,23 @@
   transition-timing-function: var(--ease-spring);
 }
 
-/* macOS-style active state (press down) */
-.active-scale:active {
-  transform: scale(0.97);
+/* macOS-style active state (press down, suppressed when disabled) */
+.active-scale:not(:disabled, [aria-disabled="true"]):active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition-fast: 0ms;
+    --transition-interaction: 0ms;
+    --transition-normal: 0ms;
+    --transition-slow: 0ms;
+    --transition-slower: 0ms;
+  }
+
+  .active-scale:active {
+    transform: none;
+  }
 }
 
 /* Draggable region for Tauri/Electron */
