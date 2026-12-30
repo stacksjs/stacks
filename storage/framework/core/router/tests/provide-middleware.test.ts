@@ -21,8 +21,13 @@ const seen: string[] = []
 
 beforeAll(async () => {
   clearRouteMiddlewareRegistry()
-  const { provideMiddleware, createStacksRouter } = await import('../src')
+  const { provideMiddleware, provideMiddlewareAliases, createStacksRouter } = await import('../src')
   const route = createStacksRouter()
+
+  provideMiddlewareAliases([
+    async () => ({ default: { 'gate:custom': 'WrongGate', 'only-default': 'ProvidedGate' } }),
+    async () => ({ default: { 'gate:custom': 'ProvidedGate' } }),
+  ])
 
   provideMiddleware({
     // By class name, as a build registers them.
@@ -41,14 +46,17 @@ beforeAll(async () => {
   })
 
   await route.get('/provided/open', () => ({ ok: true })).middleware('ProvidedGate' as any)
+  await route.get('/provided/aliased', () => ({ ok: true })).middleware('gate:custom' as any)
   await route.get('/provided/broken', () => ({ ok: true })).middleware('ProvidedBroken' as any)
 
   server = Bun.serve({ port: 0, fetch: (request: Request) => route.handleRequest(request) })
   port = server.port
 })
 
-afterAll(() => {
+afterAll(async () => {
   server?.stop(true)
+  const { provideMiddlewareAliases } = await import('../src')
+  provideMiddlewareAliases(undefined)
   clearRouteMiddlewareRegistry()
   clearMiddlewareCache()
 })
@@ -66,6 +74,15 @@ describe('middleware a build provides', () => {
     const response = await fetch(`http://127.0.0.1:${port}/provided/open`)
 
     expect(response.status).toBe(403)
+  })
+
+  it('resolves bundled middleware aliases in override order without reading app/Middleware.ts from disk', async () => {
+    const denied = await fetch(`http://127.0.0.1:${port}/provided/aliased`)
+    expect(denied.status).toBe(403)
+
+    const allowed = await fetch(`http://127.0.0.1:${port}/provided/aliased`, { headers: { 'x-let-me-in': 'yes' } })
+    expect(allowed.status).toBe(200)
+    expect(await allowed.json()).toEqual({ ok: true })
   })
 
   it('fails closed when the provided module has no handle()', async () => {

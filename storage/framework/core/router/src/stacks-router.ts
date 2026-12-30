@@ -2111,6 +2111,10 @@ export function provideMiddleware(loaders: Record<string, () => Promise<{ defaul
   loadMiddlewareRuntimeModule().provideMiddleware(loaders)
 }
 
+export function provideMiddlewareAliases(sources?: Array<() => Promise<{ default?: Record<string, string> }>>): void {
+  loadMiddlewareRuntimeModule().provideMiddlewareAliases(sources)
+}
+
 export function middlewareAliases(): Promise<Record<string, string>> {
   return loadMiddlewareRuntimeModule().middlewareAliases()
 }

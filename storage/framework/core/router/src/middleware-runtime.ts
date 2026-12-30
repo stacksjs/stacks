@@ -90,6 +90,7 @@ export function adaptMiddlewareForBunRouter(
 
 let middlewareCache: Map<string, MiddlewareHandler | null> | undefined
 let middlewareAliasesPromise: Promise<Record<string, string>> | null = null
+let providedMiddlewareAliases: Array<() => Promise<{ default?: Record<string, string> }>> | undefined
 let middlewareRegistryPromise: Promise<Record<string, string> | null> | null = null
 let negatedMiddlewareCache: Map<string, MiddlewareHandler> | undefined
 let parsedMiddlewareCache: Map<string, ParsedMiddleware | Promise<ParsedMiddleware>> | undefined
@@ -114,10 +115,23 @@ function toPascalCase(input: string): string {
 
 async function getMiddlewareAliases(): Promise<Record<string, string>> {
   if (middlewareAliasesPromise) return middlewareAliasesPromise
-  const { frameworkDefaultsPath } = getHost()
   const loading = (async (): Promise<Record<string, string>> => {
     const merged: Record<string, string> = {}
 
+    if (providedMiddlewareAliases !== undefined) {
+      for (const load of providedMiddlewareAliases) {
+        try {
+          const module = await load()
+          Object.assign(merged, module.default ?? {})
+        }
+        catch (error) {
+          throw new Error(`[Router] Could not load the bundled middleware aliases: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
+        }
+      }
+      return merged
+    }
+
+    const { frameworkDefaultsPath } = getHost()
     for (const file of [frameworkDefaultsPath('app/Middleware.ts'), appPath('Middleware.ts')]) {
       // Either file may be missing. One that is there and does not load is an
       // error: without its aliases, a route guarded by one of them would run
@@ -182,6 +196,15 @@ export function provideMiddleware(loaders: Record<string, () => Promise<{ defaul
     providedMiddleware.set(name.endsWith('.ts') ? name.slice(0, -3) : name, load)
   middlewareCache = undefined
   negatedMiddlewareCache = undefined
+  getHost().onMiddlewareProvided()
+}
+
+export function provideMiddlewareAliases(sources?: Array<() => Promise<{ default?: Record<string, string> }>>): void {
+  providedMiddlewareAliases = sources ? [...sources] : undefined
+  middlewareAliasesPromise = null
+  middlewareCache = undefined
+  negatedMiddlewareCache = undefined
+  parsedMiddlewareCache = undefined
   getHost().onMiddlewareProvided()
 }
 
