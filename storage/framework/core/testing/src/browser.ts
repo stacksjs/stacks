@@ -258,6 +258,22 @@ interface CdpMessage {
   error?: { message?: string }
 }
 
+/** What made Chrome send a request: a parser, a script (with its stack), a preload, and so on. */
+export interface CdpInitiator {
+  type: string
+  url?: string
+  lineNumber?: number
+  columnNumber?: number
+  stack?: CdpStackTrace
+}
+
+/** A JavaScript stack as the protocol reports it; `parent` holds the async frames that led here. */
+export interface CdpStackTrace {
+  description?: string
+  callFrames: Array<{ functionName: string, url: string, lineNumber: number, columnNumber: number, scriptId?: string }>
+  parent?: CdpStackTrace
+}
+
 /** Typed Chrome DevTools Protocol event payloads for `Cdp.on` / `Cdp.once`. */
 export interface CdpEventMap {
   'Fetch.requestPaused': PausedRequest
@@ -267,24 +283,36 @@ export interface CdpEventMap {
     authChallenge: { source: string, origin: string, scheme: string, realm?: string }
   }
   'Runtime.bindingCalled': { name: string, payload: string, executionContextId?: number }
-  'Runtime.exceptionThrown': { exceptionDetails?: { text?: string, exception?: { description?: string } } }
+  // The Runtime, Log and Network events below carry the fields the protocol
+  // always sends (timestamps, `entry`, `exceptionDetails.text`, `errorText`)
+  // as required, so a listener can read them without a guard.
+  'Runtime.exceptionThrown': { timestamp: number, exceptionDetails: { text: string, url?: string, exception?: { description?: string } } }
   'Runtime.consoleAPICalled': { type: string, args?: Array<{ value?: unknown, description?: string }> }
-  'Log.entryAdded': { entry?: { level?: string, text?: string } }
+  'Log.entryAdded': {
+    entry: { source: string, level: string, text: string, timestamp: number, url?: string, networkRequestId?: string }
+  }
   'Network.requestWillBeSent': {
     requestId: string
     frameId?: string
     loaderId?: string
     type?: string
+    /** Monotonic seconds, the clock every other Network event's `timestamp` uses. */
+    timestamp: number
+    /** Seconds since the epoch, for lining a request up with other logs. */
+    wallTime: number
+    initiator: CdpInitiator
     request: { url: string, method: string, headers: Record<string, string>, postData?: string }
   }
   'Network.responseReceived': {
     requestId: string
     frameId?: string
     type?: string
+    timestamp: number
     response: { url: string, status: number, mimeType?: string, headers?: Record<string, string> }
   }
-  'Network.loadingFinished': { requestId: string, encodedDataLength?: number }
-  'Network.loadingFailed': { requestId: string, errorText?: string, canceled?: boolean }
+  'Network.dataReceived': { requestId: string, timestamp: number, dataLength: number, encodedDataLength: number }
+  'Network.loadingFinished': { requestId: string, timestamp: number, encodedDataLength?: number }
+  'Network.loadingFailed': { requestId: string, timestamp: number, type?: string, errorText: string, canceled?: boolean, blockedReason?: string }
   'Page.frameNavigated': { frame: { id: string, parentId?: string, loaderId?: string, url: string, urlFragment?: string, unreachableUrl?: string } }
   'Page.frameDetached': { frameId: string, reason?: string }
   'Page.navigatedWithinDocument': { frameId: string, url: string }
