@@ -2,6 +2,7 @@ import type { MalwareScanResult } from '@stacksjs/malware'
 import type { StorageScanOption } from './scan'
 import { basename, extname, join } from 'node:path'
 import { rememberedVerdict, rememberVerdict, scan as malwareScan } from '@stacksjs/malware'
+import { detectMimeFromMagicBytes } from './mime-verify'
 import { scanUploadBytes } from './scan'
 
 export interface UploadedFileOptions {
@@ -11,6 +12,48 @@ export interface UploadedFileOptions {
 export interface StoreOptions {
   /** Malware-scan before writing. Defaults to the `storage` switch in `config/malware.ts`. */
   scan?: StorageScanOption
+}
+
+export type FileValidationErrorCode = 'empty' | 'too_large' | 'invalid_mime' | 'invalid_extension' | 'not_image'
+
+export interface FileValidationRules {
+  /** Maximum file size in bytes. */
+  maxBytes?: number
+  /** Maximum file size in kilobytes (1024 bytes). */
+  maxKb?: number
+  /** Allowed MIME types (supports wildcard categories like `image/*`). Verified against magic bytes when known. */
+  mimes?: readonly string[]
+  /** Allowed file extensions without leading dot (e.g. `['jpg', 'jpeg', 'png', 'webp']`). */
+  extensions?: readonly string[]
+  /** Require the file to be a valid image verified by magic bytes (`jpeg`, `png`, `webp`, `gif`, `avif`). */
+  image?: boolean
+  /** Allow 0-byte files. Defaults to `false`. */
+  allowEmpty?: boolean
+}
+
+export type FileValidationResult =
+  | { ok: true, mime: string, bytes: Uint8Array }
+  | { ok: false, code: FileValidationErrorCode, message: string }
+
+export class FileValidationError extends Error {
+  readonly code: FileValidationErrorCode
+  readonly status = 422
+
+  constructor(code: FileValidationErrorCode, message: string) {
+    super(message)
+    this.name = 'FileValidationError'
+    this.code = code
+  }
+}
+
+const IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'])
+
+function mimeMatchesList(mime: string, allowed: readonly string[]): boolean {
+  return allowed.some((pattern) => {
+    if (pattern.endsWith('/*'))
+      return mime.startsWith(`${pattern.slice(0, -2)}/`)
+    return mime === pattern
+  })
 }
 
 const SAFE_EXTENSION_RE = /^[a-z0-9]+$/
@@ -69,6 +112,81 @@ export class UploadedFile {
   async bytes(): Promise<Uint8Array> {
     const buffer = await this._file.arrayBuffer()
     return new Uint8Array(buffer)
+  }
+
+  /**
+   * Detect the MIME type from magic bytes first (preventing spoofed client
+   * Content-Type headers), falling back to the client MIME when no binary
+   * signature matches (e.g. JSON, CSV, KML, plain text).
+   */
+  async detectMimeType(): Promise<string> {
+    const contents = await this.bytes()
+    return detectMimeFromMagicBytes(contents) ?? (this._file.type || 'application/octet-stream')
+  }
+
+  /**
+   * Validate size, magic-byte MIME, extension, and image rules without throwing.
+   */
+  async check(rules: FileValidationRules = {}): Promise<FileValidationResult> {
+    if (!rules.allowEmpty && this._file.size === 0)
+      return { ok: false, code: 'empty', message: 'The uploaded file is empty.' }
+
+    const maxBytes = rules.maxBytes ?? (rules.maxKb !== undefined ? Math.floor(rules.maxKb * 1024) : undefined)
+    if (maxBytes !== undefined && this._file.size > maxBytes)
+      return { ok: false, code: 'too_large', message: `The uploaded file exceeds the maximum size of ${maxBytes} bytes.` }
+
+    if (rules.extensions && rules.extensions.length > 0) {
+      const normalized = rules.extensions.map(ext => ext.replace(/^\.+/, '').toLowerCase())
+      if (!this.extension || !normalized.includes(this.extension))
+        return { ok: false, code: 'invalid_extension', message: `File extension .${this.extension || '(none)'} is not allowed.` }
+    }
+
+    const bytes = await this.bytes()
+    const detected = detectMimeFromMagicBytes(bytes)
+    const mime = detected ?? (this._file.type || 'application/octet-stream')
+
+    if (rules.image && (!detected || !IMAGE_MIMES.has(detected)))
+      return { ok: false, code: 'not_image', message: 'The uploaded file is not a valid image.' }
+
+    if (rules.mimes && rules.mimes.length > 0) {
+      // Binary signatures take precedence over client claims; when a signature
+      // is recognized, it must match the allowed list.
+      const effectiveMime = detected ?? this._file.type
+      if (!effectiveMime || !mimeMatchesList(effectiveMime, rules.mimes))
+        return { ok: false, code: 'invalid_mime', message: `File media type ${effectiveMime || 'unknown'} is not allowed.` }
+    }
+
+    return { ok: true, mime, bytes }
+  }
+
+  /**
+   * Validate the uploaded file against Laravel-style rules, throwing a
+   * `FileValidationError` (HTTP 422) if any rule fails.
+   */
+  async validate(rules: FileValidationRules = {}): Promise<{ mime: string, bytes: Uint8Array }> {
+    const result = await this.check(rules)
+    if (!result.ok)
+      throw new FileValidationError(result.code, result.message)
+    return { mime: result.mime, bytes: result.bytes }
+  }
+
+  /**
+   * Validate, malware-scan, and store the uploaded file in one step.
+   */
+  async storeValidated(
+    path: string = '',
+    rules: FileValidationRules = {},
+    disk: string = 'local',
+    options: StoreOptions = {},
+  ): Promise<{ path: string, mime: string, size: number }> {
+    const { mime, bytes } = await this.validate(rules)
+    const safeDir = this.sanitizeDirectory(path)
+    const filename = this.hashName()
+    const fullPath = safeDir ? join(safeDir, filename) : filename
+    await scanUploadBytes(bytes, options.scan, { file: this, originalName: this.name, intendedPath: `${disk}:${fullPath}` })
+    const { Storage } = await import('./facade')
+    await Storage.disk(disk).write(fullPath, bytes)
+    return { path: fullPath, mime, size: bytes.byteLength }
   }
 
   /** Get the file contents as text */
