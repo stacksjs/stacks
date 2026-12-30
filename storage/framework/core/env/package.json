@@ -2,7 +2,7 @@
   "name": "@stacksjs/env",
   "type": "module",
   "sideEffects": false,
-  "version": "0.76.36",
+  "version": "0.76.37",
   "description": "Stacks env helper methods.",
   "author": "Chris Breuer",
   "contributors": [

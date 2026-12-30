@@ -1,5 +1,27 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.36...v0.76.37)
+
+## ✨ Features
+
+- **defaults**: add 150ms transitions to marketing buttons and links ([941b74d](https://github.com/stacksjs/stacks/commit/941b74d)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **scaffold**: ship 150ms link and button interaction defaults ([a7bfffd](https://github.com/stacksjs/stacks/commit/a7bfffd)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **defaults**: standardize 150ms ease-in-out dashboard interactions ([f4fb34d](https://github.com/stacksjs/stacks/commit/f4fb34d)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## 🐛 Bug Fixes
+
+- **email**: harden email and scalar URL sanitizers against slashes ([68a537e](https://github.com/stacksjs/stacks/commit/68a537e)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **security**: block protocol-relative URLs in security and strings ([8ebc00a](https://github.com/stacksjs/stacks/commit/8ebc00a)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **cms**: reject protocol-relative URLs in safeUrl (#3786) ([3d8369a](https://github.com/stacksjs/stacks/commit/3d8369a)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3786](https://github.com/stacksjs/stacks/issues/3786))
+
+## ✅ Tests
+
+- **defaults**: polish storefront links and add interaction contract ([3d49c1f](https://github.com/stacksjs/stacks/commit/3d49c1f)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## Contributors
+
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.35...v0.76.36)
 
 ## ✨ Features

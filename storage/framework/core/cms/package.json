@@ -2,7 +2,7 @@
   "name": "@stacksjs/cms",
   "type": "module",
   "sideEffects": false,
-  "version": "0.76.36",
+  "version": "0.76.37",
   "description": "Stacks cms utilities.",
   "author": "Chris Breuer",
   "contributors": [
