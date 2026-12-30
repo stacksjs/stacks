@@ -4,6 +4,7 @@
  * groups them, from the same data. It is also where the menu's trigger
  * lands on a touch device, which has no hover to open a panel with.
  */
+import { formatInlineCode } from '../../data/highlight'
 import { hubJsonLd } from '../../data/schema'
 import { useCaseGroups, useCases, useCasesInGroup } from '../../data/use-cases'
 
@@ -18,7 +19,10 @@ const jsonLd = hubJsonLd(
 
 const groups = useCaseGroups.map(group => ({
   ...group,
-  items: useCasesInGroup(group.id),
+  items: useCasesInGroup(group.id).map(useCase => ({
+    ...useCase,
+    blurbHtml: formatInlineCode(useCase.blurb),
+  })),
 }))
 
 const total = useCases.length
@@ -75,7 +79,7 @@ const total = useCases.length
                       class="{{ useCase.icon }}"
                       aria-hidden="true"
                     ></i>{{ useCase.title }}</h3>
-                    <p>{{ useCase.blurb }}</p>
+                    <p>{!! useCase.blurbHtml !!}</p>
                   </a>
                 @endforeach
               </div>
@@ -95,7 +99,7 @@ const total = useCases.length
                   id="start-heading"
                   class="section-title"
                 >Whichever one you are building.</h2>
-                <p class="section-copy">Start with <code>bunx</code>, <code>npx</code>, or <code>panx</code>. Nothing on this page is an add-on.</p>
+                <p class="section-copy">Start with <code class="inline-code">bunx</code>, <code class="inline-code">npx</code>, or <code class="inline-code">panx</code>. Nothing on this page is an add-on.</p>
               </div>
               <div class="signup-actions">
                 @include('marketing-install-switcher')

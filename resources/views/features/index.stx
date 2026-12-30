@@ -5,6 +5,7 @@
  * lands on a touch device, which has no hover to open a panel with.
  */
 import { featureGroups, features, featuresInGroup } from '../../data/features'
+import { formatInlineCode } from '../../data/highlight'
 import { hubJsonLd } from '../../data/schema'
 
 const pageTitle = 'Features - Stacks'
@@ -18,7 +19,10 @@ const jsonLd = hubJsonLd(
 
 const megaGroups = featureGroups.map(group => ({
   ...group,
-  items: featuresInGroup(group.id),
+  items: featuresInGroup(group.id).map(feature => ({
+    ...feature,
+    blurbHtml: formatInlineCode(feature.blurb),
+  })),
 }))
 </script>
 
@@ -73,7 +77,7 @@ const megaGroups = featureGroups.map(group => ({
                       class="{{ feature.icon }}"
                       aria-hidden="true"
                     ></i>{{ feature.title }}</h3>
-                    <p>{{ feature.blurb }}</p>
+                    <p>{!! feature.blurbHtml !!}</p>
                   </a>
                 @endforeach
               </div>
@@ -93,7 +97,7 @@ const megaGroups = featureGroups.map(group => ({
                   id="start-heading"
                   class="section-title"
                 >One install, then pick a layer.</h2>
-                <p class="section-copy">Start with <code>bunx</code>, <code>npx</code>, or <code>panx</code>. Pantry provisions Bun, SQLite, and every layer above.</p>
+                <p class="section-copy">Start with <code class="inline-code">bunx</code>, <code class="inline-code">npx</code>, or <code class="inline-code">panx</code>. Pantry provisions Bun, SQLite, and every layer above.</p>
               </div>
               <div class="signup-actions">
                 @include('marketing-install-switcher')
