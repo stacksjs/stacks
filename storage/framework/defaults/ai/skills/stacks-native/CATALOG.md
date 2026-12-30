@@ -890,15 +890,15 @@ socials modules: publish-errors, publish, registry, text, token, types, url-guar
 ## @stacksjs/storage
 
 storage skill: `stacks-storage`
-storage exports: DirectoryListingChangedError, FakeStorageDisk, LocalTusUploadStore, MalwareDetectedError, MalwareScanError, MemoryTusUploadStore
-storage exports: PathSanitizeError, S3MultipartTusUploadStore, SCAN_STAGING_DIR, Storage, StorageManager, TUS_CHECKSUM_ALGORITHM, TUS_EXTENSIONS
-storage exports: TUS_PATCH_CONTENT_TYPE, TUS_VERSION, TusStoreError, UploadSessionError, UploadedFile, assertPrivateDisk, azureDisk, backblazeDisk
-storage exports: clearRevokedSignedStorageTokens, configFromEnv, confirmStagedUpload, createSignedStorageToken, createTusHandler, createUploadSessions
-storage exports: detectMimeFromMagicBytes, encodeTusMetadata, ensureBucket, ensureConfiguredBuckets, fileInfo, fileInfoFromBytes, fileKind, filebaseDisk
-storage exports: finalPathFor, gcsDisk, handleUploadSessionRequest, hetznerDisk, isMalwareRefusal, isPreviewable, isSignedStorageTokenRevoked, localDisk
-storage exports: localDiskRoot, locateFile, lockstepTee, nativeGcsDisk, parseDiskPath, parseTusMetadata, pruneStagedUploads, r2Disk, receiveUpload, resolveMime
-storage exports: revokeSignedStorageToken, s3Disk, sanitizePresignedDir, sanitizePresignedFilename, scanUploadBytes, scanningPutStream, serveFile, sftpDisk
-storage exports: shouldScan, signS3PresignedPost, stagedPresignedUploadPolicy, stagedPresignedUploadUrl, stagedUploadStatus, stagingPrefix, storage
+storage exports: DirectoryListingChangedError, FakeStorageDisk, FileValidationError, LocalTusUploadStore, MalwareDetectedError, MalwareScanError
+storage exports: MemoryTusUploadStore, PathSanitizeError, S3MultipartTusUploadStore, SCAN_STAGING_DIR, Storage, StorageManager, TUS_CHECKSUM_ALGORITHM
+storage exports: TUS_EXTENSIONS, TUS_PATCH_CONTENT_TYPE, TUS_VERSION, TusStoreError, UploadSessionError, UploadedFile, assertPrivateDisk, azureDisk
+storage exports: backblazeDisk, clearRevokedSignedStorageTokens, configFromEnv, confirmStagedUpload, createSignedStorageToken, createTusHandler
+storage exports: createUploadSessions, detectMimeFromMagicBytes, encodeTusMetadata, ensureBucket, ensureConfiguredBuckets, fileInfo, fileInfoFromBytes, fileKind
+storage exports: filebaseDisk, finalPathFor, gcsDisk, handleUploadSessionRequest, hetznerDisk, isMalwareRefusal, isPreviewable, isSignedStorageTokenRevoked
+storage exports: localDisk, localDiskRoot, locateFile, lockstepTee, nativeGcsDisk, parseDiskPath, parseTusMetadata, pruneStagedUploads, r2Disk, receiveUpload
+storage exports: resolveMime, revokeSignedStorageToken, s3Disk, sanitizePresignedDir, sanitizePresignedFilename, scanUploadBytes, scanningPutStream, serveFile
+storage exports: sftpDisk, shouldScan, signS3PresignedPost, stagedPresignedUploadPolicy, stagedPresignedUploadUrl, stagedUploadStatus, stagingPrefix, storage
 storage exports: uploadSessionResponse, uploadedFile, uploadedFiles, verifySignedStorageToken, verifyUploadedMime, writeWithIntegrity
 storage modules: adapters/index, bounded-text-file, completed-artifact-directory, copy, delete, directory-page, drivers/index, facade, file-info, files, folders
 storage modules: fs, glob, hash, helpers, integrity, locate, mime-verify, path-sanitize, private-file, provision, s3-presigned-post, scan-stream, scan
