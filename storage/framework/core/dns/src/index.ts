@@ -1,4 +1,5 @@
 export * from './drivers/aws'
+export * from './health'
 // Declarative `config/dns.ts` reconciliation (pull + additive sync), used by the
 // `buddy dns:*` commands and the deploy step.
 export * from './sync'
