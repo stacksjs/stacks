@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 import process from 'node:process'
 
 /**
@@ -54,6 +53,7 @@ function attachStdioIpcChild(): void {
   }
 
   let buffer = ''
+  const decoder = new TextDecoder()
   let disconnected = false
   const emitDisconnect = (): void => {
     if (disconnected) return
@@ -62,17 +62,20 @@ function attachStdioIpcChild(): void {
   }
 
   process.stdin.on('data', (chunk: string | Uint8Array) => {
-    buffer += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8')
+    buffer += typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true })
+    let pos = 0
     let nl: number
-    while ((nl = buffer.indexOf('\n')) !== -1) {
-      const line = buffer.slice(0, nl)
-      buffer = buffer.slice(nl + 1)
+    while ((nl = buffer.indexOf('\n', pos)) !== -1) {
+      const line = buffer.slice(pos, nl)
+      pos = nl + 1
       if (!line) continue
       try {
         ;(process as unknown as { emit: (event: string, ...args: unknown[]) => boolean }).emit('message', JSON.parse(line))
       }
       catch {}
     }
+    if (pos > 0)
+      buffer = buffer.slice(pos)
   })
   process.stdin.on('end', emitDisconnect)
   process.stdin.on('close', emitDisconnect)
@@ -134,10 +137,11 @@ function spawnWithStdioIpc(command: string[], name: string, options: AgentProces
           const { done, value } = await reader.read()
           if (done) break
           buffer += decoder.decode(value, { stream: true })
+          let pos = 0
           let nl: number
-          while ((nl = buffer.indexOf('\n')) !== -1) {
-            const line = buffer.slice(0, nl)
-            buffer = buffer.slice(nl + 1)
+          while ((nl = buffer.indexOf('\n', pos)) !== -1) {
+            const line = buffer.slice(pos, nl)
+            pos = nl + 1
             if (line.startsWith(STDIO_IPC_PREFIX)) {
               try {
                 ipc(JSON.parse(line.slice(STDIO_IPC_PREFIX.length)), child)
@@ -148,6 +152,8 @@ function spawnWithStdioIpc(command: string[], name: string, options: AgentProces
               process.stdout.write(`${line}\n`)
             }
           }
+          if (pos > 0)
+            buffer = buffer.slice(pos)
         }
       }
       catch {}

@@ -97,4 +97,38 @@ describe('helper processes of a desktop app', () => {
     expect(run.exitCode).toBe(0)
     expect(run.stdout.toString().trim()).toBe('{"pong":42,"envCleared":true}')
   }, 30_000)
+
+  test('streams batched multi-message bursts and multi-byte UTF-8 over stdio IPC', async () => {
+    const module = JSON.stringify(join(import.meta.dir, '../src/agent-process.ts'))
+    writeFileSync(join(dir, 'home-burst-helper.ts'), `export default () => {
+      process.on('message', (msg: { seq: number, text: string }) => {
+        process.send!({ seq: msg.seq, echoed: msg.text })
+      })
+      process.on('disconnect', () => process.exit(0))
+      process.send!({ ready: true })
+    }`)
+    writeFileSync(join(dir, 'home-burst-app.ts'), `import { enterAgentProcess, spawnAgentProcess } from ${module}
+    ;(globalThis as { __home_require?: unknown }).__home_require = () => ({})
+    if (!await enterAgentProcess({ helper: () => import('./home-burst-helper.ts') })) {
+      const total = 64
+      const received: number[] = []
+      const payload = 'QueryBird-🚀-日本語-äöü'
+      const child = spawnAgentProcess('helper', { ipc(message: { ready?: boolean, seq?: number, echoed?: string }) {
+        if (message.ready) {
+          for (let i = 0; i < total; i++) child.send({ seq: i, text: payload })
+          return
+        }
+        if (message.echoed !== payload) throw new Error('UTF-8 mismatch: ' + message.echoed)
+        received.push(message.seq!)
+        if (received.length === total) {
+          console.log(JSON.stringify({ count: received.length, first: received[0], last: received[received.length - 1] }))
+          child.disconnect()
+        }
+      } })
+      await child.exited
+    }`)
+    const run = Bun.spawnSync([process.execPath, join(dir, 'home-burst-app.ts')], { cwd: tmpdir(), timeout: 10_000 })
+    expect(run.exitCode).toBe(0)
+    expect(run.stdout.toString().trim()).toBe('{"count":64,"first":0,"last":63}')
+  }, 30_000)
 })
