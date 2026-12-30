@@ -1,5 +1,27 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.35...v0.76.36)
+
+## ✨ Features
+
+- **image**: derive and validate web favicons from canonical app icon ([f91c1b9](https://github.com/stacksjs/stacks/commit/f91c1b9)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **desktop**: add macOS splash preloading and prewarmWindows config ([631e5b4](https://github.com/stacksjs/stacks/commit/631e5b4)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **mobile**: add iOS splash lockup, waitsForReady, and preloadRoutes ([31b4d9f](https://github.com/stacksjs/stacks/commit/31b4d9f)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **dashboard**: improve settings config comments and layout ([f9ada8b](https://github.com/stacksjs/stacks/commit/f9ada8b)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## 🐛 Bug Fixes
+
+- **defaults**: stop returning Stripe elements as booleans ([89a02f3](https://github.com/stacksjs/stacks/commit/89a02f3)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **testing**: type the CDP event fields Chrome always sends ([dedd8bd](https://github.com/stacksjs/stacks/commit/dedd8bd)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **router**: widen Blob before instanceof File narrowing in parseMultipartBody ([e27075f](https://github.com/stacksjs/stacks/commit/e27075f)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **types**: declare __stxServeContext in request-context.d.ts (#3785) ([a87251d](https://github.com/stacksjs/stacks/commit/a87251d)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3785](https://github.com/stacksjs/stacks/issues/3785))
+- **buddy**: await log calls before process.exit in db:open ([6cc57a7](https://github.com/stacksjs/stacks/commit/6cc57a7)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.34...v0.76.35)
 
 ## ✨ Features
