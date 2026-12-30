@@ -113,3 +113,75 @@ export function highlightDiff(lines: DiffLine[]): string {
     })
     .join('\n')
 }
+
+const BUDDY_VERBS = [
+  'dev', 'build', 'test', 'lint', 'typecheck', 'deploy', 'upgrade', 'migrate',
+  'seed', 'setup', 'new', 'add', 'clean', 'fresh', 'doctor', 'about', 'list',
+  'version', 'release', 'commit', 'dns', 'cloud', 'db', 'cache', 'queue',
+  'mail', 'email', 'auth', 'env', 'key', 'gdpr', 'compliance', 'commerce',
+  'stripe', 'server', 'config', 'security', 'generate', 'make', 'tinker',
+  'domains', 'package', 'serve',
+].join('|')
+
+const BUDDY_NAMESPACES = [
+  'queue', 'gdpr', 'commerce', 'compliance', 'dev', 'build', 'deploy', 'mail',
+  'config', 'migrate', 'stripe', 'auth', 'setup', 'env', 'lint', 'make',
+  'generate', 'server', 'security',
+].join('|')
+
+const VALUE_FLAGS = 'from|source|provider|fail-on'
+
+/**
+ * Single-pass tokenizer for marketing prose. Escapes HTML first, converts
+ * explicit Markdown backticks, and wraps CLI commands, flags, namespaced
+ * Buddy subcommands, file paths, app routes, API calls, model traits, and
+ * environment variable names in `<code class="inline-code">`.
+ */
+const INLINE_CODE_TOKEN = new RegExp([
+  // 1. Explicit Markdown backticks
+  '`([^`\\n]+)`',
+  // 2. Full panx / bunx / npx invocations (e.g. `bunx @stacksjs/buddy new my-app`)
+  `\\b(?:panx|bunx|npx)\\s+(?:@stacksjs\\/buddy|buddy)\\s+(?:${BUDDY_VERBS})(?::[a-z0-9*:-]+)?(?:\\s+(?:--(?:${VALUE_FLAGS})\\s+[a-z0-9._-]+|--[a-z][a-z0-9-]*|https?:\\/\\/[^\\s,;)]+|[a-z0-9._/-]+))?(?:\\s+(?:--(?:${VALUE_FLAGS})\\s+[a-z0-9._-]+|--[a-z][a-z0-9-]*))*`,
+  // 3. Full buddy CLI commands including URLs, project/PascalCase targets, and flags
+  `\\bbuddy\\s+(?:new\\s+[a-z][a-z0-9]*-[a-z0-9-]+|make:[a-z0-9*:-]+(?:\\s+[A-Z][A-Za-z0-9]*)?|(?:${BUDDY_VERBS})(?::[a-z0-9*:-]+)?)(?:\\s+https?:\\/\\/[^\\s,;)]+)?(?:\\s+(?:--(?:${VALUE_FLAGS})\\s+[a-z0-9._-]+|--[a-z][a-z0-9-]*))*`,
+  // 4. Standalone CLI flags (with optional value for --from/--source/--provider/--fail-on)
+  `(?<![A-Za-z0-9-])(?:--(?:${VALUE_FLAGS})\\s+[a-z0-9._-]+|--[a-z][a-z0-9-]*)`,
+  // 5. Bare colon-namespaced Buddy subcommands (e.g. queue:dlq, gdpr:erase)
+  `\\b(?:${BUDDY_NAMESPACES}):[a-z0-9*:-]+`,
+  // 6. Project file paths and directories (e.g. config/cloud.ts, ./resources/views, app/Actions/)
+  `(?:\\.\\/)?(?:app|config|routes|resources|database|storage|public|tests)\\/(?:[A-Za-z0-9_.*:-]+(?:\\/[A-Za-z0-9_.*:-]+)*\\/?)?`,
+  // 7. Well-known project files and file extensions
+  '\\b(?:AGENTS|CLAUDE|SKILL|README)\\.md\\b',
+  '\\b(?:package\\.json|bunfig\\.toml|tsconfig\\.json|craft\\.config\\.ts|stx\\.config\\.ts)\\b',
+  '(?<![A-Za-z0-9])\\.(?:stx|d\\.ts|env(?:\\.[a-z]+)?)\\b',
+  // 8. Concrete app routes (avoiding slashes in prose like SOC 2/HIPAA/GDPR)
+  '(?<=[\\s(])\\/(?:(?:products|collections|product|product-category)\\/|library\\/page-builder|security\\/compliance|docs(?:\\/[a-z0-9/-]+)?|blog(?:\\/[a-z0-9/-]+)?|api(?:\\/[a-z0-9/-]+)?|admin|dashboard|payments\\/checkout)(?![A-Za-z0-9_-])',
+  // 9. API calls, model traits, env vars, and runner names
+  '\\b(?:define[A-Z]\\w*|create[A-Z]\\w*|extend[A-Z]\\w*|paymentDriver|notFound|[a-z]+\\.[a-zA-Z0-9_]+)\\(\\)',
+  '\\b(?:useApi|useAuth|useUuid|useTimestamps|useSoftDeletes|useSearch|useSeeder|useAudit|useActivityLog)\\b',
+  '\\b(?:APP_KEY|DB_CONNECTION|ANTHROPIC_API_KEY|STRIPE_[A-Z0-9_]+)\\b',
+  '\\b(?:bunx|npx|panx)\\b',
+].join('|'), 'g')
+
+/**
+ * Formats plain marketing prose into safe HTML with Markdown-style inline
+ * `<code>` pills around CLI commands, flags, paths, routes, and APIs.
+ * Keeps underlying data strings plain text for JSON-LD, meta tags, and /llms.txt.
+ */
+export function formatInlineCode(text: string): string {
+  return escapeHtml(text).replace(INLINE_CODE_TOKEN, (match, backtickContent?: string) => {
+    if (backtickContent !== undefined)
+      return `<code class="inline-code">${backtickContent}</code>`
+
+    // Never swallow trailing sentence punctuation (e.g. `config/cloud.ts.` or `https://your-store.com.`).
+    let code = match
+    let trailing = ''
+
+    while (code.length > 1 && /[.,;:!?)]$/.test(code) && !code.endsWith('()')) {
+      trailing = code.slice(-1) + trailing
+      code = code.slice(0, -1)
+    }
+
+    return `<code class="inline-code">${code}</code>${trailing}`
+  })
+}

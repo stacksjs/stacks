@@ -438,3 +438,31 @@ summary:focus-visible {
   border-color: #4ade80;
   color: #4ade80;
 }
+
+/* Markdown-style inline code pills in marketing prose, tables, and FAQs. */
+.inline-code {
+  display: inline;
+  padding: 0.1em 0.36em;
+  border-radius: 5px;
+  border: 1px solid rgba(var(--ink-rgb), 0.1);
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--accent-strong);
+  font-family: var(--font-mono);
+  font-size: 0.87em;
+  font-weight: 520;
+  overflow-wrap: anywhere;
+}
+
+:root[data-theme='dark'] .inline-code {
+  border-color: rgba(126, 163, 255, 0.24);
+  background: rgba(126, 163, 255, 0.13);
+  color: #c2d6ff;
+}
+
+.ship-card .inline-code,
+.bento-cell--gradient .inline-code,
+.dx-card .inline-code {
+  border-color: rgba(232, 237, 247, 0.24);
+  background: rgba(6, 12, 28, 0.44);
+  color: #e6f0ff;
+}
