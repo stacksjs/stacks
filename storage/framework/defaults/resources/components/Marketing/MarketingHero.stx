@@ -25,14 +25,14 @@
   <div class="flex gap-x-6 justify-center mt-10">
     <a
       href="/docs"
-      class="inline-flex items-center justify-center px-4 py-2 font-semibold text-sm text-white active:text-blue-100 hover:text-slate-100 bg-blue-600 active:bg-blue-800 hover:bg-blue-500 rounded-full focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 focus:outline-none"
+      class="inline-flex items-center justify-center px-4 py-2 font-semibold text-sm text-white active:text-blue-100 hover:text-white bg-blue-600 active:bg-blue-800 hover:bg-blue-500 hover:shadow-md hover:shadow-blue-600/20 active:scale-[0.98] motion-reduce:active:scale-100 rounded-full transition-all duration-150 ease-in-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 focus:outline-none"
     >
       View Documentation
     </a>
 
     <a
       href="/register"
-      class="inline-flex items-center justify-center px-4 py-2 font-semibold text-slate-700 text-sm active:text-slate-600 hover:text-slate-900 active:bg-slate-100 ring-1 ring-slate-200 rounded-full focus-visible:outline-blue-600 focus-visible:ring-slate-300 focus:outline-none hover:ring-slate-300"
+      class="inline-flex items-center justify-center px-4 py-2 font-semibold text-slate-700 text-sm active:text-slate-800 hover:text-slate-900 hover:bg-slate-100 active:bg-slate-200/80 active:scale-[0.98] motion-reduce:active:scale-100 ring-1 ring-slate-200 rounded-full transition-all duration-150 ease-in-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 focus-visible:ring-slate-300 focus:outline-none hover:ring-slate-300"
     >
       Get started
     </a>
