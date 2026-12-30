@@ -1022,15 +1022,15 @@ export function db(buddy: CLI): void {
         const proc = Bun.spawn(opener, { stdout: 'ignore', stderr: 'ignore' })
         const code = await proc.exited
         if (code !== 0) {
-          log.info(`Could not open QueryBird automatically. Open this URI directly: ${uri}`)
+          await log.info(`Could not open QueryBird automatically. Open this URI directly: ${uri}`)
         }
         else {
-          log.success(`Opening ${table ? `${table} ` : ''}in QueryBird...`)
+          await log.success(`Opening ${table ? `${table} ` : ''}in QueryBird...`)
         }
         process.exit(ExitCode.Success)
       }
       catch {
-        log.info(`Open this URI in QueryBird: ${uri}`)
+        await log.info(`Open this URI in QueryBird: ${uri}`)
         process.exit(ExitCode.Success)
       }
     })
