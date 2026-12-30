@@ -1,5 +1,41 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.41...v0.76.42)
+
+## ✨ Features
+
+- **cloud**: add egress IP pool router and multi-tenant SMTP servers ([f85e6ec](https://github.com/stacksjs/stacks/commit/f85e6ec)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **ai**: add MCP server card, secret redaction, and rate limits ([f2fe950](https://github.com/stacksjs/stacks/commit/f2fe950)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **forms**: add CommsShield adaptive PoW and step-up verification ([52d7d94](https://github.com/stacksjs/stacks/commit/52d7d94)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **security**: add rolling caps, network policy, and webhook canary ([ef55b9a](https://github.com/stacksjs/stacks/commit/ef55b9a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **dns**: add A+ to F email domain DNS health grader ([9ea1ad6](https://github.com/stacksjs/stacks/commit/9ea1ad6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **email**: add DKIM, firewall, Liquid, bounce, and mail pipelines ([217ed31](https://github.com/stacksjs/stacks/commit/217ed31)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **email**: add PostShiba driver, webhooks, and CommsHQ extensions ([e87ab9c](https://github.com/stacksjs/stacks/commit/e87ab9c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **ci**: update DKIM algorithm test and capabilities matrix doc ([5a7b105](https://github.com/stacksjs/stacks/commit/5a7b105)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **ci**: register postshiba capability, pin MCP schema, and fix types ([222228d](https://github.com/stacksjs/stacks/commit/222228d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **actions**: run buddy cli.js via bun on Windows in appMigrationFiles ([eb72ced](https://github.com/stacksjs/stacks/commit/eb72ced)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ⚡ Performance Improvements
+
+- **desktop**: minify views, drop single-page router, prune middleware ([8ddc35a](https://github.com/stacksjs/stacks/commit/8ddc35a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **desktop**: O(N) line framing and streaming UTF-8 for stdio IPC ([e2de71c](https://github.com/stacksjs/stacks/commit/e2de71c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- **skills**: update migration count after email_webhook_events rebuild ([3ecf493](https://github.com/stacksjs/stacks/commit/3ecf493)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: regenerate native skills catalog ([66f0e84](https://github.com/stacksjs/stacks/commit/66f0e84)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🔧 Chores
+
+- **api**: update model snapshot, API artifacts, and capabilities ([cf19016](https://github.com/stacksjs/stacks/commit/cf19016)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.40...v0.76.41)
 
 ## ✨ Features
