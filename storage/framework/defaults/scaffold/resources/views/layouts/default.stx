@@ -12,6 +12,51 @@
 <html lang="en">
   <head>
     @include('head')
+    <style>
+      :root {
+        --stx-interaction-duration: 150ms;
+        --stx-interaction-ease: ease-in-out;
+      }
+
+      :where(a, button, [role="button"], [role="tab"]) {
+        transition-property: color, background-color, border-color, opacity, box-shadow, transform;
+        transition-duration: var(--stx-interaction-duration);
+        transition-timing-function: var(--stx-interaction-ease);
+      }
+
+      :where(a, button, [role="button"], [role="tab"]):focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+      }
+
+      :where(a:not([aria-disabled="true"])):hover {
+        opacity: 0.85;
+      }
+
+      :where(button, [role="button"]):not(:disabled, [aria-disabled="true"]):active {
+        transform: scale(0.985);
+      }
+
+      :where(button:disabled, [role="button"][aria-disabled="true"], a[aria-disabled="true"]) {
+        cursor: not-allowed;
+        opacity: 0.55;
+        transform: none;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        :root {
+          --stx-interaction-duration: 0ms;
+        }
+
+        :where(a, button, [role="button"], [role="tab"]) {
+          transition: none;
+        }
+
+        :where(button, [role="button"]):active {
+          transform: none;
+        }
+      }
+    </style>
   </head>
   <body class="min-h-screen antialiased text-neutral-900 dark:text-neutral-100 bg-neutral-50 dark:bg-neutral-950">
     <a href="#main" class="focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:px-4 focus:py-2 focus:text-neutral-900 focus:bg-white focus:rounded sr-only focus:not-sr-only">Skip to content</a>

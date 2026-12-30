@@ -13,7 +13,7 @@ function getClasses() {
   const base = [
     'w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 text-[13px]',
     'flex items-center gap-2.5',
-    'transition-colors duration-100',
+    'transition-colors duration-150 ease-in-out motion-reduce:transition-none',
     'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
     'rounded-md',
   ]
@@ -52,7 +52,7 @@ const itemClass = derived(() => {
   const base = [
     'w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 text-[13px]',
     'flex items-center gap-2.5',
-    'transition-colors duration-100',
+    'transition-colors duration-150 ease-in-out motion-reduce:transition-none',
     'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
     'rounded-md',
   ]
