@@ -508,6 +508,54 @@ export function applyRuntimePins(pkg: PkgJson, pins: Record<string, string>, opt
   return changes
 }
 
+/**
+ * Independently-versioned packages an app is meant to get through `stacks`.
+ *
+ * Every framework package asks for the same ts-cloud range, so an app that
+ * declares nothing gets the one copy its Stacks release was built with. A
+ * second declaration in the app only holds deploys back: the override wins
+ * over the framework's range, and an old exact pin installs a second copy.
+ */
+export const SUPPLIED_BY_STACKS = ['@stacksjs/ts-cloud'] as const
+
+export interface SuppliedChange { name: string, from: string, to: string, field?: 'overrides' | 'resolutions', removed: true }
+
+/**
+ * Drop the app's own declaration of a package its Stacks release supplies.
+ *
+ * Only a plain version at or below the release's own is redundant. A newer one
+ * was chosen ahead of the framework, and a link, alias, tag or nested rule was
+ * chosen deliberately, so all of those stay. Returns what was dropped, and the
+ * newer declarations that were kept.
+ */
+export function dropSuppliedPins(pkg: PkgJson, metaDeps: Record<string, string>): { changes: SuppliedChange[], kept: Array<{ name: string, spec: string }> } {
+  const changes: SuppliedChange[] = []
+  const kept: Array<{ name: string, spec: string }> = []
+  const plain = /^[\^~]?\d+\.\d+\.\d+(?:-[\w.-]+)?$/
+  for (const name of SUPPLIED_BY_STACKS) {
+    const supplied = metaDeps[name]
+    if (!supplied || !plain.test(supplied))
+      continue
+    for (const field of ['dependencies', 'devDependencies', 'overrides', 'resolutions'] as const) {
+      const declarations = pkg[field]
+      if (!declarations || typeof declarations !== 'object' || Array.isArray(declarations))
+        continue
+      const spec = declarations[name]
+      if (typeof spec !== 'string' || !plain.test(spec))
+        continue
+      if (Bun.semver.order(baseVersion(spec), baseVersion(supplied)) > 0) {
+        kept.push({ name, spec })
+        continue
+      }
+      changes.push({ name, from: spec, to: `from stacks (${supplied})`, ...(field === 'overrides' || field === 'resolutions' ? { field } : {}), removed: true })
+      delete declarations[name]
+      if (Object.keys(declarations).length === 0)
+        delete pkg[field]
+    }
+  }
+  return { changes, kept }
+}
+
 /** Craft's packages: the SDK and its per-platform builders, released together. */
 export function isCraftPackage(name: string): boolean {
   return name === 'craft-native' || /^@craft-native\/[a-z0-9][\w.-]*$/.test(name)
@@ -634,14 +682,14 @@ export function planPackageInstall(
   projectRoot: string,
   pkg: PkgJson,
   target: string,
-  changes: Array<{ name: string, from: string, to: string, field?: 'overrides' | 'resolutions' }>,
+  changes: Array<{ name: string, from: string, to: string, field?: 'overrides' | 'resolutions', removed?: boolean }>,
   lockstep: Set<string>,
   installedPins: Record<string, string>,
   options: { force?: boolean, restarted?: boolean, manifestChangesCount?: number, projectManifestChangesCount?: number } = {},
 ): PackageInstallPlan {
   const frameworkCohortNeedsInstall = needsFrameworkInstall(projectRoot, target)
   const frameworkNeedsUpdate = frameworkCohortNeedsInstall
-    || changes.some(change => lockstep.has(change.name) || Boolean(change.field))
+    || changes.some(change => lockstep.has(change.name) || Boolean(change.field) || Boolean(change.removed))
     || (options.manifestChangesCount ?? 0) > 0
     || (options.projectManifestChangesCount ?? 0) > 0
     || Boolean(options.force && !options.restarted)
@@ -819,8 +867,10 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
     console.log(`  current \`stacks\` constraint: ${current}\n`)
 
   const lockstep = lockstepPackages(metaDeps, target)
+  const supplied = dropSuppliedPins(pkg, metaDeps)
   const changes = [
     ...applyBumps(pkg, target, lockstep),
+    ...supplied.changes,
     ...applyRuntimePins(pkg, runtimePins, { exact: options.allowDowngrade }),
     ...applyCraftFloor(pkg, craftPins),
   ]
@@ -907,6 +957,9 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
       }
     }
   }
+
+  for (const { name, spec } of supplied.kept)
+    console.log(`  Kept your ${name} ${spec}: it is newer than the one stacks@${target} supplies.\n`)
 
   if (projectManifestChanges.length > 0)
     console.log(`  Project manifest migrations: ${projectManifestChanges.length}\n`)

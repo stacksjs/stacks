@@ -105,7 +105,8 @@ ships are removed from that copy. Keep overrides in `app/`.
 
 Flat `overrides` and `resolutions` for lockstep framework packages follow the
 selected release. Nested rules, aliases, local links, `$dependency` references,
-and independently versioned packages retain their application-defined values.
+and other independently versioned packages retain their application-defined
+values; `ts-cloud` is the exception described below.
 
 The release's paired STX versions and Craft minimums are also considered. A
 newer STX patch on the same release line is retained by default. Other declared
@@ -113,6 +114,14 @@ downgrades are listed and refused before writing or installing. Use
 `--allow-downgrade` only when you intend to accept the target's versions; it
 also opts into replacing a retained newer STX patch. Craft declarations below
 the release's minimum are raised, while newer versions are retained.
+
+#### `ts-cloud` comes with Stacks
+
+An app does not need to declare `@stacksjs/ts-cloud`. Every Stacks release names
+the oldest version it accepts, and the app gets one copy at or above it. The
+upgrade removes a plain version the app still declares, directly or in flat
+`overrides` and `resolutions`, once Stacks supplies the same version or a newer
+one. A newer version, a link and a nested rule stay as they are.
 
 ### Vendored apps
 

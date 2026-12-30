@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
-import { applyBumps, applyCraftFloor, applyRuntimePins, craftFloor, declaredCraftPackages, keepsNewerRelease, lockfileOnlyAddCommands, lockfileVersion, planPackageInstall, resolveCraftPins, baseVersion, frameworkPackageUpdateCommand, hasStacksDependency, installedStacksVersion, installOneRuntime, lockstepPackages, needsFrameworkInstall, pantryRefreshFailure, pantryRefreshTimeoutMs, pruneStaleWorkspaceRuntime, publishedRuntimePins, refreshPantryWorkspaceMetadata, resolvePublishedRuntimePins, splitRuntimeFromLock, standalonePackageUpdateCommand } from '../src/upgrade/packages'
+import { applyBumps, applyCraftFloor, applyRuntimePins, craftFloor, declaredCraftPackages, dropSuppliedPins, keepsNewerRelease, lockfileOnlyAddCommands, lockfileVersion, planPackageInstall, resolveCraftPins, baseVersion, frameworkPackageUpdateCommand, hasStacksDependency, installedStacksVersion, installOneRuntime, lockstepPackages, needsFrameworkInstall, pantryRefreshFailure, pantryRefreshTimeoutMs, pruneStaleWorkspaceRuntime, publishedRuntimePins, refreshPantryWorkspaceMetadata, resolvePublishedRuntimePins, splitRuntimeFromLock, standalonePackageUpdateCommand } from '../src/upgrade/packages'
 
 const temporaryProjects: string[] = []
 
@@ -415,6 +415,60 @@ describe('framework version bump scoping (stacksjs/stacks#2078)', () => {
     const pkg = { dependencies: { stacks: TARGET }, overrides: { '@stacksjs/server': spec } }
     expect(applyBumps(pkg, TARGET, lockstepPackages(META_DEPS, TARGET))).toEqual([])
     expect(pkg.overrides['@stacksjs/server']).toBe(spec)
+  })
+})
+
+describe('ts-cloud comes with stacks', () => {
+  const supplied = { '@stacksjs/ts-cloud': '^0.17.15' }
+
+  it('drops the app\'s own pin and override, and the emptied block', () => {
+    const pkg = {
+      dependencies: { 'stacks': '0.76.29', '@stacksjs/ts-cloud': '0.17.5' },
+      devDependencies: { '@stacksjs/ts-cloud': '^0.17.15' },
+      overrides: { '@stacksjs/ts-cloud': '0.17.5' },
+      resolutions: { '@stacksjs/ts-cloud': '~0.16.149', 'other': '1.0.0' },
+    }
+    const { changes, kept } = dropSuppliedPins(pkg, supplied)
+    expect(pkg as unknown).toEqual({ dependencies: { stacks: '0.76.29' }, resolutions: { other: '1.0.0' } })
+    expect(changes.map(change => [change.field ?? 'direct', change.from])).toEqual([
+      ['direct', '0.17.5'], ['direct', '^0.17.15'], ['overrides', '0.17.5'], ['resolutions', '~0.16.149'],
+    ])
+    expect(kept).toEqual([])
+  })
+
+  it('keeps a newer version and anything that is not a plain version', () => {
+    const pkg = {
+      dependencies: { '@stacksjs/ts-cloud': '^0.18.0' },
+      devDependencies: { '@stacksjs/ts-cloud': 'link:@stacksjs/ts-cloud' },
+      overrides: { '@stacksjs/ts-cloud': { hono: '1.0.0' }, 'some-package': { '@stacksjs/ts-cloud': '0.1.0' } },
+    }
+    const before = structuredClone(pkg)
+    const { changes, kept } = dropSuppliedPins(pkg, supplied)
+    expect(pkg).toEqual(before)
+    expect(changes).toEqual([])
+    expect(kept).toEqual([{ name: '@stacksjs/ts-cloud', spec: '^0.18.0' }])
+  })
+
+  it('touches nothing for a release that does not supply it, or an app that never pinned it', () => {
+    const pinned = { dependencies: { '@stacksjs/ts-cloud': '0.17.5' } }
+    expect(dropSuppliedPins(pinned, {}).changes).toEqual([])
+    expect(pinned.dependencies['@stacksjs/ts-cloud']).toBe('0.17.5')
+    expect(dropSuppliedPins({ dependencies: { stacks: '0.76.29' } }, supplied).changes).toEqual([])
+  })
+
+  it('re-resolves the framework after a drop, even when stacks itself did not move', () => {
+    const project = mkdtempSync(join(tmpdir(), 'stacks-upgrade-supplied-'))
+    temporaryProjects.push(project)
+    for (const [name, dependencies] of [['stacks', { '@stacksjs/actions': '0.76.29' }], ['@stacksjs/actions', {}]] as const) {
+      mkdirSync(join(project, 'node_modules', name), { recursive: true })
+      writeFileSync(join(project, 'node_modules', name, 'package.json'), JSON.stringify({ name, version: '0.76.29', dependencies }))
+    }
+    writeFileSync(join(project, 'bun.lock'), JSON.stringify({ lockfileVersion: 1, packages: { stacks: ['stacks@0.76.29'] } }))
+    const pkg = { dependencies: { 'stacks': '0.76.29', '@stacksjs/ts-cloud': '0.17.5' } }
+    const { changes } = dropSuppliedPins(pkg, supplied)
+    const plan = planPackageInstall(project, pkg, '0.76.29', changes, new Set(['stacks']), {})
+    expect(plan.lockfileCommands).toEqual([])
+    expect(plan.installCommand).toBe(frameworkPackageUpdateCommand('0.76.29'))
   })
 })
 
