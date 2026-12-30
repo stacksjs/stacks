@@ -289,7 +289,7 @@ const bentoCells = features.map((feature) => {
     visual: feature.bento.visual || '',
     command: feature.page.commands[0],
     codeFile: feature.page.code.file,
-    codeHtml: feature.bento.visual === 'code' ? highlight(feature.page.code.code.split('\n').slice(0, 12).join('\n')) : '',
+    codeHtml: feature.bento.visual === 'code' ? highlight(feature.page.code.code.split('\n').slice(0, 10).join('\n')) : '',
     capabilities: feature.page.capabilities.slice(0, 6).map(capability => capability.title),
   }
 })
@@ -1054,8 +1054,8 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                 <img
                   class="admin-shot admin-shot--light"
                   src="{{ adminShowcase.lightImage }}"
-                  srcset="/images/screenshots/admin-studio-light-560.webp 560w, {{ adminShowcase.lightImage }} 1040w"
-                  sizes="(max-width: 640px) 92vw, 1040px"
+                  srcset="/images/screenshots/admin-studio-light-680.webp 680w, {{ adminShowcase.lightImage }} 1040w"
+                  sizes="(max-width: 640px) 84vw, (max-width: 1180px) 90vw, 1040px"
                   alt="{{ adminShowcase.lightAlt }}"
                   width="{{ adminShowcase.width }}"
                   height="{{ adminShowcase.height }}"
@@ -1065,8 +1065,8 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                 <img
                   class="admin-shot admin-shot--dark"
                   src="{{ adminShowcase.darkImage }}"
-                  srcset="/images/screenshots/admin-studio-dark-560.webp 560w, {{ adminShowcase.darkImage }} 1040w"
-                  sizes="(max-width: 640px) 92vw, 1040px"
+                  srcset="/images/screenshots/admin-studio-dark-680.webp 680w, {{ adminShowcase.darkImage }} 1040w"
+                  sizes="(max-width: 640px) 84vw, (max-width: 1180px) 90vw, 1040px"
                   alt="{{ adminShowcase.darkAlt }}"
                   width="{{ adminShowcase.width }}"
                   height="{{ adminShowcase.height }}"
@@ -1562,13 +1562,13 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
         <p>{{ cell.blurb }}</p>
 
         @if (cell.visual === 'code')
-          <span
+          <div
             class="bento-code"
             aria-hidden="true"
           >
             <span class="bento-code-file">{{ cell.codeFile }}</span>
             <pre><code>{!! cell.codeHtml !!}</code></pre>
-          </span>
+          </div>
         @endif
 
         @if (cell.visual === 'capabilities')

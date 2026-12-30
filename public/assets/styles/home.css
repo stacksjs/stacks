@@ -2197,7 +2197,6 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   background: var(--term-surface);
   border: 1px solid var(--term-border);
   overflow: hidden;
-  max-height: 220px;
 }
 
 .bento-code-file {
