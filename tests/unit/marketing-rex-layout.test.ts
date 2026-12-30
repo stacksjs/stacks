@@ -4,15 +4,16 @@
  * scenes, reduced-motion guardrails, scroll-nav observer safety, and zero
  * em-dash / en-dash copy across all home sections.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { escapeHtml, highlightCli, highlightDiff } from '../../resources/data/highlight'
-import { corePillars, dxPrimitives, heroScene, workflowHighlights } from '../../resources/data/home'
+import { adminShowcase, corePillars, dxPrimitives, heroScene, roadToV1, workflowHighlights } from '../../resources/data/home'
 import { themeBootScript } from '../../resources/data/theme'
 
 const root = join(import.meta.dir, '../..')
 const homeTemplate = readFileSync(join(root, 'resources/views/index.stx'), 'utf8')
+const navPartial = readFileSync(join(root, 'resources/partials/marketing-nav.stx'), 'utf8')
 const homeCss = readFileSync(join(root, 'public/assets/styles/home.css'), 'utf8')
 const marketingCss = readFileSync(join(root, 'public/assets/styles/marketing.css'), 'utf8')
 
@@ -60,14 +61,61 @@ describe('Rex-style home scene data and template contracts', () => {
       ...heroScene.agentEvents.flatMap(event => [event.text ?? '', event.label ?? '', event.detail ?? '']),
       ...heroScene.devPane.map(line => line.text),
       ...heroScene.deployPane.map(line => line.text),
-      ...heroScene.phoneEvents.map(event => event.detail),
+      ...heroScene.phoneEvents.flatMap(event => [event.label ?? '', event.detail]),
       ...workflowHighlights.flatMap(card => [card.title, card.body, card.command]),
       ...dxPrimitives.flatMap(step => [step.title, step.command, step.paneTitle, ...step.lines.map(line => `${line.text} ${line.meta ?? ''}`)]),
       ...corePillars.flatMap(pillar => [pillar.title, pillar.text]),
+      adminShowcase.title,
+      adminShowcase.subtitle,
+      adminShowcase.themeNote,
+      adminShowcase.lightAlt,
+      adminShowcase.darkAlt,
+      ...adminShowcase.highlights.flatMap(item => [item.title, item.text]),
+      roadToV1.badge,
+      roadToV1.title,
+      roadToV1.subtitle,
+      ...roadToV1.milestones.flatMap(item => [item.status, item.title, item.text]),
       homeTemplate,
+      navPartial,
     ].join('\n')
 
     expect(visibleStrings).not.toMatch(/[\u2013\u2014]/)
+  })
+
+  test('clearly communicates pre-release status, 1.0 roadmap, and accurate hero APIs', () => {
+    expect(navPartial).toContain('Pre-release')
+    expect(homeTemplate).toContain('Pre-release')
+    expect(homeTemplate).toContain('1.0 coming soon')
+    expect(homeTemplate).toContain('/blog/the-road-to-v1')
+    expect(homeTemplate).toContain('id="roadmap"')
+    expect(roadToV1.milestones).toHaveLength(4)
+
+    const heroAgentText = JSON.stringify(heroScene.agentEvents)
+    expect(heroAgentText).toContain('config/payment.ts')
+    expect(heroAgentText).toContain('paymentDriver()')
+    expect(heroAgentText).toContain('orders.placeOrder')
+    expect(homeTemplate).toContain('450+ skills')
+  })
+
+  test('ships real light and dark Stacks Admin Panel screenshots and zero-JS theme switcher', () => {
+    expect(existsSync(join(root, 'public', adminShowcase.lightImage))).toBe(true)
+    expect(existsSync(join(root, 'public', adminShowcase.darkImage))).toBe(true)
+    expect(adminShowcase.width).toBeGreaterThan(0)
+    expect(adminShowcase.height).toBeGreaterThan(0)
+    expect(adminShowcase.highlights).toHaveLength(4)
+
+    expect(homeTemplate).toContain('id="admin-panel"')
+    expect(homeTemplate).toContain('name="admin-theme"')
+    expect(homeTemplate).toContain('id="admin-theme-light"')
+    expect(homeTemplate).toContain('id="admin-theme-dark"')
+  })
+
+  test('keeps dark-gradient bento copy readable by ordering gradient text overrides after base .bento-cell p', () => {
+    const baseParagraph = homeCss.indexOf('.bento-cell p {')
+    const gradientParagraph = homeCss.indexOf('.bento-cell.bento-cell--gradient p {')
+
+    expect(baseParagraph).toBeGreaterThan(-1)
+    expect(gradientParagraph).toBeGreaterThan(baseParagraph)
   })
 
   test('wires zero-JS interactive controls and reduced-motion guardrails', () => {
