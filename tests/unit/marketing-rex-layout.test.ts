@@ -8,12 +8,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { escapeHtml, highlightCli, highlightDiff } from '../../resources/data/highlight'
-import { adminShowcase, corePillars, dxPrimitives, heroScene, roadToV1, workflowHighlights } from '../../resources/data/home'
+import { adminShowcase, corePillars, dxPrimitives, heroInstallers, heroScene, roadToV1, workflowHighlights } from '../../resources/data/home'
 import { themeBootScript } from '../../resources/data/theme'
 
 const root = join(import.meta.dir, '../..')
 const homeTemplate = readFileSync(join(root, 'resources/views/index.stx'), 'utf8')
 const navPartial = readFileSync(join(root, 'resources/partials/marketing-nav.stx'), 'utf8')
+const headPartial = readFileSync(join(root, 'resources/partials/marketing-head.stx'), 'utf8')
 const homeCss = readFileSync(join(root, 'public/assets/styles/home.css'), 'utf8')
 const marketingCss = readFileSync(join(root, 'public/assets/styles/marketing.css'), 'utf8')
 
@@ -62,6 +63,7 @@ describe('Rex-style home scene data and template contracts', () => {
       ...heroScene.devPane.map(line => line.text),
       ...heroScene.deployPane.map(line => line.text),
       ...heroScene.phoneEvents.flatMap(event => [event.label ?? '', event.detail]),
+      ...heroInstallers.flatMap(item => [item.label, item.command, item.note]),
       ...workflowHighlights.flatMap(card => [card.title, card.body, card.command]),
       ...dxPrimitives.flatMap(step => [step.title, step.command, step.paneTitle, ...step.lines.map(line => `${line.text} ${line.meta ?? ''}`)]),
       ...corePillars.flatMap(pillar => [pillar.title, pillar.text]),
@@ -116,6 +118,37 @@ describe('Rex-style home scene data and template contracts', () => {
 
     expect(baseParagraph).toBeGreaterThan(-1)
     expect(gradientParagraph).toBeGreaterThan(baseParagraph)
+  })
+
+  test('highlights all-in-one tagline and exposes bunx, npx, and panx installers above the fold', () => {
+    expect(homeTemplate).toContain('<mark class="hero-highlight">all-in-one</mark>')
+    expect(heroInstallers.map(item => item.label)).toEqual(['bunx', 'npx', 'panx'])
+    expect(heroInstallers.find(item => item.label === 'bunx')?.command).toBe('bunx @stacksjs/buddy new my-app')
+    expect(heroInstallers.find(item => item.label === 'npx')?.command).toBe('npx @stacksjs/buddy new my-app')
+    expect(heroInstallers.find(item => item.label === 'npx')?.note).toContain('Pantry')
+    expect(homeTemplate).toContain('name="hero-install-runner"')
+  })
+
+  test('preserves Lighthouse accessibility invariants and responsive admin srcset', () => {
+    expect(homeTemplate).not.toMatch(/<label[^>]*aria-label=/)
+    expect(homeTemplate).not.toContain('role="tablist"')
+    expect(existsSync(join(root, 'public/images/screenshots/admin-studio-light-680.webp'))).toBe(true)
+    expect(existsSync(join(root, 'public/images/screenshots/admin-studio-dark-680.webp'))).toBe(true)
+    expect(homeTemplate).toContain('admin-studio-light-680.webp 680w')
+    expect(homeTemplate).toContain('admin-studio-dark-680.webp 680w')
+  })
+
+  test('ships a 1200x630 Open Graph PNG and complete OG and Twitter metadata', () => {
+    const png = readFileSync(join(root, 'public/images/og-image.png'))
+    expect(png.readUInt32BE(16)).toBe(1200)
+    expect(png.readUInt32BE(20)).toBe(630)
+
+    expect(headPartial).toContain('assetUrl(\'/images/og-image.png\')')
+    expect(headPartial).toContain('og:locale')
+    expect(headPartial).toContain('og:image:secure_url')
+    expect(headPartial).toContain('og:image:type')
+    expect(headPartial).toContain('content="630"')
+    expect(headPartial).toContain('twitter:image:alt')
   })
 
   test('wires zero-JS interactive controls and reduced-motion guardrails', () => {
