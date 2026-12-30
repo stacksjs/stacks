@@ -50,14 +50,16 @@ function cellsFor(matrix: ComparisonMatrix) {
 const matrixRows = [
   {
     slug: '',
+    group: 'stacks',
     name: 'Stacks',
-    kind: 'All-in-one TypeScript framework',
+    kind: 'All-in-one framework (Pre-release)',
     icon: 'i-hugeicons-layers-01',
     isStacks: true,
     cells: cellsFor(stacksMatrix),
   },
   ...comparisons.map(comparison => ({
     slug: comparison.slug,
+    group: comparison.group,
     name: comparison.name,
     kind: comparison.kind,
     icon: comparison.icon,
@@ -89,17 +91,74 @@ const total = comparisons.length
             <p class="page-lede">
               Where Stacks fits best is a team that wants to own its data and its environment. The database, the files, the mail server, and the app all run on servers you choose, through deploy drivers for Hetzner, AWS, or any Linux box over SSH, and the only bill is the servers themselves. It is also the only framework here with its own mail server: real mailboxes on your domain, on the same box, with no per-seat inbox subscription. And staying current is included: buddy-bot opens dependency pull requests on a schedule and buddy upgrade moves the framework, where Laravel sells the same job per upgrade through Shift.
             </p>
-            <div class="hero-actions">
-              <a class="button primary" href="/features">All features</a>
-              <a class="button" href="/use-cases">All use cases</a>
-            </div>
+            <div class="compare-prerelease-note">
+              <span class="compare-prerelease-tag">Pre-release (0.x)</span>
+              <span>Stacks runs in production today while we lock in 1.0.</span>
+              <a
+                href="/blog/the-road-to-v1"
+                data-no-router
+              >Read The Road to v1.0s<i
+                class="i-hugeicons-arrow-right-01"
+                aria-hidden="true"
+            ></i></a>
           </div>
-        </section>
+          <div class="hero-actions">
+            <a
+              class="button primary"
+              href="/features"
+            >All features</a>
+            <a
+              class="button"
+              href="/use-cases"
+            >All use cases</a>
+          </div>
+        </div>
+      </section>
 
-        <section class="section site-shell" aria-labelledby="matrix-heading">
-          <div class="section-head">
-            <h2 id="matrix-heading" class="section-title">What arrives with the install.</h2>
-            <p class="section-copy">Almost anything can be added to almost anything given enough time. This is the default path a team takes, not the theoretical ceiling.</p>
+      <section
+        class="section site-shell"
+        aria-labelledby="matrix-heading"
+      >
+        <div class="section-head">
+          <h2
+            id="matrix-heading"
+            class="section-title"
+          >What arrives with the install.</h2>
+          <p class="section-copy">Almost anything can be added to almost anything given enough time. This is the default path a team takes, not the theoretical ceiling.</p>
+        </div>
+
+        <div class="compare-matrix-wrap">
+          <input
+            type="radio"
+            name="compare-filter"
+            id="compare-filter-all"
+            class="filter-radio"
+            checked
+          >
+          @foreach (groups as group)
+            <input
+              type="radio"
+              name="compare-filter"
+              id="compare-filter-{{ group.id }}"
+              class="filter-radio"
+            >
+          @endforeach
+
+          <div
+            class="compare-filters"
+            role="group"
+            aria-label="Filter comparison matrix by category"
+          >
+            <label
+              class="compare-filter-pill"
+              for="compare-filter-all"
+            >All ({{ total }})</label>
+            @foreach (groups as group)
+              <label
+                class="compare-filter-pill"
+                for="compare-filter-{{ group.id }}"
+              >{{ group.title }} ({{ group.items.length }})</label>
+            @endforeach
           </div>
 
           <div class="rise table-scroll">
@@ -114,16 +173,28 @@ const total = comparisons.length
               </thead>
               <tbody>
                 @foreach (matrixRows as row)
-                  <tr class="{{ row.isStacks ? 'matrix-row--stacks' : '' }}">
+                  <tr
+                    class="{{ row.isStacks ? 'matrix-row--stacks' : '' }}"
+                    data-group="{{ row.group }}"
+                  >
                     <th scope="row">
                       @if (row.isStacks)
                         <span class="matrix-name">
-                          <i class="{{ row.icon }}" aria-hidden="true"></i>
+                          <i
+                            class="{{ row.icon }}"
+                            aria-hidden="true"
+                          ></i>
                           <span>{{ row.name }}<small>{{ row.kind }}</small></span>
                         </span>
                       @else
-                        <a class="matrix-name" href="/compare/{{ row.slug }}">
-                          <i class="{{ row.icon }}" aria-hidden="true"></i>
+                        <a
+                          class="matrix-name"
+                          href="/compare/{{ row.slug }}"
+                        >
+                          <i
+                            class="{{ row.icon }}"
+                            aria-hidden="true"
+                          ></i>
                           <span>{{ row.name }}<small>{{ row.kind }}</small></span>
                         </a>
                       @endif
@@ -138,28 +209,38 @@ const total = comparisons.length
               </tbody>
             </table>
           </div>
+        </div>
 
-          <div class="legend-grid">
-            @foreach (matrixLegend as entry)
-              <div class="legend-item">
-                <span class="level level--{{ entry.level }}">{{ entry.label }}</span>
-                <p>{{ entry.text }}</p>
-              </div>
-            @endforeach
-          </div>
-        </section>
-
-        @foreach (groups as group)
-          <section class="feature-group site-shell" aria-labelledby="group-{{ group.id }}">
-            <div class="feature-group-head">
-              <h2 id="group-{{ group.id }}">{{ group.title }}</h2>
-              <p>{{ group.text }}</p>
+        <div class="legend-grid">
+          @foreach (matrixLegend as entry)
+            <div class="legend-item">
+              <span class="level level--{{ entry.level }}">{{ entry.label }}</span>
+              <p>{{ entry.text }}</p>
             </div>
+          @endforeach
+        </div>
+      </section>
 
-            <div class="related-grid">
-              @foreach (group.items as comparison)
-                <a class="related-card rise" href="/compare/{{ comparison.slug }}">
-                  <h3><i class="{{ comparison.icon }}" aria-hidden="true"></i>Stacks vs {{ comparison.name }}</h3>
+      @foreach (groups as group)
+        <section
+          class="feature-group site-shell"
+          aria-labelledby="group-{{ group.id }}"
+        >
+          <div class="feature-group-head">
+            <h2 id="group-{{ group.id }}">{{ group.title }}</h2>
+            <p>{{ group.text }}</p>
+          </div>
+
+          <div class="related-grid">
+            @foreach (group.items as comparison)
+              <a
+                class="related-card rise"
+                href="/compare/{{ comparison.slug }}"
+              >
+                <h3><i
+                    class="{{ comparison.icon }}"
+                    aria-hidden="true"
+                  ></i>Stacks vs {{ comparison.name }}</h3>
                   <p>{{ comparison.blurb }}</p>
                 </a>
               @endforeach
@@ -167,15 +248,30 @@ const total = comparisons.length
           </section>
         @endforeach
 
-        <section class="section site-shell" aria-labelledby="fair-heading">
+        <section
+          class="section site-shell"
+          aria-labelledby="fair-heading"
+        >
           <div class="rise signup-panel">
-            <div class="section-head" style="margin-bottom: 0">
-              <h2 id="fair-heading" class="section-title">Found something wrong here?</h2>
+            <div
+              class="section-head"
+              style="margin-bottom: 0"
+            >
+              <h2
+                id="fair-heading"
+                class="section-title"
+              >Found something wrong here?</h2>
               <p class="section-copy">These pages describe other people's work, and frameworks move. If something is out of date or unfair, the fastest fix is an issue or a pull request.</p>
             </div>
             <div class="hero-actions">
-              <a class="button primary" href="https://github.com/stacksjs/stacks/issues">Open an issue</a>
-              <a class="button" href="/features">All features</a>
+              <a
+                class="button primary"
+                href="https://github.com/stacksjs/stacks/issues"
+              >Open an issue</a>
+              <a
+                class="button"
+                href="/features"
+              >All features</a>
             </div>
           </div>
         </section>
