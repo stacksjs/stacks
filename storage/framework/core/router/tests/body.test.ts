@@ -80,3 +80,35 @@ test('readTextBody and readJsonBody reuse _rawBody when router already parsed JS
   }))
   expect(resTooLarge.status).toBe(413)
 })
+
+test('multipart form ignores empty unnamed file inputs so request.hasFile() matches Laravel', async () => {
+  const router = createStacksRouter({ autoDiscoverRoutes: false })
+  let observed: { hasEmpty: boolean, emptyFile: unknown, hasPhoto: boolean, photoName: string | null } | null = null
+
+  router.post('/api/upload-test', async (req) => {
+    const photo = req.file('photo')
+    observed = {
+      hasEmpty: req.hasFile('optional_file'),
+      emptyFile: req.file('optional_file'),
+      hasPhoto: req.hasFile('photo'),
+      photoName: photo?.name ?? null,
+    }
+    return Response.json({ ok: true })
+  }).skipCsrf()
+
+  const fd = new FormData()
+  fd.append('optional_file', new File([], '', { type: 'application/octet-stream' }))
+  fd.append('photo', new File([new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0])], 'field.jpg', { type: 'image/jpeg' }))
+
+  const res = await router.handleRequest(new Request('http://localhost/api/upload-test', {
+    method: 'POST',
+    body: fd,
+  }))
+  expect(res.status).toBe(200)
+  expect(observed).toEqual({
+    hasEmpty: false,
+    emptyFile: null,
+    hasPhoto: true,
+    photoName: 'field.jpg',
+  })
+})
