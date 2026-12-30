@@ -17,6 +17,19 @@ const MONTH_NAMES = [
   'December',
 ]
 
+/** Stripe.js reports a failure as an object with a `message`; anything else is shown as it came. */
+function stripeErrorMessage(error: unknown): unknown {
+  return typeof error === 'object' && error !== null && 'message' in error ? error.message : error
+}
+
+/** The id of the payment method a confirmed SetupIntent saved, when Stripe sent one. */
+function setupIntentPaymentMethod(setupIntent: unknown): string | null {
+  if (typeof setupIntent !== 'object' || setupIntent === null || !('payment_method' in setupIntent))
+    return null
+
+  return typeof setupIntent.payment_method === 'string' ? setupIntent.payment_method : null
+}
+
 export function useBillable() {
   // Imported modules own their dependencies. STX browser auto-imports are
   // injected into the template script entry, not into every module the entry
@@ -53,16 +66,18 @@ export function useBillable() {
     return `${month} ${day}, ${year}`
   }
 
+  // Each loader mounts its Stripe element and throws when Stripe cannot load,
+  // so reaching the return means the form is on the page.
   async function loadCardForm(clientSecret: string): Promise<boolean> {
-    const isCreated = await loadCardElement(clientSecret)
+    await loadCardElement(clientSecret)
 
-    return isCreated
+    return true
   }
 
   async function loadPaymentForm(clientSecret: string): Promise<boolean> {
-    const isCreated = await loadPaymentElement(clientSecret)
+    await loadPaymentElement(clientSecret)
 
-    return isCreated
+    return true
   }
 
   async function handleAddPaymentMethod(clientSecret: string, elements: Parameters<typeof confirmCardSetup>[1]) {
@@ -70,14 +85,21 @@ export function useBillable() {
       const { error, setupIntent } = await confirmCardSetup(clientSecret, elements)
 
       if (error) {
-        console.error(error.message)
+        console.error(stripeErrorMessage(error))
+        return
       }
-      else {
-        await paymentStore.storePaymentMethod(setupIntent.payment_method)
 
-        if (!paymentStore.hasPaymentMethods) {
-          await paymentStore.setUserDefaultPaymentMethod(setupIntent.payment_method)
-        }
+      const paymentMethod = setupIntentPaymentMethod(setupIntent)
+
+      if (!paymentMethod) {
+        console.error('Stripe confirmed the card setup without a payment method')
+        return
+      }
+
+      await paymentStore.storePaymentMethod(paymentMethod)
+
+      if (!paymentStore.hasPaymentMethods) {
+        await paymentStore.setUserDefaultPaymentMethod(paymentMethod)
       }
     }
     catch (err) {
