@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **488 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **491 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -32,7 +32,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `core` | 1 |
 | `daemon` | 8 |
 | `dashboard` | 2 |
-| `db` | 10 |
+| `db` | 12 |
 | `deploy` | 2 |
 | `desktop` | 4 |
 | `dev` | 11 |
@@ -64,7 +64,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `marketing` | 2 |
 | `marketplace` | 3 |
 | `migrate` | 10 |
-| `model` | 2 |
+| `model` | 3 |
 | `monitoring` | 2 |
 | `ops` | 4 |
 | `optimize` | 1 |
@@ -1872,12 +1872,33 @@ List the database dumps that have been taken
 | --- | --- | --- | --- |
 | `--out` | Where dumps are kept (default: DB_BACKUP_DIR, backups.dir, or storage/backups/database) | value, optional | - |
 | `--destination` | List backups stored at an offsite destination (s3://bucket/prefix or disk://name/prefix) | value, optional | - |
+| `--json` | Output backup list as JSON | boolean, optional | `false` |
 
 Examples:
 
 ```bash
 buddy db:backups
 buddy db:backups --destination disk://backups/daily
+```
+
+### `db:connections`
+
+List configured database connections for this project
+
+- Usage: `$ buddy db:connections`
+- Namespace: `db`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output connections as JSON | boolean, optional | `false` |
+| `--reveal-secrets` | Include connection passwords in output (use only over a trusted pipe) | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy db:connections --json
 ```
 
 ### `db:monitor`
@@ -1900,6 +1921,26 @@ Examples:
 ```bash
 buddy db:monitor
 buddy db:monitor --databases sqlite,postgres --max 50
+```
+
+### `db:open`
+
+Open the project database or table in QueryBird
+
+- Usage: `$ buddy db:open [table]`
+- Namespace: `db`
+- Aliases: none
+- Arguments: `[table]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--print` | Print the querybird:// URI without launching QueryBird | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy db:open
+buddy db:open orders
 ```
 
 ### `db:restore`
@@ -5704,6 +5745,28 @@ Check generated migrations for coverage of the active model tables
 - Aliases: none
 - Arguments: none
 
+### `model:list`
+
+List all discovered application and framework models
+
+- Usage: `$ buddy model:list`
+- Namespace: `model`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output models as JSON | boolean, optional | `false` |
+| `--full` | Include full schema, attributes, relationships, traits, and states | boolean, optional | `false` |
+| `--app-only` | Only include application models from app/Models | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy model:list
+buddy model:list --json --full
+```
+
 ### `model:prune`
 
 Prune expired records from prunable models
@@ -7576,6 +7639,7 @@ Seed your database
 | `--attach-accounts` | Point seeded rows at existing User/Team/Customer rows, not only ones this run seeded (scratch databases only) | boolean, optional | `false` |
 | `--fresh` | Truncate tables before seeding | boolean, optional | `false` |
 | `--append` | Add rows to tables that already have some, instead of skipping them | boolean, optional | `false` |
+| `--json` | Output seeding summary as JSON | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `seed:admins`
