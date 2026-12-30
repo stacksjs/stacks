@@ -1,7 +1,7 @@
 import { existsSync, globSync, lstatSync, mkdirSync, realpathSync, renameSync, statSync, unlinkSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
-import { atomicWrite, command, requirePrivateDirectory, sqliteSnapshot, withScratch } from '../../storage/framework/core/cloud/src/host-backup/io'
+import { atomicWrite, command, CommandError, requirePrivateDirectory, sqliteSnapshot, withScratch } from '../../storage/framework/core/cloud/src/host-backup/io'
 import { ResticArchive } from '../../storage/framework/core/cloud/src/host-backup/restic'
 import { resticDirectory } from './inventory'
 
@@ -13,6 +13,47 @@ export function mailBackupPaths(): { mail: string, backups: string } {
   if ([mail, backups].some(path => !isAbsolute(path) || resolve(path) === '/'))
     throw new Error('Mail directories must be absolute non-root paths')
   return { mail, backups }
+}
+
+/**
+ * Production keeps each of these on the mail volume and links to it, so the
+ * link has to be followed: archiving the link itself is a backup without mail.
+ * Only a link the backup's own user made counts, and only at the top. Below,
+ * mail daemons can write, and following their links as root could copy any
+ * file on the host into the archive.
+ */
+export function archiveSource(mail: string, name: string): string[] {
+  const path = join(mail, name)
+  const link = lstatSync(path)
+  if (!link.isSymbolicLink())
+    return ['-C', mail, name]
+  const target = realpathSync(path)
+  if (link.uid !== process.geteuid?.() || basename(target) !== name)
+    throw new Error(`Refusing to follow ${path}: it must be the backup user's own link to a path named ${name}`)
+  return ['-C', dirname(target), name]
+}
+
+const movedDuringArchive = /file changed as we read it|File removed before we read it|Cannot stat: No such file/
+
+/**
+ * Reading a message renames it, and GNU tar reports a file that moved while
+ * it was reading as a failure. The next try starts from the new names, and a
+ * mailbox is read in seconds, so waiting a day for it loses a backup for
+ * nothing. Any other failure is final.
+ */
+export async function archiveMail(args: string[], attempts = 5, pauseMs = 2000): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await command(args, mailCommand)
+      return
+    }
+    catch (error) {
+      if (attempt >= attempts || !(error instanceof CommandError) || !movedDuringArchive.test(error.stderr))
+        throw error
+      console.log(`Mail moved while it was being archived, trying again (${attempt} of ${attempts - 1})`)
+      await Bun.sleep(pauseMs)
+    }
+  }
 }
 
 function localArchives(backupDir: string): string[] {
@@ -45,9 +86,8 @@ export async function createMailBackup(): Promise<void> {
     }
     const files = ['mail', 'dkim', 'forwards.json', 'forwards.sieve', 'cert-backups'].filter(name => existsSync(join(mail, name)))
     const partial = join(scratch, 'mail.tgz')
-    // Do NOT pass --dereference: mail directories are writable by mail daemons,
-    // and dereferencing symlinks as root would allow arbitrary file exfiltration.
-    await command(['tar', '-czf', partial, '-C', mail, ...files, '-C', scratch, ...snapshots], mailCommand)
+    // Never --dereference: see archiveSource. GNU tar refuses a -C that no name follows.
+    await archiveMail(['tar', '-czf', partial, ...files.flatMap(name => archiveSource(mail, name)), ...(snapshots.length ? ['-C', scratch, ...snapshots] : [])])
     await command(['tar', '-tzf', partial], mailCommand)
     const envArchive = join(scratch, 'env.tar')
     if (existsSync(envFile)) {
