@@ -43,6 +43,9 @@ describe('logging deep edge cases', () => {
       format: 'json',
       writeToFile: false,
     })
+    expect(resolveLogSettings({ envWriteToFile: 'false' }).writeToFile).toBe(false)
+    expect(resolveLogSettings({ envWriteToFile: 'true', cfgWriteToFile: false }).writeToFile).toBe(true)
+    expect(resolveLogSettings({ envWriteToFile: 'maybe', cfgWriteToFile: false }).writeToFile).toBe(false)
     expect(resolveLogSettings({ isProduction: true })).toEqual({
       level: 'info',
       format: 'json',

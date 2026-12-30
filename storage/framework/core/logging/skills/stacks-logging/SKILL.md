@@ -54,8 +54,9 @@ use the explicit exit API for a CLI and return/throw from an HTTP action instead
 
 Effective settings resolve env override, then config, then framework default.
 parseLogLevel/currentLevel use debug/info/success/warning/error (warn aliases
-warning). LOG_FORMAT chooses text/json; resolveLogSettings supports configured
-format/file-writing options. Read config/logging.ts rather than inventing a
+warning). LOG_FORMAT chooses text/json and
+LOG_TO_FILE=false turns the file off (packaged desktop apps set it);
+resolveLogSettings supports configured format/file-writing options. Read config/logging.ts rather than inventing a
 separate severity vocabulary from another logger.
 
 Default local logs live under storage/logs; selected file paths and runtime

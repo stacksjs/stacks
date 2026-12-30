@@ -387,6 +387,9 @@ export async function runWebviewApp(options: RunWebviewAppOptions): Promise<numb
   const paths = options.paths ?? desktopAppPaths(manifest.appName)
   const tag = `[${manifest.appName}]`
   const loggingToFile = options.logWhenDetached !== false && logToFileWhenDetached(paths.logFile)
+  // A packaged app has no project folder for the logger's own file: it tried
+  // `/storage/logs` on every line. Its output goes to `paths.logFile` already.
+  if (manifest.runtime === 'beside' || manifest.runtime === 'embedded') process.env.LOG_TO_FILE ??= 'false'
   const launch = parseLaunchArguments(options.argv ?? defaultArgv(), manifest.urlSchemes)
   const incoming: SecondInstanceLaunch = { args: launch.args, cwd: process.cwd(), ...(launch.url ? { url: launch.url } : {}) }
   const spawn = options.spawn ?? spawnCraft

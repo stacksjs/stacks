@@ -591,6 +591,8 @@ export interface ResolvedLogSettings {
 export function resolveLogSettings(input: {
   envLevel?: string
   envFormat?: string
+  /** `LOG_TO_FILE`: `true` or `false`. A packaged app sets `false`, having no project folder to log into. */
+  envWriteToFile?: string
   // eslint-disable-next-line ts/no-empty-object-type
   cfgLevel?: LogLevel | (string & {})
   // eslint-disable-next-line ts/no-empty-object-type
@@ -610,7 +612,9 @@ export function resolveLogSettings(input: {
         ? cfgFormat
         : (input.isProduction ? 'json' : 'text'))
 
-  return { level, format, writeToFile: input.cfgWriteToFile ?? true }
+  const envWriteToFile = input.envWriteToFile === 'true' ? true : input.envWriteToFile === 'false' ? false : undefined
+
+  return { level, format, writeToFile: envWriteToFile ?? input.cfgWriteToFile ?? true }
 }
 
 /**
@@ -906,6 +910,7 @@ async function resolveSettings(logging: LoggingConfigSection | null, fallbackDir
   const { level, format, writeToFile } = resolveLogSettings({
     envLevel: process.env.LOG_LEVEL,
     envFormat: process.env.LOG_FORMAT,
+    envWriteToFile: process.env.LOG_TO_FILE,
     cfgLevel: logging?.level,
     cfgFormat: logging?.format,
     cfgWriteToFile: typeof logging?.writeToFile === 'boolean' ? logging.writeToFile : undefined,
