@@ -9914,7 +9914,9 @@
               "mailgun",
               "postmark",
               "ses",
-              "sendgrid"
+              "sendgrid",
+              "postshiba",
+              "commshq"
             ]
           },
           {
@@ -15679,7 +15681,7 @@
       }
     ]
   },
-  "hash": "ee46a6e3264472211af4b82069d120fda892c30d3aa2286d206c2cd8edffce00",
+  "hash": "3340d8f7e261e59ed12be7fc6b84a3fb27e4e18bd618f002fcd14e237001abc9",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-27T04:40:01.671Z"
+  "updatedAt": "2026-12-30T21:35:22.357Z"
 }

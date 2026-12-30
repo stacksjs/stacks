@@ -37201,6 +37201,35 @@
         }
       }
     },
+    "/webhooks/email/commshq": {
+      "post": {
+        "summary": "/webhooks/email/commshq",
+        "operationId": "post__webhooks_email_commshq",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Webhooks"
+        ],
+        "security": []
+      }
+    },
     "/webhooks/email/mailgun": {
       "post": {
         "summary": "/webhooks/email/mailgun",
@@ -37234,6 +37263,35 @@
       "post": {
         "summary": "/webhooks/email/postmark",
         "operationId": "post__webhooks_email_postmark",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Webhooks"
+        ],
+        "security": []
+      }
+    },
+    "/webhooks/email/postshiba": {
+      "post": {
+        "summary": "/webhooks/email/postshiba",
+        "operationId": "post__webhooks_email_postshiba",
         "parameters": [],
         "responses": {
           "200": {

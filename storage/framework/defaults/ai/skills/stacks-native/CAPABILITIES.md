@@ -604,6 +604,25 @@ Retained evidence:
 
 - [storage/framework/core/email/tests/commshq-driver.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/tests/commshq-driver.test.ts)
 
+## mail: postshiba
+
+Status: **partial**. Topology: managed-service.
+
+Implementation: [storage/framework/core/email/src/drivers/postshiba.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/src/drivers/postshiba.ts).
+
+Prerequisites:
+
+- POSTSHIBA_API_KEY
+
+Limitations:
+
+- CI validates REST sending, bulk sends, webhooks, and ShieldShiba helpers against an injectable transport without a live delivery assertion.
+
+Retained evidence:
+
+- [storage/framework/core/email/tests/postshiba-driver.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/tests/postshiba-driver.test.ts)
+- [storage/framework/core/email/tests/postshiba-webhook.test.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/email/tests/postshiba-webhook.test.ts)
+
 ## mail: stacks-mail
 
 Status: **experimental**. Topology: managed-service.

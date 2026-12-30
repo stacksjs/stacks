@@ -5961,6 +5961,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * POST /webhooks/email/commshq
+   */
+  postWebhooksEmailCommshq(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/webhooks/email/commshq", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * POST /webhooks/email/mailgun
    */
   postWebhooksEmailMailgun(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -5972,6 +5979,13 @@ export function createClient(config: ClientConfig) {
    */
   postWebhooksEmailPostmark(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "POST", "/webhooks/email/postmark", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /webhooks/email/postshiba
+   */
+  postWebhooksEmailPostshiba(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/webhooks/email/postshiba", {}, [], null, "application/json", [], options)
   },
 
   /**
