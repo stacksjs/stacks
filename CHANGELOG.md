@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.42...v0.76.43)
+
+## 🐛 Bug Fixes
+
+- bound uploads and correct geo, payment and polling state ([882d34c](https://github.com/stacksjs/stacks/commit/882d34c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- refresh catalog for polling, upload and payment helpers ([0678792](https://github.com/stacksjs/stacks/commit/0678792)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.41...v0.76.42)
 
 ## ✨ Features
