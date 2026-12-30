@@ -589,7 +589,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                       class="i-hugeicons-ai-brain-01"
                       aria-hidden="true"
                     ></i>Agent ~/{{ heroScene.workspace }}</span>
-                    <span class="hero-pane-meta">220 skills</span>
+                    <span class="hero-pane-meta">450+ skills</span>
                   </div>
 
                   <div class="hero-pane-body">
@@ -789,7 +789,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
 
               <div
                 class="bento-pane hero-backdrop hero-phone-card"
-                aria-label="Synchronized Craft iOS shell preview"
+                aria-label="Native Craft iOS storefront preview built from the same STX views"
               >
                 <div class="hero-phone">
                   <div
@@ -810,9 +810,10 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                       height="22"
                     >
                     <div>
-                      <strong>{{ heroScene.workspace }}</strong>
-                      <span>Craft iOS · {{ heroScene.branch }}</span>
+                      <strong>Storefront</strong>
+                      <span>Craft iOS · same STX views</span>
                     </div>
+                    <span class="hero-phone-pill">Live</span>
                   </div>
 
                   <div class="hero-phone-stream">
@@ -833,8 +834,8 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                     class="hero-phone-bar"
                     aria-hidden="true"
                   >
-                    <span>&gt; buddy dev:ios</span>
-                    <span class="term-anim term-caret"></span>
+                    <span>buddy dev:ios</span>
+                    <span class="hero-phone-sync"><span class="term-anim term-pulse"></span>HMR synced</span>
                   </div>
                 </div>
               </div>
@@ -1237,13 +1238,13 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                     </div>
 
                     <div class="dx-footer">
-                      <p>One checked-in AGENTS.md plus 220+ subsystem skills keeps Claude Code, Codex, Cursor, Copilot, and Gemini on the real API.</p>
+                      <p>One checked-in AGENTS.md plus 450+ subsystem skills keeps Claude Code, Codex, Cursor, Copilot, and Gemini on the real API.</p>
                       <div class="dx-links">
                         <a
                           class="rex-pill rex-pill--subtle"
                           href="/docs/skills"
                           data-no-router
-                        >Browse 220+ skills<i
+                        >Browse 450+ skills<i
                           class="i-hugeicons-arrow-right-01"
                           aria-hidden="true"
                       ></i></a>

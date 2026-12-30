@@ -986,40 +986,66 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   color: rgba(214, 224, 245, 0.55);
 }
 
+.hero-phone-pill {
+  margin-left: auto;
+  padding: 0.16rem 0.48rem;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.16);
+  border: 1px solid rgba(134, 239, 172, 0.28);
+  color: #86efac !important;
+  font-family: var(--font-mono);
+  font-size: 0.62rem !important;
+  font-weight: 620;
+}
+
 .hero-phone-stream {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.55rem;
   flex: 1 1 auto;
-  font-size: 0.69rem;
-  line-height: 1.48;
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  line-height: 1.44;
 }
 
 .phone-event {
-  padding: 0.45rem 0.58rem;
-  border-radius: 9px;
-  background: rgba(232, 237, 247, 0.05);
-  border: 1px solid rgba(232, 237, 247, 0.07);
-  color: rgba(232, 237, 247, 0.85);
+  padding: 0.56rem 0.68rem;
+  border-radius: 11px;
+  background: rgba(232, 237, 247, 0.06);
+  border: 1px solid rgba(232, 237, 247, 0.09);
+  color: rgba(232, 237, 247, 0.88);
   display: flex;
   flex-direction: column;
-  gap: 0.14rem;
+  gap: 0.18rem;
 }
 
 .phone-event strong {
-  font-size: 0.66rem;
-  color: #7ea3ff;
+  font-size: 0.72rem;
+  color: #edf1f8;
   font-weight: 640;
 }
 
-.phone-event--diff-mini {
-  background: rgba(34, 197, 94, 0.14);
-  border-color: rgba(134, 239, 172, 0.24);
-  color: #bbf7d0;
+.phone-event span {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: rgba(214, 224, 245, 0.74);
+}
+
+.phone-event--checkout {
+  background: rgba(47, 95, 230, 0.18);
+  border-color: rgba(126, 163, 255, 0.34);
+}
+
+.phone-event--checkout strong {
+  color: #a9c1ff;
 }
 
 .phone-event--pass {
-  background: rgba(34, 197, 94, 0.1);
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(134, 239, 172, 0.28);
+}
+
+.phone-event--pass strong {
   color: #86efac;
 }
 
@@ -1037,8 +1063,19 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   border-radius: 10px;
   background: rgba(232, 237, 247, 0.05);
   border: 1px solid rgba(232, 237, 247, 0.1);
-  font-size: 0.7rem;
-  color: rgba(214, 224, 245, 0.72);
+  font-size: 0.68rem;
+  color: rgba(214, 224, 245, 0.76);
+}
+
+.hero-phone-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #86efac;
+}
+
+.hero-phone-sync .term-pulse {
+  background: #86efac;
 }
 
 /* ── Band 2: Full-Bleed Intro & 5-Layer Code Explorer ──────────── */
