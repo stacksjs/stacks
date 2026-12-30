@@ -784,11 +784,11 @@ router exports: isUnmatchedRouteResponse, listNamedRoutes, listRedirectRoutes, l
 router exports: loadMiddlewareHandlers, loadRoutes, localePrefixFromRequest, localizedLocation, matchesAccessPath, mountedDefaultRouteBundles
 router exports: normalizeCacheQuery, normalizeDeprecation, normalizeRequestPath, normalizeVersionPrefix, normalizedAppUrl, objectStorageHealthProbe
 router exports: onRouteMatched, parseBoundedJson, parseJsonText, parseRouteParamBindings, parseStrictIntegerParam, parseStrictQuery, passwordProtection
-router exports: peerSocket, provideActions, provideMiddleware, provideValidatorAliases, provideValidators, queueHealthComponent, queueHealthProbe
-router exports: quotedJsonStringBytes, rateLimit, rateLimitScale, rateLimitStatus, readJsonBody, readRouteCache, readTextBody, redirect, refuse
-router exports: registerHealthProbe, registerPeerSource, registerRouteModelColumn, registeredHealthProbes, renderRouterRefusalResponse, request, requestPathname
-router exports: requiresPasswordProtection, resetBootHooks, resetHealthProbes, resetN1DetectionConfig, resetPasswordProtection, resetRateLimiters
-router exports: resetRouterIdempotencyStore, resetSharedRateLimitStorage, resetShutdownHooks, resolveActionHandler, resolveActionValidations
+router exports: peerSocket, provideActions, provideMiddleware, provideMiddlewareAliases, provideValidatorAliases, provideValidators, queueHealthComponent
+router exports: queueHealthProbe, quotedJsonStringBytes, rateLimit, rateLimitScale, rateLimitStatus, readJsonBody, readRouteCache, readTextBody, redirect
+router exports: refuse, registerHealthProbe, registerPeerSource, registerRouteModelColumn, registeredHealthProbes, renderRouterRefusalResponse, request
+router exports: requestPathname, requiresPasswordProtection, resetBootHooks, resetHealthProbes, resetN1DetectionConfig, resetPasswordProtection
+router exports: resetRateLimiters, resetRouterIdempotencyStore, resetSharedRateLimitStorage, resetShutdownHooks, resolveActionHandler, resolveActionValidations
 router exports: resolveDashboardAccess, resolveRouteModel, resolveSafeRequestId, response, route, routeModelBindings, routeParams, runBootHooks
 router exports: runDeferredCallbacks, runHealthProbes, runShutdownHooks, runWithCspNonce, runWithDeferredScope, runWithQueryTracking, runWithRequest
 router exports: safePathParam, sanitizePathParam, scaledLimit, seeOther, serializeRouteManifest, serve, serverResponse, setCurrentRequest, setRouteModelFallback
