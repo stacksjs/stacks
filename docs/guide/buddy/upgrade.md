@@ -121,7 +121,9 @@ An app does not need to declare `@stacksjs/ts-cloud`. Every Stacks release names
 the oldest version it accepts, and the app gets one copy at or above it. The
 upgrade removes a plain version the app still declares, directly or in flat
 `overrides` and `resolutions`, once Stacks supplies the same version or a newer
-one. A newer version, a link and a nested rule stay as they are.
+one. Overrides of `@ts-cloud/core` and `@ts-cloud/aws-types`, which are released
+with it, go the same way. A newer version, a link and a nested rule stay as they
+are.
 
 ### Vendored apps
 

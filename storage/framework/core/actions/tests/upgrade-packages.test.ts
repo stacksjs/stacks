@@ -436,6 +436,16 @@ describe('ts-cloud comes with stacks', () => {
     expect(kept).toEqual([])
   })
 
+  it('drops overrides of the parts released with it, but not the app\'s own use of one', () => {
+    const pkg = {
+      dependencies: { '@ts-cloud/core': '0.17.5' },
+      overrides: { '@ts-cloud/core': '0.17.5', '@ts-cloud/aws-types': '0.17.5', 'ws': '8.21.3' },
+    }
+    const { changes } = dropSuppliedPins(pkg, supplied)
+    expect(changes.map(change => change.name)).toEqual(['@ts-cloud/core', '@ts-cloud/aws-types'])
+    expect(pkg).toEqual({ dependencies: { '@ts-cloud/core': '0.17.5' }, overrides: { ws: '8.21.3' } } as any)
+  })
+
   it('keeps a newer version and anything that is not a plain version', () => {
     const pkg = {
       dependencies: { '@stacksjs/ts-cloud': '^0.18.0' },

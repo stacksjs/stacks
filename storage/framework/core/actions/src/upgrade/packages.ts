@@ -518,6 +518,14 @@ export function applyRuntimePins(pkg: PkgJson, pins: Record<string, string>, opt
  */
 export const SUPPLIED_BY_STACKS = ['@stacksjs/ts-cloud'] as const
 
+/**
+ * Packages released with a supplied one, at the same version. ts-cloud asks for
+ * its own exact copy of these, so an override left behind gives it an older one.
+ */
+const RELEASED_WITH: Record<(typeof SUPPLIED_BY_STACKS)[number], readonly string[]> = {
+  '@stacksjs/ts-cloud': ['@ts-cloud/core', '@ts-cloud/aws-types'],
+}
+
 export interface SuppliedChange { name: string, from: string, to: string, field?: 'overrides' | 'resolutions', removed: true }
 
 /**
@@ -532,11 +540,16 @@ export function dropSuppliedPins(pkg: PkgJson, metaDeps: Record<string, string>)
   const changes: SuppliedChange[] = []
   const kept: Array<{ name: string, spec: string }> = []
   const plain = /^[\^~]?\d+\.\d+\.\d+(?:-[\w.-]+)?$/
-  for (const name of SUPPLIED_BY_STACKS) {
-    const supplied = metaDeps[name]
+  const forced = ['overrides', 'resolutions'] as const
+  const targets = SUPPLIED_BY_STACKS.flatMap(name => [
+    { name, supplied: metaDeps[name], fields: ['dependencies', 'devDependencies', ...forced] as const },
+    // The app may import a part itself, so only what forces its version goes.
+    ...RELEASED_WITH[name].map(part => ({ name: part, supplied: metaDeps[name], fields: forced })),
+  ])
+  for (const { name, supplied, fields } of targets) {
     if (!supplied || !plain.test(supplied))
       continue
-    for (const field of ['dependencies', 'devDependencies', 'overrides', 'resolutions'] as const) {
+    for (const field of fields) {
       const declarations = pkg[field]
       if (!declarations || typeof declarations !== 'object' || Array.isArray(declarations))
         continue
