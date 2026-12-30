@@ -135,6 +135,7 @@ is a driver you cannot select.
 | `mailgun` | **partial** | managed-service | - | `driver-credentials.test.ts` |
 | `mailtrap` | **partial** | managed-service | - | `driver-credentials.test.ts` |
 | `commshq` | **partial** | managed-service | - | `commshq-driver.test.ts` |
+| `postshiba` | **partial** | managed-service | - | `postshiba-driver.test.ts`<br>`postshiba-webhook.test.ts` |
 | `stacks-mail` | **experimental** | managed-service | - | none retained |
 | `failover` | **supported** | in-process | - | `email-features.test.ts` |
 | `round-robin` | **supported** | in-process | - | `email-features.test.ts` |
@@ -150,6 +151,7 @@ is a driver you cannot select.
 - **`mailtrap`** - CI validates configuration and request behavior without a live delivery assertion.
 - **`commshq`** - CI validates the request against a stand-in for CommsHQ without a live delivery assertion.
 - **`commshq`** - Attachments are refused: use the smtp driver for a message that carries one.
+- **`postshiba`** - CI validates REST sending, bulk sends, webhooks, and ShieldShiba helpers against an injectable transport without a live delivery assertion.
 - **`stacks-mail`** - CI does not yet run a live Stacks Mail delivery assertion.
 - **`failover`** - Delivery semantics depend on the underlying configured mail drivers.
 - **`round-robin`** - Rotation state is per-process and delivery semantics depend on the underlying configured mail drivers.
