@@ -285,3 +285,51 @@ export function parseMoneyInput(
 
   return decimalToMinor(input, currencyExponent(currency))
 }
+
+export interface CurrencyTotal {
+  currency: string
+  amountCents: number
+}
+
+/**
+ * Sum integer minor-unit amounts grouped by normalized uppercase ISO currency
+ * code so multi-currency rows (e.g. USD + EUR) are never added together.
+ */
+export function sumMinorByCurrency(
+  entries: ReadonlyArray<{ amountCents: number | null | undefined, currency: string | null | undefined }>,
+): CurrencyTotal[] {
+  const totals = new Map<string, number>()
+
+  for (const entry of entries) {
+    const amount = Math.round(Number(entry.amountCents ?? 0))
+    if (!Number.isSafeInteger(amount) || amount === 0)
+      continue
+
+    const currency = String(entry.currency || 'USD').trim().toUpperCase() || 'USD'
+    totals.set(currency, (totals.get(currency) ?? 0) + amount)
+  }
+
+  return [...totals.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, amountCents]) => ({ currency, amountCents }))
+}
+
+/**
+ * Format a raw minor-unit admin configuration value as a live currency preview
+ * (e.g. `5000, 'USD', 'en-US' -> "$50.00"`). Returns `""` for negative or
+ * non-finite values so forms never display `NaN`.
+ */
+export function formatCentsHint(
+  cents: number | string | null | undefined,
+  currency: string | null | undefined,
+  locale?: string,
+): string {
+  if (cents === null || cents === undefined || String(cents).trim() === '')
+    return ''
+
+  const value = Math.round(Number(cents))
+  if (!Number.isSafeInteger(value) || value < 0)
+    return ''
+
+  return formatCurrency(value, currency, locale)
+}

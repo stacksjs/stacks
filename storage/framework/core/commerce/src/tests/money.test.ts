@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import {
   currencyExponent,
   decimalToMinor,
+  formatCentsHint,
   formatCurrency,
   formatMinor,
   minorToInput,
@@ -10,6 +11,7 @@ import {
   moneyInputStep,
   parseMoneyInput,
   PriceFormatError,
+  sumMinorByCurrency,
 } from '../money'
 
 /**
@@ -146,5 +148,27 @@ describe('the import path still reaches the same functions', () => {
     expect(imports.decimalToMinor).toBe(decimalToMinor)
     expect(imports.currencyExponent).toBe(currencyExponent)
     expect(imports.formatMinor).toBe(formatMinor)
+  })
+})
+
+describe('sumMinorByCurrency and formatCentsHint', () => {
+  it('sums integer minor units separately per normalized currency', () => {
+    expect(sumMinorByCurrency([
+      { amountCents: 1500, currency: 'usd' },
+      { amountCents: 2500, currency: 'USD' },
+      { amountCents: 990, currency: 'eur' },
+      { amountCents: 0, currency: 'gbp' },
+    ])).toEqual([
+      { currency: 'EUR', amountCents: 990 },
+      { currency: 'USD', amountCents: 4000 },
+    ])
+  })
+
+  it('formats live cents hints and returns empty string for invalid/negative values', () => {
+    expect(formatCentsHint(5000, 'USD', 'en-US')).toBe('$50.00')
+    expect(formatCentsHint(0, 'USD', 'en-US')).toBe('$0.00')
+    expect(formatCentsHint(-10, 'USD', 'en-US')).toBe('')
+    expect(formatCentsHint('abc', 'USD', 'en-US')).toBe('')
+    expect(formatCentsHint('', 'USD', 'en-US')).toBe('')
   })
 })

@@ -250,6 +250,7 @@ export {
 export {
   currencyExponent,
   decimalToMinor,
+  formatCentsHint,
   formatCurrency,
   formatMinor,
   minorToDecimal,
@@ -259,8 +260,9 @@ export {
   moneyInputStep,
   parseMoneyInput,
   PriceFormatError,
+  sumMinorByCurrency,
 } from './money'
-export type { MoneyInputOptions } from './money'
+export type { CurrencyTotal, MoneyInputOptions } from './money'
 
 // Itemised sales tax on an amount: pure, so a register shows it before it
 // charges. Browser code imports it from `@stacksjs/commerce/sales-tax`.
