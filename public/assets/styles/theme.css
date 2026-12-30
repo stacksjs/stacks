@@ -450,7 +450,14 @@ summary:focus-visible {
   font-family: var(--font-mono);
   font-size: 0.87em;
   font-weight: 520;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.inline-code--nowrap,
+.inline-code-seg {
+  white-space: nowrap;
 }
 
 :root[data-theme='dark'] .inline-code {

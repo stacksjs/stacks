@@ -163,6 +163,19 @@ const INLINE_CODE_TOKEN = new RegExp([
   '\\b(?:bunx|npx|panx)\\b',
 ].join('|'), 'g')
 
+function wrapInlineCode(code: string): string {
+  // Short commands, flags, paths, and routes stay intact on one line so
+  // tokens like `--customers`, `buddy upgrade`, or `/product-category/`
+  // never break awkwardly mid-flag or mid-word.
+  if (code.length <= 24)
+    return `<code class="inline-code inline-code--nowrap">${code}</code>`
+
+  // In longer multi-word commands, keep `--flag` tokens atomic so a line
+  // break never splits `-` from `-from`.
+  const body = code.replace(/(?<![A-Za-z0-9-])--[a-z][a-z0-9-]*/g, flag => `<span class="inline-code-seg">${flag}</span>`)
+  return `<code class="inline-code">${body}</code>`
+}
+
 /**
  * Formats plain marketing prose into safe HTML with Markdown-style inline
  * `<code>` pills around CLI commands, flags, paths, routes, and APIs.
@@ -171,7 +184,7 @@ const INLINE_CODE_TOKEN = new RegExp([
 export function formatInlineCode(text: string): string {
   return escapeHtml(text).replace(INLINE_CODE_TOKEN, (match, backtickContent?: string) => {
     if (backtickContent !== undefined)
-      return `<code class="inline-code">${backtickContent}</code>`
+      return wrapInlineCode(backtickContent)
 
     // Never swallow trailing sentence punctuation (e.g. `config/cloud.ts.` or `https://your-store.com.`).
     let code = match
@@ -182,6 +195,6 @@ export function formatInlineCode(text: string): string {
       code = code.slice(0, -1)
     }
 
-    return `<code class="inline-code">${code}</code>${trailing}`
+    return `${wrapInlineCode(code)}${trailing}`
   })
 }

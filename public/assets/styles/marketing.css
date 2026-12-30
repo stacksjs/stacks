@@ -750,7 +750,7 @@ body:not([data-site-mode="coming-soon"]) .mode-screen {
 .tok-bool { color: #fbbf72; }
 .tok-com { color: #7486a8; font-style: italic; }
 .tok-cmd { color: #93c5fd; font-weight: 600; }
-.tok-flag { color: #c4b5fd; }
+.tok-flag { color: #c4b5fd; white-space: nowrap; }
 .tok-op { color: #f9a8d4; }
 
 .diff-row {
@@ -1271,7 +1271,7 @@ input[type="email"]:focus {
   background: rgba(255, 255, 255, 0.05);
 }
 
-.command-strip span::before {
+.command-strip .command-line > span:first-child::before {
   margin-right: 0.6rem;
   color: rgba(255, 255, 255, 0.38);
   content: "$";
