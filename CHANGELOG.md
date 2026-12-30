@@ -1,5 +1,33 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.34...v0.76.35)
+
+## ✨ Features
+
+- **storage**: add UploadedFile validation and storeValidated() ([bd610b0](https://github.com/stacksjs/stacks/commit/bd610b0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: add db:connections, db:open and JSON flags for seed ([07e483f](https://github.com/stacksjs/stacks/commit/07e483f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **buddy**: fix model pluralization and add model:list --json --full ([325574c](https://github.com/stacksjs/stacks/commit/325574c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **router**: support build-provided middleware alias registries ([554922a](https://github.com/stacksjs/stacks/commit/554922a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **router**: ignore empty unnamed multipart file inputs in hasFile() ([9dd1aaa](https://github.com/stacksjs/stacks/commit/9dd1aaa)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **desktop**: bundle middleware alias registries in compiled agents ([35bc7de](https://github.com/stacksjs/stacks/commit/35bc7de)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **validation**: replace CJS require in messages.ts with ESM provider registration (#3778) ([9a15b51](https://github.com/stacksjs/stacks/commit/9a15b51)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3778](https://github.com/stacksjs/stacks/issues/3778))
+- **email**: widen interpolated union prop types across sibling Email components ([3f9c5d7](https://github.com/stacksjs/stacks/commit/3f9c5d7)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **email**: coerce interpolated boolean props across Email components (#3777) ([8018f07](https://github.com/stacksjs/stacks/commit/8018f07)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3777](https://github.com/stacksjs/stacks/issues/3777))
+
+## 📝 Documentation
+
+- **buddy**: regenerate command reference ([39b3058](https://github.com/stacksjs/stacks/commit/39b3058)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: include FileValidationError in native storage catalog ([08b8070](https://github.com/stacksjs/stacks/commit/08b8070)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **skills**: include provideMiddlewareAliases in native catalog ([543d21a](https://github.com/stacksjs/stacks/commit/543d21a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.33...v0.76.34)
 
 ## ✨ Features
