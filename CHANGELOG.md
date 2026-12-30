@@ -1,5 +1,20 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.39...v0.76.40)
+
+## ✨ Features
+
+- **commerce**: add multi-currency minor sum and cents hint helpers ([43042ed](https://github.com/stacksjs/stacks/commit/43042ed)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **payments**: add pure dispute urgency and reversal summary helpers ([6ed67ea](https://github.com/stacksjs/stacks/commit/6ed67ea)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- **skills**: refresh native catalog for payments and commerce exports ([c467406](https://github.com/stacksjs/stacks/commit/c467406)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.38...v0.76.39)
 
 ## ✨ Features
