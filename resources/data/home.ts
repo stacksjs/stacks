@@ -408,3 +408,49 @@ export const corePillars: CorePillar[] = [
     text: 'No per-seat runtime fees, no proprietary hosting wall, Git-owned code.',
   },
 ]
+
+export interface AdminShowcaseHighlight {
+  icon: string
+  title: string
+  text: string
+}
+
+/**
+ * Real Stacks Admin Panel showcase using the Studio bundled theme screenshots
+ * (light and dark), copied from docs/public/images/dashboard/themes/.
+ */
+export const adminShowcase = {
+  title: 'A real Stacks Admin Panel ships in the same install.',
+  subtitle: 'Every defineModel() gets list, search, create, and edit views alongside live system health, queues, slow queries, a Visual STX Page Builder, and 15 built-in themes.',
+  command: 'buddy dev:admin',
+  urlLabel: 'storefront.localhost/admin',
+  themeNote: 'Studio theme · 15 bundled light & dark themes',
+  lightImage: '/images/screenshots/admin-studio-light.webp',
+  darkImage: '/images/screenshots/admin-studio-dark.webp',
+  lightAlt: 'Stacks Admin Panel in the Studio light theme showing Total Users, Products, Orders, System health probes, Recent activity, and the full application sidebar',
+  darkAlt: 'Stacks Admin Panel in the Studio dark theme showing Total Users, Products, Orders, System health probes, Recent activity, and the full application sidebar',
+  width: 1040,
+  height: 680,
+  highlights: [
+    {
+      icon: 'i-hugeicons-database-02',
+      title: 'Generated from your models',
+      text: 'Add a field in defineModel() and its admin table, filters, and form update automatically.',
+    },
+    {
+      icon: 'i-hugeicons-activity-01',
+      title: 'Live ops and health probes',
+      text: 'Monitor database latency, cache health, queues, slow queries, requests, and errors in one place.',
+    },
+    {
+      icon: 'i-hugeicons-paint-board',
+      title: 'Visual STX Page Builder',
+      text: 'Compose sections visually at /library/page-builder and save clean, Git-owned .stx templates.',
+    },
+    {
+      icon: 'i-hugeicons-shield-key',
+      title: 'Compliance and 15 themes',
+      text: 'Review SOC 2, HIPAA, and GDPR controls at /security/compliance and switch light or dark themes.',
+    },
+  ] as AdminShowcaseHighlight[],
+}

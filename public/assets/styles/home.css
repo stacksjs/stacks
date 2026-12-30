@@ -1243,6 +1243,239 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   line-height: 1.42;
 }
 
+/* ── Band 2b: Stacks Admin Panel Screenshot Showcase ───────────── */
+
+.admin-card {
+  padding: clamp(2.25rem, 4.5vw, 4rem) var(--pane-inset);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(1.5rem, 2.8vw, 2.25rem);
+}
+
+.admin-theme-radio {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.admin-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.25rem 2rem;
+}
+
+.admin-copy {
+  max-width: 50rem;
+}
+
+.admin-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.26rem;
+  border-radius: 999px;
+  background: var(--bento-pane-2);
+  border: 1px solid var(--bento-pane-border);
+}
+
+.admin-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.36rem 0.78rem;
+  border-radius: 999px;
+  color: var(--bento-muted);
+  font-size: 0.79rem;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.admin-mode-pill:hover {
+  color: var(--bento-ink);
+}
+
+#admin-theme-auto:checked ~ .admin-head label[for='admin-theme-auto'],
+#admin-theme-light:checked ~ .admin-head label[for='admin-theme-light'],
+#admin-theme-dark:checked ~ .admin-head label[for='admin-theme-dark'] {
+  background: var(--bento-ink);
+  color: var(--bento-pane);
+}
+
+.admin-stage {
+  padding: clamp(0.85rem, 2vw, 1.75rem);
+  border-radius: 14px;
+  background:
+    radial-gradient(85% 75% at 15% 10%, rgba(126, 163, 255, 0.28), transparent 60%),
+    radial-gradient(80% 70% at 88% 92%, rgba(23, 71, 201, 0.32), transparent 62%),
+    linear-gradient(145deg, #1b3688 0%, #0f2159 55%, #091335 100%);
+  border: 1px solid rgba(126, 163, 255, 0.18);
+}
+
+.admin-frame {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0d1322;
+  border: 1px solid rgba(232, 237, 247, 0.16);
+  box-shadow:
+    0 32px 72px -22px rgba(4, 9, 24, 0.72),
+    0 0 0 1px rgba(0, 0, 0, 0.28);
+}
+
+.admin-frame-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.62rem 0.95rem;
+  background: #121a2d;
+  border-bottom: 1px solid rgba(232, 237, 247, 0.08);
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  color: rgba(232, 237, 247, 0.76);
+}
+
+.admin-frame-url {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.2rem 0.62rem;
+  border-radius: 7px;
+  background: rgba(232, 237, 247, 0.06);
+  color: #edf1f8;
+}
+
+.admin-frame-url i {
+  color: #86efac;
+  font-size: 0.78rem;
+}
+
+.admin-frame-badge {
+  margin-left: auto;
+  color: rgba(214, 224, 245, 0.58);
+  white-space: nowrap;
+}
+
+.admin-shot-wrap {
+  position: relative;
+  width: 100%;
+  background: #0d1322;
+}
+
+.admin-shot {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Default auto mode follows page theme: light shows Studio light, dark shows Studio dark. */
+.admin-shot--dark {
+  display: none;
+}
+
+:root[data-theme='dark'] #admin-theme-auto:checked ~ .admin-stage .admin-shot--light {
+  display: none;
+}
+
+:root[data-theme='dark'] #admin-theme-auto:checked ~ .admin-stage .admin-shot--dark {
+  display: block;
+}
+
+#admin-theme-light:checked ~ .admin-stage .admin-shot--light {
+  display: block;
+}
+
+#admin-theme-light:checked ~ .admin-stage .admin-shot--dark {
+  display: none;
+}
+
+#admin-theme-dark:checked ~ .admin-stage .admin-shot--light {
+  display: none;
+}
+
+#admin-theme-dark:checked ~ .admin-stage .admin-shot--dark {
+  display: block;
+}
+
+.admin-highlights {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.15rem;
+}
+
+.admin-highlight {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 1.1rem 1.15rem;
+  border-radius: 12px;
+  background: var(--bento-pane-2);
+  border: 1px solid var(--bento-pane-border);
+}
+
+.admin-highlight-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent);
+  font-size: 1.05rem;
+}
+
+.admin-highlight h3 {
+  margin: 0;
+  color: var(--bento-ink);
+  font-family: var(--font-head);
+  font-size: 0.94rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.admin-highlight p {
+  margin: 0.3rem 0 0;
+  color: var(--bento-muted);
+  font-size: 0.84rem;
+  line-height: 1.48;
+}
+
+.admin-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--bento-pane-border);
+}
+
+.admin-cmd {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.56rem 0.92rem;
+  border-radius: 10px;
+  background: var(--term-surface);
+  border: 1px solid var(--term-border);
+  color: var(--term-text);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.admin-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.35rem;
+}
+
 /* ── Band 3: Production Proof + 5-Target Platform Switcher ─────── */
 
 .story-card,
@@ -2445,7 +2678,8 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
     padding-top: 1.5rem;
   }
 
-  .intro-stats {
+  .intro-stats,
+  .admin-highlights {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -2486,8 +2720,13 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
     border-bottom: 1px solid rgba(232, 237, 247, 0.08);
   }
 
-  .hero-window-tabs {
+  .hero-window-tabs,
+  .admin-frame-badge {
     display: none;
+  }
+
+  .admin-highlights {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .home-code-bar {
