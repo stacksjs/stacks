@@ -118,7 +118,8 @@ export async function parseMultipartBody(req: EnhancedRequest, maxBytes: number)
     if (partCount > MAX_MULTIPART_PARTS)
       return
     if (value instanceof Blob) {
-      const file = value instanceof File ? value : new File([value], '', { type: value.type })
+      const blob: Blob = value
+      const file = blob instanceof File ? blob : new File([blob], '', { type: blob.type })
       // Browsers submit an empty unnamed File part for untouched optional
       // `<input type="file">` fields; ignore it so `request.hasFile(key)` is
       // false and `request.file(key)` is null (matching Laravel).
