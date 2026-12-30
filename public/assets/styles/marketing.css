@@ -271,6 +271,22 @@ body:not([data-site-mode="coming-soon"]) .mode-screen {
   line-height: 1;
 }
 
+.brand-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--accent-rgb), 0.26);
+  background: var(--badge-bg);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 .nav-links {
   display: flex;
   align-self: stretch;

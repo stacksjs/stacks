@@ -300,7 +300,8 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: clamp(1.5rem, 3vw, 2.25rem) clamp(1.5rem, 2.5vw, 2.25rem) clamp(2rem, 4vw, 3.75rem) clamp(1.5rem, 3.6vw, 3.5rem);
+  gap: 1.5rem;
+  padding: clamp(1.5rem, 2.8vw, 2.25rem) clamp(1.5rem, 2.4vw, 2.25rem) clamp(1.5rem, 2.8vw, 2.25rem) clamp(1.5rem, 3.2vw, 3rem);
 }
 
 .hero-pitch-top {
@@ -312,54 +313,62 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.34rem 0.78rem;
+  padding: 0.36rem 0.82rem;
   border-radius: 999px;
-  background: var(--bento-soft);
-  border: 1px solid var(--bento-pane-border);
-  color: var(--bento-muted);
-  font-size: 0.8rem;
-  font-weight: 520;
-  transition: background-color 0.16s ease, color 0.16s ease;
+  background: rgba(var(--accent-rgb), 0.09);
+  border: 1px solid rgba(var(--accent-rgb), 0.22);
+  color: var(--bento-ink);
+  font-size: 0.79rem;
+  font-weight: 540;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 
 .hero-announcement:hover {
-  background: var(--bento-soft-hover);
-  color: var(--bento-ink);
+  background: rgba(var(--accent-rgb), 0.15);
+  border-color: rgba(var(--accent-rgb), 0.4);
 }
 
 .hero-announcement-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 999px;
   background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.2);
+}
+
+.hero-announcement-status {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 640;
 }
 
 .hero-announcement-sep {
-  opacity: 0.4;
+  opacity: 0.38;
 }
 
 .hero-pitch-main {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  margin-top: auto;
-  padding-top: 2.5rem;
+  margin-block: auto;
+  padding-block: 0.75rem;
 }
 
 .hero-mark {
   display: block;
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
+  width: 60px;
+  height: 60px;
+  border-radius: 15px;
   box-shadow: 0 12px 28px -10px rgba(23, 71, 201, 0.55);
 }
 
 .hero-title {
-  margin: 1.4rem 0 0;
+  margin: 1.35rem 0 0;
   color: var(--bento-ink);
   font-family: var(--font-hero);
-  font-size: clamp(1.9rem, 2.2vw, 2.22rem);
-  font-weight: 560;
+  font-size: clamp(1.9rem, 2.2vw, 2.24rem);
+  font-weight: 580;
   line-height: 1.08;
   letter-spacing: -0.036em;
   text-wrap: balance;
@@ -371,21 +380,30 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   font-weight: 440;
 }
 
+.hero-sub {
+  margin: 0.9rem 0 0;
+  max-width: 30ch;
+  color: var(--bento-muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
 .hero-ctas {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.65rem;
-  margin-top: 1.75rem;
+  margin-top: 1.5rem;
 }
 
 .hero-install {
-  margin-top: 1rem;
+  margin-top: 0.95rem;
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
   max-width: 100%;
-  padding: 0.5rem 0.85rem;
+  padding: 0.52rem 0.88rem;
   border-radius: 10px;
   border: 1px solid var(--bento-pane-border);
   background: var(--bento-pane-2);
@@ -406,25 +424,50 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
 
 .hero-platforms {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1.05rem;
-  margin: 1.75rem 0 0;
+  gap: 0.4rem;
+  margin: 1.35rem 0 0;
   padding: 0;
   list-style: none;
-  color: var(--bento-muted);
 }
 
 .hero-platforms li {
   display: inline-flex;
   align-items: center;
-  font-size: 1.18rem;
-  opacity: 0.72;
-  transition: opacity 0.16s ease, color 0.16s ease;
+  gap: 0.3rem;
+  padding: 0.24rem 0.58rem;
+  border-radius: 999px;
+  background: var(--bento-pane-2);
+  border: 1px solid var(--bento-pane-border);
+  color: var(--bento-ink);
+  font-size: 0.74rem;
+  font-weight: 520;
 }
 
-.hero-platforms li:hover {
-  opacity: 1;
-  color: var(--bento-ink);
+.hero-platforms li i {
+  color: var(--accent);
+  font-size: 0.86rem;
+}
+
+.hero-pitch-foot {
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--bento-pane-border);
+}
+
+.hero-release-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  color: var(--accent);
+  font-size: 0.84rem;
+  font-weight: 580;
+  transition: gap 0.16s ease, color 0.16s ease;
+}
+
+.hero-release-link:hover {
+  gap: 0.54rem;
+  color: var(--accent-strong);
 }
 
 /* Continuous Cobalt-to-Indigo Wallpaper across Middle + Right Hero Cards */

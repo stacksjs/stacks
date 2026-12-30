@@ -1,42 +1,65 @@
 {{-- Shared nav. Three mega menus, all built from resources/data/nav.ts, which
-  builds them from the feature, use case, and comparison lists. A menu
-  therefore cannot offer a page that does not exist, and a page does not have
-  to declare menu data to include this partial: the script below is the
-  partial's own scope, so every view gets the same nav for free.
+builds them from the feature, use case, and comparison lists. A menu
+therefore cannot offer a page that does not exist, and a page does not have
+to declare menu data to include this partial: the script below is the
+partial's own scope, so every view gets the same nav for free.
 
-  Hover is not the only way in: a panel opens on :hover AND :focus-within,
-  which is what makes it reachable by keyboard without a line of JavaScript.
-  Each trigger is a real link to the overview page, so a tap on a touch
-  device (where there is no hover) goes somewhere useful rather than
-  nowhere.
+Hover is not the only way in: a panel opens on :hover AND :focus-within,
+which is what makes it reachable by keyboard without a line of JavaScript.
+Each trigger is a real link to the overview page, so a tap on a touch
+device (where there is no hover) goes somewhere useful rather than
+nowhere.
 
-  On a phone the row of links does not fit, and it used to scroll sideways
-  with nothing to say so: Docs and Blog sat off the edge of the screen and
-  the call to action was dropped. Below 720px the links move into a native
-  disclosure instead, which opens with a tap or the keyboard and needs no
-  script to do it. Its one inline handler closes it again when a link inside
-  is followed, because the nav stays mounted while the router swaps the page
-  beneath it. --}}
+On a phone the row of links does not fit, and it used to scroll sideways
+with nothing to say so: Docs and Blog sat off the edge of the screen and
+the call to action was dropped. Below 720px the links move into a native
+disclosure instead, which opens with a tap or the keyboard and needs no
+script to do it. Its one inline handler closes it again when a link inside
+is followed, because the nav stays mounted while the router swaps the page
+beneath it. --}}
 <script server>
 import { navLinks, navMenus } from '../data/nav'
 
 const brandName = 'Stacks'
 </script>
 
-<a class="skip-link" href="#main-content">Skip to content</a>
-<nav class="site-nav" aria-label="Primary navigation">
+<a
+  class="skip-link"
+  href="#main-content"
+>Skip to content</a>
+<nav
+  class="site-nav"
+  aria-label="Primary navigation"
+>
   <div class="nav-inner site-shell">
-    <a class="brand" href="/" aria-label="Stacks home">
-      <img class="brand-mark" src="/images/logos/favicon.svg" alt="" width="30" height="30">
+    <a
+      class="brand"
+      href="/"
+      aria-label="Stacks home"
+    >
+      <img
+        class="brand-mark"
+        src="/images/logos/favicon.svg"
+        alt=""
+        width="30"
+        height="30"
+      >
       <span class="brand-name">{{ brandName }}</span>
+      <span class="brand-badge">Pre-release</span>
     </a>
 
     <div class="nav-links">
       @foreach (navMenus as menu)
         <div class="nav-item">
-          <a class="nav-trigger" href="{{ menu.url }}">
+          <a
+            class="nav-trigger"
+            href="{{ menu.url }}"
+          >
             {{ menu.label }}
-            <i class="i-hugeicons-arrow-down-01 nav-caret" aria-hidden="true"></i>
+            <i
+              class="i-hugeicons-arrow-down-01 nav-caret"
+              aria-hidden="true"
+            ></i>
           </a>
 
           <div class="mega {{ menu.variant === 'compact' ? 'mega--compact' : '' }}">
@@ -49,25 +72,31 @@ const brandName = 'Stacks'
                     <ul class="mega-list">
                       @foreach (column.links as link)
                         <li>
-                          <a class="mega-link" href="{{ link.url }}">
-                            <span class="mega-icon"><i class="{{ link.icon }}" aria-hidden="true"></i></span>
-                            <span class="mega-text">
-                              <strong>{{ link.title }}</strong>
-                              <span>{{ link.blurb }}</span>
-                            </span>
-                          </a>
-                        </li>
-                      @endforeach
-                    </ul>
-                  </section>
-                @endforeach
-              </div>
+                          <a
+                            class="mega-link"
+                            href="{{ link.url }}"
+                          >
+                            <span class="mega-icon"><i
+                                class="{{ link.icon }}"
+                                aria-hidden="true"
+                              ></i></span>
+                              <span class="mega-text">
+                                <strong>{{ link.title }}</strong>
+                                <span>{{ link.blurb }}</span>
+                              </span>
+                            </a>
+                          </li>
+                        @endforeach
+                      </ul>
+                    </section>
+                  @endforeach
+                </div>
 
-              <aside class="mega-aside">
-                <span class="kicker">{{ menu.aside.kicker }}</span>
-                <p class="mega-aside-copy">{{ menu.aside.copy }}</p>
-                <div class="mega-aside-actions">
-                  @foreach (menu.aside.actions as action)
+                <aside class="mega-aside">
+                  <span class="kicker">{{ menu.aside.kicker }}</span>
+                  <p class="mega-aside-copy">{{ menu.aside.copy }}</p>
+                  <div class="mega-aside-actions">
+                    @foreach (menu.aside.actions as action)
                     <a class="button {{ action.primary ? 'primary' : '' }}" href="{{ action.url }}" {{ action.native ? 'data-no-router' : '' }}>{{ action.label }}</a>
                   @endforeach
                 </div>
@@ -78,29 +107,51 @@ const brandName = 'Stacks'
       @endforeach
 
       @foreach (navLinks as link)
-        <a href="{{ link.url }}" {{ link.native ? 'data-no-router' : '' }}>{{ link.label }}</a>
-      @endforeach
-    </div>
-
-    <div class="nav-end">
-      <a class="nav-github" href="https://github.com/stacksjs/stacks" aria-label="Stacks on GitHub"><i class="i-hugeicons-github" aria-hidden="true"></i></a>
-      <a class="nav-cta" href="/#start">Get started</a>
-
-      <details class="nav-menu">
-        <summary aria-label="Menu">
-          <i class="i-hugeicons-menu-01 nav-menu-open" aria-hidden="true"></i>
-          <i class="i-hugeicons-cancel-01 nav-menu-close" aria-hidden="true"></i>
-        </summary>
-        <div class="nav-menu-panel" onclick="if (event.target.closest('a')) this.parentElement.open = false">
-          @foreach (navMenus as menu)
-            <a href="{{ menu.url }}">{{ menu.label }}</a>
-          @endforeach
-          @foreach (navLinks as link)
-            <a href="{{ link.url }}" {{ link.native ? 'data-no-router' : '' }}>{{ link.label }}</a>
-          @endforeach
-          <a class="button primary" href="/#start">Get started</a>
-        </div>
-      </details>
-    </div>
+      <a href="{{ link.url }}" {{ link.native ? 'data-no-router' : '' }}>{{ link.label }}</a>
+    @endforeach
   </div>
+
+  <div class="nav-end">
+    <a
+      class="nav-github"
+      href="https://github.com/stacksjs/stacks"
+      aria-label="Stacks on GitHub"
+    ><i
+      class="i-hugeicons-github"
+      aria-hidden="true"
+  ></i></a>
+  <a
+    class="nav-cta"
+    href="/#start"
+  >Get started</a>
+
+  <details class="nav-menu">
+    <summary aria-label="Menu">
+      <i
+        class="i-hugeicons-menu-01 nav-menu-open"
+        aria-hidden="true"
+      ></i>
+      <i
+        class="i-hugeicons-cancel-01 nav-menu-close"
+        aria-hidden="true"
+      ></i>
+    </summary>
+    <div
+      class="nav-menu-panel"
+      onclick="if (event.target.closest('a')) this.parentElement.open = false"
+    >
+      @foreach (navMenus as menu)
+        <a href="{{ menu.url }}">{{ menu.label }}</a>
+      @endforeach
+      @foreach (navLinks as link)
+      <a href="{{ link.url }}" {{ link.native ? 'data-no-router' : '' }}>{{ link.label }}</a>
+    @endforeach
+    <a
+      class="button primary"
+      href="/#start"
+    >Get started</a>
+  </div>
+</details>
+</div>
+</div>
 </nav>
