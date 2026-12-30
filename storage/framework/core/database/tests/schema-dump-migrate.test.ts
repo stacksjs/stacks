@@ -123,6 +123,25 @@ describe('buddy migrate with a schema dump', () => {
     expect(ledgerOf(fresh)).toEqual([TEAMS, PROJECTS])
   }, 60_000)
 
+  it('gives a second database only its own migrations, never the first one\'s dump', async () => {
+    await step('migrate')
+    await step('dump')
+    const desktop = join(root, 'database/desktop')
+    await mkdir(desktop, { recursive: true })
+    await writeFile(join(desktop, '0000000001-create-connections-table.sql'), 'CREATE TABLE "connections" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "name" TEXT);\n')
+
+    const second = join(root, 'second.sqlite')
+    const env = { DB_DATABASE_PATH: second, DB_MIGRATIONS_PATH: 'database/desktop', DB_SCHEMA_PATH: 'database/desktop/schema' }
+    expect(await step('migrate', env)).toEqual({ ok: true, message: 'Applied 1 migration.' })
+
+    expect(ledgerOf(second)).toEqual(['0000000001-create-connections-table.sql'])
+    expect(schemaOf(second)).toEqual([])
+
+    await step('dump', env)
+    expect(existsSync(join(desktop, 'schema/sqlite-schema.sql'))).toBe(true)
+    expect(dumpFile()).not.toContain('connections')
+  }, 60_000)
+
   it('accepts the pruned rows on a database that already ran them', async () => {
     await step('migrate')
     await step('dump', { FIXTURE_PRUNE: '1' })

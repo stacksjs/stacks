@@ -604,9 +604,14 @@ function buildTsSchemaDumpContent(options: {
   return lines.join('\n')
 }
 
-/** Where `schema:dump` writes, and where a fresh `buddy migrate` looks for the dump to load first. */
+/**
+ * Where `schema:dump` writes, and where a fresh `buddy migrate` looks for the
+ * dump to load first. `DB_SCHEMA_PATH` names another folder, for a second
+ * database whose migrations `DB_MIGRATIONS_PATH` already keeps apart: loading
+ * the first one's dump would give it every table the first one has.
+ */
 export function schemaDumpPath(dialect: string, format: 'sql' | 'ts' = 'sql'): string {
-  return join(process.cwd(), 'database', 'schema', `${dialect}-schema.${format}`)
+  return join(resolve(process.cwd(), process.env.DB_SCHEMA_PATH || 'database/schema'), `${dialect}-schema.${format}`)
 }
 
 /**

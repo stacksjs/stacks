@@ -78,9 +78,9 @@ if (prepareEntry && !existsSync(prepareEntry)) throw new Error(`desktop.webview.
 const appFiles = config.agent.appRoutes ? await appBundleFiles(root, agentEntry ? [agentEntry] : []) : undefined
 if (appFiles) await log.info(`Bundling ${appFiles.routes.length} route file(s), ${Object.keys(appFiles.actions).length} action(s), ${Object.keys(appFiles.middleware).length} middleware and ${Object.keys(appFiles.validators).length} validator(s) into the agent`)
 // The migrations buddy migrate applies, compiled in and applied at launch (stacksjs/stacks#3368).
-const migrationFiles = config.agent.database ? await appMigrationFiles(root) : undefined
-const schemaDump = migrationFiles ? appSchemaDump(root) : undefined
 const databaseOptions = typeof config.agent.database === 'object' ? config.agent.database : undefined
+const migrationFiles = config.agent.database ? await appMigrationFiles(root, undefined, databaseOptions?.migrations) : undefined
+const schemaDump = migrationFiles ? appSchemaDump(root, databaseOptions?.migrations) : undefined
 if (migrationFiles) await log.info(`Bundling ${Object.keys(migrationFiles).length} migration(s)${schemaDump ? ' and the schema dump' : ''} for the app's own database`)
 // The project's config/*.ts, named so the bundler carries them (stacksjs/stacks#3368).
 const configFiles = config.agent.config ? appConfigFiles(root) : undefined

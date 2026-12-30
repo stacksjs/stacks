@@ -175,6 +175,14 @@ export interface WebviewAgentConfig {
      * config load, before importing the agent. Default `false`.
      */
     auth?: boolean
+    /**
+     * The folder of migrations this database is built from, relative to the
+     * project root, for a project whose site and desktop app keep different
+     * tables. Its schema dump, if any, is `schema/sqlite-schema.sql` inside
+     * it. Fill it with `DB_MIGRATIONS_PATH` and `DB_SCHEMA_PATH` set to the
+     * same places. Default `database/migrations`, the site's own.
+     */
+    migrations?: string
   }
   /** A module whose default function prepares the workspace before migrations and config load. */
   prepare?: string

@@ -260,6 +260,46 @@ describe('appMigrationFiles', () => {
     }
   })
 
+  test('reads a folder of the app\'s own, and never the site\'s migrations or dump', async () => {
+    const root = project()
+    mkdirSync(join(root, 'database/schema'), { recursive: true })
+    writeFileSync(join(root, 'database/schema/sqlite-schema.sql'), "INSERT OR IGNORE INTO migrations (migration, batch) VALUES ('0000000001-create-connections-table.sql', 1);\n")
+    mkdirSync(join(root, 'database/desktop'), { recursive: true })
+    writeFileSync(join(root, 'database/desktop/0000000001-create-connections-table.sql'), '-- sql\n')
+    const calls: Array<Record<string, string | undefined>> = []
+    try {
+      const files = await appMigrationFiles(root, (_command, env) => {
+        calls.push(env)
+        const db = new Database(env.DB_DATABASE_PATH!)
+        db.exec("CREATE TABLE migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, migration TEXT); INSERT INTO migrations (migration) VALUES ('0000000001-create-connections-table.sql')")
+        db.close()
+        return { exitCode: 0, output: '' }
+      }, 'database/desktop')
+
+      expect(files).toEqual({ '0000000001-create-connections-table.sql': join(root, 'database/desktop/0000000001-create-connections-table.sql') })
+      expect(calls[0]!.DB_MIGRATIONS_PATH).toBe(join(root, 'database/desktop'))
+      expect(calls[0]!.DB_SCHEMA_PATH).toBe(join(root, 'database/desktop/schema'))
+      expect(appSchemaDump(root, 'database/desktop')).toBeUndefined()
+
+      mkdirSync(join(root, 'database/desktop/schema'))
+      writeFileSync(join(root, 'database/desktop/schema/sqlite-schema.sql'), '-- sql\n')
+      expect(appSchemaDump(root, 'database/desktop')).toBe(join(root, 'database/desktop/schema/sqlite-schema.sql'))
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('fails the build when the app\'s own migrations folder is missing', async () => {
+    const root = project()
+    try {
+      await expect(appMigrationFiles(root, () => ({ exitCode: 0, output: '' }), 'database/desktop')).rejects.toThrow('agent.database.migrations does not exist')
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   test('fails the build when the ledger names a migration that is not on disk', async () => {
     const root = project()
     try {

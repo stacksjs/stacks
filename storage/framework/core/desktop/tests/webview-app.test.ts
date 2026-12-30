@@ -96,6 +96,8 @@ describe('desktop.webview, resolved', () => {
       'webview.updates.publicKeys.main is not a public key (it starts with ed25519-public:)',
     ])
     expect(validateWebviewDesktop(resolveWebviewDesktop({ ...base, updates: { feedUrl: 'https://fettler.org/api/updates', publicKeys: {} } }, '0.3.0'))[0]).toContain('needs at least one key')
+    expect(validateWebviewDesktop(resolveWebviewDesktop({ ...base, agent: { database: { migrations: ' ' } } }, '0.3.0'))).toEqual(['webview.agent.database.migrations must be a folder, relative to the project root'])
+    expect(validateWebviewDesktop(resolveWebviewDesktop({ ...base, agent: { database: { migrations: 'database/desktop' } } }, '0.3.0'))).toEqual([])
   })
 
   test('the manifest carries updates into a built app and leaves them out of a development run', () => {

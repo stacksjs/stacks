@@ -94,6 +94,8 @@ export function validateWebviewDesktop(config: ResolvedWebviewDesktop): string[]
       errors.push('webview.agent.database.filename must be a filename within the app data directory')
     if (database.auth !== undefined && typeof database.auth !== 'boolean')
       errors.push('webview.agent.database.auth must be a boolean')
+    if (database.migrations !== undefined && (typeof database.migrations !== 'string' || !database.migrations.trim()))
+      errors.push('webview.agent.database.migrations must be a folder, relative to the project root')
   }
   return errors
 }

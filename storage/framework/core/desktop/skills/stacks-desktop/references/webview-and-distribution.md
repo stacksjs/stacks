@@ -86,6 +86,12 @@ applied with `migrateCompiledDatabase` and `DB_CONNECTION`/`DB_DATABASE_PATH` po
 newer version changed, or a migration that fails (the backup is put back), stops the launch with the reason in the
 app's log.
 
+A project whose site and desktop app keep different tables gives the app a folder of its own:
+`agent.database: { migrations: 'database/desktop' }`. The build then reads only that folder, and only the schema dump
+inside it (`database/desktop/schema/sqlite-schema.sql`), so no table of the site's reaches the app. Generate into it by
+running buddy with `DB_MIGRATIONS_PATH=database/desktop DB_SCHEMA_PATH=database/desktop/schema`, a `DB_SNAPSHOT_PATH`
+and `DB_DATABASE_PATH` of its own, and `database.models.include` in `config/database.ts` naming the app's models.
+
 A launch that fails once the instance lock is held (the database, config, the agent module or its `start`) says why in
 a small window of its own as well as the log, since nobody reads the log of an app opened from Finder or a desktop
 entry. The agent is stopped first. The page is static and escaped, served from loopback only while the window is open,

@@ -700,9 +700,19 @@ export function appConfigFiles(root: string): Record<string, string> {
   return files
 }
 
-/** The schema dump `buddy migrate` loads first into a fresh SQLite database, when the project has one. */
-export function appSchemaDump(root: string): string | undefined {
-  const file = join(root, 'database/schema/sqlite-schema.sql')
+/** The folder a project's migrations are in when nothing names another. */
+const PROJECT_MIGRATIONS = 'database/migrations'
+
+/**
+ * The schema dump `buddy migrate` loads first into a fresh SQLite database,
+ * when there is one. Migrations in a folder of their own
+ * (`agent.database.migrations`) keep their dump in it, under `schema/`: the
+ * project's dump describes the project's database, not this one.
+ */
+export function appSchemaDump(root: string, migrations?: string): string | undefined {
+  const file = migrations
+    ? join(resolve(root, migrations), 'schema/sqlite-schema.sql')
+    : join(root, 'database/schema/sqlite-schema.sql')
   return existsSync(file) ? file : undefined
 }
 
@@ -719,16 +729,28 @@ export type MigrateRunner = (command: string[], env: Record<string, string | und
  * `--no-generate`: a build applies the migrations the project has; it does
  * not write new ones into it. The ones the schema dump records may be gone
  * (`schema:dump --prune`): the build carries the dump for them.
+ *
+ * `migrations` is a folder of the app's own, for a project whose site and
+ * desktop app keep different tables. The run reads only that folder and the
+ * dump inside it, so none of the site's tables reach the app.
  */
-export async function appMigrationFiles(root: string, run?: MigrateRunner): Promise<Record<string, string>> {
+export async function appMigrationFiles(root: string, run?: MigrateRunner, migrations?: string): Promise<Record<string, string>> {
   const runner: MigrateRunner = run ?? ((command, env) => {
     const result = Bun.spawnSync(command, { cwd: root, env: env as Record<string, string>, stdout: 'pipe', stderr: 'pipe' })
     return { exitCode: result.exitCode ?? 1, output: `${result.stderr.toString()}${result.stdout.toString()}` }
   })
+  const directory = resolve(root, migrations ?? PROJECT_MIGRATIONS)
+  if (migrations && !existsSync(directory))
+    throw new Error(`desktop.webview.agent.database.migrations does not exist: ${directory}`)
   const scratch = mkdtempSync(join(tmpdir(), 'stacks-desktop-migrations-'))
   const databasePath = join(scratch, 'template.sqlite')
   try {
-    const result = runner(['./buddy', 'migrate', '--no-generate'], { ...process.env, DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: databasePath })
+    const result = runner(['./buddy', 'migrate', '--no-generate'], {
+      ...process.env,
+      DB_CONNECTION: 'sqlite',
+      DB_DATABASE_PATH: databasePath,
+      ...(migrations ? { DB_MIGRATIONS_PATH: directory, DB_SCHEMA_PATH: join(directory, 'schema') } : {}),
+    })
     if (result.exitCode !== 0 || !existsSync(databasePath))
       throw new Error(`buddy migrate failed while listing the app's migrations:\n${result.output.slice(-2000)}`)
 
@@ -741,17 +763,17 @@ export async function appMigrationFiles(root: string, run?: MigrateRunner): Prom
       database.close()
     }
 
-    const schema = appSchemaDump(root)
+    const schema = appSchemaDump(root, migrations)
     const dumped = new Set(schema ? schemaDumpMigrations(readFileSync(schema, 'utf8')) : [])
     const files: Record<string, string> = {}
     const missing: string[] = []
     for (const name of applied) {
-      const file = join(root, 'database/migrations', name)
+      const file = join(directory, name)
       if (existsSync(file)) files[name] = file
       else if (!dumped.has(name)) missing.push(name)
     }
     if (missing.length)
-      throw new Error(`buddy migrate applied migrations that are not in database/migrations: ${missing.join(', ')}`)
+      throw new Error(`buddy migrate applied migrations that are not in ${migrations ?? PROJECT_MIGRATIONS}: ${missing.join(', ')}`)
     return files
   }
   finally {
