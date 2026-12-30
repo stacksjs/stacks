@@ -1,5 +1,6 @@
 import type { RequiredMarker, ValidationInstance, Validator } from '@stacksjs/ts-validation'
-import { v } from '@stacksjs/ts-validation'
+import { getCustomMessages, v } from '@stacksjs/ts-validation'
+import { registerMessageProvider } from './messages'
 import { rememberValidatedValue, validatedValue } from './validated-value'
 import { file, FileValidator } from './file-validator'
 import { withConditionals } from './conditional'
@@ -201,6 +202,15 @@ function enforceFiniteNumber(validator: Validator<never>): Validator<never> {
 
 const wrappedFactories: Record<string, (...args: unknown[]) => Validator<never>> = Object.create(null)
 
+let messageProviderRegistered = false
+function ensureMessageProviderRegistered(): void {
+  if (messageProviderRegistered)
+    return
+  messageProviderRegistered = true
+  registerMessageProvider(getCustomMessages)
+}
+ensureMessageProviderRegistered()
+
 /**
  * `Object.assign({}, v, { file })` would defeat the ts-validation
  * proxy's late-binding. Wrapping with `new Proxy` keeps every existing
@@ -210,6 +220,7 @@ const wrappedFactories: Record<string, (...args: unknown[]) => Validator<never>>
  */
 export const schema: SchemaWithFile = new Proxy(v as unknown as SchemaWithFile, {
   get(target, prop, receiver) {
+    ensureMessageProviderRegistered()
     if (prop === 'file') return file
     if (prop === 'object') return objectWithContext
     if (prop === 'date') return dateInputFactory

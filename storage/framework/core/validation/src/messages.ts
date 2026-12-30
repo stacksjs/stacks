@@ -59,6 +59,80 @@ interface ReportedError { message: string }
 const failureKey = Symbol.for('stacks.validation.failureNames')
 const failureNames = ((globalThis as Record<symbol, unknown>)[failureKey] ??= new WeakMap<object, string | undefined>()) as WeakMap<object, string | undefined>
 
+export interface MessageProviderLike {
+  getMessage: (ruleName: string, defaultMessage?: string, fieldName?: string, params?: Record<string, unknown>) => string
+}
+
+type MessageProviderGetter = () => MessageProviderLike
+
+const providerKey = Symbol.for('stacks.validation.messageProviderGetter')
+
+const DEFAULT_RULE_MESSAGES: Readonly<Record<string, string>> = {
+  required: 'This field is required',
+  string: 'Must be a string',
+  number: 'Must be a number',
+  integer: 'Must be an integer',
+  float: 'Must be a float',
+  boolean: 'Must be a boolean',
+  array: 'Must be an array',
+  object: 'Must be an object',
+  email: 'Must be a valid email address',
+  url: 'Must be a valid URL',
+  min: 'Must be at least {min}',
+  max: 'Must be at most {max}',
+  length: 'Must be exactly {length}',
+  matches: 'Must match pattern {pattern}',
+  equals: 'Must be equal to {value}',
+  alphanumeric: 'Must only contain letters and numbers',
+  alpha: 'Must only contain letters',
+  numeric: 'Must only contain numbers',
+  positive: 'Must be positive',
+  negative: 'Must be negative',
+  date: 'Must be a valid date',
+  datetime: 'Must be a valid datetime',
+  time: 'Must be a valid time',
+  timestamp: 'Must be a valid timestamp',
+  unix: 'Must be a valid Unix timestamp',
+  json: 'Must be valid JSON',
+  enum: 'Must be one of: {values}',
+  custom: 'Validation failed',
+}
+
+function replaceMessageParams(template: string, params?: Record<string, unknown>): string {
+  if (!params)
+    return template
+  return template.replace(/\{([^}]+)\}/g, (match, key: string) => {
+    let cur: unknown = params
+    for (const part of key.split('.')) {
+      if (cur === null || cur === undefined || typeof cur !== 'object')
+        return match
+      cur = (cur as Record<string, unknown>)[part]
+    }
+    return cur !== undefined ? String(cur) : match
+  })
+}
+
+const defaultMessageProvider: MessageProviderLike = {
+  getMessage(ruleName, defaultMessage, _fieldName, params) {
+    const template = defaultMessage || DEFAULT_RULE_MESSAGES[ruleName] || 'Validation failed'
+    return replaceMessageParams(template, params)
+  },
+}
+
+/**
+ * Register the upstream message-provider getter (wired by `schema.ts` over
+ * static ESM so `messages.ts` stays a zero-import ESM leaf that works in
+ * browser-target bundles, compiled binaries, and lazy router startup).
+ */
+export function registerMessageProvider(getter: MessageProviderGetter): void {
+  ;(globalThis as Record<symbol, unknown>)[providerKey] = getter
+}
+
+function resolveMessageProvider(): MessageProviderLike {
+  const getter = (globalThis as Record<symbol, unknown>)[providerKey] as MessageProviderGetter | undefined
+  return typeof getter === 'function' ? getter() : defaultMessageProvider
+}
+
 /** Preserve a structural validator's known failure without inferring it from text. */
 export function validationFailure(message: string, name: string): ReportedError {
   const error = { message }
@@ -68,10 +142,7 @@ export function validationFailure(message: string, name: string): ReportedError 
 
 /** Identify failures from the provider's rendered messages, without invoking tests or mutating schemas. */
 function namesFromErrors(rule: RuleLike, value: unknown, errors: ReadonlyArray<ReportedError>): Array<string | undefined> {
-  // Load only when a failure needs its rule name; the upstream Bun export
-  // supports synchronous loading without pulling validation onto success paths.
-  const { getCustomMessages } = require('@stacksjs/ts-validation') as typeof import('@stacksjs/ts-validation')
-  const provider = getCustomMessages()
+  const provider = resolveMessageProvider()
   if (rule.isRequired && (value === undefined || value === null || value === '')) {
     const message = provider.getMessage('required', undefined, rule.fieldName)
     return errors.map(error => error.message === message ? 'required' : undefined)

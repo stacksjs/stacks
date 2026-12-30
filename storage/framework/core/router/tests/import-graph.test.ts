@@ -240,9 +240,10 @@ describe('router import graph', () => {
     )).toBe(true)
 
     // The request validator is imported on demand. The custom-message helper
-    // is required on demand for a message object and resolves the upstream
-    // provider only when a failure needs its rule name. Neither eagerly loads
-    // the validation package's graph on the success path.
+    // is required on demand for a message object and stays a zero-import ESM
+    // leaf (provider registration comes from schema.ts over static ESM) so
+    // neither eagerly loads @stacksjs/ts-validation on the success path or
+    // breaks browser-target ESM bundles (#3778).
     const actionValidationEntry = Object.entries(result.metafile?.inputs ?? {})
       .find(([source]) => source.endsWith('router/src/action-validation.ts'))
     const requestValidationImports = [
@@ -257,9 +258,7 @@ describe('router import graph', () => {
     const validationMessagesEntry = Object.entries(result.metafile?.inputs ?? {})
       .find(([source]) => source.endsWith('validation/src/messages.ts'))
     expect(validationMessagesEntry).toBeDefined()
-    expect(validationMessagesEntry?.[1].imports.map(entry => `${entry.kind}:${entry.original}`)).toEqual([
-      'require-call:@stacksjs/ts-validation',
-    ])
+    expect(validationMessagesEntry?.[1].imports).toEqual([])
   })
 
   /**
