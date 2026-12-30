@@ -88,7 +88,7 @@
     "@stacksjs/strings": "workspace:*",
     "@stacksjs/ts-validation": "^0.5.8",
     "acorn": "^8.19.2",
-    "bun-query-builder": "^0.6.17",
+    "bun-query-builder": "^0.6.19",
     "dynamodb-tooling": "^0.3.8"
   },
   "devDependencies": {
