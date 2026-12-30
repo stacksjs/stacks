@@ -20,8 +20,11 @@ async function lock(path: string, wait?: number): Promise<void> {
   const self = compiled ? [process.execPath] : [process.execPath, import.meta.path]
   const child = Bun.spawn(['flock', '--no-fork', ...(wait ? ['-w', String(wait)] : []), path, ...self, operation, ...args],
     { env: { ...process.env, STACKS_HOST_LOCK: path }, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })
-  if (await child.exited !== 0)
-    throw new Error(`${operation} did not complete`)
+  // The child has already said what went wrong. Another message here would be
+  // the last line, and the last line is all the caller above reports.
+  const code = await child.exited
+  if (code !== 0)
+    process.exit(code)
 }
 
 function createPrivateFile(path: string, contents: unknown): void {
