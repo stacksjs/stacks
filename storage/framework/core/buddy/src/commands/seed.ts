@@ -40,11 +40,12 @@ export function seed(buddy: CLI): void {
     .option('--attach-accounts', 'Point seeded rows at existing User/Team/Customer rows, not only ones this run seeded (scratch databases only)', { default: false })
     .option('--fresh', 'Truncate tables before seeding', { default: false })
     .option('--append', 'Add rows to tables that already have some, instead of skipping them', { default: false })
+    .option('--json', 'Output seeding summary as JSON', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (options: SeedOptions & { only?: string, except?: string, onlySeeders?: string, class?: string, exceptSeeders?: string, tag?: string, skipModels?: boolean, skipApplicationSeeders?: boolean, includeDefaults?: boolean, allowProtected?: boolean, attachAccounts?: boolean, fresh?: boolean, append?: boolean, verbose?: boolean }) => {
+    .action(async (options: SeedOptions & { only?: string, except?: string, onlySeeders?: string, class?: string, exceptSeeders?: string, tag?: string, skipModels?: boolean, skipApplicationSeeders?: boolean, includeDefaults?: boolean, allowProtected?: boolean, attachAccounts?: boolean, fresh?: boolean, append?: boolean, json?: boolean, verbose?: boolean }) => {
       log.debug('Running `buddy seed` ...', options)
 
-      const perf = await intro('buddy seed')
+      const perf = options.json ? undefined : await intro('buddy seed')
 
       // Seeding walks every model carrying a `useSeeder` trait and fills its
       // table from the per-attribute `factory: faker => …` declarations. The
@@ -78,6 +79,12 @@ export function seed(buddy: CLI): void {
           })
 
       const APP_ENV = process.env.APP_ENV || 'local'
+      const failures = summary.failed + applicationSummary.failed
+
+      if (options.json) {
+        process.stdout.write(`${JSON.stringify({ environment: APP_ENV, models: summary, seeders: applicationSummary, failures }, null, 2)}\n`)
+        process.exit(failures > 0 ? ExitCode.FatalError : ExitCode.Success)
+      }
 
       if (summary.total === 0 && applicationSummary.total === 0) {
         await outro(
@@ -87,7 +94,6 @@ export function seed(buddy: CLI): void {
         process.exit(ExitCode.Success)
       }
 
-      const failures = summary.failed + applicationSummary.failed
       await outro(
         `Seeded your ${APP_ENV} database. ${summary.successful}/${summary.total} model(s) and ${applicationSummary.successful}/${applicationSummary.total} application seeder(s) completed${failures > 0 ? `, ${failures} failed` : ''}.`,
         // A run that seeded 55 of 57 models exited non-zero and still closed

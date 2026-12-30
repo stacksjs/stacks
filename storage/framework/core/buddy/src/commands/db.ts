@@ -383,9 +383,10 @@ export function db(buddy: CLI): void {
     .command('db:backups', 'List the database dumps that have been taken')
     .option('--out [dir]', `Where dumps are kept (default: DB_BACKUP_DIR, backups.dir, or ${DEFAULT_BACKUP_DIR})`)
     .option('--destination [uri]', 'List backups stored at an offsite destination (s3://bucket/prefix or disk://name/prefix)')
+    .option('--json', 'Output backup list as JSON', { default: false })
     .example('buddy db:backups')
     .example('buddy db:backups --destination disk://backups/daily')
-    .action(async (options: { out?: string, destination?: string | boolean }) => {
+    .action(async (options: { out?: string, destination?: string | boolean, json?: boolean }) => {
       if (options.destination !== undefined && options.destination !== false) {
         try {
           const override = typeof options.destination === 'string' ? options.destination : undefined
@@ -396,6 +397,10 @@ export function db(buddy: CLI): void {
           }
           const remote = await listOffsiteBackups(dest)
           const label = `${dest.kind}://${dest.target}${dest.prefix ? `/${dest.prefix}` : ''}`
+          if (options.json) {
+            process.stdout.write(`${JSON.stringify({ destination: label, backups: remote }, null, 2)}\n`)
+            process.exit(ExitCode.Success)
+          }
           if (!remote.length) {
             log.info(`No dumps at ${label}.`)
             await log.flush()
@@ -417,6 +422,16 @@ export function db(buddy: CLI): void {
 
       const dir = await backupDir(options.out)
       const backups = existingBackups(dir)
+
+      if (options.json) {
+        const items = backups.map(name => ({
+          name,
+          path: join(dir, name),
+          size: statSync(join(dir, name)).size,
+        }))
+        process.stdout.write(`${JSON.stringify({ dir, backups: items }, null, 2)}\n`)
+        process.exit(ExitCode.Success)
+      }
 
       if (!backups.length) {
         log.info(`No dumps in ${dir}.`)
@@ -950,4 +965,131 @@ export function db(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
     })
+
+  buddy
+    .command('db:connections', 'List configured database connections for this project')
+    .option('--json', 'Output connections as JSON', { default: false })
+    .option('--reveal-secrets', 'Include connection passwords in output (use only over a trusted pipe)', { default: false })
+    .example('buddy db:connections --json')
+    .action(async (options: { json?: boolean, revealSecrets?: boolean }) => {
+      try {
+        const { config, overridesReady } = await import('@stacksjs/config')
+        await overridesReady.catch(() => {})
+        const summary = describeDatabaseConnections(
+          (config?.database ?? {}) as Record<string, unknown>,
+          Boolean(options.revealSecrets),
+          process.cwd(),
+        )
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`)
+        }
+        else {
+          process.stdout.write(`${formatTable(
+            ['Name', 'Driver', 'Target', 'Default'],
+            summary.connections.map(c => [
+              cyan(c.name),
+              c.driver,
+              c.database || (c.host ? `${c.host}:${c.port ?? ''}` : '-'),
+              c.isDefault ? green('yes') : '-',
+            ]),
+          )}\n`)
+        }
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to list database connections:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
+    .command('db:open [table]', 'Open the project database or table in QueryBird')
+    .option('--print', 'Print the querybird:// URI without launching QueryBird', { default: false })
+    .example('buddy db:open')
+    .example('buddy db:open orders')
+    .action(async (table: string | undefined, options: { print?: boolean }) => {
+      const uri = querybirdOpenUri(process.cwd(), table)
+      if (options.print) {
+        process.stdout.write(`${uri}\n`)
+        process.exit(ExitCode.Success)
+      }
+      try {
+        const opener = process.platform === 'darwin'
+          ? ['open', uri]
+          : process.platform === 'win32'
+            ? ['cmd', '/c', 'start', '', uri]
+            : ['xdg-open', uri]
+        const proc = Bun.spawn(opener, { stdout: 'ignore', stderr: 'ignore' })
+        const code = await proc.exited
+        if (code !== 0) {
+          log.info(`Could not open QueryBird automatically. Open this URI directly: ${uri}`)
+        }
+        else {
+          log.success(`Opening ${table ? `${table} ` : ''}in QueryBird...`)
+        }
+        process.exit(ExitCode.Success)
+      }
+      catch {
+        log.info(`Open this URI in QueryBird: ${uri}`)
+        process.exit(ExitCode.Success)
+      }
+    })
+}
+
+export interface DescribedDatabaseConnection {
+  name: string
+  driver: string
+  isDefault: boolean
+  host?: string
+  port?: number
+  database?: string
+  username?: string
+  password?: string
+  hasPassword: boolean
+  prefix?: string
+}
+
+export function describeDatabaseConnections(
+  dbConfig: Record<string, unknown>,
+  revealSecrets = false,
+  projectRoot: string = process.cwd(),
+): { default: string, connections: DescribedDatabaseConnection[] } {
+  const defaultName = String(dbConfig.default ?? 'sqlite')
+  const rawConnections = (dbConfig.connections && typeof dbConfig.connections === 'object')
+    ? dbConfig.connections as Record<string, Record<string, unknown>>
+    : {}
+  const connections: DescribedDatabaseConnection[] = []
+
+  for (const [name, entry] of Object.entries(rawConnections)) {
+    if (!entry || typeof entry !== 'object')
+      continue
+    const driver = String(entry.driver ?? name)
+    const rawDb = typeof entry.database === 'string' ? entry.database : (typeof entry.name === 'string' ? entry.name : '')
+    const database = (driver === 'sqlite' && rawDb && rawDb !== ':memory:' && !isAbsolute(rawDb))
+      ? resolve(projectRoot, rawDb)
+      : rawDb
+    const rawPassword = typeof entry.password === 'string' ? entry.password : ''
+    const portNum = entry.port !== undefined && entry.port !== '' ? Number(entry.port) : undefined
+    connections.push({
+      name,
+      driver,
+      isDefault: name === defaultName,
+      ...(typeof entry.host === 'string' && entry.host ? { host: entry.host } : {}),
+      ...(portNum && Number.isFinite(portNum) ? { port: portNum } : {}),
+      ...(database ? { database } : {}),
+      ...(typeof entry.username === 'string' && entry.username ? { username: entry.username } : {}),
+      ...(revealSecrets && rawPassword ? { password: rawPassword } : {}),
+      hasPassword: Boolean(rawPassword),
+      ...(typeof entry.prefix === 'string' && entry.prefix ? { prefix: entry.prefix } : {}),
+    })
+  }
+
+  return { default: defaultName, connections }
+}
+
+export function querybirdOpenUri(projectRoot: string, table?: string): string {
+  const params = new URLSearchParams({ project: resolve(projectRoot) })
+  if (table && table.trim())
+    params.set('table', table.trim())
+  return `querybird://open?${params.toString()}`
 }
