@@ -15,6 +15,7 @@ import { assertReleaseAvailable, releasePushTarget } from './release-push-target
 import { checkRegistryPresence, formatMissingPackages, frameworkPackages } from './release-registry-presence'
 import { chooseReleaseVersion, resolveReleaseVersion } from './release-version'
 import { BYPASS_ENV, formatPreflightFailure, runPinnedChecks } from './release-preflight'
+import { suppliedBehind } from './release-supplied'
 
 // Forward any flags passed from `buddy release` (e.g. --bump patch, --dry-run)
 // to the chained sub-actions so non-interactive bumps work end-to-end.
@@ -109,6 +110,8 @@ if (frameworkRelease) {
     await log.flush()
     await log.exit(formatMissingPackages(presence.missing), 1)
   }
+  for (const { name, declared, latest } of await suppliedBehind((await frameworkManifest.json()).dependencies))
+    log.warn(`${name} ${latest} is out, but Stacks asks for ${declared}. Apps keep the ${name} they have until Stacks asks for ${latest}.`)
 }
 
 // The Pantry that regenerates pantry.lock must be the one the workspace
