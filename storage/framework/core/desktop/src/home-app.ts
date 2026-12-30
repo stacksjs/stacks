@@ -569,7 +569,7 @@ export function buildOptimizedIcns(sourcePng: string, outIcns: string, scratch: 
           '-i',
           rawPng,
           '-vf',
-          'split[s0][s1];[s0]palettegen=max_colors=256:reserve_transparent=1:stats_mode=single[p];[s1][p]paletteuse=dither=sierra2_4a',
+          'split[s0][s1];[s0]palettegen=max_colors=256:reserve_transparent=1:stats_mode=single[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3',
           '-compression_level',
           '100',
           finalPng,

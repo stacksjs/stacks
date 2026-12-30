@@ -204,14 +204,35 @@ export interface WebviewAgentConfig {
    */
   config?: boolean
   /**
-   * JavaScript runtime for the packaged webview agent. `'home'` packages
-   * standalone macOS agents on the unified Home runtime + zstd level-19
-   * launcher bundle + precompressed static views under `Contents/Resources/views`,
-   * cutting installed `.app` size significantly compared to a compiled Bun
-   * executable. Default `'bun'`. Can also be overridden per build with
-   * `DESKTOP_RUNTIME=home` or `DESKTOP_RUNTIME=bun`.
+   * Runtime for the packaged webview agent.
+   * - `'bun'` (default): compiles the agent and views with Bun.
+   * - `'home'`: packages standalone macOS agents on the unified Home runtime +
+   *   zstd level-19 launcher bundle + precompressed static views.
+   * - `'native'`: compiles a ~65 KB native macOS Mach-O loopback static-views
+   *   launcher (Foundation + libz, zero JIT entitlements), cutting installed
+   *   `.app` size dramatically for static-view desktop apps.
+   * Can also be overridden per build with `DESKTOP_RUNTIME=native|home|bun`.
    */
-  runtime?: 'bun' | 'home'
+  runtime?: 'bun' | 'home' | 'native'
+  /**
+   * Optional declarative loopback routes served by the `'native'` static-views
+   * launcher (health check, safe URL reachability probe, static JSON routes,
+   * static file aliases with fallback JSON, and redirects).
+   */
+  native?: WebviewNativeAgentConfig
+}
+
+export interface WebviewNativeAgentConfig {
+  /** Built-in `GET /api/desktop/health` endpoint. Default `true`. */
+  health?: boolean
+  /** Built-in `GET /api/desktop/probe?url=...` safe HTTP reachability probe. Default `false`. */
+  probe?: boolean
+  /** Static JSON responses served on exact loopback `GET` paths. */
+  jsonRoutes?: Record<string, unknown>
+  /** Static file aliases under `views/` (transparently supporting `.gz`) with optional fallback JSON. */
+  fileAliases?: Record<string, { path: string, fallbackJson?: unknown }>
+  /** Loopback `302` redirects for exact `GET` paths. */
+  redirects?: Record<string, string>
 }
 
 /**

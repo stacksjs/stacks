@@ -6,8 +6,10 @@ import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import {
   assembleWebviewMacosApp,
+  buildNativeWebviewManifest,
   bundleForHomeApp,
   collectViewFiles,
+  compileNativeWebviewLauncher,
   compressHomeAppBundleZstd,
   craftRuntimeAsset,
   configuredWebviewRuntime,
@@ -276,7 +278,7 @@ interface BuiltTarget {
 }
 const built: BuiltTarget[] = []
 
-const agentRuntime = (process.env.DESKTOP_RUNTIME?.trim() || config.agent.runtime || 'bun') as 'bun' | 'home'
+const agentRuntime = (process.env.DESKTOP_RUNTIME?.trim() || config.agent.runtime || 'bun') as 'bun' | 'home' | 'native'
 
 for (const target of targets) {
   const { platform } = splitDesktopTarget(target)
@@ -290,6 +292,52 @@ for (const target of targets) {
   rmSync(directory, { recursive: true, force: true })
   mkdirSync(directory, { recursive: true })
   const entry = join(work, `entry-${target}.ts`)
+  const useNativeRuntime = agentRuntime === 'native'
+    && platform === 'darwin'
+    && process.platform === 'darwin'
+    && !appFiles
+    && !migrationFiles
+    && !configFiles
+    && Object.keys(processes).length === 0
+
+  if (useNativeRuntime) {
+    for (const [url, file] of Object.entries(clientScripts)) {
+      const dest = join(builtViews, url.replace(/^\/+/, ''))
+      if (!existsSync(dest)) {
+        mkdirSync(join(dest, '..'), { recursive: true })
+        copyFileSync(file, dest)
+      }
+    }
+    const compiled = compileNativeWebviewLauncher({
+      outfile: join(work, `native-launcher-${target}`),
+      scratchDir: join(work, 'native-src'),
+      target: target as 'darwin-arm64' | 'darwin-x64',
+      minimumSystemVersion: config.macos?.minimumSystemVersion,
+    })
+    const nativeManifestJson = `${JSON.stringify(buildNativeWebviewManifest(manifest, config.agent.native), null, 2)}\n`
+    const identity = process.env.DESKTOP_SIGNING_IDENTITY || findDevelopmentIdentity() || '-'
+    const assembled = assembleWebviewMacosApp({
+      config,
+      root,
+      agent: compiled.outfile,
+      runtime,
+      output: directory,
+      signingIdentity: identity,
+      nativeManifestJson,
+      noJitEntitlements: true,
+      staticViewsDir: existsSync(builtViews) ? builtViews : undefined,
+      compressStaticViews: true,
+    })
+    const viewsInfo = assembled.staticViews
+      ? `, ${(assembled.staticViews.bytes / 1024 / 1024).toFixed(1)} MB views (saved ${(assembled.staticViews.savedBytes / 1024 / 1024).toFixed(1)} MB via gzip)`
+      : ''
+    await log.info(`Packaged ${target} on native macOS launcher (${(compiled.bytes / 1024).toFixed(1)} KB binary${viewsInfo})`)
+    for (const key of assembled.ignoredPlistKeys) await log.warn(`webview.macos.infoPlist: ${key} is set by the build and was ignored`)
+    const note = signingIdentityNote(identity, Boolean(process.env.DESKTOP_SIGNING_IDENTITY))
+    built.push({ target, directory, artifacts: [basename(assembled.appPath)], ...(note ? { remaining: note } : {}) })
+    continue
+  }
+
   const useHomeRuntime = agentRuntime === 'home'
     && platform === 'darwin'
     && process.platform === 'darwin'

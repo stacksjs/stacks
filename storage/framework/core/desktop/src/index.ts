@@ -23,6 +23,7 @@ export * from './macos-app'
 export * from './macos-bundle'
 export * from './macos-release'
 export * from './home-app'
+export * from './native-webview-launcher'
 export * from './apple-platforms'
 
 export interface Desktop {

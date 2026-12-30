@@ -281,11 +281,12 @@ export const BUN_HARDENED_ENTITLEMENTS: Readonly<Record<string, boolean>> = {
   'com.apple.security.cs.disable-library-validation': true,
 }
 
-export function renderWebviewEntitlements(config: Pick<ResolvedWebviewDesktop, 'macos'>): string {
+export function renderWebviewEntitlements(config: Pick<ResolvedWebviewDesktop, 'macos'>, options: { noJit?: boolean } = {}): string {
+  const base = options.noJit ? {} : BUN_HARDENED_ENTITLEMENTS
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-${plistValue({ ...BUN_HARDENED_ENTITLEMENTS, ...config.macos?.entitlements })}
+${plistValue({ ...base, ...config.macos?.entitlements })}
 </plist>
 `
 }
@@ -324,6 +325,10 @@ export interface AssembleWebviewMacosAppOptions {
   signingIdentity?: string
   /** Optional zstd-compressed Home launcher bundle written to `Contents/Resources/launcher.bundle.js.zst`. */
   launcherBundleZst?: Uint8Array
+  /** Optional native webview launcher manifest written to `Contents/Resources/webview-native.json`. */
+  nativeManifestJson?: string
+  /** Omit Bun JIT entitlements when signing a pure native Mach-O launcher. */
+  noJitEntitlements?: boolean
   /** Optional static views directory staged into `Contents/Resources/views`. */
   staticViewsDir?: string
   /** Precompress compressible text assets (> 4 KB) in `Contents/Resources/views` as `.gz`. Default `true`. */
@@ -398,6 +403,9 @@ export function assembleWebviewMacosApp(options: AssembleWebviewMacosAppOptions)
   if (options.launcherBundleZst) {
     writeFileSync(join(resources, 'launcher.bundle.js.zst'), options.launcherBundleZst)
   }
+  if (options.nativeManifestJson) {
+    writeFileSync(join(resources, 'webview-native.json'), options.nativeManifestJson)
+  }
   const staticViews = options.staticViewsDir
     ? stageStaticViews(options.staticViewsDir, join(resources, 'views'), options.compressStaticViews !== false)
     : undefined
@@ -419,7 +427,7 @@ export function assembleWebviewMacosApp(options: AssembleWebviewMacosAppOptions)
   const plist = renderWebviewInfoPlist(config, { iconFile })
   writeFileSync(join(appPath, 'Contents', 'Info.plist'), plist.xml)
   const entitlementsPath = join(options.output, `${config.appName}.entitlements`)
-  writeFileSync(entitlementsPath, renderWebviewEntitlements(config))
+  writeFileSync(entitlementsPath, renderWebviewEntitlements(config, { noJit: options.noJitEntitlements }))
 
   // Craft runs as a child process but presents itself to Notification Center
   // as the enclosing app. macOS checks both the bundle and the caller's signature.
