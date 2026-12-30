@@ -756,6 +756,15 @@ export type MigrateRunner = (command: string[], env: Record<string, string | und
  * desktop app keep different tables. The run reads only that folder and the
  * dump inside it, so none of the site's tables reach the app.
  */
+export function buddyMigrateCommand(root: string, platform: NodeJS.Platform = process.platform, execPath: string = process.execPath): string[] {
+  if (platform === 'win32') {
+    const cli = join(root, 'node_modules/@stacksjs/buddy/dist/cli.js')
+    if (existsSync(cli))
+      return [execPath, cli, 'migrate', '--no-generate']
+  }
+  return ['./buddy', 'migrate', '--no-generate']
+}
+
 export async function appMigrationFiles(root: string, run?: MigrateRunner, migrations?: string): Promise<Record<string, string>> {
   const runner: MigrateRunner = run ?? ((command, env) => {
     const result = Bun.spawnSync(command, { cwd: root, env: env as Record<string, string>, stdout: 'pipe', stderr: 'pipe' })
@@ -767,7 +776,7 @@ export async function appMigrationFiles(root: string, run?: MigrateRunner, migra
   const scratch = mkdtempSync(join(tmpdir(), 'stacks-desktop-migrations-'))
   const databasePath = join(scratch, 'template.sqlite')
   try {
-    const result = runner(['./buddy', 'migrate', '--no-generate'], {
+    const result = runner(buddyMigrateCommand(root), {
       ...process.env,
       DB_CONNECTION: 'sqlite',
       DB_DATABASE_PATH: databasePath,

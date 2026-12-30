@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { resolveMacosDesktop } from '@stacksjs/desktop-build'
-import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, appSchemaDump, craftSupportsMaps, craftSupportsWebkit, macosAgentDevManifest, macosAgentEntry, macosHostMinimumVersionProblem } from '../src/build/macos-native'
+import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, appSchemaDump, buddyMigrateCommand, craftSupportsMaps, craftSupportsWebkit, macosAgentDevManifest, macosAgentEntry, macosHostMinimumVersionProblem } from '../src/build/macos-native'
 
 /**
  * The build side of `macos.agent` and `macos.webkit`: which routes the agent
@@ -294,6 +294,20 @@ describe('appMigrationFiles', () => {
     const root = project()
     try {
       await expect(appMigrationFiles(root, () => ({ exitCode: 0, output: '' }), 'database/desktop')).rejects.toThrow('agent.database.migrations does not exist')
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('uses bun + buddy cli.js on Windows instead of the POSIX ./buddy shim', () => {
+    const root = project()
+    try {
+      const cli = join(root, 'node_modules/@stacksjs/buddy/dist/cli.js')
+      mkdirSync(dirname(cli), { recursive: true })
+      writeFileSync(cli, '')
+      expect(buddyMigrateCommand(root, 'win32', 'C:\\bun.exe')).toEqual(['C:\\bun.exe', cli, 'migrate', '--no-generate'])
+      expect(buddyMigrateCommand(root, 'darwin', '/bin/bun')).toEqual(['./buddy', 'migrate', '--no-generate'])
     }
     finally {
       rmSync(root, { recursive: true, force: true })
