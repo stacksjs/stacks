@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.33...v0.76.34)
+
+## ✨ Features
+
+- **desktop**: add native macOS static-views webview launcher runtime ([545bf7f](https://github.com/stacksjs/stacks/commit/545bf7f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **upgrade**: drop leftover overrides of ts-cloud's own parts ([f143fdd](https://github.com/stacksjs/stacks/commit/f143fdd)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.32...v0.76.33)
 
 ## ✨ Features
