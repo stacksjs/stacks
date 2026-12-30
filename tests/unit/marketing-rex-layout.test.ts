@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
-import { escapeHtml, highlightCli, highlightDiff } from '../../resources/data/highlight'
+import { escapeHtml, formatInlineCode, highlightCli, highlightDiff } from '../../resources/data/highlight'
 import { adminShowcase, corePillars, dxPrimitives, heroInstallers, heroScene, roadToV1, workflowHighlights } from '../../resources/data/home'
 import { hubJsonLd } from '../../resources/data/schema'
 import { themeBootScript } from '../../resources/data/theme'
@@ -28,6 +28,55 @@ describe('CLI and diff syntax highlighting', () => {
     expect(html).toContain('<span class="tok-flag">--fail-on</span>')
     expect(html).toContain('<span class="tok-op">&amp;&amp;</span>')
     expect(escapeHtml('<script>alert(1)</script>')).toBe('&lt;script&gt;alert(1)&lt;/script&gt;')
+  })
+
+  test('formatInlineCode wraps commands, flags, paths, routes, backticks, and escapes HTML', () => {
+    const woo = formatInlineCode(
+      'buddy commerce:import https://your-store.com --from woocommerce brings the catalog across, and --customers --orders bring customers. Run it with --dry-run first.',
+    )
+
+    expect(woo).toContain('<code class="inline-code">buddy commerce:import https://your-store.com <span class="inline-code-seg">--from</span> woocommerce</code> brings')
+    expect(woo).toContain('<code class="inline-code inline-code--nowrap">--customers</code> <code class="inline-code inline-code--nowrap">--orders</code>')
+    expect(woo).toContain('<code class="inline-code inline-code--nowrap">--dry-run</code> first.')
+
+    const routesAndPaths = formatInlineCode(
+      'Redirect /product/ and /product-category/ while keeping config/cloud.ts. Call defineModel() with useApi and `cd my-app && buddy dev`.',
+    )
+    expect(routesAndPaths).toContain('<code class="inline-code inline-code--nowrap">/product/</code>')
+    expect(routesAndPaths).toContain('<code class="inline-code inline-code--nowrap">/product-category/</code>')
+    expect(routesAndPaths).toContain('<code class="inline-code inline-code--nowrap">config/cloud.ts</code>.')
+    expect(routesAndPaths).toContain('<code class="inline-code inline-code--nowrap">defineModel()</code>')
+    expect(routesAndPaths).toContain('<code class="inline-code inline-code--nowrap">useApi</code>')
+    expect(routesAndPaths).toContain('<code class="inline-code">cd my-app &amp;&amp; buddy dev</code>.')
+
+    const noFalsePositives = formatInlineCode('buddy new gives you an app, buddy make:* writes files, and <script>x</script> stays escaped.')
+    expect(noFalsePositives).toContain('<code class="inline-code inline-code--nowrap">buddy new</code> gives')
+    expect(noFalsePositives).toContain('<code class="inline-code inline-code--nowrap">buddy make:*</code> writes')
+    expect(noFalsePositives).toContain('&lt;script&gt;x&lt;/script&gt;')
+    expect(noFalsePositives).not.toContain('<script>')
+  })
+
+  test('marketing views wire formatInlineCode and command-strip scopes its $ prompt', () => {
+    const themeCss = readFileSync(join(root, 'public/assets/styles/theme.css'), 'utf8')
+    const viewPaths = [
+      'resources/views/index.stx',
+      'resources/views/compare/index.stx',
+      'resources/views/compare/[slug].stx',
+      'resources/views/features/index.stx',
+      'resources/views/features/[slug].stx',
+      'resources/views/use-cases/index.stx',
+      'resources/views/use-cases/[slug].stx',
+    ]
+
+    for (const rel of viewPaths) {
+      const src = readFileSync(join(root, rel), 'utf8')
+      expect(src).toContain('formatInlineCode')
+    }
+
+    expect(themeCss).toContain('.inline-code {')
+    expect(themeCss).toContain('.inline-code--nowrap')
+    expect(marketingCss).toContain('.command-strip .command-line > span:first-child::before')
+    expect(marketingCss).not.toContain('.command-strip span::before')
   })
 
   test('highlightDiff renders line numbers, +/- markers, and highlighted code inside rows', () => {
