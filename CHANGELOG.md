@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.40...v0.76.41)
+
+## ✨ Features
+
+- **desktop**: support full Stacks apps on Home across platforms ([d205090](https://github.com/stacksjs/stacks/commit/d205090)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.39...v0.76.40)
 
 ## ✨ Features
