@@ -174,6 +174,21 @@ export interface ServicesOptions extends HqServicesConfig {
     retryTimeout?: number
   }
 
+  postshiba?: {
+    apiKey?: string
+    url?: string
+    teamId?: string
+    clusterId?: string
+    tenant?: string
+    ipPool?: string
+    ip?: string
+    sandbox?: boolean
+    webhookSecret?: string
+    timeoutMs?: number
+    maxRetries?: number
+    retryTimeout?: number
+  }
+
   ses?: {
     region: string
     credentials: {

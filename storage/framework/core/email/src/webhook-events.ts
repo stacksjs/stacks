@@ -16,7 +16,7 @@ import type { SuppressionType } from './suppression'
 
 export type EmailBounceType = 'hard' | 'soft'
 export type EmailEventClassification = 'bounce-hard' | 'bounce-soft' | 'complaint' | 'unsubscribe' | 'delivered'
-export type EmailWebhookProvider = 'mailgun' | 'postmark' | 'ses' | 'sendgrid' | 'commshq'
+export type EmailWebhookProvider = 'mailgun' | 'postmark' | 'ses' | 'sendgrid' | 'commshq' | 'postshiba'
 
 /**
  * Payload shape every email-event listener receives. Always

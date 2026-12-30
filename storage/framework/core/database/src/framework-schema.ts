@@ -750,7 +750,7 @@ export interface FrameworkSchema {
     id: number
     created_at: string
     updated_at: string | null
-    provider: "mailgun" | "postmark" | "ses" | "sendgrid"
+    provider: "mailgun" | "postmark" | "ses" | "sendgrid" | "postshiba" | "commshq"
     event_id: string
     processed_at: string
   }

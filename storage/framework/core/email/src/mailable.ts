@@ -46,6 +46,7 @@ export type EmailDriverName =
   | 'mailgun'
   | 'mailtrap'
   | 'postmark'
+  | 'postshiba'
   | 'resend'
   | 'smtp'
   | 'commshq'

@@ -105,6 +105,21 @@ export default {
     retryTimeout: Number(env.SENDGRID_RETRY_TIMEOUT || 1000),
   },
 
+  postshiba: {
+    apiKey: String(env.POSTSHIBA_API_KEY || ''),
+    url: String(env.POSTSHIBA_URL || 'https://app.postshiba.com'),
+    teamId: String(env.POSTSHIBA_TEAM_ID || ''),
+    clusterId: String(env.POSTSHIBA_CLUSTER_ID || ''),
+    tenant: String(env.POSTSHIBA_TENANT || ''),
+    ipPool: String(env.POSTSHIBA_IP_POOL || ''),
+    ip: String(env.POSTSHIBA_IP || ''),
+    sandbox: String(env.POSTSHIBA_SANDBOX || 'false') === 'true',
+    webhookSecret: String(env.POSTSHIBA_WEBHOOK_SECRET || ''),
+    timeoutMs: Number(env.POSTSHIBA_TIMEOUT_MS || 20000),
+    maxRetries: Number(env.POSTSHIBA_MAX_RETRIES || 2),
+    retryTimeout: Number(env.POSTSHIBA_RETRY_TIMEOUT || 500),
+  },
+
   ses: {
     region: String(env.AWS_SES_REGION || env.AWS_REGION || env.AWS_DEFAULT_REGION || 'us-east-1'),
     credentials: {

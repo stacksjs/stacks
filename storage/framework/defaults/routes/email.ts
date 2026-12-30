@@ -24,8 +24,10 @@
 import { clientAddress, route } from '@stacksjs/router'
 import {
   buildUnsubscribeUrl as _ignored, // import-side dep to ensure tree-shake doesn't drop the module
+  handleCommsHqWebhook,
   handleMailgunWebhook,
   handlePostmarkWebhook,
+  handlePostShibaWebhook,
   handleSendgridWebhook,
   handleSesWebhook,
   suppress,
@@ -135,6 +137,32 @@ route.post('/webhooks/email/sendgrid', async (req) => {
   const sig = req.headers.get('x-twilio-email-event-webhook-signature')
   const ts = req.headers.get('x-twilio-email-event-webhook-timestamp')
   const result = await handleSendgridWebhook(rawBody, sig, ts, { publicKeyPem })
+  return Response.json(result.body, { status: result.status })
+}).skipCsrf()
+
+route.post('/webhooks/email/postshiba', async (req) => {
+  const cfg = emailConfig().webhooks?.postshiba
+  const signingSecret = cfg?.signingSecret ?? process.env.POSTSHIBA_WEBHOOK_SECRET ?? ''
+  if (!signingSecret) {
+    return Response.json({ ok: false, reason: 'missing-config' }, { status: 401 })
+  }
+  const rawBody = await req.text()
+  const sig = req.headers.get('x-capsule-signature')
+  const ts = req.headers.get('x-capsule-timestamp')
+  const result = await handlePostShibaWebhook(rawBody, sig, ts, { signingSecret })
+  return Response.json(result.body, { status: result.status })
+}).skipCsrf()
+
+route.post('/webhooks/email/commshq', async (req) => {
+  const cfg = emailConfig().webhooks?.commshq
+  const signingSecret = cfg?.signingSecret ?? process.env.COMMSHQ_WEBHOOK_SECRET ?? ''
+  if (!signingSecret) {
+    return Response.json({ ok: false, reason: 'missing-config' }, { status: 401 })
+  }
+  const rawBody = await req.text()
+  const sig = req.headers.get('x-commshq-signature') ?? req.headers.get('x-capsule-signature')
+  const ts = req.headers.get('x-commshq-timestamp') ?? req.headers.get('x-capsule-timestamp')
+  const result = await handleCommsHqWebhook(rawBody, sig, ts, { signingSecret })
   return Response.json(result.body, { status: result.status })
 }).skipCsrf()
 

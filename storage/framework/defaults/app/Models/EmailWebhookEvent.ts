@@ -39,7 +39,7 @@ const definition = {
       required: true,
       fillable: true,
       validation: {
-        rule: schema.enum(['mailgun', 'postmark', 'ses', 'sendgrid']) as InferredEnumValidator<'mailgun' | 'postmark' | 'ses' | 'sendgrid'>,
+        rule: schema.enum(['mailgun', 'postmark', 'ses', 'sendgrid', 'postshiba', 'commshq']) as InferredEnumValidator<'mailgun' | 'postmark' | 'ses' | 'sendgrid' | 'postshiba' | 'commshq'>,
       },
     },
     eventId: {

@@ -505,6 +505,55 @@ export function verifySendgridSignature(input: SendgridSignatureInput): Signatur
   }
 }
 
+// =============================================================================
+// PostShiba & CommsHQ (HMAC-SHA256 over `{timestamp}.{body}`)
+// =============================================================================
+
+export interface HmacTimestampSignatureInput {
+  /** Raw request body (string). */
+  body: string
+  /** Value of `X-Capsule-Timestamp` or `X-CommsHQ-Timestamp`. */
+  timestamp: string | null | undefined
+  /** Value of `X-Capsule-Signature` or `X-CommsHQ-Signature` (`sha256=<hex>` or bare `<hex>`). */
+  signature: string | null | undefined
+  /** Endpoint signing secret. */
+  signingSecret: string
+  /** Replay tolerance in seconds (default 300). */
+  toleranceSeconds?: number
+}
+
+/**
+ * Verify a PostShiba (`X-Capsule-Timestamp` / `X-Capsule-Signature`) or
+ * CommsHQ (`X-CommsHQ-Timestamp` / `X-CommsHQ-Signature`) webhook signature.
+ * Computes HMAC-SHA256 over `${timestamp}.${body}` and compares in constant time.
+ */
+export function verifyPostShibaSignature(input: HmacTimestampSignatureInput): SignatureVerification {
+  if (!input.signingSecret) return { ok: false, reason: 'missing-config' }
+  if (!input.signature || !input.timestamp) return { ok: false, reason: 'missing-signature' }
+
+  const tolerance = input.toleranceSeconds ?? 300
+  const ts = Number(input.timestamp)
+  if (!Number.isFinite(ts)) return { ok: false, reason: 'bad-signature' }
+  if (Math.abs(Math.floor(Date.now() / 1000) - ts) > tolerance) return { ok: false, reason: 'expired' }
+
+  const rawHex = input.signature.trim().replace(/^sha256=/i, '')
+  if (!/^[0-9a-f]{64}$/i.test(rawHex)) return { ok: false, reason: 'bad-signature' }
+
+  const expected = createHmac('sha256', input.signingSecret)
+    .update(`${input.timestamp}.${input.body}`, 'utf8')
+    .digest('hex')
+
+  const providedBuf = Buffer.from(rawHex, 'hex')
+  const expectedBuf = Buffer.from(expected, 'hex')
+  if (providedBuf.length !== expectedBuf.length || !timingSafeEqual(providedBuf, expectedBuf)) {
+    return { ok: false, reason: 'bad-signature' }
+  }
+  return { ok: true }
+}
+
+/** Alias for CommsHQ outbound & inbound webhooks using the identical HMAC-SHA256 `{timestamp}.{body}` scheme. */
+export const verifyCommsHqSignature = verifyPostShibaSignature
+
 export interface CachedSnsCertFetcherOptions {
   /** Cache TTL in milliseconds (default: 1 hour). */
   ttlMs?: number

@@ -437,7 +437,7 @@ export interface EmailOptions {
    */
   newsletter?: { doubleOptIn?: boolean, signup?: boolean }
 
-  default: 'log' | 'capture' | 'ses' | 'sendgrid' | 'mailgun' | 'mailtrap' | 'smtp' | 'commshq' | 'stacks-mail' | 'mail' | 'failover' | 'round-robin'
+  default: 'log' | 'capture' | 'ses' | 'sendgrid' | 'mailgun' | 'mailtrap' | 'smtp' | 'commshq' | 'postshiba' | 'stacks-mail' | 'mail' | 'failover' | 'round-robin'
 
   /**
    * Ordered list of mail driver names tried when `default` is `'failover'`.
@@ -496,6 +496,10 @@ export interface EmailOptions {
     }
     /** Falls back to `SENDGRID_WEBHOOK_PUBLIC_KEY`. */
     sendgrid?: { publicKeyPem?: string }
+    /** Falls back to `POSTSHIBA_WEBHOOK_SECRET`. */
+    postshiba?: { signingSecret?: string }
+    /** Falls back to `COMMSHQ_WEBHOOK_SECRET`. */
+    commshq?: { signingSecret?: string }
   }
 }
 

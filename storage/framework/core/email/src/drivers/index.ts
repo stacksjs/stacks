@@ -19,6 +19,31 @@ export * as mailtrap from './mailtrap'
 // runtime crash on `mail.send()` only after a user had already wired it
 // into config. Use the SMTP driver (`smtp` in MAIL_MAILER) for SMTP-based
 // providers; see stacksjs/stacks#1871 M-7.
+export * as postshiba from './postshiba'
+export {
+  PostShibaDriver,
+  sendPostShibaBulk,
+  listPostShibaBulkSends,
+  getPostShibaBulkSend,
+  verifyShieldShibaToken,
+  lookupPostShibaRecipient,
+  listPostShibaInboxes,
+  listPostShibaInboundMessages,
+} from './postshiba'
+export type {
+  PostShibaAttachment,
+  PostShibaTemplateRef,
+  PostShibaSendBody,
+  PostShibaMessageExtensions,
+  PostShibaEmailMessage,
+  PostShibaClientOptions,
+  PostShibaApiResult,
+  PostShibaBulkMessageInput,
+  PostShibaBulkSendInput,
+  PostShibaBulkSendRecord,
+  ShieldShibaVerifyInput,
+  ShieldShibaVerifyResult,
+} from './postshiba'
 export * as roundRobin from './round-robin'
 export { RoundRobinEmailDriver } from './round-robin'
 export type { RoundRobinAttemptError, RoundRobinDriverOptions } from './round-robin'

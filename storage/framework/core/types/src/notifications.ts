@@ -35,6 +35,8 @@ export interface NotificationOptions {
       | 'netcore'
       | 'nodemailer'
       | 'postmark'
+      | 'postshiba'
+      | 'commshq'
       | 'sendgrid'
       | 'ses'
       | string

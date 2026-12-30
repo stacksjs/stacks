@@ -9,6 +9,7 @@ import { FailoverEmailDriver } from './drivers/failover'
 import { LogEmailDriver } from './drivers/log'
 import { MailgunDriver } from './drivers/mailgun'
 import { MailtrapDriver } from './drivers/mailtrap'
+import { PostShibaDriver } from './drivers/postshiba'
 import { RoundRobinEmailDriver } from './drivers/round-robin'
 import { SendGridDriver } from './drivers/sendgrid'
 import { SESDriver } from './drivers/ses'
@@ -201,6 +202,8 @@ export class Mail {
     this.drivers.set('mail', new StacksMailDriver())
     // An app connected with `buddy hq:connect commshq` sends through it.
     this.drivers.set('commshq', new CommsHqDriver())
+    // First-class PostShiba transactional/marketing email API driver.
+    this.drivers.set('postshiba', new PostShibaDriver())
     // Tests-only in-memory capture (stacksjs/stacks#1871 M-12). Cheap
     // to register even when unused — the driver only holds an empty
     // array until something calls `send()`.

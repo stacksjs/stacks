@@ -47,8 +47,10 @@ function warnOnceAboutMissingTable(): void {
  * warn-once — apps without the migration still work; they just
  * double-process if the provider retries.
  */
+export type WebhookDedupProvider = 'mailgun' | 'postmark' | 'ses' | 'sendgrid' | 'postshiba' | 'commshq'
+
 export async function recordWebhookEventOrSkip(
-  provider: 'mailgun' | 'postmark' | 'ses' | 'sendgrid',
+  provider: WebhookDedupProvider,
   eventId: string,
 ): Promise<boolean> {
   if (!eventId) return true // Some providers (Mailgun ping tests) send blank ids — process them
@@ -79,7 +81,7 @@ export async function recordWebhookEventOrSkip(
  * retry can re-process the event instead of silently dropping it.
  */
 export async function releaseWebhookEvent(
-  provider: 'mailgun' | 'postmark' | 'ses' | 'sendgrid',
+  provider: WebhookDedupProvider,
   eventId: string,
 ): Promise<void> {
   if (!eventId) return

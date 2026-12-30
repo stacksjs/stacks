@@ -37,6 +37,7 @@ export function resolveDefaultMailDriver(input: {
   /** `STACKS_TEST_MAIL`: `configured` lets a test run send with the configured mailer. */
   testMail?: string
 }): string {
+
   // A test run never sends real mail, whatever `.env` names: it is captured
   // in memory, where `mailFake()` and `sentEmails()` read it (Laravel's
   // `MAIL_MAILER=array` in phpunit.xml). Without this a listener that mails
@@ -55,6 +56,7 @@ export function resolveDefaultMailDriver(input: {
   // developer's machine must not send real mail because a key is in `.env`.
   if (input.commshqKey && ['production', 'prod', 'staging', 'stage'].includes(String(input.environment || '')))
     return 'commshq'
+
   return input.configured || 'ses'
 }
 
@@ -77,6 +79,14 @@ interface CommsHqSendBody {
   headers?: Record<string, string>
   idempotencyKey?: string
   attachments?: CommsHqAttachment[]
+  unique_args?: Record<string, string | number | boolean | null>
+  ip_pool?: string
+  ip?: string
+  sandbox?: boolean
+  cluster_id?: string
+  tenant_id?: string
+  template_id?: string
+  variables?: Record<string, unknown>
 }
 
 type AttachmentWithContentId = EmailAttachment & {
@@ -122,6 +132,16 @@ export class CommsHqDriver extends BaseEmailDriver {
     const attachments = message.attachments?.length
       ? message.attachments.map(att => serializeCommsHqAttachment(att as AttachmentWithContentId))
       : undefined
+    const ext = message as EmailMessage & {
+      uniqueArgs?: Record<string, string | number | boolean | null>
+      ipPool?: string
+      ip?: string
+      sandbox?: boolean
+      clusterId?: string
+      tenant?: string
+      hostedTemplateId?: string
+      variables?: Record<string, unknown>
+    }
     return {
       ...(from ? { from: { name: from.name, address: from.address } } : {}),
       to: this.formatAddresses(message.to),
@@ -134,6 +154,14 @@ export class CommsHqDriver extends BaseEmailDriver {
       ...(safeHeaders && Object.keys(safeHeaders).length ? { headers: safeHeaders } : {}),
       ...(message.idempotencyKey ? { idempotencyKey: message.idempotencyKey } : {}),
       ...(attachments ? { attachments } : {}),
+      ...(ext.uniqueArgs ? { unique_args: ext.uniqueArgs } : {}),
+      ...(ext.ipPool ? { ip_pool: ext.ipPool } : {}),
+      ...(ext.ip ? { ip: ext.ip } : {}),
+      ...(ext.sandbox !== undefined ? { sandbox: ext.sandbox } : {}),
+      ...(ext.clusterId ? { cluster_id: ext.clusterId } : {}),
+      ...(ext.tenant ? { tenant_id: ext.tenant } : {}),
+      ...(ext.hostedTemplateId ? { template_id: ext.hostedTemplateId } : {}),
+      ...(ext.variables ? { variables: ext.variables } : {}),
     }
   }
 
@@ -149,8 +177,10 @@ export class CommsHqDriver extends BaseEmailDriver {
 
       let html = message.html
       let text = message.text
+
       if (message.template) {
         const rendered = await templateByName(message.template, options)
+
         if (rendered && 'html' in rendered) {
           html = rendered.html || html
           text = text || rendered.text
@@ -169,6 +199,7 @@ export class CommsHqDriver extends BaseEmailDriver {
       // unsubscribed (stacksjs/stacks#3660): recorded here, so the next send
       // to them stops before it leaves, and announced, so the app can mark them.
       suppressed = commsHqSuppressed(answer?.suppressed)
+
       // The legacy response identifies every To recipient as suppressed but
       // does not return the addresses or tell us anything about Cc and Bcc.
       if (response.status === 422 && answer?.suppressed === undefined
@@ -176,6 +207,7 @@ export class CommsHqDriver extends BaseEmailDriver {
         const addresses = new Set(body.to.map(recipient => (/<([^<>]+)>\s*$/.exec(recipient)?.[1] ?? recipient).trim().toLowerCase()))
         suppressed = [...addresses].map(address => ({ address }))
       }
+
       await recordCommsHqSuppressions(suppressed, answer)
       if (!response.ok)
         throw new Error(`[commshq] ${answer?.error || `The service answered ${response.status}`}`)
@@ -191,6 +223,7 @@ export class CommsHqDriver extends BaseEmailDriver {
 function withSuppressedRecipients(result: EmailResult, suppressed: EmailSuppressedRecipient[]): EmailResult {
   if (suppressed.length === 0)
     return result
+
   return { ...result, suppressed, metadata: { ...result.metadata, suppressed: suppressed.map(entry => entry.address) } }
 }
 
@@ -204,7 +237,9 @@ export type CommsHqSuppressedRecipient = EmailSuppressedRecipient
 export function commsHqSuppressed(value: unknown): CommsHqSuppressedRecipient[] {
   if (!Array.isArray(value))
     return []
+
   const out: CommsHqSuppressedRecipient[] = []
+
   for (const entry of value) {
     if (typeof entry === 'string' && entry.includes('@'))
       out.push({ address: entry })
@@ -213,6 +248,7 @@ export function commsHqSuppressed(value: unknown): CommsHqSuppressedRecipient[] 
       out.push({ address: (entry as { address: string }).address, ...(typeof reason === 'string' && reason ? { reason } : {}) })
     }
   }
+
   return out
 }
 
@@ -224,12 +260,14 @@ export function commsHqSuppressionType(reason: string | undefined): SuppressionT
 async function recordCommsHqSuppressions(recipients: CommsHqSuppressedRecipient[], raw: unknown): Promise<void> {
   for (const { address, reason } of recipients) {
     const type = commsHqSuppressionType(reason)
+
     try {
       await suppress(address, type, reason ? `commshq: ${reason}` : 'commshq')
     }
     catch (error) {
       log.warn(`[commshq] Could not record that ${address} is suppressed: ${error instanceof Error ? error.message : String(error)}`)
     }
+
     await emitMailSuppressed({ address, type, provider: 'commshq' })
     const payload = { email: address, provider: 'commshq' as const, ...(reason ? { reason } : {}), raw }
     await emitEmailSuppressed(payload)
@@ -305,6 +343,7 @@ async function callCommsHqApi<T>(
     return { ok: false, error: '[commshq] No key is configured. Run `buddy hq:connect commshq`, which writes COMMSHQ_KEY.' }
 
   const send = options.fetch ?? ((input: string, init?: RequestInit) => fetch(input, init))
+
   try {
     const response = await send(`${url}${path}`, {
       method: 'POST',
@@ -317,12 +356,14 @@ async function callCommsHqApi<T>(
       signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
     })
     const payload = await response.json().catch(() => null) as { data?: T, error?: string } | T | null
+
     if (!response.ok) {
       const error = payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string'
         ? payload.error
         : `CommsHQ answered ${response.status}`
       return { ok: false, status: response.status, error }
     }
+
     const data = payload && typeof payload === 'object' && 'data' in payload && payload.data !== undefined
       ? payload.data as T
       : payload as T
@@ -353,6 +394,71 @@ export function provisionCommsHqSignupForm(
   options: CommsHqClientOptions = {},
 ): Promise<CommsHqApiResult<CommsHqSignupFormResult>> {
   return callCommsHqApi<CommsHqSignupFormResult>('/api/v1/app/signup-form', input, options)
+}
+
+export interface CommsHqBulkRecipient {
+  email: string
+  variables?: Record<string, unknown>
+  unique_args?: Record<string, string | number | boolean | null>
+}
+
+export interface CommsHqBulkSendInput {
+  from: string
+  subject?: string
+  html?: string
+  text?: string
+  template_id?: string
+  reference?: string
+  cluster_id?: string
+  recipients: readonly CommsHqBulkRecipient[]
+}
+
+/**
+ * Queue a paced bulk send (up to 10,000 recipients per request) through CommsHQ (`POST /api/v1/emails/bulk`).
+ */
+export function sendCommsHqBulk(
+  input: CommsHqBulkSendInput,
+  options: CommsHqClientOptions = {},
+): Promise<CommsHqApiResult<{ id: string, status: string, total_recipients: number }>> {
+  return callCommsHqApi('/api/v1/emails/bulk', input, options)
+}
+
+/**
+ * Redeem and verify a single-use CommsShield anti-bot token server-side (`POST /shield/v1/verify`).
+ */
+export async function verifyCommsShieldToken(
+  input: { token: string, secretKey: string },
+  options: Omit<CommsHqClientOptions, 'key'> = {},
+): Promise<CommsHqApiResult<{ valid: boolean, passed: boolean, verdict: string, reasons: string[], hostname?: string | null, email?: string | null }>> {
+  return callCommsHqApi('/shield/v1/verify', { token: input.token, secret_key: input.secretKey }, { ...options, key: input.secretKey })
+}
+
+/**
+ * Look up delivery diagnostics and suppression state for a single recipient (`GET /api/v1/recipients?email=...`).
+ */
+export async function lookupCommsHqRecipient(
+  email: string,
+  options: CommsHqClientOptions = {},
+): Promise<CommsHqApiResult<{ recipient: string, suppressed: boolean, summary: string, customer_explanation: string, next_step: string }>> {
+  const { url, key } = resolveCommsHqSettings(options)
+  if (!key)
+    return { ok: false, error: '[commshq] No key is configured. Run `buddy hq:connect commshq`, which writes COMMSHQ_KEY.' }
+
+  const send = options.fetch ?? ((input: string, init?: RequestInit) => fetch(input, init))
+  try {
+    const response = await send(`${url}/api/v1/recipients?email=${encodeURIComponent(email)}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
+    })
+    const payload = await response.json().catch(() => null) as Record<string, any> | null
+    if (!response.ok) return { ok: false, status: response.status, error: String(payload?.error || `CommsHQ answered ${response.status}`) }
+
+    return { ok: true, status: response.status, data: payload as any }
+  }
+  catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
 }
 
 export default CommsHqDriver

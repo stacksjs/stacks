@@ -31,8 +31,10 @@ import {
   suppressionTypeFor,
 } from './webhook-events'
 import {
+  verifyCommsHqSignature,
   verifyMailgunSignature,
   verifyPostmarkAuth,
+  verifyPostShibaSignature,
   verifySendgridSignature,
   verifySesSnsSignature,
 } from './webhook-signatures'
@@ -536,5 +538,130 @@ function classifySendgridEvent(event: string, type: string | undefined, reason: 
     case 'group_unsubscribe': return 'unsubscribe'
     case 'delivered':         return 'delivered'
     default:                  return null
+  }
+}
+
+export interface HmacWebhookConfig {
+  signingSecret: string
+  toleranceSeconds?: number
+}
+
+async function handleSignedSendgridCompatWebhook(
+  provider: 'postshiba' | 'commshq',
+  rawBody: string,
+  signatureHeader: string | null,
+  timestampHeader: string | null,
+  config: HmacWebhookConfig,
+): Promise<WebhookResult> {
+  const verify = provider === 'postshiba' ? verifyPostShibaSignature : verifyCommsHqSignature
+  const v = verify({
+    body: rawBody,
+    signature: signatureHeader,
+    timestamp: timestampHeader,
+    signingSecret: config.signingSecret,
+    toleranceSeconds: config.toleranceSeconds,
+  })
+  if (!v.ok) return unauthorized(v.reason)
+
+  let events: SendgridEvent[]
+  try { events = JSON.parse(rawBody) as SendgridEvent[] }
+  catch { return badRequest('invalid-json') }
+  if (!Array.isArray(events)) return badRequest('expected-array')
+
+  let processed = 0
+  const classifications: EmailEventClassification[] = []
+  for (const ev of events) {
+    if (!ev || !ev.email) continue
+    const id = ev.sg_event_id ?? `${ev.event}:${ev.email}:${String(ev.timestamp ?? timestampHeader ?? '')}:${String(ev.sg_message_id ?? '')}`
+    const fresh = await recordWebhookEventOrSkip(provider, id)
+    if (!fresh) continue
+
+    const classification = classifySendgridEvent(ev.event, ev.type, ev.reason)
+    if (!classification) continue
+
+    try {
+      await dispatchClassifiedEvent(classification, {
+        email: ev.email,
+        provider,
+        reason: ev.reason,
+        raw: ev,
+      })
+    }
+    catch (err) {
+      await releaseWebhookEvent(provider, id).catch(() => {})
+      throw err
+    }
+    processed++
+    classifications.push(classification)
+  }
+
+  return {
+    status: 200,
+    body: { ok: true, processed: processed > 0, classification: classifications[0] },
+  }
+}
+
+/** Verify and process a PostShiba delivery event webhook (`X-Capsule-Signature` / `X-Capsule-Timestamp`). */
+export function handlePostShibaWebhook(
+  rawBody: string,
+  signatureHeader: string | null,
+  timestampHeader: string | null,
+  config: HmacWebhookConfig,
+): Promise<WebhookResult> {
+  return handleSignedSendgridCompatWebhook('postshiba', rawBody, signatureHeader, timestampHeader, config)
+}
+
+/** Verify and process a CommsHQ delivery event webhook (`X-CommsHQ-Signature` / `X-CommsHQ-Timestamp`). */
+export function handleCommsHqWebhook(
+  rawBody: string,
+  signatureHeader: string | null,
+  timestampHeader: string | null,
+  config: HmacWebhookConfig,
+): Promise<WebhookResult> {
+  return handleSignedSendgridCompatWebhook('commshq', rawBody, signatureHeader, timestampHeader, config)
+}
+
+export interface InboundWebhookVerifyResult {
+  status: 200 | 400 | 401
+  ok: boolean
+  reason?: string
+  format?: 'json' | 'sendgrid_parse'
+  message?: Record<string, unknown>
+}
+
+/** Verify and parse a signed PostShiba/CommsHQ inbound webhook (JSON or SendGrid Inbound Parse). */
+export function handlePostShibaInboundWebhook(
+  rawBody: string,
+  contentType: string | null,
+  signatureHeader: string | null,
+  timestampHeader: string | null,
+  config: HmacWebhookConfig,
+): InboundWebhookVerifyResult {
+  const v = verifyPostShibaSignature({
+    body: rawBody,
+    signature: signatureHeader,
+    timestamp: timestampHeader,
+    signingSecret: config.signingSecret,
+    toleranceSeconds: config.toleranceSeconds,
+  })
+  if (!v.ok) return { status: 401, ok: false, reason: v.reason }
+
+  const ct = String(contentType ?? '').toLowerCase()
+  if (ct.includes('application/x-www-form-urlencoded')) {
+    const params = new URLSearchParams(rawBody)
+    const msg: Record<string, unknown> = {}
+    for (const [k, val] of params.entries()) msg[k] = val
+    return { status: 200, ok: true, format: 'sendgrid_parse', message: msg }
+  }
+
+  try {
+    const parsed = JSON.parse(rawBody) as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { status: 400, ok: false, reason: 'expected-object' }
+    }
+    return { status: 200, ok: true, format: 'json', message: parsed }
+  }
+  catch {
+    return { status: 400, ok: false, reason: 'invalid-json' }
   }
 }

@@ -462,6 +462,18 @@ export interface FrameworkEnv {
   QUEUE_MAX_WORKERS: string | undefined
   QUEUE_METRICS_ENABLED: string | undefined
   QUEUE_PREFIX: string | undefined
+  POSTSHIBA_API_KEY: string | undefined
+  POSTSHIBA_CLUSTER_ID: string | undefined
+  POSTSHIBA_IP: string | undefined
+  POSTSHIBA_IP_POOL: string | undefined
+  POSTSHIBA_MAX_RETRIES: string | undefined
+  POSTSHIBA_RETRY_TIMEOUT: string | undefined
+  POSTSHIBA_SANDBOX: string | undefined
+  POSTSHIBA_TEAM_ID: string | undefined
+  POSTSHIBA_TENANT: string | undefined
+  POSTSHIBA_TIMEOUT_MS: string | undefined
+  POSTSHIBA_URL: string | undefined
+  POSTSHIBA_WEBHOOK_SECRET: string | undefined
   QUEUE_RATE_LIMIT_DURATION: string | undefined
   QUEUE_RATE_LIMIT_ENABLED: string | undefined
   QUEUE_RATE_LIMIT_MAX: string | undefined
