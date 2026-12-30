@@ -2,7 +2,8 @@
 // Compact semantic status badge for transactional, security, and alert emails.
 // Adapts cleanly in both light and dark mail clients via <EmailLayout> hooks.
 interface EmailBadgeProps {
-  tone?: 'neutral' | 'info' | 'success' | 'warning' | 'error'
+  // eslint-disable-next-line ts/ban-types -- stx passes interpolated attributes as string
+  tone?: 'neutral' | 'info' | 'success' | 'warning' | 'error' | (string & {})
 }
 
 const props = defineProps<EmailBadgeProps>()

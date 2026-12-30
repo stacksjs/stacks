@@ -6,8 +6,10 @@
 // (`eyebrow` / `xs` / `sm` / `md` / `lg` / `heading`).
 // For arbitrary styling override `color` / `spacing` directly.
 interface EmailTextProps {
-  align?: 'left' | 'center' | 'right'
-  size?: 'eyebrow' | 'xs' | 'sm' | 'md' | 'lg' | 'heading'
+  // eslint-disable-next-line ts/ban-types -- stx passes interpolated attributes as string
+  align?: 'left' | 'center' | 'right' | (string & {})
+  // eslint-disable-next-line ts/ban-types -- stx passes interpolated attributes as string
+  size?: 'eyebrow' | 'xs' | 'sm' | 'md' | 'lg' | 'heading' | (string & {})
   color?: string
   spacing?: string
 }

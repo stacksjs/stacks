@@ -2,7 +2,8 @@
 // Tinted callout panel with a left accent rule and optional bold title.
 // Works in Outlook + Gmail and adapts to dark mode via <EmailLayout> hooks.
 interface EmailCalloutProps {
-  tone?: 'neutral' | 'info' | 'success' | 'warning' | 'error'
+  // eslint-disable-next-line ts/ban-types -- stx passes interpolated attributes as string
+  tone?: 'neutral' | 'info' | 'success' | 'warning' | 'error' | (string & {})
   title?: string
   spacing?: string
 }

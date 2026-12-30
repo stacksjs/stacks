@@ -10,7 +10,8 @@
 //   <EmailCode size="32px" align="center">482 913</EmailCode>
 interface EmailCodeProps {
   size?: string
-  align?: 'left' | 'center' | 'right'
+  // eslint-disable-next-line ts/ban-types -- stx passes interpolated attributes as string
+  align?: 'left' | 'center' | 'right' | (string & {})
   spacing?: string
 }
 

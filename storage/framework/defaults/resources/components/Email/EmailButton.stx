@@ -13,8 +13,10 @@ interface EmailButtonProps {
   href: string
   color?: string
   bg?: string
-  variant?: 'primary' | 'secondary' | 'success' | 'danger'
-  align?: 'left' | 'center' | 'right'
+  // eslint-disable-next-line ts/ban-types -- stx passes interpolated attributes as string
+  variant?: 'primary' | 'secondary' | 'success' | 'danger' | (string & {})
+  // eslint-disable-next-line ts/ban-types -- stx passes interpolated attributes as string
+  align?: 'left' | 'center' | 'right' | (string & {})
   padX?: string
   padY?: string
   radius?: string

@@ -11,7 +11,8 @@ interface EmailImageProps {
   alt: string
   width?: number | string
   height?: number | string
-  display?: 'block' | 'inline'
+  // eslint-disable-next-line ts/ban-types -- stx passes interpolated attributes as string
+  display?: 'block' | 'inline' | (string & {})
 }
 
 const props = defineProps<EmailImageProps>()

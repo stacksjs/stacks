@@ -3,7 +3,8 @@
 // CLI commands. Preserves whitespace and wraps cleanly inside a 600px card.
 interface EmailCodeBlockProps {
   label?: string
-  tone?: 'neutral' | 'error'
+  // eslint-disable-next-line ts/ban-types -- stx passes interpolated attributes as string
+  tone?: 'neutral' | 'error' | (string & {})
   spacing?: string
 }
 
