@@ -1,5 +1,27 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.29...v0.76.30)
+
+## ✨ Features
+
+- **marketing**: add dashboard preview, web manifest, and ItemList SEO ([f7760a5](https://github.com/stacksjs/stacks/commit/f7760a5)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: add bunx/npx/panx switcher site-wide and polish bento ([f456874](https://github.com/stacksjs/stacks/commit/f456874)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: add category filters and sticky-column fix to /compare ([3bb1164](https://github.com/stacksjs/stacks/commit/3bb1164)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **marketing**: avoid tag-structure interpolation in nav active state ([bda54d7](https://github.com/stacksjs/stacks/commit/bda54d7)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: fix nav WCAG label mismatch, active state, and focus ([7724a5a](https://github.com/stacksjs/stacks/commit/7724a5a)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ✅ Tests
+
+- **router**: restore the flash cookie log spy after the suite ([ca85169](https://github.com/stacksjs/stacks/commit/ca85169)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: verify nav rendering, /compare filters, and manifest ([2c7470e](https://github.com/stacksjs/stacks/commit/2c7470e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.28...v0.76.29)
 
 ## ✨ Features
