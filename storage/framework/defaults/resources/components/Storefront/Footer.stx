@@ -50,7 +50,7 @@ const {
             <li>
               <a
                 href="{{ link.href }}"
-                class="underline-offset-4 focus-visible:text-stone-900 focus-visible:underline hover:text-stone-900 rounded-sm focus-visible:outline-none transition-colors"
+                class="underline-offset-4 focus-visible:text-stone-900 focus-visible:underline hover:text-stone-900 hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/30 transition-colors duration-150 ease-in-out motion-reduce:transition-none"
               >{{ link.label }}</a>
             </li>
           @endforeach

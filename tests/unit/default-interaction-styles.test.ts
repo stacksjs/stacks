@@ -1,0 +1,99 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { buttonVariantClasses } from '../../storage/framework/defaults/functions/dashboard-button'
+
+const read = (path: string) => readFileSync(resolve(path), 'utf8')
+
+describe('default 150ms button, link, tab, and nav micro-interaction contracts', () => {
+  test('design-tokens.css defines 150ms ease-in-out interaction tokens with reduced-motion and disabled guards', () => {
+    const css = read('storage/framework/defaults/styles/design-tokens.css')
+    expect(css).toContain('--transition-interaction: 150ms;')
+    expect(css).toContain('--ease-interaction: ease-in-out;')
+    expect(css).toContain('transition-duration: var(--transition-interaction);')
+    expect(css).toContain('transition-timing-function: var(--ease-interaction);')
+    expect(css).toContain('.active-scale:not(:disabled, [aria-disabled="true"]):active')
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)')
+    expect(css).toContain('--transition-interaction: 0ms;')
+  })
+
+  test('dashboard-theme.css applies 150ms ease-in-out interactions, tactile active press, disabled suppression, and reduced motion', () => {
+    const css = read('storage/framework/defaults/styles/dashboard-theme.css')
+    expect(css).toContain('--dashboard-motion-interaction: 150ms;')
+    expect(css).toContain('--dashboard-motion-ease-in-out: ease-in-out;')
+    expect(css).toContain('transition-duration: var(--dashboard-motion-interaction);')
+    expect(css).toContain('transition-timing-function: var(--dashboard-motion-ease-in-out);')
+    expect(css).toContain('[role="tab"]')
+    expect(css).toContain('[data-dashboard-button]:not(:disabled, [aria-disabled="true"], [data-dashboard-button="bare"]):active')
+    expect(css).toContain('cursor: not-allowed !important;')
+    expect(css).toContain('transform: none !important;')
+    expect(css).toContain(':not(:disabled, [aria-disabled="true"]):hover')
+    expect(css).toContain('--dashboard-motion-interaction: 0s;')
+  })
+
+  test('canonical Button, Tabs, DropdownItem, QuickLinks, and AuthCard keep smooth 150ms ease-in-out and tactile states', () => {
+    const button = read('storage/framework/defaults/resources/components/Dashboard/UI/Button.stx')
+    expect(button).toContain('duration-150 ease-in-out motion-reduce:transition-none')
+    expect(button).toContain('disabled:active:scale-100 aria-disabled:active:scale-100 motion-reduce:active:scale-100')
+    expect(button).toContain('focus-visible:ring-2')
+
+    // Ghost and outline buttons must provide real surface tint + foreground feedback (never bare border-only snaps).
+    expect(buttonVariantClasses.ghost).toContain('hover:text-neutral-900')
+    expect(buttonVariantClasses.ghost).toContain('hover:bg-black/6')
+    expect(buttonVariantClasses.ghost).toContain('active:bg-black/12')
+    expect(buttonVariantClasses.outline).toContain('hover:bg-black/5')
+    expect(buttonVariantClasses.outline).toContain('hover:text-neutral-900')
+    expect(buttonVariantClasses.secondary).toContain('hover:bg-white')
+    expect(buttonVariantClasses.secondary).toContain('active:shadow-none')
+    expect(buttonVariantClasses.primary).toContain('hover:shadow-md')
+
+    const tabs = read('storage/framework/defaults/resources/components/Dashboard/UI/Tabs.stx')
+    expect(tabs).toContain('duration-150 ease-in-out motion-reduce:transition-none')
+    expect(tabs).toContain('focus-visible:ring-2')
+    expect(tabs).toContain('active:scale-[0.98]')
+
+    const dropdown = read('storage/framework/defaults/resources/components/Dashboard/UI/DropdownItem.stx')
+    expect(dropdown).toContain('transition-colors duration-150 ease-in-out motion-reduce:transition-none')
+
+    const quickLinks = read('storage/framework/defaults/resources/components/Dashboard/UI/QuickLinks.stx')
+    expect(quickLinks).toContain('transition-all duration-150 ease-in-out motion-reduce:transition-none')
+
+    const authCard = read('storage/framework/defaults/resources/components/Dashboard/Auth/AuthCard.stx')
+    expect(authCard).toContain('transition: color 150ms ease-in-out, opacity 150ms ease-in-out;')
+    expect(authCard).toContain(':hover:not(:disabled, [aria-disabled="true"])')
+    expect(authCard).toContain(':active:not(:disabled, [aria-disabled="true"])')
+    expect(authCard).toContain('@media (prefers-reduced-motion: reduce)')
+  })
+
+  test('newly scaffolded starter layout and marketing/storefront defaults include 150ms ease-in-out rules', () => {
+    const layout = read('storage/framework/defaults/scaffold/resources/views/layouts/default.stx')
+    expect(layout).toContain('--stx-interaction-duration: 150ms;')
+    expect(layout).toContain('--stx-interaction-ease: ease-in-out;')
+    expect(layout).toContain(':where(a, button, [role="button"], [role="tab"])')
+    expect(layout).toContain(':focus-visible')
+    expect(layout).toContain(':not(:disabled, [aria-disabled="true"]):active')
+    expect(layout).toContain('@media (prefers-reduced-motion: reduce)')
+
+    const starterIndex = read('storage/framework/defaults/scaffold/resources/views/index.stx')
+    expect(starterIndex).toContain('duration-150 ease-in-out motion-reduce:transition-none')
+
+    for (const file of [
+      'storage/framework/defaults/resources/components/Marketing/NavLink.stx',
+      'storage/framework/defaults/resources/components/Marketing/MarketingHeader.stx',
+      'storage/framework/defaults/resources/components/Marketing/MarketingHero.stx',
+      'storage/framework/defaults/resources/components/Marketing/CallToAction.stx',
+      'storage/framework/defaults/resources/components/Marketing/MarketingFooter.stx',
+      'storage/framework/defaults/resources/components/Storefront/Header.stx',
+      'storage/framework/defaults/resources/components/Storefront/Footer.stx',
+    ]) {
+      const source = read(file)
+      expect(source, file).toContain('duration-150 ease-in-out motion-reduce:transition-none')
+      expect(source, file).toContain('focus-visible:')
+    }
+
+    // Secondary hero button has surface tint hover, not bare border-only snap.
+    const hero = read('storage/framework/defaults/resources/components/Marketing/MarketingHero.stx')
+    expect(hero).toContain('hover:bg-slate-100')
+    expect(hero).toContain('active:scale-[0.98]')
+  })
+})
