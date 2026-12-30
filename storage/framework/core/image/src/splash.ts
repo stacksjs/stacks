@@ -62,17 +62,24 @@ export function mobileSplashOptions(input: MobileSplashInput, root: string = pro
   const logo = requireProjectFile(source, root, splash?.logo ? `${key}.logo` : `${platform}.appIcon (the default ${key}.logo)`)
   const logoDark = splash?.logoDark ? requireProjectFile(splash.logoDark, root, `${key}.logoDark`) : undefined
 
-  for (const [name, value] of [['backgroundColor', input.backgroundColor], ['backgroundColorDark', input.backgroundColorDark], [`splash.accent`, splash?.accent || undefined]] as const) {
+  for (const [name, value] of [
+    ['backgroundColor', input.backgroundColor],
+    ['backgroundColorDark', input.backgroundColorDark],
+    ['splash.background', splash?.background],
+    ['splash.backgroundDark', splash?.backgroundDark],
+    ['splash.accent', splash?.accent || undefined],
+  ] as const) {
     if (value !== undefined && !HEX.test(value)) throw new Error(`${platform}.${name} must be a #RRGGBB colour for the generated splash, not ${String(value)}`)
   }
   if (splash?.text !== undefined && !splash.font) throw new Error(`${key}.text needs ${key}.font: the .ttf to set it in`)
   if (splash?.size !== undefined && !(splash.size > 0)) throw new Error(`${key}.size must be a positive number of points`)
 
-  const background = input.backgroundColor ?? CRAFT_DEFAULT_BACKGROUND
+  const background = splash?.background ?? input.backgroundColor ?? CRAFT_DEFAULT_BACKGROUND
+  const darkBackground = splash?.backgroundDark ?? input.backgroundColorDark
   // Craft paints one colour in both appearances unless the app gives a dark
   // one, so a dark splash is drawn only when it would look different.
-  const dark = input.backgroundColorDark || logoDark
-    ? { background: input.backgroundColorDark ?? background, ...(logoDark ? { logo: logoDark } : {}) }
+  const dark = darkBackground || logoDark
+    ? { background: darkBackground ?? background, ...(logoDark ? { logo: logoDark } : {}) }
     : false
   const accent = splash?.accent === false ? undefined : splash?.accent ?? input.tintColor
 

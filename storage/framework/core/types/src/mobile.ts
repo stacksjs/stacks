@@ -229,6 +229,48 @@ export interface MobileSplashConfig {
   size?: number
   /** Mask the logo: default `rounded` for the app icon, `none` for a `logo`. */
   shape?: 'none' | 'rounded' | 'circle'
+  /**
+   * The launch screen's colour, when it differs from the app's
+   * `backgroundColor`: the splash fades from it onto the app (iOS).
+   */
+  background?: string
+  /** The launch colour in Dark Mode. Default `background`, then `backgroundColorDark`. */
+  backgroundDark?: string
+  /**
+   * A launch that folds the full logo to its mark (iOS, craft-native >= 0.0.604):
+   * the launch screen shows `lockup.image`, then the name slides in under the
+   * mark as the mark moves to the middle, the mark holds until the first
+   * screen is ready, and it grows and fades onto the app. The mark is the
+   * launch image (`image`, or the one generated from `logo`), so give a
+   * hand-made `image` with no glow when the mark and the name sit close.
+   */
+  lockup?: MobileSplashLockup
+  /**
+   * Keep the splash up after the first native screen draws, until it calls
+   * `craft.splash.hide()` with its data on screen, at most `splashMaxSeconds`
+   * from launch (iOS, craft-native >= 0.0.604).
+   */
+  waitsForReady?: boolean
+  /**
+   * Native routes to warm up while the launch splash is visible (for example
+   * `['/settings', '/notifications']`), paired with `waitsForReady: true` so
+   * secondary tabs and screens open without a cold start.
+   */
+  preloadRoutes?: string[]
+}
+
+/** The full logo a folding launch starts from (`MobileSplashConfig.lockup`). */
+export interface MobileSplashLockup {
+  /** PNG (with `@2x`/`@3x` beside it), PDF or SVG, drawn at its own size in points. */
+  image: string
+  /** The full logo in Dark Mode. */
+  imageDark?: string
+  /** Where the mark starts inside the full logo, in points. Default 0. */
+  markX?: number
+  /** Where the mark's top sits inside the full logo, in points. Default: centred. */
+  markY?: number
+  /** Where the name starts inside the full logo, in points. Default: the mark's right edge. */
+  nameStart?: number
 }
 
 export interface IosMobileConfig {

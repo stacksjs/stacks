@@ -50,6 +50,11 @@ export interface CraftIosConfig {
   appIconPath?: string
   splashImagePath?: string
   splashImagePathDark?: string
+  splashBackgroundColor?: string
+  splashBackgroundColorDark?: string
+  splashLockup?: { imagePath: string, imagePathDark?: string, markX?: number, markY?: number, nameStart?: number }
+  splashWaitsForReady?: boolean
+  splashPreloadRoutes?: string[]
   privacy?: IosMobileConfig['privacy']
   usageDescriptions?: Record<string, string>
   localizedUsageDescriptions?: Record<string, Record<string, string>>
@@ -453,6 +458,19 @@ export function validateIosMobileConfig(config: IosMobileConfig): void {
     if (assetErrors.length > 0)
       throw new Error(assetErrors[0]!)
   }
+  if (config.splash && typeof config.splash === 'object') {
+    for (const key of ['background', 'backgroundDark'] as const) {
+      const value = config.splash[key]
+      if (value !== undefined && !/^#[0-9a-f]{6}$/i.test(value))
+        throw new Error(`ios.splash.${key} must be a #RRGGBB color`)
+    }
+    if (config.splash.lockup && !config.splash.lockup.image?.trim())
+      throw new Error('ios.splash.lockup.image must be a non-empty file path')
+    for (const route of config.splash.preloadRoutes ?? []) {
+      if (typeof route !== 'string' || !route.startsWith('/'))
+        throw new Error(`ios.splash.preloadRoutes entry "${String(route)}" must start with "/"`)
+    }
+  }
 }
 
 /**
@@ -551,4 +569,47 @@ export function assertCraftSupportsNativeFonts(fonts: IosMobileConfig['nativeFon
   if (!Object.keys(fonts ?? {}).length) return
   if (version && Bun.semver.satisfies(version, `>=${CRAFT_NATIVE_FONTS_FLOOR}`)) return
   throw new Error(`nativeFonts needs craft-native >= ${CRAFT_NATIVE_FONTS_FLOOR}; install a published version that bundles native fonts.`)
+}
+
+/** The Craft that folds a full launch logo and waits for a screen's `craft.splash.hide()`. */
+export const CRAFT_SPLASH_LOCKUP_FLOOR = '0.0.604'
+
+/**
+ * The folding launch's settings for craft.config.json (`splash.lockup`,
+ * `background`, `waitsForReady`, `preloadRoutes`), with the logo's paths
+ * resolved from the project. An older Craft would show the full logo and never
+ * fold it, so the build stops instead.
+ */
+export function resolveSplashLaunch(
+  splash: IosMobileConfig['splash'],
+  root: string,
+  craftVersion: string | undefined,
+): Pick<CraftIosConfig, 'splashBackgroundColor' | 'splashBackgroundColorDark' | 'splashLockup' | 'splashWaitsForReady' | 'splashPreloadRoutes'> {
+  if (!splash) return {}
+  const lockup = splash.lockup
+  if ((lockup || splash.waitsForReady) && craftVersion && !Bun.semver.satisfies(craftVersion, `>=${CRAFT_SPLASH_LOCKUP_FLOOR}`))
+    throw new Error(`ios.splash.${lockup ? 'lockup' : 'waitsForReady'} needs craft-native >= ${CRAFT_SPLASH_LOCKUP_FLOOR} (installed: ${craftVersion}). Run \`buddy upgrade\`.`)
+  const path = (file: string | undefined): string | undefined => resolveMobilePath(root, file)
+  const resolved: Pick<CraftIosConfig, 'splashBackgroundColor' | 'splashBackgroundColorDark' | 'splashLockup' | 'splashWaitsForReady' | 'splashPreloadRoutes'> = {}
+  if (splash.background !== undefined) resolved.splashBackgroundColor = splash.background
+  if (splash.backgroundDark !== undefined) resolved.splashBackgroundColorDark = splash.backgroundDark
+  if (lockup) {
+    if (!lockup.image?.trim())
+      throw new Error('ios.splash.lockup.image must be a non-empty file path')
+    const resolvedLockup: NonNullable<CraftIosConfig['splashLockup']> = { imagePath: path(lockup.image)! }
+    if (lockup.imageDark) resolvedLockup.imagePathDark = path(lockup.imageDark)
+    if (lockup.markX !== undefined) resolvedLockup.markX = lockup.markX
+    if (lockup.markY !== undefined) resolvedLockup.markY = lockup.markY
+    if (lockup.nameStart !== undefined) resolvedLockup.nameStart = lockup.nameStart
+    resolved.splashLockup = resolvedLockup
+  }
+  if (splash.waitsForReady !== undefined) resolved.splashWaitsForReady = splash.waitsForReady
+  if (splash.preloadRoutes?.length) {
+    for (const route of splash.preloadRoutes) {
+      if (typeof route !== 'string' || !route.startsWith('/'))
+        throw new Error(`ios.splash.preloadRoutes entry "${String(route)}" must start with "/"`)
+    }
+    resolved.splashPreloadRoutes = [...new Set(splash.preloadRoutes)]
+  }
+  return resolved
 }

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { assertCraftSupportsRouteConstraints, compileNativeScreens, nativeScreenFiles, nativeScreenName } from '../src/build/native-screens'
 import { toCraftAndroidConfig } from '../src/build/android-config'
 import { assertCraftSupportsChromeFonts, assertCraftSupportsRemoteSiteSelection, assertCraftSupportsTint } from '../src/build/ios-config'
-import { assertCraftSupportsAppShortcuts, assertCraftSupportsNativeFonts, resolveNativeFonts, assertCraftSupportsCapabilities, normalizeMobileUrl, portablePaths, resolveMobilePath, resolveSwipeNavigation, toCraftIosConfig, unsupportedCraftCapabilities, validateIosMobileConfig, withActivityTypes, writeIosActivityTypes } from '../src/build/ios-config'
+import { assertCraftSupportsAppShortcuts, assertCraftSupportsCapabilities, assertCraftSupportsNativeFonts, CRAFT_SPLASH_LOCKUP_FLOOR, normalizeMobileUrl, portablePaths, resolveMobilePath, resolveNativeFonts, resolveSplashLaunch, resolveSwipeNavigation, toCraftIosConfig, unsupportedCraftCapabilities, validateIosMobileConfig, withActivityTypes, writeIosActivityTypes } from '../src/build/ios-config'
 
 describe('iOS remote site selection', () => {
   const selection = { verificationPath: '/api/workspace/connection', expectedJSON: { product: 'workspace', protocol: 1 }, startPath: '/app' }
@@ -812,6 +812,69 @@ describe('the signed-out launch gate (Craft nativeGate)', () => {
     // And Craft does read it: a redirect outside publicPaths is its error.
     const wrong = toCraftIosConfig({ ...base, nativeGate: { redirect: '/m/login', publicPaths: ['/m/start'] } })
     expect(hybridConfigProblems(wrong).some(problem => problem.includes('nativeGate.redirect'))).toBe(true)
+  })
+})
+
+describe('iOS splash lockup, waitsForReady, and preloadRoutes', () => {
+  const base = { appName: 'Example', bundleId: 'org.example.app', url: 'https://example.com' }
+
+  it('resolves splash lockup paths, backgrounds, waitsForReady, and deduplicated preloadRoutes', () => {
+    const resolved = resolveSplashLaunch({
+      background: '#ffffff',
+      backgroundDark: '#0b0d10',
+      lockup: {
+        image: 'resources/mobile/lockup.svg',
+        imageDark: 'resources/mobile/lockup-dark.svg',
+        markX: 4,
+        markY: 2,
+        nameStart: 40,
+      },
+      waitsForReady: true,
+      preloadRoutes: ['/settings', '/notifications', '/settings'],
+    }, '/app', CRAFT_SPLASH_LOCKUP_FLOOR)
+
+    expect(resolved).toEqual({
+      splashBackgroundColor: '#ffffff',
+      splashBackgroundColorDark: '#0b0d10',
+      splashLockup: {
+        imagePath: '/app/resources/mobile/lockup.svg',
+        imagePathDark: '/app/resources/mobile/lockup-dark.svg',
+        markX: 4,
+        markY: 2,
+        nameStart: 40,
+      },
+      splashWaitsForReady: true,
+      splashPreloadRoutes: ['/settings', '/notifications'],
+    })
+
+    const portable = portablePaths(resolved, '/app/storage/framework/mobile/ios', '/app')
+    expect(portable.splashLockup?.imagePath).toBe('../../../../resources/mobile/lockup.svg')
+    expect(portable.splashLockup?.imagePathDark).toBe('../../../../resources/mobile/lockup-dark.svg')
+  })
+
+  it('omits unset splash launch keys and ignores false or undefined splash configs', () => {
+    expect(resolveSplashLaunch(undefined, '/app', '0.0.604')).toEqual({})
+    expect(resolveSplashLaunch(false, '/app', '0.0.604')).toEqual({})
+    const minimal = resolveSplashLaunch({ waitsForReady: true }, '/app', '0.0.604')
+    expect(minimal).toEqual({ splashWaitsForReady: true })
+    expect('splashLockup' in minimal).toBe(false)
+    expect('splashBackgroundColor' in minimal).toBe(false)
+    expect('splashPreloadRoutes' in minimal).toBe(false)
+  })
+
+  it('enforces the Craft version floor and validates hex colors, lockup image, and preloadRoutes', () => {
+    expect(() => resolveSplashLaunch({ waitsForReady: true }, '/app', '0.0.603')).toThrow(`craft-native >= ${CRAFT_SPLASH_LOCKUP_FLOOR}`)
+    expect(() => resolveSplashLaunch({ lockup: { image: 'lockup.png' } }, '/app', '0.0.603')).toThrow(`craft-native >= ${CRAFT_SPLASH_LOCKUP_FLOOR}`)
+    expect(() => resolveSplashLaunch({ lockup: { image: ' ' } }, '/app', '0.0.604')).toThrow('ios.splash.lockup.image')
+    expect(() => resolveSplashLaunch({ preloadRoutes: ['settings'] }, '/app', '0.0.604')).toThrow('must start with "/"')
+    expect(() => validateIosMobileConfig({ ...base, splash: { background: 'white' } })).toThrow('ios.splash.background')
+    expect(() => validateIosMobileConfig({ ...base, splash: { backgroundDark: '#123' } })).toThrow('ios.splash.backgroundDark')
+    expect(() => validateIosMobileConfig({ ...base, splash: { lockup: { image: '' } } })).toThrow('ios.splash.lockup.image')
+    expect(() => validateIosMobileConfig({ ...base, splash: { preloadRoutes: ['settings'] } })).toThrow('must start with "/"')
+    expect(() => validateIosMobileConfig({
+      ...base,
+      splash: { background: '#ffffff', backgroundDark: '#000000', waitsForReady: true, preloadRoutes: ['/settings'] },
+    })).not.toThrow()
   })
 })
 

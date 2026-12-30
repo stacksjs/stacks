@@ -16,7 +16,7 @@ import { assertCraftSupportsRouteConstraints, compileNativeScreens } from './nat
 import { writeIosShellSupport } from './ios-shell'
 import { reportMobileBuildTarget } from './mobile-target'
 import { resolveMobileSplash } from './mobile-splash'
-import { assertCraftSupportsChromeFonts, assertCraftSupportsRemoteSiteSelection, assertCraftSupportsTint } from './ios-config'
+import { assertCraftSupportsChromeFonts, assertCraftSupportsRemoteSiteSelection, assertCraftSupportsTint, resolveSplashLaunch } from './ios-config'
 
 // Action runners install a global exception reporter. Start pessimistically so
 // a reported exception can never look like a successful CI build.
@@ -144,6 +144,7 @@ const splash = await resolveMobileSplash({
 }, storagePath('framework/mobile/splash'), projectPath(), craftVersion?.version, log)
 craftConfig.splashImagePath = splash?.image
 craftConfig.splashImagePathDark = splash?.imageDark
+Object.assign(craftConfig, resolveSplashLaunch(config.splash, projectPath(), craftVersion?.version))
 
 await builder.init({
   name: config.appName,

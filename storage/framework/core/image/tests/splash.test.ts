@@ -65,6 +65,19 @@ describe('mobileSplashOptions', () => {
     expect(mobileSplashOptions({ platform: 'android', appIcon: 'public/icon.png', splash: { image: 'public/launch.png' } }, root)?.logo).toBe(join(root, 'public/icon.png'))
   })
 
+  test('prefers splash.background and splash.backgroundDark over app background colors', () => {
+    const options = mobileSplashOptions({
+      platform: 'ios',
+      appIcon: 'public/icon.png',
+      backgroundColor: '#ffffff',
+      backgroundColorDark: '#111111',
+      splash: { background: '#f5f5f7', backgroundDark: '#050608' },
+    }, root)
+    expect(options?.light).toEqual({ background: '#f5f5f7' })
+    expect(options?.dark).toEqual({ background: '#050608' })
+    expect(() => mobileSplashOptions({ platform: 'ios', appIcon: 'public/icon.png', splash: { background: 'white' } }, root)).toThrow('ios.splash.background must be a #RRGGBB')
+  })
+
   test('says which key is wrong', () => {
     expect(() => mobileSplashOptions({ platform: 'ios', appIcon: 'public/missing.png' }, root)).toThrow('ios.appIcon (the default ios.splash.logo) not found')
     expect(() => mobileSplashOptions({ platform: 'ios', appIcon: 'public/icon.png', splash: { text: 'HQ' } }, root)).toThrow('ios.splash.text needs ios.splash.font')
