@@ -1900,7 +1900,7 @@ html:has([data-dashboard-settings-content]) .dashboard-modal-layer {
 
 .dashboard-config-field {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(8rem, 42%);
   align-items: center;
   gap: 10px;
   padding: 8px 14px;
@@ -1982,6 +1982,25 @@ html .dashboard-settings [data-dashboard-field]:not(:disabled) {
 
 html .dashboard-settings [data-dashboard-field]:not(:disabled, [aria-invalid="true"]) {
   border-color: var(--stx-mac-control-line);
+}
+
+/* System Settings shows an editable value as text at the end of its row and
+   draws the field around it only while it is pointed at or being edited.
+   Stacked on a narrow window it stays a plain field under its label. */
+@media (min-width: 641px) {
+  .dashboard-config-input {
+    text-align: end;
+    text-overflow: ellipsis;
+  }
+
+  html .dashboard-settings .dashboard-config-input[data-dashboard-field]:not(:disabled, :hover, :focus, [aria-invalid="true"]) {
+    border-color: transparent;
+    background-color: transparent;
+  }
+
+  html .dashboard-settings .dashboard-config-input[data-dashboard-field]:not(:disabled, :focus, [aria-invalid="true"]) {
+    color: var(--stx-mac-ink-secondary);
+  }
 }
 
 html .dashboard-settings [data-dashboard-field]::placeholder {

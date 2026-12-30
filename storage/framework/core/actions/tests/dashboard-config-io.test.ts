@@ -72,6 +72,31 @@ describe('dashboard project configuration', () => {
     })
   })
 
+  it('reads a comment over several // lines whole and skips commented-out code', async () => {
+    writeFileSync(join(directory, 'dashboard.ts'), `export default {
+  // Allow visitors to sign up through the deployed dashboard. Staff roles are
+  // still required to reach its protected pages.
+  selfRegistration: false,
+  // docMode: true, // instead of example.com/docs, deploys example.com as main entry point for docs
+  docMode: false,
+  // A note that ends here.
+
+  // The guard to use. Set \`AUTH_GUARD\` to change it.
+  guard: 'api',
+  // ${'Long help keeps the sentences that fit. '.repeat(6)}
+  // ${'This sentence would run past the limit. '.repeat(3)}
+  timeout: 30,
+}
+`)
+    const document = await (await request('/api/config/read?name=dashboard')).json()
+    expect(document.fields.map((field: { description?: string }) => field.description)).toEqual([
+      'Allow visitors to sign up through the deployed dashboard. Staff roles are still required to reach its protected pages.',
+      undefined,
+      'The guard to use. Set AUTH_GUARD to change it.',
+      'Long help keeps the sentences that fit. '.repeat(6).trim(),
+    ])
+  })
+
   it('assigns known files exactly once and keeps project-specific files addressable', () => {
     const known = projectConfigSections.flatMap(section => [...section.files])
     expect(new Set(known).size).toBe(known.length)

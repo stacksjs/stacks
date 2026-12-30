@@ -93,16 +93,46 @@ function statements(source: string): Statement[] {
   }
 }
 
-function fieldDescription(node: Pick<Expression, 'leadingComments' | 'loc'>): string | undefined {
-  const comment = node.leadingComments?.at(-1)
+function fieldDescription(node: Pick<Expression, 'leadingComments' | 'loc'>, name?: string): string | undefined {
+  const comments = node.leadingComments ?? []
+  const comment = comments.at(-1)
   if (!comment?.loc || !node.loc || node.loc.start.line - comment.loc.end.line !== 1
     || comment.loc.start.column !== node.loc.start.column)
     return
-  const paragraph = comment.value.split(/\r?\n/)
+  // A sentence written over several `//` lines is one comment per line: read
+  // upwards while each line sits directly above the next, in the same column.
+  let first = comments.length - 1
+  while (comment.type === 'CommentLine' && first > 0) {
+    const above = comments[first - 1]!
+    const below = comments[first]!
+    if (above.type !== 'CommentLine' || !above.loc || !below.loc
+      || below.loc.start.line - above.loc.end.line !== 1 || above.loc.start.column !== comment.loc.start.column)
+      break
+    first--
+  }
+  const text = comments.slice(first).map(({ value }) => value).join('\n')
+  // `// docMode: true, // ...` above `docMode: false` is an alternative value
+  // someone commented out, not a description of the setting.
+  const head = text.trimStart().replace(/^['"]/, '')
+  if (name && head.startsWith(name) && /^['"]?\s*:/.test(head.slice(name.length)))
+    return
+  const paragraph = text.split(/\r?\n/)
     .map(line => line.trim().replace(/^\*+\s*/, ''))
     .join('\n').trim().split(/\n(?:\s*\n|@)/, 1)[0]?.replace(/\s+/g, ' ')
-  if (paragraph && paragraph.length <= 240 && !/^[@`#]/.test(paragraph))
-    return paragraph
+  if (!paragraph || /^[@`#]/.test(paragraph))
+    return
+  // Help text is prose: Markdown's code ticks would show as literal marks.
+  const prose = paragraph.replace(/`([^`]+)`/g, '$1')
+  if (prose.length <= 240)
+    return prose
+  // Keep the opening sentences that fit rather than dropping the help.
+  let fitted = ''
+  for (const sentence of prose.match(/[^.!?]+[.!?]+(?=\s|$)/g) ?? []) {
+    if ((fitted + sentence).trim().length > 240)
+      break
+    fitted += sentence
+  }
+  return fitted.trim() || undefined
 }
 
 function configFieldKey(path: Array<string | number>): string {
@@ -228,7 +258,7 @@ function configEdits(source: string): ConfigEdit[] {
         seen.add(name)
         if (property.type !== 'ObjectProperty' || property.shorthand || name === '__proto__')
           continue
-        walk(property.value as Expression, [...path, name], fieldDescription(property))
+        walk(property.value as Expression, [...path, name], fieldDescription(property, name))
       }
       return
     }

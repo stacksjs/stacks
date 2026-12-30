@@ -1,19 +1,20 @@
 @import('../UI/Button')
 <script server>
 import type { ProjectConfigSection } from '@stacksjs/defaults/resources/functions/dashboard/project-config-sections'
+import { projectConfigSection } from '@stacksjs/defaults/resources/functions/dashboard/project-config-sections'
 
 const { section } = defineProps<{ section?: ProjectConfigSection }>()
 export const configSectionId = section ?? 'general'
+export const paneHeader = projectConfigSection(configSectionId)
 defineClientPayload({ configSectionId })
 </script>
 
 <script client>
 import type { ConfigField, EditorMode } from '@stacksjs/defaults/views/dashboard/composables/useProjectConfigEditor'
-import { configLabel, projectConfigSection } from '@stacksjs/defaults/resources/functions/dashboard/project-config-sections'
+import { configLabel } from '@stacksjs/defaults/resources/functions/dashboard/project-config-sections'
 import { confirmSettingsDiscard } from '@stacksjs/defaults/views/dashboard/composables/settings-dialog'
 import { projectConfigEditor, rememberProjectConfigFile, requestedProjectConfigFile } from '@stacksjs/defaults/views/dashboard/composables/useProjectConfigEditor'
 
-const configSection = projectConfigSection({{ configSectionId }})
 const { files, current, drafts, sourceDraft, selected, mode, setMode, loading, saving, message, error, isDirty, setDocument, selectFile, save, initialize } = projectConfigEditor({{ configSectionId }})
 
 type PendingDiscard = 'reload' | EditorMode | { kind: 'file', name: string }
@@ -39,11 +40,25 @@ function displayPart(part: string | number): string {
   return typeof part === 'number' ? `Item ${part + 1}` : configLabel(part)
 }
 
-const fields = derived(() => (current()?.fields ?? []).map((field) => {
-  const labels = field.path.map(displayPart)
-  const label = labels.at(-1) ?? 'Value'
-  return { ...field, label, group: JSON.stringify(field.path.slice(0, -1)), heading: labels.slice(0, -1).join(' › '), accessibleLabel: labels.join(' › ') || label }
-}))
+const fields = derived(() => {
+  const all = current()?.fields ?? []
+  const groupSizes = new Map<string, number>()
+  for (const field of all) {
+    const group = JSON.stringify(field.path.slice(0, -1))
+    groupSizes.set(group, (groupSizes.get(group) ?? 0) + 1)
+  }
+  return all.map((field) => {
+    const labels = field.path.map(displayPart)
+    const group = JSON.stringify(field.path.slice(0, -1))
+    // `sections.library.enabled` alone in its object reads as one switch
+    // named Library under Sections, as System Settings would show it, not a
+    // heading over a row called Enabled.
+    const lone = field.path.at(-1) === 'enabled' && labels.length > 1 && groupSizes.get(group) === 1
+    const label = (lone ? labels.at(-2) : labels.at(-1)) ?? 'Value'
+    const heading = labels.slice(0, lone ? -2 : -1).join(' › ')
+    return { ...field, label, group, heading, accessibleLabel: labels.join(' › ') || label }
+  })
+})
 const filteredFields = derived(() => {
   const needle = fieldQuery().trim().toLowerCase()
   return fields().filter(field => `${field.key} ${field.accessibleLabel} ${field.description ?? ''}`.toLowerCase().includes(needle))
@@ -58,13 +73,16 @@ const displayRows = derived(() => {
       groups.set(field.group, [field])
   }
   let remaining = fieldLimit()
+  let previousHeading: string | undefined
   return [...groups.values()].flatMap((group) => {
     const chosen = group.slice(0, remaining)
     remaining -= chosen.length
-    return chosen.map((field, index) => ({
-      ...field,
-      sectionHeading: index === 0 && groups.size > 1 ? field.heading || 'General' : '',
-    }))
+    return chosen.map((field) => {
+      const heading = field.heading || 'General'
+      const sectionHeading = groups.size > 1 && heading !== previousHeading ? heading : ''
+      previousHeading = heading
+      return { ...field, sectionHeading }
+    })
   })
 })
 
@@ -159,7 +177,9 @@ useEventListener('keydown', (event: KeyboardEvent) => {
 
 <template>
 <div class="dashboard-settings-stack">
-  <p class="dashboard-config-intro" :text="configSection?.description"></p>
+  @if(paneHeader)
+    <SettingsPaneHeader :title="paneHeader.label" :description="paneHeader.description" :icon="paneHeader.icon" :tone="paneHeader.tone" />
+  @endif
 
   <div :if="files().length > 1">
     <SettingsGroup>
