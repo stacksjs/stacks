@@ -29,7 +29,6 @@ const menus = navMenus.map((menu) => {
   return {
     ...menu,
     active,
-    currentAttr: active ? 'aria-current="page"' : '',
   }
 })
 const links = navLinks.map((link) => {
@@ -37,7 +36,6 @@ const links = navLinks.map((link) => {
   return {
     ...link,
     active,
-    currentAttr: active ? 'aria-current="page"' : '',
   }
 })
 </script>
@@ -79,9 +77,7 @@ const links = navLinks.map((link) => {
           <a
             class="nav-trigger {{ menu.active ? 'nav-trigger--active' : '' }}"
             href="{{ menu.url }}"
-            {{
-            menu.currentAttr
-            }}
+            aria-current="{{ menu.active ? 'page' : 'false' }}"
           >
             {{ menu.label }}
             <i
@@ -135,7 +131,7 @@ const links = navLinks.map((link) => {
       @endforeach
 
       @foreach (links as link)
-      <a class="{{ link.active ? 'nav-link--active' : '' }}" href="{{ link.url }}" {{ link.native ? 'data-no-router' : '' }} {{ link.currentAttr }}>{{ link.label }}</a>
+      <a class="{{ link.active ? 'nav-link--active' : '' }}" href="{{ link.url }}" aria-current="{{ link.active ? 'page' : 'false' }}" {{ link.native ? 'data-no-router' : '' }}>{{ link.label }}</a>
     @endforeach
   </div>
 
@@ -172,7 +168,7 @@ const links = navLinks.map((link) => {
         <a href="{{ menu.url }}">{{ menu.label }}</a>
       @endforeach
       @foreach (links as link)
-      <a class="{{ link.active ? 'nav-link--active' : '' }}" href="{{ link.url }}" {{ link.native ? 'data-no-router' : '' }} {{ link.currentAttr }}>{{ link.label }}</a>
+      <a class="{{ link.active ? 'nav-link--active' : '' }}" href="{{ link.url }}" aria-current="{{ link.active ? 'page' : 'false' }}" {{ link.native ? 'data-no-router' : '' }}>{{ link.label }}</a>
     @endforeach
     <a
       class="button primary"
