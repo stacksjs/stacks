@@ -2971,6 +2971,34 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   }
 }
 
+/* Keyboard focus indicators for zero-JS CSS radio and checkbox switchers */
+.hero-pause-input:focus-visible ~ .hero-desktop-card .hero-pause-btn,
+#install-bunx:focus-visible ~ .hero-installer-tabs label[for='install-bunx'],
+#install-npx:focus-visible ~ .hero-installer-tabs label[for='install-npx'],
+#install-panx:focus-visible ~ .hero-installer-tabs label[for='install-panx'],
+#code-tab-0:focus-visible ~ .home-code-bar label[for='code-tab-0'],
+#code-tab-1:focus-visible ~ .home-code-bar label[for='code-tab-1'],
+#code-tab-2:focus-visible ~ .home-code-bar label[for='code-tab-2'],
+#code-tab-3:focus-visible ~ .home-code-bar label[for='code-tab-3'],
+#code-tab-4:focus-visible ~ .home-code-bar label[for='code-tab-4'],
+#admin-theme-auto:focus-visible ~ .admin-head label[for='admin-theme-auto'],
+#admin-theme-light:focus-visible ~ .admin-head label[for='admin-theme-light'],
+#admin-theme-dark:focus-visible ~ .admin-head label[for='admin-theme-dark'],
+#target-web:focus-visible ~ .target-pills label[for='target-web'],
+#target-desktop:focus-visible ~ .target-pills label[for='target-desktop'],
+#target-tray:focus-visible ~ .target-pills label[for='target-tray'],
+#target-ios:focus-visible ~ .target-pills label[for='target-ios'],
+#target-android:focus-visible ~ .target-pills label[for='target-android'],
+#dx-scaffold:focus-visible ~ .dx-layout label[for='dx-scaffold'],
+#dx-agents:focus-visible ~ .dx-layout label[for='dx-agents'],
+#dx-models:focus-visible ~ .dx-layout label[for='dx-models'],
+#dx-gates:focus-visible ~ .dx-layout label[for='dx-gates'],
+#dx-security:focus-visible ~ .dx-layout label[for='dx-security'],
+#dx-deploy:focus-visible ~ .dx-layout label[for='dx-deploy'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* ── Reduced Motion Guardrail (Mandatory) ──────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {

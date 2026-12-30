@@ -246,6 +246,13 @@ body:not([data-site-mode="coming-soon"]) .mode-screen {
   gap: 1rem;
 }
 
+.nav-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
 .brand {
   display: inline-flex;
   gap: 0.65rem;
@@ -274,7 +281,7 @@ body:not([data-site-mode="coming-soon"]) .mode-screen {
 .brand-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0.2rem 0.5rem;
+  padding: 0.22rem 0.56rem;
   border-radius: 999px;
   border: 1px solid rgba(var(--accent-rgb), 0.26);
   background: var(--badge-bg);
@@ -285,6 +292,18 @@ body:not([data-site-mode="coming-soon"]) .mode-screen {
   letter-spacing: 0.02em;
   line-height: 1;
   white-space: nowrap;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.brand-badge:hover {
+  border-color: rgba(var(--accent-rgb), 0.52);
+  color: var(--accent-strong);
+}
+
+.nav-links a.nav-trigger--active,
+.nav-links a.nav-link--active {
+  color: var(--text);
+  font-weight: 640;
 }
 
 .nav-links {

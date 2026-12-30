@@ -20,7 +20,26 @@ beneath it. --}}
 <script server>
 import { navLinks, navMenus } from '../data/nav'
 
+declare const canonicalPath: string | undefined
+
 const brandName = 'Stacks'
+const currentPath = typeof canonicalPath !== 'undefined' ? canonicalPath : ''
+const menus = navMenus.map((menu) => {
+  const active = currentPath === menu.url || currentPath.startsWith(`${menu.url}/`)
+  return {
+    ...menu,
+    active,
+    currentAttr: active ? 'aria-current="page"' : '',
+  }
+})
+const links = navLinks.map((link) => {
+  const active = currentPath === link.url || currentPath.startsWith(`${link.url}/`)
+  return {
+    ...link,
+    active,
+    currentAttr: active ? 'aria-current="page"' : '',
+  }
+})
 </script>
 
 <a
@@ -32,28 +51,37 @@ const brandName = 'Stacks'
   aria-label="Primary navigation"
 >
   <div class="nav-inner site-shell">
-    <a
-      class="brand"
-      href="/"
-      aria-label="Stacks home"
-    >
-      <img
-        class="brand-mark"
-        src="/images/logos/favicon.svg"
-        alt=""
-        width="30"
-        height="30"
+    <div class="nav-brand">
+      <a
+        class="brand"
+        href="/"
+        aria-label="Stacks home"
       >
-      <span class="brand-name">{{ brandName }}</span>
-      <span class="brand-badge">Pre-release</span>
-    </a>
+        <img
+          class="brand-mark"
+          src="/images/logos/favicon.svg"
+          alt=""
+          width="30"
+          height="30"
+        >
+        <span class="brand-name">{{ brandName }}</span>
+      </a>
+      <a
+        class="brand-badge"
+        href="/blog/the-road-to-v1"
+        data-no-router
+      >Pre-release</a>
+    </div>
 
     <div class="nav-links">
-      @foreach (navMenus as menu)
+      @foreach (menus as menu)
         <div class="nav-item">
           <a
-            class="nav-trigger"
+            class="nav-trigger {{ menu.active ? 'nav-trigger--active' : '' }}"
             href="{{ menu.url }}"
+            {{
+            menu.currentAttr
+            }}
           >
             {{ menu.label }}
             <i
@@ -106,8 +134,8 @@ const brandName = 'Stacks'
         </div>
       @endforeach
 
-      @foreach (navLinks as link)
-      <a href="{{ link.url }}" {{ link.native ? 'data-no-router' : '' }}>{{ link.label }}</a>
+      @foreach (links as link)
+      <a class="{{ link.active ? 'nav-link--active' : '' }}" href="{{ link.url }}" {{ link.native ? 'data-no-router' : '' }} {{ link.currentAttr }}>{{ link.label }}</a>
     @endforeach
   </div>
 
@@ -143,8 +171,8 @@ const brandName = 'Stacks'
       @foreach (navMenus as menu)
         <a href="{{ menu.url }}">{{ menu.label }}</a>
       @endforeach
-      @foreach (navLinks as link)
-      <a href="{{ link.url }}" {{ link.native ? 'data-no-router' : '' }}>{{ link.label }}</a>
+      @foreach (links as link)
+      <a class="{{ link.active ? 'nav-link--active' : '' }}" href="{{ link.url }}" {{ link.native ? 'data-no-router' : '' }} {{ link.currentAttr }}>{{ link.label }}</a>
     @endforeach
     <a
       class="button primary"
