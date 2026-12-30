@@ -1,7 +1,7 @@
 <script server>
 import { comparisonGroups, comparisons, comparisonsInGroup } from '../data/comparisons'
 import { features } from '../data/features'
-import { highlight, highlightCli, highlightDiff } from '../data/highlight'
+import { formatInlineCode, highlight, highlightCli, highlightDiff } from '../data/highlight'
 import { adminShowcase, corePillars, dxPrimitives, faqs, heroInstallers, heroScene, roadToV1, showcase, workflowHighlights } from '../data/home'
 import { stats } from '../data/stats'
 import { useCases } from '../data/use-cases'
@@ -77,11 +77,30 @@ const jsonLd = JSON.stringify({
 
 const homeFaqs = faqs.map((faq, i) => ({
   question: faq.question,
-  answer: faq.answer,
+  answerHtml: formatInlineCode(faq.answer),
   open: i === 0 ? 'open' : '',
   linkLabel: faq.link ? faq.link.label : '',
   linkUrl: faq.link ? faq.link.url : '',
   linkAttr: faq.link && faq.link.native ? 'data-no-router' : '',
+}))
+
+const adminSubtitleHtml = formatInlineCode(adminShowcase.subtitle)
+const adminHighlights = adminShowcase.highlights.map(item => ({
+  icon: item.icon,
+  title: item.title,
+  textHtml: formatInlineCode(item.text),
+}))
+const roadmapSubtitleHtml = formatInlineCode(roadToV1.subtitle)
+const roadmapMilestones = roadToV1.milestones.map(item => ({
+  icon: item.icon,
+  status: item.status,
+  title: item.title,
+  textHtml: formatInlineCode(item.text),
+}))
+const homePillars = corePillars.map(pillar => ({
+  icon: pillar.icon,
+  title: pillar.title,
+  textHtml: formatInlineCode(pillar.text),
 }))
 
 const featureFor = (slug: string) => features.find(feature => feature.slug === slug)
@@ -178,7 +197,7 @@ const buildTargets = [
     id: 'target-web',
     icon: 'i-hugeicons-globe-02',
     name: 'Web',
-    note: 'Server-rendered STX views with fine-grained signals, zero client bloat, and instant HMR.',
+    noteHtml: formatInlineCode('Server-rendered STX views with fine-grained signals, zero client bloat, and instant HMR.'),
     command: 'buddy dev',
     buildCommand: 'buddy build',
     commandHtml: highlightCli('buddy dev'),
@@ -192,7 +211,7 @@ const buildTargets = [
     id: 'target-desktop',
     icon: 'i-hugeicons-computer',
     name: 'Desktop',
-    note: 'Native Craft window on macOS, Windows, and Linux, or AppKit on macOS, sharing the same views.',
+    noteHtml: formatInlineCode('Native Craft window on macOS, Windows, and Linux, or AppKit on macOS, sharing the same views.'),
     command: 'buddy dev:desktop',
     buildCommand: 'buddy build:desktop',
     commandHtml: highlightCli('buddy dev:desktop'),
@@ -206,7 +225,7 @@ const buildTargets = [
     id: 'target-tray',
     icon: 'i-hugeicons-menu-square',
     name: 'System tray',
-    note: 'Menu-bar and taskbar utility built directly from your STX components and typed actions.',
+    noteHtml: formatInlineCode('Menu-bar and taskbar utility built directly from your STX components and typed actions.'),
     command: 'buddy dev:tray',
     buildCommand: 'buddy build:tray',
     commandHtml: highlightCli('buddy dev:tray'),
@@ -220,7 +239,7 @@ const buildTargets = [
     id: 'target-ios',
     icon: 'i-hugeicons-apple',
     name: 'iOS',
-    note: 'Native Craft shell configured in config/mobile.ts, live in Simulator with TestFlight builds.',
+    noteHtml: formatInlineCode('Native Craft shell configured in config/mobile.ts, live in Simulator with TestFlight builds.'),
     command: 'buddy dev:ios',
     buildCommand: 'buddy build:ios',
     commandHtml: highlightCli('buddy dev:ios'),
@@ -234,7 +253,7 @@ const buildTargets = [
     id: 'target-android',
     icon: 'i-hugeicons-android',
     name: 'Android',
-    note: 'Native Android shell from the same config/mobile.ts, running live on emulator or device.',
+    noteHtml: formatInlineCode('Native Android shell from the same config/mobile.ts, running live on emulator or device.'),
     command: 'buddy dev:android',
     buildCommand: 'buddy build:android',
     commandHtml: highlightCli('buddy dev:android'),
@@ -249,7 +268,7 @@ const buildTargets = [
 const workflowCards = workflowHighlights.map(card => ({
   id: card.id,
   title: card.title,
-  body: card.body,
+  bodyHtml: formatInlineCode(card.body),
   command: card.command,
   commandHtml: highlightCli(card.command),
   visual: card.visual,
@@ -258,7 +277,7 @@ const workflowCards = workflowHighlights.map(card => ({
 const dxItems = dxPrimitives.map((item, i) => ({
   id: item.id,
   index: i + 1,
-  title: item.title,
+  titleHtml: formatInlineCode(item.title),
   command: item.command,
   commandHtml: highlightCli(item.command),
   paneTitle: item.paneTitle,
@@ -266,7 +285,7 @@ const dxItems = dxPrimitives.map((item, i) => ({
   lines: item.lines.map((line, lineIdx) => ({
     kind: line.kind,
     text: line.text,
-    html: line.kind === 'cmd' ? highlightCli(line.text) : '',
+    html: line.kind === 'cmd' ? highlightCli(line.text) : (line.kind === 'info' || line.kind === 'dim' ? formatInlineCode(line.text) : ''),
     meta: line.meta ?? '',
     style: `--delay:${lineIdx * 90}ms`,
   })),
@@ -281,7 +300,7 @@ const bentoCells = features.map((feature) => {
   const visual = feature.bento.visual ? ` bento-cell--${feature.bento.visual}` : ''
   return {
     title: feature.title,
-    blurb: feature.blurb,
+    blurbHtml: formatInlineCode(feature.blurb),
     icon: feature.icon,
     href: `/features/${feature.slug}`,
     className: `bento-cell${tone}${visual}`,
@@ -1004,7 +1023,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                     class="inline-lead"
                   >
                     {{ adminShowcase.title }}
-                    <span class="inline-lead-muted">{{ adminShowcase.subtitle }}</span>
+                    <span class="inline-lead-muted">{!! adminSubtitleHtml !!}</span>
                   </h2>
                 </div>
 
@@ -1078,7 +1097,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
           </div>
 
           <div class="admin-highlights">
-            @foreach (adminShowcase.highlights as item)
+            @foreach (adminHighlights as item)
               <div class="admin-highlight">
                 <span
                   class="admin-highlight-icon"
@@ -1086,7 +1105,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                 ><i class="{{ item.icon }}"></i></span>
                 <div>
                   <h3>{{ item.title }}</h3>
-                  <p>{{ item.text }}</p>
+                  <p>{!! item.textHtml !!}</p>
                 </div>
               </div>
             @endforeach
@@ -1238,7 +1257,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                       ></i>{{ target.surfaceTitle }}</span>
                       <span class="target-stage-badge">{{ target.surfaceBadge }}</span>
                     </div>
-                    <p class="target-stage-note">{{ target.note }}</p>
+                    <p class="target-stage-note">{!! target.noteHtml !!}</p>
                     <div class="target-stage-foot">
                       <i
                         class="i-hugeicons-checkmark-circle-02"
@@ -1355,7 +1374,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
             <div class="transfer-copy">
               <h2 class="inline-lead inline-lead--sm">
                 {{ card.title }}
-                <span class="inline-lead-muted">{{ card.body }}</span>
+                <span class="inline-lead-muted">{!! card.bodyHtml !!}</span>
               </h2>
             </div>
 
@@ -1419,7 +1438,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                     for="{{ item.id }}"
                   >
                     <span class="dx-step-num">{{ item.index }}</span>
-                    <span class="dx-step-label">{{ item.title }}</span>
+                    <span class="dx-step-label">{!! item.titleHtml !!}</span>
                   </label>
                   <div class="dx-step-code">
                     <button
@@ -1447,7 +1466,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
             </div>
 
             <div class="dx-footer">
-              <p>One checked-in AGENTS.md plus 450+ subsystem skills keeps Claude Code, Codex, Cursor, Copilot, and Gemini on the real API.</p>
+              <p>One checked-in <code class="inline-code">AGENTS.md</code> plus 450+ subsystem skills keeps Claude Code, Codex, Cursor, Copilot, and Gemini on the real API.</p>
               <div class="dx-links">
                 <a
                   class="rex-pill rex-pill--subtle"
@@ -1516,7 +1535,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                     <span>{{ line.text }}</span>
                   @endif
                   @if (line.kind === 'info' || line.kind === 'dim')
-                    <span>{{ line.text }}</span>
+                    <span>{!! line.html !!}</span>
                   @endif
                 </div>
               @endforeach
@@ -1558,7 +1577,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
           aria-hidden="true"
         ><i class="{{ cell.icon }}"></i></span>
         <h3>{{ cell.title }}</h3>
-        <p>{{ cell.blurb }}</p>
+        <p>{!! cell.blurbHtml !!}</p>
 
         @if (cell.visual === 'code')
           <div
@@ -1654,7 +1673,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
       >
         One command to production.
         <span class="inline-lead-muted">
-          buddy deploy builds the site, docs, blog, and API, then publishes DNS, TLS, storage, and mail from config/cloud.ts to servers you own.
+          <code class="inline-code">buddy deploy</code> builds the site, docs, blog, and API, then publishes DNS, TLS, storage, and mail from <code class="inline-code">config/cloud.ts</code> to servers you own.
         </span>
       </h2>
 
@@ -1760,14 +1779,14 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
       aria-label="Core engineering principles"
     >
       <div class="pillars-grid">
-        @foreach (corePillars as pillar)
+        @foreach (homePillars as pillar)
           <div class="pillar-item">
             <span
               class="pillar-icon"
               aria-hidden="true"
             ><i class="{{ pillar.icon }}"></i></span>
             <h3>{{ pillar.title }}</h3>
-            <p>{{ pillar.text }}</p>
+            <p>{!! pillar.textHtml !!}</p>
           </div>
         @endforeach
       </div>
@@ -1891,7 +1910,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
           ></i>
         </summary>
         <div class="faq-answer">
-          <p>{{ faq.answer }}</p>
+          <p>{!! faq.answerHtml !!}</p>
           @if (faq.linkUrl)
             <a
               class="rex-link"
@@ -1929,12 +1948,12 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
       class="inline-lead"
     >
       {{ roadToV1.title }}
-      <span class="inline-lead-muted">{{ roadToV1.subtitle }}</span>
+      <span class="inline-lead-muted">{!! roadmapSubtitleHtml !!}</span>
     </h2>
   </div>
 
   <div class="roadmap-grid">
-    @foreach (roadToV1.milestones as item)
+    @foreach (roadmapMilestones as item)
       <article class="roadmap-item">
         <div class="roadmap-item-top">
           <span
@@ -1944,7 +1963,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
           <span class="roadmap-status">{{ item.status }}</span>
         </div>
         <h3>{{ item.title }}</h3>
-        <p>{{ item.text }}</p>
+        <p>{!! item.textHtml !!}</p>
       </article>
     @endforeach
   </div>

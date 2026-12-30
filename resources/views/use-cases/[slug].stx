@@ -13,7 +13,7 @@
  * and uptime checks that every misspelling is a real page.
  */
 import { featureBySlug } from '../../data/features'
-import { highlight } from '../../data/highlight'
+import { formatInlineCode, highlight, highlightCli } from '../../data/highlight'
 import { breadcrumbJsonLd } from '../../data/schema'
 import { useCaseBySlug } from '../../data/use-cases'
 
@@ -40,6 +40,16 @@ const jsonLd = useCase
 // The data file holds plain source; it becomes tok-* spans here rather than
 // being written as markup by hand.
 const codeHtml = useCase ? highlight(useCase.page.code.code) : ''
+const ledeHtml = useCase ? formatInlineCode(useCase.page.lede) : ''
+const challenges = useCase
+  ? useCase.page.challenges.map(challenge => ({ title: challenge.title, textHtml: formatInlineCode(challenge.text) }))
+  : []
+const capabilities = useCase
+  ? useCase.page.capabilities.map(capability => ({ title: capability.title, textHtml: formatInlineCode(capability.text) }))
+  : []
+const useCaseCommands = useCase
+  ? useCase.page.commands.map(command => ({ raw: command, html: highlightCli(command) }))
+  : []
 
 // Feature slugs into feature records, so a layer named here links to the
 // page that describes it. The filter is what keeps a stale slug from
@@ -49,7 +59,10 @@ const stack = useCase
   : []
 
 const related = useCase
-  ? useCase.page.related.map(useCaseBySlug).filter(entry => entry !== undefined)
+  ? useCase.page.related.map(useCaseBySlug).filter(entry => entry !== undefined).map(entry => ({
+      ...entry,
+      blurbHtml: formatInlineCode(entry.blurb),
+    }))
   : []
 </script>
 
@@ -86,7 +99,7 @@ const related = useCase
               </div>
               <span class="kicker">{{ useCase.page.kicker }}</span>
               <h1 class="page-title">{{ useCase.page.headline }}</h1>
-              <p class="page-lede">{{ useCase.page.lede }}</p>
+              <p class="page-lede">{!! ledeHtml !!}</p>
 
               <div class="hero-actions">
                 <a
@@ -133,10 +146,10 @@ const related = useCase
           </div>
 
           <div class="challenge-grid">
-            @foreach (useCase.page.challenges as challenge)
+            @foreach (challenges as challenge)
               <article class="challenge rise">
                 <h3>{{ challenge.title }}</h3>
-                <p>{{ challenge.text }}</p>
+                <p>{!! challenge.textHtml !!}</p>
               </article>
             @endforeach
           </div>
@@ -155,10 +168,10 @@ const related = useCase
           </div>
 
           <div class="capability-grid">
-            @foreach (useCase.page.capabilities as capability)
+            @foreach (capabilities as capability)
               <article class="capability rise">
                 <h3>{{ capability.title }}</h3>
-                <p>{{ capability.text }}</p>
+                <p>{!! capability.textHtml !!}</p>
               </article>
             @endforeach
           </div>
@@ -205,14 +218,14 @@ const related = useCase
           </div>
 
           <div class="command-strip rise">
-            @foreach (useCase.page.commands as command)
+            @foreach (useCaseCommands as command)
               <button
                 type="button"
                 class="command-line copy-trigger"
-                data-copy="{{ command }}"
-                aria-label="Copy command: {{ command }}"
+                data-copy="{{ command.raw }}"
+                aria-label="Copy command: {{ command.raw }}"
               >
-                <span>{{ command }}</span>
+                <span>{!! command.html !!}</span>
                 <span
                   class="copy-state"
                   aria-hidden="true"
@@ -247,7 +260,7 @@ const related = useCase
                     class="{{ other.icon }}"
                     aria-hidden="true"
                   ></i>{{ other.title }}</h3>
-                  <p>{{ other.blurb }}</p>
+                  <p>{!! other.blurbHtml !!}</p>
                 </a>
               @endforeach
             </div>

@@ -25,7 +25,7 @@
  * views so that an unknown slug matched no route.
  */
 import { featureBySlug } from '../../data/features'
-import { highlight } from '../../data/highlight'
+import { formatInlineCode, highlight, highlightCli } from '../../data/highlight'
 import { adminShowcase } from '../../data/home'
 import { breadcrumbJsonLd } from '../../data/schema'
 
@@ -52,9 +52,22 @@ const jsonLd = feature
 // The code panel holds plain source in the data file; it becomes tok-* spans
 // here rather than being written as markup by hand.
 const codeHtml = feature ? highlight(feature.page.code.code) : ''
+const ledeHtml = feature ? formatInlineCode(feature.page.lede) : ''
+const capabilities = feature
+  ? feature.page.capabilities.map(capability => ({
+      title: capability.title,
+      textHtml: formatInlineCode(capability.text),
+    }))
+  : []
+const featureCommands = feature
+  ? feature.page.commands.map(command => ({ raw: command, html: highlightCli(command) }))
+  : []
 
 const related = feature
-  ? feature.page.related.map(featureBySlug).filter(entry => entry !== undefined)
+  ? feature.page.related.map(featureBySlug).filter(entry => entry !== undefined).map(entry => ({
+      ...entry,
+      blurbHtml: formatInlineCode(entry.blurb),
+    }))
   : []
 
 </script>
@@ -92,7 +105,7 @@ const related = feature
               </div>
               <span class="kicker">{{ feature.page.kicker }}</span>
               <h1 class="page-title">{{ feature.page.headline }}</h1>
-              <p class="page-lede">{{ feature.page.lede }}</p>
+              <p class="page-lede">{!! ledeHtml !!}</p>
 
               <div class="hero-actions">
                 <a
@@ -199,10 +212,10 @@ const related = feature
           </div>
 
           <div class="capability-grid">
-            @foreach (feature.page.capabilities as capability)
+            @foreach (capabilities as capability)
               <article class="capability rise">
                 <h3>{{ capability.title }}</h3>
-                <p>{{ capability.text }}</p>
+                <p>{!! capability.textHtml !!}</p>
               </article>
             @endforeach
           </div>
@@ -221,14 +234,14 @@ const related = feature
           </div>
 
           <div class="command-strip rise">
-            @foreach (feature.page.commands as command)
+            @foreach (featureCommands as command)
               <button
                 type="button"
                 class="command-line copy-trigger"
-                data-copy="{{ command }}"
-                aria-label="Copy command: {{ command }}"
+                data-copy="{{ command.raw }}"
+                aria-label="Copy command: {{ command.raw }}"
               >
-                <span>{{ command }}</span>
+                <span>{!! command.html !!}</span>
                 <span
                   class="copy-state"
                   aria-hidden="true"
@@ -263,7 +276,7 @@ const related = feature
                     class="{{ other.icon }}"
                     aria-hidden="true"
                   ></i>{{ other.title }}</h3>
-                  <p>{{ other.blurb }}</p>
+                  <p>{!! other.blurbHtml !!}</p>
                 </a>
               @endforeach
             </div>
