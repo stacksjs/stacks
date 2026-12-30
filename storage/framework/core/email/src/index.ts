@@ -7,13 +7,22 @@
 // eslint-disable-next-line ts/no-empty-object-type -- augmentation target; empty by design
 export interface EmailTemplates {}
 
+export * from './attachment-verify'
+export * from './bounce-classifier'
+export * from './compat-sendgrid'
 export * from './dkim'
+export * from './dmarc-rua'
 export * from './drivers'
 export * from './email'
 export * from './encryption'
+export * from './firewall'
 export * from './idempotency'
 export * from './inbox-mailbox'
 export * from './inbound-parser'
+export * from './inbound-scanner'
+export * from './liquid'
+export * from './server/inbound'
+export * from './server/outbound'
 export * from './suppression'
 export * from './unsubscribe'
 export * from './webhook-dedup'

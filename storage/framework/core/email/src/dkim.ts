@@ -16,15 +16,19 @@
  */
 
 import { Buffer } from 'node:buffer'
-import { createHash, createPublicKey, createSign, createVerify, generateKeyPairSync, timingSafeEqual } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey, createSign, createVerify, generateKeyPairSync, sign as cryptoSign, timingSafeEqual, verify as cryptoVerify } from 'node:crypto'
+
+export type DkimAlgorithm = 'rsa-sha256' | 'ed25519-sha256'
 
 export interface DkimSigningOptions {
   /** The signing domain, `d=`. For DMARC it must be the From domain or a parent of it. */
   domain: string
   /** The selector, `s=`: the key is published at `<selector>._domainkey.<domain>`. */
   selector: string
-  /** The private key, PEM (PKCS#8 or PKCS#1). */
+  /** The private key, PEM (PKCS#8 or PKCS#1 RSA, or PKCS#8 Ed25519). */
   privateKey: string
+  /** Signing algorithm. Auto-detected from key type when omitted. */
+  algorithm?: DkimAlgorithm
   /**
    * Header fields to sign, in order. The defaults cover what a receiver shows
    * and what a replay would want to change. From is always signed.
@@ -157,9 +161,12 @@ export function signDkim(raw: string, options: DkimSigningOptions): string {
   const oversign = baseNames.filter(name => OVERSIGNED_HEADERS.has(name))
   const names = [...baseNames, ...oversign]
 
+  const keyObj = createPrivateKey(options.privateKey)
+  const algorithm: DkimAlgorithm = options.algorithm ?? (keyObj.asymmetricKeyType === 'ed25519' ? 'ed25519-sha256' : 'rsa-sha256')
+
   const unsigned = [
     'v=1',
-    'a=rsa-sha256',
+    `a=${algorithm}`,
     'c=relaxed/relaxed',
     `d=${domain}`,
     `s=${selector}`,
@@ -172,12 +179,26 @@ export function signDkim(raw: string, options: DkimSigningOptions): string {
   // The signature covers the chosen fields, each with its CRLF, then its own
   // field with an empty `b=` and no trailing CRLF.
   const signed = `${pick(message.headers, names).map(header => `${header}\r\n`).join('')}${canonicalHeader(`DKIM-Signature: ${unsigned}`)}`
-  const signature = createSign('RSA-SHA256').update(signed).sign(options.privateKey, 'base64')
+  const signature = algorithm === 'ed25519-sha256'
+    ? cryptoSign(null, createHash('sha256').update(signed).digest(), keyObj).toString('base64')
+    : createSign('RSA-SHA256').update(signed).sign(keyObj, 'base64')
 
   // Folded so no line runs past what a mail server will accept.
   const folded = signature.match(/.{1,72}/g)?.join('\r\n ') ?? signature
   const normalised = raw.replace(/\r?\n/g, '\r\n')
   return `DKIM-Signature: ${unsigned}${folded}\r\n${normalised}`
+}
+
+/**
+ * Stack multiple DKIM signatures on one message (e.g. sending domain + account
+ * primary domain cross-signing, or dual RSA-2048 + Ed25519 signing).
+ */
+export function signDkimMulti(raw: string, signatures: readonly DkimSigningOptions[]): string {
+  let out = raw
+  for (const sig of signatures) {
+    out = signDkim(out, sig)
+  }
+  return out
 }
 
 export interface DkimVerification {
@@ -222,7 +243,7 @@ export function verifyDkim(raw: string, publicKey: string): DkimVerification {
     return { ok: false, reason: 'unsupported DKIM version', domain, selector }
 
   const algorithm = (tags.get('a') ?? '').toLowerCase()
-  if (algorithm !== 'rsa-sha256')
+  if (algorithm !== 'rsa-sha256' && algorithm !== 'ed25519-sha256')
     return { ok: false, reason: 'unsupported DKIM algorithm', domain, selector }
 
   const canon = (tags.get('c') ?? 'simple/simple').toLowerCase()
@@ -255,7 +276,13 @@ export function verifyDkim(raw: string, publicKey: string): DkimVerification {
 
   let ok = false
   try {
-    ok = createVerify('RSA-SHA256').update(signed).verify(publicKey, signature, 'base64')
+    if (algorithm === 'ed25519-sha256') {
+      const pubObj = createPublicKey(publicKey)
+      ok = cryptoVerify(null, createHash('sha256').update(signed).digest(), pubObj, Buffer.from(signature, 'base64'))
+    }
+    else {
+      ok = createVerify('RSA-SHA256').update(signed).verify(publicKey, signature, 'base64')
+    }
   }
   catch {
     return { ok: false, reason: 'invalid public key', domain, selector }
@@ -270,11 +297,20 @@ export interface DkimKeyPair {
   publicKey: string
   /** The value to publish as TXT at `<selector>._domainkey.<domain>`. */
   record: string
+  /** Signing algorithm for this key pair. */
+  algorithm?: DkimAlgorithm
 }
 
-/** The TXT value that publishes a public key: `v=DKIM1; k=rsa; p=…`. */
+/** The TXT value that publishes a public key: `v=DKIM1; k=rsa; p=…` or `v=DKIM1; k=ed25519; p=…`. */
 export function dkimRecord(publicKey: string): string {
-  const der = createPublicKey(publicKey).export({ type: 'spki', format: 'der' })
+  const pubObj = createPublicKey(publicKey)
+  if (pubObj.asymmetricKeyType === 'ed25519') {
+    const spki = pubObj.export({ type: 'spki', format: 'der' })
+    // RFC 8463: Ed25519 DKIM TXT `p=` holds the raw 32-byte public key (last 32 bytes of SPKI DER).
+    const rawKey = Buffer.from(spki).subarray(-32)
+    return `v=DKIM1; k=ed25519; p=${rawKey.toString('base64')}`
+  }
+  const der = pubObj.export({ type: 'spki', format: 'der' })
   return `v=DKIM1; k=rsa; p=${Buffer.from(der).toString('base64')}`
 }
 
@@ -285,7 +321,34 @@ export function generateDkimKeyPair(): DkimKeyPair {
     privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
     publicKeyEncoding: { type: 'spki', format: 'pem' },
   })
-  return { privateKey, publicKey, record: dkimRecord(publicKey) }
+  return { privateKey, publicKey, record: dkimRecord(publicKey), algorithm: 'rsa-sha256' }
+}
+
+/** A new Ed25519 key pair for RFC 8463 dual-DKIM signing. */
+export function generateEd25519DkimKeyPair(): DkimKeyPair {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519', {
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  })
+  return { privateKey, publicKey, record: dkimRecord(publicKey), algorithm: 'ed25519-sha256' }
+}
+
+/** Validate an imported RSA or Ed25519 PEM private key and derive its public key and DNS TXT record. */
+export function importDkimPrivateKey(pem: string): DkimKeyPair & { algorithm: DkimAlgorithm, bits?: number } {
+  const privObj = createPrivateKey(pem)
+  const keyType = privObj.asymmetricKeyType
+  if (keyType !== 'rsa' && keyType !== 'ed25519') {
+    throw new TypeError(`[dkim] Unsupported DKIM key type: ${String(keyType)} (expected RSA or Ed25519)`)
+  }
+  const bits = privObj.asymmetricKeyDetails?.modulusLength
+  if (keyType === 'rsa' && bits !== undefined && bits < 1024) {
+    throw new RangeError(`[dkim] RSA DKIM key must be at least 1024 bits (received ${bits})`)
+  }
+  const pubObj = createPublicKey(privObj)
+  const publicKey = pubObj.export({ type: 'spki', format: 'pem' }).toString()
+  const privateKey = privObj.export({ type: 'pkcs8', format: 'pem' }).toString()
+  const algorithm: DkimAlgorithm = keyType === 'ed25519' ? 'ed25519-sha256' : 'rsa-sha256'
+  return { privateKey, publicKey, record: dkimRecord(publicKey), algorithm, ...(bits !== undefined ? { bits } : {}) }
 }
 
 /** Where a domain's key is published. */
