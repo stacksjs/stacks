@@ -2,6 +2,7 @@ import type { Server, WebSocketHandler } from 'bun'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, normalize, relative, sep } from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import { errorBody, internalServerErrorBody } from '@stacksjs/router/error-body'
 
 /**
@@ -71,6 +72,14 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
   '.txt': 'text/plain; charset=utf-8',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.vtt': 'text/vtt; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.map': 'application/json; charset=utf-8',
 }
 
 /** A fresh session token: 192 random bits. */
@@ -128,7 +137,7 @@ export function rememberedPort(portFile: string | undefined): number {
  * then `about/index.html`, then the file itself. Never outside `root`. HTML is
  * not cached, so a rebuilt page is the one the next launch shows.
  */
-export function staticFileResponse(root: string, pathname: string): Response | null {
+export function staticFileResponse(root: string, pathname: string, options?: { acceptGzip?: boolean }): Response | null {
   const base = normalize(root)
   let realBase: string
   try { realBase = existsSync(base) ? realpathSync(base) : base }
@@ -143,14 +152,32 @@ export function staticFileResponse(root: string, pathname: string): Response | n
     // `..` in a path is resolved before this check.
     if (file !== base && !file.startsWith(`${base}${sep}`)) continue
     try {
-      if (!existsSync(file) || !statSync(file).isFile()) continue
-      // Verify the canonical target stays inside `realBase` so symlinks cannot escape.
-      const realFile = realpathSync(file)
-      const rel = relative(realBase, realFile)
-      if (rel.startsWith('..') || isAbsolute(rel)) continue
-      const headers: Record<string, string> = { 'content-type': MIME[extname(realFile)] ?? 'application/octet-stream' }
-      if (extname(realFile) === '.html') headers['cache-control'] = 'no-store'
-      return new Response(Bun.file(realFile), { headers })
+      const ext = extname(file)
+      if (existsSync(file) && statSync(file).isFile()) {
+        // Verify the canonical target stays inside `realBase` so symlinks cannot escape.
+        const realFile = realpathSync(file)
+        const rel = relative(realBase, realFile)
+        if (rel.startsWith('..') || isAbsolute(rel)) continue
+        const headers: Record<string, string> = { 'content-type': MIME[extname(realFile)] ?? 'application/octet-stream' }
+        if (extname(realFile) === '.html') headers['cache-control'] = 'no-store'
+        return new Response(Bun.file(realFile), { headers })
+      }
+      const gzFile = `${file}.gz`
+      if (existsSync(gzFile) && statSync(gzFile).isFile()) {
+        const realGz = realpathSync(gzFile)
+        const rel = relative(realBase, realGz)
+        if (rel.startsWith('..') || isAbsolute(rel)) continue
+        const headers: Record<string, string> = {
+          'content-type': MIME[ext] ?? 'application/octet-stream',
+          'vary': 'Accept-Encoding',
+        }
+        if (ext === '.html') headers['cache-control'] = 'no-store'
+        if (options?.acceptGzip) {
+          headers['content-encoding'] = 'gzip'
+          return new Response(Bun.file(realGz), { headers })
+        }
+        return new Response(gunzipSync(readFileSync(realGz)), { headers })
+      }
     }
     catch {
       continue

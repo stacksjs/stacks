@@ -2,8 +2,10 @@ import type { DesktopTargetName, WebviewDesktopConfig } from '@stacksjs/types'
 import type { BundleCommand } from './macos-bundle'
 import type { WebviewAppManifest } from './webview-launcher'
 import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
+import { gzipSync } from 'node:zlib'
+import { buildOptimizedIcns } from './home-app'
 import { codesignArgs, desktopLauncherCompileArgs, plistValue, renderInfoPlist } from './index'
 import { loadDesktopConfig } from './macos-app'
 import { makeIcns, runBundleCommand } from './macos-bundle'
@@ -320,7 +322,54 @@ export interface AssembleWebviewMacosAppOptions {
   output: string
   /** A codesign identity (name or hash). `-` (default) signs ad hoc, which runs on this Mac only. */
   signingIdentity?: string
+  /** Optional zstd-compressed Home launcher bundle written to `Contents/Resources/launcher.bundle.js.zst`. */
+  launcherBundleZst?: Uint8Array
+  /** Optional static views directory staged into `Contents/Resources/views`. */
+  staticViewsDir?: string
+  /** Precompress compressible text assets (> 4 KB) in `Contents/Resources/views` as `.gz`. Default `true`. */
+  compressStaticViews?: boolean
   run?: BundleCommand
+}
+
+const COMPRESSIBLE_VIEW_EXTENSIONS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt', '.vtt', '.xml', '.map'])
+
+function stageStaticViews(sourceDir: string, targetDir: string, compress: boolean): { files: number, bytes: number, savedBytes: number } {
+  let files = 0
+  let bytes = 0
+  let savedBytes = 0
+  const walk = (src: string, dst: string): void => {
+    mkdirSync(dst, { recursive: true })
+    for (const entry of readdirSync(src).sort()) {
+      if (entry === '.DS_Store') continue
+      const from = join(src, entry)
+      const to = join(dst, entry)
+      if (statSync(from).isDirectory()) {
+        walk(from, to)
+        continue
+      }
+      files++
+      const ext = extname(entry).toLowerCase()
+      if (compress && COMPRESSIBLE_VIEW_EXTENSIONS.has(ext)) {
+        const raw = readFileSync(from)
+        if (raw.byteLength > 4096) {
+          const gz = gzipSync(raw, { level: 9 })
+          if (gz.byteLength + 128 < raw.byteLength) {
+            writeFileSync(`${to}.gz`, gz)
+            bytes += gz.byteLength
+            savedBytes += raw.byteLength - gz.byteLength
+            continue
+          }
+        }
+        writeFileSync(to, raw)
+        bytes += raw.byteLength
+        continue
+      }
+      copyFileSync(from, to)
+      bytes += statSync(to).size
+    }
+  }
+  if (existsSync(sourceDir)) walk(sourceDir, targetDir)
+  return { files, bytes, savedBytes }
 }
 
 /**
@@ -328,7 +377,7 @@ export interface AssembleWebviewMacosAppOptions {
  * Inside out, as codesign wants: the runtime first, then the bundle, both with
  * the hardened runtime so the same bundle can be notarized.
  */
-export function assembleWebviewMacosApp(options: AssembleWebviewMacosAppOptions): { appPath: string, entitlementsPath: string, ignoredPlistKeys: string[] } {
+export function assembleWebviewMacosApp(options: AssembleWebviewMacosAppOptions): { appPath: string, entitlementsPath: string, ignoredPlistKeys: string[], staticViews?: { files: number, bytes: number, savedBytes: number } } {
   const { config } = options
   const run = options.run ?? runBundleCommand
   const identity = options.signingIdentity ?? '-'
@@ -346,11 +395,23 @@ export function assembleWebviewMacosApp(options: AssembleWebviewMacosAppOptions)
   chmodSync(executable, 0o755)
   chmodSync(runtime, 0o755)
 
+  if (options.launcherBundleZst) {
+    writeFileSync(join(resources, 'launcher.bundle.js.zst'), options.launcherBundleZst)
+  }
+  const staticViews = options.staticViewsDir
+    ? stageStaticViews(options.staticViewsDir, join(resources, 'views'), options.compressStaticViews !== false)
+    : undefined
+
   let iconFile: string | undefined
   if (config.icon) {
     const icon = resolve(options.root, config.icon)
     if (!existsSync(icon)) throw new Error(`webview.icon does not exist: ${icon}`)
     if (icon.endsWith('.icns')) copyFileSync(icon, join(resources, 'AppIcon.icns'))
+    else if (!options.run) {
+      const scratch = join(options.output, '.icns-scratch')
+      try { buildOptimizedIcns(icon, join(resources, 'AppIcon.icns'), scratch) }
+      finally { rmSync(scratch, { recursive: true, force: true }) }
+    }
     else makeIcns(icon, join(resources, 'AppIcon.icns'), options.output, run)
     iconFile = 'AppIcon'
   }
@@ -364,7 +425,7 @@ export function assembleWebviewMacosApp(options: AssembleWebviewMacosAppOptions)
   // as the enclosing app. macOS checks both the bundle and the caller's signature.
   run(codesignArgs({ identity, target: runtime, identifier: config.macos?.bundleId ?? config.appId }))
   run(codesignArgs({ identity, target: appPath, entitlements: entitlementsPath }))
-  return { appPath, entitlementsPath, ignoredPlistKeys: plist.ignored }
+  return { appPath, entitlementsPath, ignoredPlistKeys: plist.ignored, ...(staticViews ? { staticViews } : {}) }
 }
 
 /**

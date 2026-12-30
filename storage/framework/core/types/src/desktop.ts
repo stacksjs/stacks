@@ -203,6 +203,15 @@ export interface WebviewAgentConfig {
    * start. Default `false` (stacksjs/stacks#3368).
    */
   config?: boolean
+  /**
+   * JavaScript runtime for the packaged webview agent. `'home'` packages
+   * standalone macOS agents on the unified Home runtime + zstd level-19
+   * launcher bundle + precompressed static views under `Contents/Resources/views`,
+   * cutting installed `.app` size significantly compared to a compiled Bun
+   * executable. Default `'bun'`. Can also be overridden per build with
+   * `DESKTOP_RUNTIME=home` or `DESKTOP_RUNTIME=bun`.
+   */
+  runtime?: 'bun' | 'home'
 }
 
 /**

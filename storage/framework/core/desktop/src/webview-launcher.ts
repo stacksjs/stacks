@@ -473,8 +473,11 @@ export async function runWebviewApp(options: RunWebviewAppOptions): Promise<numb
       // Whatever config the app ended up loading, say which: a compiled app
       // without its config used to run on the framework defaults in silence.
       const { describeConfigSource, settledConfigSource } = await import('@stacksjs/config/sources')
-      const source = await settledConfigSource()
-      if (source) console.log(`${tag} ${describeConfigSource(source)}`)
+      if (typeof settledConfigSource === 'function' && typeof describeConfigSource === 'function') {
+        const source = await settledConfigSource()
+        const desc = source ? describeConfigSource(source) : undefined
+        if (typeof desc === 'string' && desc) console.log(`${tag} ${desc}`)
+      }
     }
     if (!options.prepare) await initialize()
     const delegatingWebsocket: WebviewWebSocketHandler<unknown> | undefined = options.prepare
@@ -680,6 +683,8 @@ export function renderWebviewEntry(options: {
   prepareEntry?: string
   /** Built views: request path (`/index.html`) to file on the build machine. */
   viewFiles?: Record<string, string>
+  /** Relative path from the executable directory to static built views (used by Home builds). */
+  staticViewsDirRelative?: string
   /** Serve the project's stx views live instead (development). */
   stxViews?: { dir: string, components?: string[], root: string }
   embeddedRuntime?: string
@@ -706,8 +711,11 @@ export function renderWebviewEntry(options: {
     || options.validatorAliases?.length,
   )
   const bundled = hasBundle ? agentBundleSource(options) : undefined
-  const files = Object.entries(options.viewFiles ?? {})
+  const files = options.staticViewsDirRelative ? [] : Object.entries(options.viewFiles ?? {})
   const imports = files.map(([, file], index) => `import view${index} from ${JSON.stringify(file)} with { type: 'file' }`)
+  if (options.staticViewsDirRelative) {
+    imports.push(`import { dirname as _viewsDirname, join as _viewsJoin } from 'node:path'`)
+  }
   const migrations = options.migrations ? Object.entries(options.migrations) : undefined
   const loads = [`{ runWebviewApp } = await import(${JSON.stringify(launcher)})`]
   if (migrations) {
@@ -741,9 +749,11 @@ export function renderWebviewEntry(options: {
   if (options.embeddedRuntime) imports.push(`import embeddedRuntime from ${JSON.stringify(options.embeddedRuntime)} with { type: 'file' }`)
   const views = options.stxViews
     ? `{ kind: 'stx', ...${JSON.stringify(options.stxViews)} }`
-    : files.length
-      ? `{ kind: 'embedded', files: {\n${files.map(([path], index) => `    ${JSON.stringify(path)}: view${index},`).join('\n')}\n  } }`
-      : `{ kind: 'none' }`
+    : options.staticViewsDirRelative
+      ? `{ kind: 'static', dir: _viewsJoin(_viewsDirname(process.execPath), ${JSON.stringify(options.staticViewsDirRelative)}) }`
+      : files.length
+        ? `{ kind: 'embedded', files: {\n${files.map(([path], index) => `    ${JSON.stringify(path)}: view${index},`).join('\n')}\n  } }`
+        : `{ kind: 'none' }`
   const run = `process.exit(await runWebviewApp({
   manifest: ${JSON.stringify(options.manifest, null, 2).replace(/\n/g, '\n  ')},
   views: ${views},

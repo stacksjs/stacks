@@ -3,9 +3,10 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { deflateRawSync } from 'node:zlib'
+import { deflateRawSync, gzipSync } from 'node:zlib'
 import {
   buildHomeAppLauncher,
+  compressHomeAppBundleZstd,
   extractHomeAppBinary,
   HOME_APP_ASSETS,
   HOME_APP_REPO,
@@ -16,6 +17,9 @@ import {
   sha256File,
 } from '../src/home-app'
 import type { HomeAppAsset } from '../src/home-app'
+import { staticFileResponse } from '../src/agent'
+import { assembleWebviewMacosApp, resolveWebviewDesktop } from '../src/webview-app'
+import { renderWebviewEntry } from '../src/webview-launcher'
 
 const tempDirs: string[] = []
 
@@ -299,5 +303,70 @@ describe('an app launcher on Home', () => {
       delete scope.launched
       delete scope.__home_require
     }
+  })
+
+  test('serves precompressed static .gz views with gzip negotiation and transparent decompression', async () => {
+    const dir = makeTempDir('stacks-gz-views-')
+    const html = `<!doctype html><html><body>${'Settlers III '.repeat(400)}</body></html>`
+    writeFileSync(join(dir, 'play.html.gz'), gzipSync(Buffer.from(html), { level: 9 }))
+    writeFileSync(join(dir, 'clip.mp3'), Buffer.from('ID3'))
+    writeFileSync(join(dir, 'clip.vtt'), 'WEBVTT\n')
+
+    const gzRes = staticFileResponse(dir, '/play', { acceptGzip: true })
+    expect(gzRes).not.toBeNull()
+    expect(gzRes!.headers.get('content-type')).toBe('text/html; charset=utf-8')
+    expect(gzRes!.headers.get('content-encoding')).toBe('gzip')
+    expect(gzRes!.headers.get('cache-control')).toBe('no-store')
+
+    const plainRes = staticFileResponse(dir, '/play', { acceptGzip: false })
+    expect(plainRes).not.toBeNull()
+    expect(plainRes!.headers.get('content-encoding')).toBeNull()
+    expect(await plainRes!.text()).toBe(html)
+
+    expect(staticFileResponse(dir, '/clip.mp3')?.headers.get('content-type')).toBe('audio/mpeg')
+    expect(staticFileResponse(dir, '/clip.vtt')?.headers.get('content-type')).toBe('text/vtt; charset=utf-8')
+  })
+
+  test('renders static-views webview entry and assembles Home macOS .app with zstd launcher and gzipped views', () => {
+    const root = makeTempDir('stacks-webview-home-')
+    const views = join(root, 'views')
+    mkdirSync(views, { recursive: true })
+    const bigHtml = `<!doctype html><script>${'console.log("settlers");'.repeat(400)}</script>`
+    writeFileSync(join(views, 'index.html'), bigHtml)
+    writeFileSync(join(views, 'small.txt'), 'tiny')
+
+    const entry = renderWebviewEntry({
+      manifest: { appName: 'Demo', appId: 'org.example.demo', version: '1.0.0', runtime: 'beside', window: { title: 'Demo', width: 1280, height: 800 } },
+      staticViewsDirRelative: '../Resources/views',
+    })
+    expect(entry).toContain(`kind: 'static'`)
+    expect(entry).toContain(`"../Resources/views"`)
+    expect(entry).not.toContain(`with { type: 'file' }`)
+
+    const agent = join(root, 'home-bin')
+    const runtime = join(root, 'craft-bin')
+    writeFileSync(agent, 'home-exe')
+    writeFileSync(runtime, 'craft-exe')
+    const zst = compressHomeAppBundleZstd('console.log("ok")')
+    const config = resolveWebviewDesktop({ appName: 'Demo', appId: 'org.example.demo', agent: { runtime: 'home' } }, '1.0.0')
+    const calls: string[][] = []
+    const assembled = assembleWebviewMacosApp({
+      config,
+      root,
+      agent,
+      runtime,
+      output: join(root, 'out'),
+      launcherBundleZst: zst,
+      staticViewsDir: views,
+      compressStaticViews: true,
+      run: (cmd) => { calls.push(cmd) },
+    })
+
+    expect(existsSync(join(assembled.appPath, 'Contents/Resources/launcher.bundle.js.zst'))).toBe(true)
+    expect(existsSync(join(assembled.appPath, 'Contents/Resources/views/index.html.gz'))).toBe(true)
+    expect(existsSync(join(assembled.appPath, 'Contents/Resources/views/index.html'))).toBe(false)
+    expect(existsSync(join(assembled.appPath, 'Contents/Resources/views/small.txt'))).toBe(true)
+    expect(assembled.staticViews?.savedBytes).toBeGreaterThan(5000)
+    expect(calls.length).toBe(2)
   })
 })

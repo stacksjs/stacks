@@ -439,7 +439,7 @@ async function staticViewResponse(request: Request, pathname: string, page: Resp
 
   page.headers.set('cache-control', 'public, max-age=31536000, immutable')
   page.headers.set('vary', 'Accept-Encoding')
-  if (!acceptsGzip(request.headers.get('accept-encoding')))
+  if (page.headers.get('content-encoding') === 'gzip' || !acceptsGzip(request.headers.get('accept-encoding')))
     return page
 
   page.headers.set('content-encoding', 'gzip')
@@ -583,7 +583,9 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
     const pathname = new URL(request.url).pathname
     const page = request.method !== 'GET' && request.method !== 'HEAD'
       ? null
-      : views.kind === 'static' ? staticFileResponse(views.dir, pathname) : views.kind === 'embedded' ? embeddedFileResponse(views.files, pathname) : null
+      : views.kind === 'static'
+        ? staticFileResponse(views.dir, pathname, { acceptGzip: acceptsGzip(request.headers.get('accept-encoding')) })
+        : views.kind === 'embedded' ? embeddedFileResponse(views.files, pathname) : null
     return page ? staticViewResponse(request, pathname, page) : new Response('Not found', { status: 404 })
   }
   const wsHandlers = options.websocket

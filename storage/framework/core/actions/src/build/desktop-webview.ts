@@ -1,17 +1,20 @@
 import type { WebviewBuildRecord } from '@stacksjs/desktop-build'
 import type { DesktopTargetName } from '@stacksjs/types'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import {
   assembleWebviewMacosApp,
+  bundleForHomeApp,
   collectViewFiles,
+  compressHomeAppBundleZstd,
   craftRuntimeAsset,
   configuredWebviewRuntime,
   describeBuildArtifact,
   fetchCraftRuntime,
   findDevelopmentIdentity,
+  HOME_APP_ASSETS,
   hostDesktopTarget,
   importWebviewBuild,
   installedCraftVersion,
@@ -25,6 +28,7 @@ import {
   renderViewsBuildScript,
   renderWebviewEntry,
   resolveCraftExecutable,
+  resolveHomeAppRuntime,
   resolveWebviewComponents,
   signingIdentityNote,
   signtoolArgs,
@@ -272,6 +276,8 @@ interface BuiltTarget {
 }
 const built: BuiltTarget[] = []
 
+const agentRuntime = (process.env.DESKTOP_RUNTIME?.trim() || config.agent.runtime || 'bun') as 'bun' | 'home'
+
 for (const target of targets) {
   const { platform } = splitDesktopTarget(target)
   const directory = join(output, target)
@@ -284,6 +290,56 @@ for (const target of targets) {
   rmSync(directory, { recursive: true, force: true })
   mkdirSync(directory, { recursive: true })
   const entry = join(work, `entry-${target}.ts`)
+  const useHomeRuntime = agentRuntime === 'home'
+    && platform === 'darwin'
+    && process.platform === 'darwin'
+    && target in HOME_APP_ASSETS
+    && !appFiles
+    && !migrationFiles
+    && !configFiles
+    && Object.keys(processes).length === 0
+
+  if (useHomeRuntime) {
+    for (const [url, file] of Object.entries(clientScripts)) {
+      const dest = join(builtViews, url.replace(/^\/+/, ''))
+      if (!existsSync(dest)) {
+        mkdirSync(join(dest, '..'), { recursive: true })
+        copyFileSync(file, dest)
+      }
+    }
+    const homeRuntime = await resolveHomeAppRuntime(target as keyof typeof HOME_APP_ASSETS, { root })
+    writeFileSync(entry, renderWebviewEntry({
+      manifest,
+      agentEntry,
+      prepareEntry,
+      staticViewsDirRelative: '../Resources/views',
+    }))
+    const virtualExe = join(directory, `${config.appName}.app`, 'Contents', 'MacOS', config.executable)
+    const bundleJs = await bundleForHomeApp(entry, virtualExe, { root, minify: process.env.DESKTOP_MINIFY !== 'false' })
+    const launcherBundleZst = compressHomeAppBundleZstd(bundleJs)
+    const identity = process.env.DESKTOP_SIGNING_IDENTITY || findDevelopmentIdentity() || '-'
+    const assembled = assembleWebviewMacosApp({
+      config,
+      root,
+      agent: homeRuntime,
+      runtime,
+      output: directory,
+      signingIdentity: identity,
+      launcherBundleZst,
+      staticViewsDir: existsSync(builtViews) ? builtViews : undefined,
+      compressStaticViews: true,
+    })
+    const homeBytes = statSync(homeRuntime).size
+    const viewsInfo = assembled.staticViews
+      ? `, ${(assembled.staticViews.bytes / 1024 / 1024).toFixed(1)} MB views (saved ${(assembled.staticViews.savedBytes / 1024 / 1024).toFixed(1)} MB via gzip)`
+      : ''
+    await log.info(`Packaged ${target} on Home (${(homeBytes / 1024 / 1024).toFixed(1)} MB runtime, ${(launcherBundleZst.byteLength / 1024).toFixed(1)} KB zstd launcher${viewsInfo})`)
+    for (const key of assembled.ignoredPlistKeys) await log.warn(`webview.macos.infoPlist: ${key} is set by the build and was ignored`)
+    const note = signingIdentityNote(identity, Boolean(process.env.DESKTOP_SIGNING_IDENTITY))
+    built.push({ target, directory, artifacts: [basename(assembled.appPath)], ...(note ? { remaining: note } : {}) })
+    continue
+  }
+
   writeFileSync(entry, renderWebviewEntry({
     manifest,
     agentEntry,
