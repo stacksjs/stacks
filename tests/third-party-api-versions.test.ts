@@ -79,6 +79,7 @@ const URL_PINS: UrlPin[] = [
   { host: 'slsa.dev', versions: ['provenance/v1'], kind: 'identifier', why: 'SLSA provenance predicate type' },
   { host: 'stacksjs.com', versions: ['schemas/ai-project-context/v1'], kind: 'ours', why: 'our own schema URL' },
   { host: 'stacksjs.org', versions: ['builds/v1'], kind: 'identifier', why: 'default Stacks build type in SLSA provenance' },
+  { host: 'static.modelcontextprotocol.io', versions: ['schemas/v1'], kind: 'identifier', why: 'MCP Server Card JSON schema identifier' },
   { host: 'verify.twilio.com', versions: ['v2'], kind: 'api', why: 'current' },
   { host: 'www.googleapis.com', versions: ['oauth2/v3'], kind: 'api', why: "Google's id_token signing keys; v3 is the current JWKS, v1 served certificates in a format that is not one" },
 ]

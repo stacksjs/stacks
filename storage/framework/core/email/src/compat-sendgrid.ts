@@ -221,7 +221,7 @@ export interface InboundWebhookMessageInput {
 export function formatInboundWebhookPayload(
   message: InboundWebhookMessageInput,
   format: 'json' | 'sendgrid_parse' = 'json',
-  maxBodyBytes = 4 * 1024 * 1024,
+  maxBodyBytes: number = 4 * 1024 * 1024,
 ): { contentType: string, body: string, attachmentsOmitted: boolean } {
   if (format === 'sendgrid_parse') {
     const params = new URLSearchParams()

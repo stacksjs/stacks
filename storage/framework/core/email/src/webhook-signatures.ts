@@ -552,7 +552,7 @@ export function verifyPostShibaSignature(input: HmacTimestampSignatureInput): Si
 }
 
 /** Alias for CommsHQ outbound & inbound webhooks using the identical HMAC-SHA256 `{timestamp}.{body}` scheme. */
-export const verifyCommsHqSignature = verifyPostShibaSignature
+export const verifyCommsHqSignature: typeof verifyPostShibaSignature = verifyPostShibaSignature
 
 export interface CachedSnsCertFetcherOptions {
   /** Cache TTL in milliseconds (default: 1 hour). */

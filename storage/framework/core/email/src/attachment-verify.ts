@@ -9,9 +9,9 @@ import { Buffer } from 'node:buffer'
  * active PDF actions, and Office VBA macros, and enforces 10 files / 18 MB limits.
  */
 
-export const MAX_EMAIL_ATTACHMENTS = 10
-export const MAX_SINGLE_ATTACHMENT_BYTES = 18 * 1024 * 1024
-export const MAX_TOTAL_ATTACHMENTS_BYTES = 18 * 1024 * 1024
+export const MAX_EMAIL_ATTACHMENTS: number = 10
+export const MAX_SINGLE_ATTACHMENT_BYTES: number = 18 * 1024 * 1024
+export const MAX_TOTAL_ATTACHMENTS_BYTES: number = 18 * 1024 * 1024
 
 export interface AttachmentVerifyInput {
   filename: string

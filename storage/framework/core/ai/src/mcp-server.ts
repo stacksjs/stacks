@@ -1,7 +1,7 @@
 import { readJsonBody, RequestBodyError } from '@stacksjs/router/body'
 import { compileSafePattern, validateSchema } from './schema'
 
-export const MCP_PROTOCOL_VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'] as const
+export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2026-07-28', '2025-06-18', '2025-03-26'] as const
 
 type JsonObject = Record<string, unknown>
 type MaybePromise<T> = T | Promise<T>

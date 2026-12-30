@@ -13,10 +13,10 @@ import { inlineCss } from './css-inliner'
  * - Auto-escapes HTML output when `escapeHtml` is true (use `| raw` to opt out)
  */
 
-export const LIQUID_MAX_VARS_BYTES = 64 * 1024
-export const LIQUID_MAX_ITERATIONS = 10_000
-export const LIQUID_MAX_OUTPUT_BYTES = 1024 * 1024
-export const LIQUID_MAX_DEPTH = 16
+export const LIQUID_MAX_VARS_BYTES: number = 64 * 1024
+export const LIQUID_MAX_ITERATIONS: number = 10_000
+export const LIQUID_MAX_OUTPUT_BYTES: number = 1024 * 1024
+export const LIQUID_MAX_DEPTH: number = 16
 
 export class LiquidRenderError extends Error {
   constructor(message: string) {
