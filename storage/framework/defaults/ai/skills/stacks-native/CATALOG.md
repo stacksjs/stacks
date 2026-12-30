@@ -221,20 +221,20 @@ commerce exports: dispatchAbandonedCartRecovery, distanceInMeters, downloadRecei
 commerce exports: evaluateCatalogAvailability, evaluateKitchenTiming, evaluateLocalsSeal, evaluateMembershipPass, evaluateMenuPhotoReward
 commerce exports: evaluateMerchantReferral, evaluatePromoEligibility, evaluatePunchCard, evaluateReferralReward, evaluateReservationCashback, evaluateSurplusBag
 commerce exports: exportReceipts, exportReceiptsToCsv, exportReceiptsToJson, faultPartyForIssue, filterUpcomingReservations, findRecoverableCarts
-commerce exports: firstEstimateMinutes, firstUnansweredModifierGroup, formatCurrency, formatDistance, formatMinor, formatMinuteOfDay, formatPopularPresetCount
-commerce exports: formatReservationTime, formatStoreNextAvailable, generateReservationSlots, geo, getInventoryHoldStore, giftCards, hours, indexCatalogItems
-commerce exports: isAvailableAt, isEligibleForChaining, isKitchenPaused, isPickupWindowExpired, isWithinRadius, issues, kitchenStatus, licensing
-commerce exports: localMidnightUnixSeconds, localTime, loyalty, marketplaceLineTotalCents, marketplacePricing, matchTaxRates, menuImport, minorToDecimal
-commerce exports: minorToInput, minorToMajor, modifierGroupProgress, modifiers, money, moneyInputError, moneyInputStep, multiCart, multiplierOf, nextCadenceDate
-commerce exports: nextWeekday, nextWeekdayAfter, normalizePromoCode, openMinutesRemaining, openStatus, orderLedgerShares, orders, overnightClose
-commerce exports: parseAvailabilityWindows, parseMoneyInput, parseMoneyTextToCents, parseOrderInstant, parsePickupMinutes, parseRawMenuText
+commerce exports: firstEstimateMinutes, firstUnansweredModifierGroup, formatCentsHint, formatCurrency, formatDistance, formatMinor, formatMinuteOfDay
+commerce exports: formatPopularPresetCount, formatReservationTime, formatStoreNextAvailable, generateReservationSlots, geo, getInventoryHoldStore, giftCards
+commerce exports: hours, indexCatalogItems, isAvailableAt, isEligibleForChaining, isKitchenPaused, isPickupWindowExpired, isWithinRadius, issues, kitchenStatus
+commerce exports: licensing, localMidnightUnixSeconds, localTime, loyalty, marketplaceLineTotalCents, marketplacePricing, matchTaxRates, menuImport
+commerce exports: minorToDecimal, minorToInput, minorToMajor, modifierGroupProgress, modifiers, money, moneyInputError, moneyInputStep, multiCart, multiplierOf
+commerce exports: nextCadenceDate, nextWeekday, nextWeekdayAfter, normalizePromoCode, openMinutesRemaining, openStatus, orderLedgerShares, orders
+commerce exports: overnightClose, parseAvailabilityWindows, parseMoneyInput, parseMoneyTextToCents, parseOrderInstant, parsePickupMinutes, parseRawMenuText
 commerce exports: parseReservationQuery, parseSalesTaxSetup, parseStoredPins, parseTaxRateWriteData, pauseUntilForMinutes, payments
 commerce exports: predictiveDispatchDelaySeconds, prepareReceiptsForExport, priceMarketplaceOrder, priceRangeForTier, products, promo
 commerce exports: rankPopularModifierPresets, ranking, readDeliveryPins, receiptLinesText, receipts, refundOrder, refundWith, register, releaseExpiredHolds
 commerce exports: releaseInventoryHold, releases, reservations, reserveInventory, resolveDiningMetadata, resolveRefund, restaurant, restockedQuantity
 commerce exports: retryUnconfirmedRefunds, sanitizeCsvCell, scoreDiscoveryCandidate, selectCrossSellGroups, setInventoryHoldStore, shippings
-commerce exports: shouldEscalateUnacknowledgedOrder, splitEvenly, splits, storeReceiptsExport, summarizeCartLines, summarizeMerchantCarts, surplus, tax
-commerce exports: toggleModifierChoice, totalCartItemCount, upsells, validateReservationRequest, verifyCartRecoveryToken, waitLabel, waitlists
+commerce exports: shouldEscalateUnacknowledgedOrder, splitEvenly, splits, storeReceiptsExport, sumMinorByCurrency, summarizeCartLines, summarizeMerchantCarts
+commerce exports: surplus, tax, toggleModifierChoice, totalCartItemCount, upsells, validateReservationRequest, verifyCartRecoveryToken, waitLabel, waitlists
 commerce exports: zonedCalendarDate
 commerce modules: arrival, auctions/index, availability, cadence, carts/index, catalog, coupons/index, customers/index, delivery-pins, devices/index
 commerce modules: discounts/index, dispatch, errors/index, geo, gift-cards/index, hours, imports/index, inventory-holds, inventory, issues, kitchen-status
@@ -679,7 +679,7 @@ payments skill: `stacks-payments`
 payments exports: DEFAULT_USAGE_METERS, Payment, billableKeyParts, freshIdempotencyKey, invoiceOutcome, invoicePeriod, invoiceSubscriptionId, isUsageMeter
 payments exports: stacksIdempotencyKey, subscriptionGrantsAccess, subscriptionPeriod, usageMeters
 payments modules: billable/index, checkout-outcome, connect/index, direct-debit, driver/index, drivers/stripe, entitlements, idempotency, metered-billing
-payments modules: payment, subscription-state, terminal, usage-meters
+payments modules: payment, reversals, subscription-state, terminal, usage-meters
 
 ## @stacksjs/push
 
