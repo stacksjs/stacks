@@ -58,7 +58,7 @@ export interface Faq {
 export const faqs: Faq[] = [
   {
     question: 'What is Stacks?',
-    answer: 'Stacks is the all-in-one TypeScript framework, running on Bun. One install gives you routing, an ORM whose migrations are generated from your models, auth, queues, mail, a CMS, commerce, AI drivers, an admin dashboard, tests, and deploys to servers you own. It is open source under the MIT license.',
+    answer: 'Stacks is the all-in-one framework, built in TypeScript and running on Bun. One install gives you routing, an ORM whose migrations are generated from your models, auth, queues, mail, a CMS, commerce, AI drivers, an admin panel, tests, and deploys to servers you own. It is open source under the MIT license.',
     link: { label: 'See every feature', url: '/features' },
   },
   {
@@ -100,6 +100,38 @@ export const faqs: Faq[] = [
     question: 'Does Stacks include a visual page builder?',
     answer: 'Yes. The Stacks Admin Panel includes a Visual Page Builder at /library/page-builder with 12 responsive section blocks, theme presets, and AI page generation. Every save writes clean, Git-owned .stx templates directly into ./resources/views and lets you embed your own ./resources/components without platform lock-in.',
     link: { label: 'Stacks vs Squarespace', url: '/compare/squarespace' },
+  },
+]
+
+export interface HeroInstaller {
+  id: string
+  label: string
+  command: string
+  note: string
+}
+
+/**
+ * Above-the-fold install options. Whether someone runs bunx, npx, or panx,
+ * Pantry provisions Bun, SQLite, and every project tool automatically.
+ */
+export const heroInstallers: HeroInstaller[] = [
+  {
+    id: 'install-bunx',
+    label: 'bunx',
+    command: 'bunx @stacksjs/buddy new my-app',
+    note: 'Pantry sets up SQLite and every project tool automatically.',
+  },
+  {
+    id: 'install-npx',
+    label: 'npx',
+    command: 'npx @stacksjs/buddy new my-app',
+    note: 'Only have Node? Pantry installs Bun, SQLite, and everything else automatically.',
+  },
+  {
+    id: 'install-panx',
+    label: 'panx',
+    command: 'panx buddy new my-app',
+    note: 'Uses Pantry directly to provision Bun, SQLite, and project tools.',
   },
 ]
 

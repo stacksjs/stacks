@@ -54,6 +54,7 @@ export function highlight(code: string): string {
         return `<span class="tok-fn">${call}</span>`
       if (prop)
         return `<span class="tok-prop">${prop}</span>`
+
       return match
     },
   )
@@ -64,7 +65,7 @@ const CLI_TOKEN = new RegExp([
   '(https?:\\/\\/[^\\s]+)', // url
   '(&amp;&amp;|\\|\\||\\|)', // shell operators
   '(--?[a-zA-Z0-9][a-zA-Z0-9-]*(?:=[^\\s]+)?)', // cli flags
-  '\\b(panx|buddy|pantry|bun|curl|bash|git)\\b', // primary binaries
+  '\\b(panx|bunx|npx|buddy|pantry|bun|curl|bash|git)\\b', // primary binaries
   '\\b([a-z]+:[a-z0-9:-]+)\\b', // buddy namespaced subcommands (setup:ai, security:scan)
 ].join('|'), 'g')
 
@@ -88,6 +89,7 @@ export function highlightCli(command: string): string {
         return `<span class="tok-cmd">${bin}</span>`
       if (subcmd)
         return `<span class="tok-fn">${subcmd}</span>`
+
       return match
     },
   )

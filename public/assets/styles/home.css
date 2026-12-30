@@ -380,11 +380,25 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   font-weight: 440;
 }
 
+.hero-highlight {
+  display: inline-block;
+  padding: 0.02em 0.28em 0.06em;
+  border-radius: 0.24em;
+  background: rgba(23, 71, 201, 0.13);
+  color: #0f359d;
+  font-weight: 620;
+}
+
+:root[data-theme='dark'] .hero-highlight {
+  background: rgba(126, 163, 255, 0.18);
+  color: #c2d6ff;
+}
+
 .hero-sub {
-  margin: 0.9rem 0 0;
+  margin: 0.85rem 0 0;
   max-width: 30ch;
   color: var(--bento-muted);
-  font-size: 0.92rem;
+  font-size: 0.91rem;
   line-height: 1.5;
   text-wrap: pretty;
 }
@@ -394,32 +408,110 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   flex-wrap: wrap;
   align-items: center;
   gap: 0.65rem;
-  margin-top: 1.5rem;
+  margin-top: 1.35rem;
+}
+
+.hero-installer {
+  margin-top: 1rem;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.hero-install-radio {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hero-installer-tabs {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border-radius: 999px;
+  background: var(--bento-pane-2);
+  border: 1px solid var(--bento-pane-border);
+}
+
+.hero-installer-tab {
+  padding: 0.22rem 0.64rem;
+  border-radius: 999px;
+  color: var(--bento-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.hero-installer-tab:hover {
+  color: var(--bento-ink);
+}
+
+#install-bunx:checked ~ .hero-installer-tabs label[for='install-bunx'],
+#install-npx:checked ~ .hero-installer-tabs label[for='install-npx'],
+#install-panx:checked ~ .hero-installer-tabs label[for='install-panx'] {
+  background: var(--bento-ink);
+  color: var(--bento-pane);
+}
+
+.hero-installer-panel {
+  display: none;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+#install-bunx:checked ~ .hero-installer-panels .hero-installer-panel:nth-child(1),
+#install-npx:checked ~ .hero-installer-panels .hero-installer-panel:nth-child(2),
+#install-panx:checked ~ .hero-installer-panels .hero-installer-panel:nth-child(3) {
+  display: flex;
 }
 
 .hero-install {
-  margin-top: 0.95rem;
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.5rem;
+  width: 100%;
   max-width: 100%;
-  padding: 0.52rem 0.88rem;
+  padding: 0.54rem 0.82rem;
   border-radius: 10px;
-  border: 1px solid var(--bento-pane-border);
-  background: var(--bento-pane-2);
-  color: var(--bento-ink);
+  border: 1px solid var(--term-border);
+  background: var(--term-surface);
+  color: var(--term-text);
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: 0.74rem;
   cursor: pointer;
+  text-align: left;
   transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
+.hero-install code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .hero-install:hover {
-  border-color: rgba(var(--accent-rgb), 0.45);
+  border-color: rgba(var(--accent-rgb), 0.55);
 }
 
 .hero-install .home-prompt {
+  color: rgba(214, 224, 245, 0.72);
+}
+
+.hero-install .copy-state {
+  color: rgba(214, 224, 245, 0.76);
+}
+
+.hero-installer-note {
+  margin: 0;
   color: var(--bento-muted);
+  font-size: 0.75rem;
+  line-height: 1.42;
 }
 
 .hero-platforms {
@@ -2727,11 +2819,7 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
 .copy-state {
   display: inline-flex;
   align-items: center;
-  color: rgba(214, 224, 245, 0.55);
-}
-
-.hero-install .copy-state {
-  color: var(--bento-muted);
+  color: rgba(214, 224, 245, 0.74);
 }
 
 .copy-trigger .copied-icon {

@@ -1,9 +1,9 @@
 {{-- Shared footer. Like the nav, it reads resources/data/nav.ts and therefore
-  needs nothing from the including page.
+needs nothing from the including page.
 
-  It is the only navigation left on a page a reader has finished, so it
-  carries the whole site rather than one link: the three menus as columns,
-  the resources, and where to ask for help. --}}
+It is the only navigation left on a page a reader has finished, so it
+carries the whole site rather than one link: the three menus as columns,
+the resources, and where to ask for help. --}}
 <script server>
 import { comparisonSpotlight, footerColumns, footerNote } from '../data/nav'
 
@@ -14,49 +14,87 @@ const footerYear = 2026
   <div class="site-shell">
     <div class="footer-top">
       <div class="footer-brand">
-        <a class="brand" href="/" aria-label="Stacks home">
-          <img class="brand-mark" src="/images/logos/favicon.svg" alt="" width="30" height="30">
+        <a
+          class="brand"
+          href="/"
+          aria-label="Stacks home"
+        >
+          <img
+            class="brand-mark"
+            src="/images/logos/favicon.svg"
+            alt=""
+            width="30"
+            height="30"
+          >
           <span class="brand-name">Stacks</span>
         </a>
         <p class="footer-blurb">
-          The all-in-one TypeScript framework. Routing, models, auth, CMS, commerce, queues, mail, storage, realtime, search, tests, and cloud deploys in one install.
+          The all-in-one framework. Routing, models, auth, CMS, commerce, queues, mail, storage, realtime, search, tests, and cloud deploys in one install.
         </p>
         <div class="footer-actions">
-          <a class="button primary" href="/docs" data-no-router>Read the docs</a>
-          <a class="button" href="https://github.com/stacksjs/stacks">Source on GitHub</a>
+          <a
+            class="button primary"
+            href="/docs"
+            data-no-router
+          >Read the docs</a>
+          <a
+            class="button"
+            href="https://github.com/stacksjs/stacks"
+          >Source on GitHub</a>
         </div>
       </div>
 
-      <nav class="footer-columns" aria-label="Footer navigation">
+      <nav
+        class="footer-columns"
+        aria-label="Footer navigation"
+      >
         @foreach (footerColumns as column)
           <section class="footer-column">
             <p class="footer-column-title">{{ column.title }}</p>
             <ul>
               @foreach (column.links as link)
                 <li>
-                  <a href="{{ link.url }}" {{ link.native ? 'data-no-router' : '' }}>{{ link.label }}</a>
-                </li>
-              @endforeach
-            </ul>
-          </section>
-        @endforeach
-      </nav>
-    </div>
+                <a href="{{ link.url }}" {{ link.native ? 'data-no-router' : '' }}>{{ link.label }}</a>
+              </li>
+            @endforeach
+          </ul>
+        </section>
+      @endforeach
+    </nav>
+  </div>
 
-    <a class="footer-spotlight" href="{{ comparisonSpotlight.url }}">
-      <span class="footer-spotlight-copy">
-        <strong>{{ comparisonSpotlight.kicker }}</strong>
-        <span>{{ comparisonSpotlight.copy }}</span>
-      </span>
-      <em>{{ comparisonSpotlight.label }}<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></em>
+  <a
+    class="footer-spotlight"
+    href="{{ comparisonSpotlight.url }}"
+  >
+    <span class="footer-spotlight-copy">
+      <strong>{{ comparisonSpotlight.kicker }}</strong>
+      <span>{{ comparisonSpotlight.copy }}</span>
+    </span>
+    <em>{{ comparisonSpotlight.label }}<i
+        class="i-hugeicons-arrow-right-01"
+        aria-hidden="true"
+      ></i></em>
     </a>
 
     <div class="footer-inner">
       <span>© {{ footerYear }} Stacks. {{ footerNote }}</span>
       <span class="footer-meta">
-        <a class="footer-link" href="https://github.com/stacksjs/stacks" data-no-router>GitHub</a>
-        <a class="footer-link" href="https://stacksjs.com/discord" data-no-router>Discord</a>
-        <a class="footer-link" href="https://bsky.app/profile/stacksjs.com" data-no-router>Bluesky</a>
+        <a
+          class="footer-link"
+          href="https://github.com/stacksjs/stacks"
+          data-no-router
+        >GitHub</a>
+        <a
+          class="footer-link"
+          href="https://stacksjs.com/discord"
+          data-no-router
+        >Discord</a>
+        <a
+          class="footer-link"
+          href="https://bsky.app/profile/stacksjs.com"
+          data-no-router
+        >Bluesky</a>
       </span>
     </div>
   </div>

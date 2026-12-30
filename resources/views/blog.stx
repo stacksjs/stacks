@@ -15,9 +15,8 @@
 import { blogCards, subscribeOutcomeFrom } from '../data/blog'
 import { breadcrumbJsonLd } from '../data/schema'
 
-
 const pageTitle = 'Blog - Stacks'
-const pageDescription = 'Engineering notes, release writeups, and architecture deep dives from building Stacks, the all-in-one TypeScript framework.'
+const pageDescription = 'Engineering notes, release writeups, and architecture deep dives from building Stacks, the all-in-one framework.'
 const canonicalPath = '/blog'
 const pageStyles = ['blog']
 const jsonLd = breadcrumbJsonLd([{ name: 'Blog', path: '/blog' }])
@@ -40,93 +39,156 @@ const subscribeReturn = '/blog#subscribe'
     <div class="site-content">
       @include('marketing-nav')
 
-      <main class="blog" id="main-content">
-        <section class="blog-hero site-shell" aria-labelledby="blog-heading">
+      <main
+        class="blog"
+        id="main-content"
+      >
+        <section
+          class="blog-hero site-shell"
+          aria-labelledby="blog-heading"
+        >
           <div class="blog-hero-copy">
             <span class="kicker">The Stacks blog</span>
-            <h1 id="blog-heading" class="blog-hero-title">Notes from the road <span>to 1.0.</span></h1>
+            <h1
+              id="blog-heading"
+              class="blog-hero-title"
+            >Notes from the road <span>to 1.0.</span></h1>
             <p class="blog-hero-lede">
               Engineering notes, architecture decisions, and release dispatches from the road to Stacks 1.0.
             </p>
           </div>
 
-          <div class="signup-card" id="subscribe">
-            <span class="signup-badge"><i class="i-hugeicons-mail-01" aria-hidden="true"></i>Release notes</span>
-            <h2 class="signup-title">Follow the build.</h2>
-            <p class="signup-copy">Get new posts, framework releases, and milestones on the road to 1.0 in your inbox.</p>
-            @include('blog-subscribe')
-          </div>
-        </section>
-
-        @if (lead)
-          <section class="blog-lead site-shell" aria-label="Latest post">
-            <a class="lead-card" href="{{ lead.url }}">
-              <div class="lead-body">
-                <p class="post-meta">
-                  @if (lead.featured)
-                    <span class="post-pill">Featured</span>
-                  @endif
-                  <time datetime="{{ lead.date }}">{{ lead.dateLabel }}</time>
-                  <span aria-hidden="true">·</span>
-                  <span>{{ lead.minutes }} min read</span>
-                </p>
-                <h2 class="lead-title">{{ lead.title }}</h2>
-                <p class="lead-excerpt">{{ lead.description }}</p>
-                <span class="read-link">Read the post<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
-              </div>
-              @if (lead.image)
-                <div class="lead-art lead-art--photo">
-                  <img class="lead-cover" src="{{ lead.image }}" alt="{{ lead.imageAlt }}" loading="eager" decoding="async">
-                </div>
-              @else
-                <div class="lead-art" aria-hidden="true">
-                  <span class="lead-grid"></span>
-                  <img class="lead-mark" src="/images/logos/favicon.svg" alt="" width="96" height="96">
-                  <span class="lead-caption">stacksjs.com/blog</span>
-                </div>
-              @endif
-            </a>
-          </section>
-        @endif
-
-        @if (rest.length)
-          <section class="blog-list site-shell" aria-labelledby="all-posts-heading">
-            <div class="blog-list-head">
-              <h2 id="all-posts-heading" class="blog-list-title">More posts</h2>
-              <a class="blog-rss" href="/blog/feed.xml"><i class="i-hugeicons-rss" aria-hidden="true"></i>RSS</a>
+          <div
+            class="signup-card"
+            id="subscribe"
+          >
+            <span class="signup-badge"><i
+                class="i-hugeicons-mail-01"
+                aria-hidden="true"
+              ></i>Release notes</span>
+              <h2 class="signup-title">Follow the build.</h2>
+              <p class="signup-copy">Get new posts, framework releases, and milestones on the road to 1.0 in your inbox.</p>
+              @include('blog-subscribe')
             </div>
-            <div class="post-grid">
-              @foreach (rest as post)
-                <a class="post-card" href="{{ post.url }}">
-                  @if (post.image)
-                    <div class="post-card-media">
-                      <img class="post-card-cover" src="{{ post.image }}" alt="{{ post.imageAlt }}" loading="lazy" decoding="async">
+          </section>
+
+          @if (lead)
+            <section
+              class="blog-lead site-shell"
+              aria-label="Latest post"
+            >
+              <a
+                class="lead-card"
+                href="{{ lead.url }}"
+              >
+                <div class="lead-body">
+                  <p class="post-meta">
+                    @if (lead.featured)
+                      <span class="post-pill">Featured</span>
+                    @endif
+                    <time datetime="{{ lead.date }}">{{ lead.dateLabel }}</time>
+                    <span aria-hidden="true">·</span>
+                    <span>{{ lead.minutes }} min read</span>
+                  </p>
+                  <h2 class="lead-title">{{ lead.title }}</h2>
+                  <p class="lead-excerpt">{{ lead.description }}</p>
+                  <span class="read-link">Read the post<i
+                      class="i-hugeicons-arrow-right-01"
+                      aria-hidden="true"
+                    ></i></span>
+                  </div>
+                  @if (lead.image)
+                    <div class="lead-art lead-art--photo">
+                      <img
+                        class="lead-cover"
+                        src="{{ lead.image }}"
+                        alt="{{ lead.imageAlt }}"
+                        loading="eager"
+                        decoding="async"
+                      >
+                    </div>
+                  @else
+                    <div
+                      class="lead-art"
+                      aria-hidden="true"
+                    >
+                      <span class="lead-grid"></span>
+                      <img
+                        class="lead-mark"
+                        src="/images/logos/favicon.svg"
+                        alt=""
+                        width="96"
+                        height="96"
+                      >
+                      <span class="lead-caption">stacksjs.com/blog</span>
                     </div>
                   @endif
-                  <p class="post-meta">
-                    <time datetime="{{ post.date }}">{{ post.dateLabel }}</time>
-                    <span aria-hidden="true">·</span>
-                    <span>{{ post.minutes }} min read</span>
-                  </p>
-                  <h3 class="post-card-title">{{ post.title }}</h3>
-                  <p class="post-card-excerpt">{{ post.description }}</p>
-                  <span class="read-link">Read<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
                 </a>
-              @endforeach
-            </div>
-          </section>
-        @endif
+              </section>
+            @endif
 
-        @if (!lead)
-          <section class="blog-empty site-shell">
-            <p>The first post is being written. Join the list above and it will reach you the day it goes up.</p>
-          </section>
-        @endif
-      </main>
+            @if (rest.length)
+              <section
+                class="blog-list site-shell"
+                aria-labelledby="all-posts-heading"
+              >
+                <div class="blog-list-head">
+                  <h2
+                    id="all-posts-heading"
+                    class="blog-list-title"
+                  >More posts</h2>
+                  <a
+                    class="blog-rss"
+                    href="/blog/feed.xml"
+                  ><i
+                    class="i-hugeicons-rss"
+                    aria-hidden="true"
+                ></i>RSS</a>
+              </div>
+              <div class="post-grid">
+                @foreach (rest as post)
+                  <a
+                    class="post-card"
+                    href="{{ post.url }}"
+                  >
+                    @if (post.image)
+                      <div class="post-card-media">
+                        <img
+                          class="post-card-cover"
+                          src="{{ post.image }}"
+                          alt="{{ post.imageAlt }}"
+                          loading="lazy"
+                          decoding="async"
+                        >
+                      </div>
+                    @endif
+                    <p class="post-meta">
+                      <time datetime="{{ post.date }}">{{ post.dateLabel }}</time>
+                      <span aria-hidden="true">·</span>
+                      <span>{{ post.minutes }} min read</span>
+                    </p>
+                    <h3 class="post-card-title">{{ post.title }}</h3>
+                    <p class="post-card-excerpt">{{ post.description }}</p>
+                    <span class="read-link">Read<i
+                        class="i-hugeicons-arrow-right-01"
+                        aria-hidden="true"
+                      ></i></span>
+                    </a>
+                  @endforeach
+                </div>
+              </section>
+            @endif
 
-      @include('marketing-footer')
-    </div>
+            @if (!lead)
+              <section class="blog-empty site-shell">
+                <p>The first post is being written. Join the list above and it will reach you the day it goes up.</p>
+              </section>
+            @endif
+          </main>
 
-    @include('marketing-theme-toggle')
-  </body>
-</html>
+          @include('marketing-footer')
+        </div>
+
+        @include('marketing-theme-toggle')
+      </body>
+    </html>

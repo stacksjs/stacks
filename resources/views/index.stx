@@ -2,7 +2,7 @@
 import { comparisonGroups, comparisons, comparisonsInGroup } from '../data/comparisons'
 import { features } from '../data/features'
 import { highlight, highlightCli, highlightDiff } from '../data/highlight'
-import { adminShowcase, corePillars, dxPrimitives, faqs, heroScene, roadToV1, showcase, workflowHighlights } from '../data/home'
+import { adminShowcase, corePillars, dxPrimitives, faqs, heroInstallers, heroScene, roadToV1, showcase, workflowHighlights } from '../data/home'
 import { stats } from '../data/stats'
 import { useCases } from '../data/use-cases'
 import { comparisonSpotlight } from '../data/nav'
@@ -34,9 +34,9 @@ const comingSoonBypassToken = 'trailhead'
 const siteUrl = 'https://stacksjs.com'
 
 // Read by the shared marketing-head partial.
-const pageTitle = 'Stacks - The all-in-one TypeScript framework (Pre-release)'
+const pageTitle = 'Stacks - The all-in-one framework (Pre-release)'
 const canonicalPath = '/'
-const siteDescription = 'Stacks is the all-in-one TypeScript framework on Bun, now in pre-release with 1.0 coming soon. Auth, an ORM, a CMS, commerce, AI, queues, mail, an admin panel, and cloud deploys in one install.'
+const siteDescription = 'Stacks is the all-in-one framework, now in pre-release with 1.0 coming soon. Auth, an ORM, a CMS, commerce, AI, queues, mail, an admin panel, and cloud deploys in one install.'
 const pageDescription = siteDescription
 
 const jsonLd = JSON.stringify({
@@ -125,6 +125,15 @@ const heroPhoneEvents = heroScene.phoneEvents.map(event => ({
   label: event.label ?? '',
   detail: event.detail,
   style: `--delay:${event.delayMs}ms`,
+}))
+
+const heroInstallerTabs = heroInstallers.map((installer, i) => ({
+  id: installer.id,
+  label: installer.label,
+  command: installer.command,
+  commandHtml: highlightCli(installer.command),
+  note: installer.note,
+  checked: i === 0 ? 'checked' : '',
 }))
 
 const heroPlatforms = [
@@ -470,6 +479,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                 alt="Stacks mark"
                 width="64"
                 height="64"
+                fetchpriority="high"
                 decoding="async"
               >
               <h1
@@ -477,10 +487,10 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                 class="hero-title"
               >
                 Meet Stacks.
-                <span>The all-in-one TypeScript framework.</span>
+                <span>The <mark class="hero-highlight">all-in-one</mark> framework.</span>
               </h1>
               <p class="hero-sub">
-                Usable today in pre-release on Bun under MIT. Stable 1.0 is coming soon.
+                Usable today in pre-release under MIT. Stable 1.0 is coming soon.
               </p>
 
               <div class="hero-ctas">
@@ -501,25 +511,59 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                 >Docs</a>
               </div>
 
-              <button
-                type="button"
-                class="copy-trigger hero-install"
-                data-copy="panx buddy new my-app"
-                aria-label="Copy install command: panx buddy new my-app"
-              >
-                <span
-                  class="home-prompt"
-                  aria-hidden="true"
-                >$</span>
-                <code>panx buddy new my-app</code>
-                <span
-                  class="copy-state"
-                  aria-hidden="true"
+              <div class="hero-installer">
+                @foreach (heroInstallerTabs as tab)
+                  <input
+                    type="radio"
+                    name="hero-install-runner"
+                    id="{{ tab.id }}"
+                    class="hero-install-radio"
+                    {{
+                    tab.checked
+                    }}
+                  >
+                @endforeach
+
+                <div
+                  class="hero-installer-tabs"
+                  role="group"
+                  aria-label="Choose install runner"
                 >
-                  <i class="copy-icon i-hugeicons-copy-01"></i>
-                  <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
-                </span>
-              </button>
+                  @foreach (heroInstallerTabs as tab)
+                    <label
+                      class="hero-installer-tab"
+                      for="{{ tab.id }}"
+                    >{{ tab.label }}</label>
+                  @endforeach
+                </div>
+
+                <div class="hero-installer-panels">
+                  @foreach (heroInstallerTabs as tab)
+                    <div class="hero-installer-panel">
+                      <button
+                        type="button"
+                        class="copy-trigger hero-install"
+                        data-copy="{{ tab.command }}"
+                        aria-label="Copy install command: {{ tab.command }}"
+                      >
+                        <span
+                          class="home-prompt"
+                          aria-hidden="true"
+                        >$</span>
+                        <code>{!! tab.commandHtml !!}</code>
+                        <span
+                          class="copy-state"
+                          aria-hidden="true"
+                        >
+                          <i class="copy-icon i-hugeicons-copy-01"></i>
+                          <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
+                        </span>
+                      </button>
+                      <p class="hero-installer-note">{{ tab.note }}</p>
+                    </div>
+                  @endforeach
+                </div>
+              </div>
 
               <ul
                 class="hero-platforms"
@@ -853,7 +897,7 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
                   <h2
                     id="intro-heading"
                     class="inline-lead"
-                  >Stacks is an all-in-one TypeScript framework built for shipping full products without glue code.</h2>
+                  >Stacks is the all-in-one framework built for shipping full products without glue code.</h2>
                   <p class="inline-lead-muted">Models generate migrations, routes infer typed API clients, and one codebase ships to web, native Craft desktop windows, iOS, Android, and servers you own.</p>
                 </div>
                 <p class="intro-coda">All in one install, running natively on Bun.</p>
