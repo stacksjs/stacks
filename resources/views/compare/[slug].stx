@@ -17,6 +17,7 @@
  * not-found body under a 200.
  */
 import { comparisonBySlug, matrixDimensions } from '../../data/comparisons'
+import { formatInlineCode, highlightCli } from '../../data/highlight'
 import { breadcrumbJsonLd } from '../../data/schema'
 
 const requestedSlug = String(params?.slug || '')
@@ -60,8 +61,35 @@ const glance = comparison
   : []
 
 const related = comparison
-  ? comparison.page.related.map(comparisonBySlug).filter(entry => entry !== undefined)
+  ? comparison.page.related.map(comparisonBySlug).filter(entry => entry !== undefined).map(entry => ({
+      ...entry,
+      blurbHtml: formatInlineCode(entry.blurb),
+    }))
   : []
+
+const ledeHtml = comparison ? formatInlineCode(comparison.page.lede) : ''
+const summaryHtml = comparison ? formatInlineCode(comparison.page.summary) : ''
+const theirStrengths = comparison
+  ? comparison.page.theirStrengths.map(point => ({ title: point.title, textHtml: formatInlineCode(point.text) }))
+  : []
+const ourStrengths = comparison
+  ? comparison.page.ourStrengths.map(point => ({ title: point.title, textHtml: formatInlineCode(point.text) }))
+  : []
+const comparisonRows = comparison
+  ? comparison.page.rows.map(row => ({
+      dimension: row.dimension,
+      stacksHtml: formatInlineCode(row.stacks),
+      otherHtml: formatInlineCode(row.other),
+    }))
+  : []
+const migrationSteps = comparison
+  ? comparison.page.migration.map(step => ({ title: step.title, textHtml: formatInlineCode(step.text) }))
+  : []
+const migrationCommands = comparison && comparison.page.migrationCommands
+  ? comparison.page.migrationCommands.map(command => ({ raw: command, html: highlightCli(command) }))
+  : []
+const verdictThemHtml = comparison ? formatInlineCode(comparison.page.verdict.pickThem) : ''
+const verdictStacksHtml = comparison ? formatInlineCode(comparison.page.verdict.pickStacks) : ''
 
 // Which release the claims about the other side describe, and the day they
 // were checked, written out rather than left as an ISO date (#2932).
@@ -98,7 +126,7 @@ const checkedOn = checked
 
               <span class="kicker">Stacks vs {{ comparison.name }}</span>
               <h1 class="page-title">{{ comparison.page.headline }}</h1>
-              <p class="page-lede">{{ comparison.page.lede }}</p>
+              <p class="page-lede">{!! ledeHtml !!}</p>
 
               <div class="hero-actions">
                 <a
@@ -150,7 +178,7 @@ const checkedOn = checked
               <p class="section-copy">In its own terms, not ours.</p>
             </div>
 
-            <p class="compare-summary rise">{{ comparison.page.summary }}</p>
+            <p class="compare-summary rise">{!! summaryHtml !!}</p>
           </section>
 
           <section
@@ -175,10 +203,10 @@ const checkedOn = checked
                   Pick {{ comparison.name }} for
                 </h3>
                 <ul>
-                  @foreach (comparison.page.theirStrengths as point)
+                  @foreach (theirStrengths as point)
                     <li>
                       <strong>{{ point.title }}</strong>
-                      <p>{{ point.text }}</p>
+                      <p>{!! point.textHtml !!}</p>
                     </li>
                   @endforeach
                 </ul>
@@ -193,10 +221,10 @@ const checkedOn = checked
                   Pick Stacks for
                 </h3>
                 <ul>
-                  @foreach (comparison.page.ourStrengths as point)
+                  @foreach (ourStrengths as point)
                     <li>
                       <strong>{{ point.title }}</strong>
-                      <p>{{ point.text }}</p>
+                      <p>{!! point.textHtml !!}</p>
                     </li>
                   @endforeach
                 </ul>
@@ -226,11 +254,11 @@ const checkedOn = checked
                   </tr>
                 </thead>
                 <tbody>
-                  @foreach (comparison.page.rows as row)
+                  @foreach (comparisonRows as row)
                     <tr>
                       <th scope="row">{{ row.dimension }}</th>
-                      <td class="col-stacks">{{ row.stacks }}</td>
-                      <td>{{ row.other }}</td>
+                      <td class="col-stacks">{!! row.stacksHtml !!}</td>
+                      <td>{!! row.otherHtml !!}</td>
                     </tr>
                   @endforeach
                 </tbody>
@@ -251,24 +279,24 @@ const checkedOn = checked
             </div>
 
             <div class="capability-grid">
-              @foreach (comparison.page.migration as step)
+              @foreach (migrationSteps as step)
                 <article class="capability rise">
                   <h3>{{ step.title }}</h3>
-                  <p>{{ step.text }}</p>
+                  <p>{!! step.textHtml !!}</p>
                 </article>
               @endforeach
             </div>
 
-            @if (comparison.page.migrationCommands && comparison.page.migrationCommands.length)
+            @if (migrationCommands.length)
               <div class="command-strip migration-commands rise">
-                @foreach (comparison.page.migrationCommands as command)
+                @foreach (migrationCommands as command)
                   <button
                     type="button"
                     class="command-line copy-trigger"
-                    data-copy="{{ command }}"
-                    aria-label="Copy command: {{ command }}"
+                    data-copy="{{ command.raw }}"
+                    aria-label="Copy command: {{ command.raw }}"
                   >
-                    <span>{{ command }}</span>
+                    <span>{!! command.html !!}</span>
                     <span
                       class="copy-state"
                       aria-hidden="true"
@@ -297,12 +325,12 @@ const checkedOn = checked
             <div class="verdict-grid">
               <article class="rise verdict">
                 <h3>Choose {{ comparison.name }} when</h3>
-                <p>{{ comparison.page.verdict.pickThem }}</p>
+                <p>{!! verdictThemHtml !!}</p>
               </article>
 
               <article class="rise verdict verdict--stacks">
                 <h3>Choose Stacks when</h3>
-                <p>{{ comparison.page.verdict.pickStacks }}</p>
+                <p>{!! verdictStacksHtml !!}</p>
               </article>
             </div>
           </section>
@@ -356,7 +384,7 @@ const checkedOn = checked
                       class="{{ other.icon }}"
                       aria-hidden="true"
                     ></i>Stacks vs {{ other.name }}</h3>
-                    <p>{{ other.blurb }}</p>
+                    <p>{!! other.blurbHtml !!}</p>
                   </a>
                 @endforeach
               </div>
