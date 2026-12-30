@@ -63,6 +63,13 @@ function bootTheme(): void {
 
   root.setAttribute('data-theme', theme)
 
+  // On the home page, arm the floating scroll-nav state before first paint so
+  // `.site-nav` never occupies sticky flow height and collapses on load (0 CLS).
+  if (typeof location !== 'undefined' && location.pathname === '/' && typeof IntersectionObserver !== 'undefined') {
+    root.setAttribute('data-home-nav', 'ready')
+    root.setAttribute('data-home-nav-visible', 'false')
+  }
+
   window.stxTheme = (next: string): void => {
     if (!modes.includes(next))
       return
@@ -86,9 +93,11 @@ function bootTheme(): void {
   const initHomeNav = (): void => {
     if (typeof IntersectionObserver === 'undefined' || typeof document.querySelector !== 'function')
       return
+
     const body = document.body
     if (!body || body.getAttribute('data-home-bento') !== 'true')
       return
+
     const hero = document.querySelector('.home-hero')
     if (!hero)
       return
@@ -100,6 +109,7 @@ function bootTheme(): void {
       const entry = entries[0]
       if (!entry)
         return
+
       root.setAttribute('data-home-nav-visible', entry.isIntersecting ? 'false' : 'true')
     }, { threshold: 0.08 })
     observer.observe(hero)
@@ -115,6 +125,7 @@ function bootTheme(): void {
   const announce = (message: string): void => {
     if (!document.body)
       return
+
     if (!liveRegion) {
       liveRegion = document.createElement('div')
       liveRegion.setAttribute('aria-live', 'polite')
@@ -122,6 +133,7 @@ function bootTheme(): void {
       liveRegion.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap'
       document.body.appendChild(liveRegion)
     }
+
     liveRegion.textContent = ''
     setTimeout(() => {
       if (liveRegion)
@@ -151,6 +163,7 @@ function bootTheme(): void {
   document.addEventListener('keydown', (event: Event) => {
     if ((event as KeyboardEvent).key !== 'Escape')
       return
+
     for (const menu of document.querySelectorAll('.nav-menu[open]'))
       menu.removeAttribute('open')
     const active = document.activeElement as HTMLElement | null

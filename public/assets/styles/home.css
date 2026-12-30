@@ -633,7 +633,7 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
 }
 
 .hero-pane-meta {
-  color: rgba(214, 224, 245, 0.45);
+  color: rgba(214, 224, 245, 0.72);
   flex: 0 0 auto;
 }
 
@@ -692,7 +692,7 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
 }
 
 .term-dim {
-  color: rgba(214, 224, 245, 0.45);
+  color: rgba(214, 224, 245, 0.7);
 }
 
 .term-row--sub {
@@ -733,7 +733,7 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
 }
 
 .term-prefix {
-  color: rgba(214, 224, 245, 0.45);
+  color: rgba(214, 224, 245, 0.7);
   flex: 0 0 auto;
 }
 
@@ -983,7 +983,7 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
 .hero-phone-header span {
   display: block;
   font-size: 0.68rem;
-  color: rgba(214, 224, 245, 0.55);
+  color: rgba(214, 224, 245, 0.72);
 }
 
 .hero-phone-pill {
@@ -1149,7 +1149,7 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
 .home-tab {
   padding: 0.3rem 0.78rem;
   border-radius: 999px;
-  color: rgba(214, 224, 245, 0.64);
+  color: rgba(214, 224, 245, 0.78);
   font-size: 0.8rem;
   font-weight: 540;
   cursor: pointer;
@@ -1192,7 +1192,7 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   align-items: center;
   gap: 0.4rem;
   margin-bottom: 0.75rem;
-  color: rgba(214, 224, 245, 0.55);
+  color: rgba(214, 224, 245, 0.74);
   font-family: var(--font-mono);
   font-size: 0.76rem;
 }
@@ -1357,7 +1357,7 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
 
 .admin-frame-badge {
   margin-left: auto;
-  color: rgba(214, 224, 245, 0.58);
+  color: rgba(214, 224, 245, 0.74);
   white-space: nowrap;
 }
 
@@ -1833,7 +1833,7 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   gap: 0.65rem;
   align-items: baseline;
   padding: 0.92rem 0;
-  color: rgba(232, 237, 247, 0.56);
+  color: rgba(232, 237, 247, 0.76);
   font-size: 0.96rem;
   line-height: 1.38;
   cursor: pointer;
@@ -1908,7 +1908,7 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
 
 .dx-footer p {
   margin: 0;
-  color: rgba(232, 237, 247, 0.56);
+  color: rgba(232, 237, 247, 0.76);
   font-size: 0.88rem;
   line-height: 1.5;
 }
@@ -1972,7 +1972,7 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
 
 .dx-pane-badge {
   margin-left: auto;
-  color: rgba(214, 224, 245, 0.5);
+  color: rgba(214, 224, 245, 0.74);
 }
 
 .dx-pane-body {
@@ -2008,7 +2008,7 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   margin-left: auto;
   font-style: normal;
   font-size: 0.72rem;
-  color: rgba(214, 224, 245, 0.48);
+  color: rgba(214, 224, 245, 0.72);
 }
 
 /* ── Band 6: Platform 12-Column Feature Bento ──────────────────── */
@@ -2098,6 +2098,7 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
 }
 
 .bento-code {
+  display: block;
   margin-top: 0.35rem;
   padding: 0.75rem 0.9rem;
   border-radius: 10px;
@@ -2110,7 +2111,7 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
 .bento-code-file {
   display: block;
   margin-bottom: 0.45rem;
-  color: rgba(214, 224, 245, 0.5);
+  color: rgba(214, 224, 245, 0.74);
   font-family: var(--font-mono);
   font-size: 0.72rem;
 }
