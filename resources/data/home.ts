@@ -454,3 +454,46 @@ export const adminShowcase = {
     },
   ] as AdminShowcaseHighlight[],
 }
+
+export interface RoadmapMilestone {
+  icon: string
+  status: string
+  title: string
+  text: string
+}
+
+/**
+ * Honest pre-release status and the concrete milestones separating today's
+ * 0.x releases from a semver-backed 1.0, drawn from /blog/the-road-to-v1.
+ */
+export const roadToV1 = {
+  badge: 'Pre-release · 0.x',
+  title: 'Usable today. 1.0 is coming soon.',
+  subtitle: 'Five live products and this site already run on Stacks. Before tagging 1.0, we are locking public APIs, finishing standalone package docs, and hardening first-run installs.',
+  milestones: [
+    {
+      icon: 'i-hugeicons-checkmark-badge-01',
+      status: 'In progress',
+      title: 'Semver-locked public APIs',
+      text: 'Core and standalone packages (stx, ts-css, pickier, dtsx, bunpress, ts-cloud) graduating from 0.x to 1.0.',
+    },
+    {
+      icon: 'i-hugeicons-computer-terminal-01',
+      status: 'In progress',
+      title: 'First-try machine onboarding',
+      text: 'One-command Pantry and Buddy setup verified on clean macOS, Linux, and GitHub Codespaces environments.',
+    },
+    {
+      icon: 'i-hugeicons-refresh',
+      status: 'Shipping now',
+      title: 'Safe upgrades into 1.0',
+      text: 'buddy upgrade previews every diff and moves pre-release apps forward without touching local edits.',
+    },
+    {
+      icon: 'i-hugeicons-book-open-01',
+      status: 'In progress',
+      title: 'Full package docs and skills',
+      text: 'Guides, API references, and 450+ first-party agent skills published alongside every subsystem.',
+    },
+  ] as RoadmapMilestone[],
+}

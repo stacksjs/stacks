@@ -2,7 +2,7 @@
 import { comparisonGroups, comparisons, comparisonsInGroup } from '../data/comparisons'
 import { features } from '../data/features'
 import { highlight, highlightCli, highlightDiff } from '../data/highlight'
-import { adminShowcase, corePillars, dxPrimitives, faqs, heroScene, showcase, workflowHighlights } from '../data/home'
+import { adminShowcase, corePillars, dxPrimitives, faqs, heroScene, roadToV1, showcase, workflowHighlights } from '../data/home'
 import { stats } from '../data/stats'
 import { useCases } from '../data/use-cases'
 import { comparisonSpotlight } from '../data/nav'
@@ -1858,6 +1858,64 @@ const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(gro
       </div>
     </details>
   @endforeach
+</div>
+</section>
+
+{{-- Band 10b: Pre-release & Road to 1.0 (#roadmap) --}}
+<section
+  id="roadmap"
+  class="bento-pane rise roadmap-card"
+  aria-labelledby="roadmap-heading"
+>
+  <div class="roadmap-head">
+    <span class="roadmap-badge">
+      <span
+        class="hero-announcement-dot"
+        aria-hidden="true"
+      ></span>
+      <span>{{ roadToV1.badge }}</span>
+    </span>
+    <h2
+      id="roadmap-heading"
+      class="inline-lead"
+    >
+      {{ roadToV1.title }}
+      <span class="inline-lead-muted">{{ roadToV1.subtitle }}</span>
+    </h2>
+  </div>
+
+  <div class="roadmap-grid">
+    @foreach (roadToV1.milestones as item)
+      <article class="roadmap-item">
+        <div class="roadmap-item-top">
+          <span
+            class="roadmap-icon"
+            aria-hidden="true"
+          ><i class="{{ item.icon }}"></i></span>
+          <span class="roadmap-status">{{ item.status }}</span>
+        </div>
+        <h3>{{ item.title }}</h3>
+        <p>{{ item.text }}</p>
+      </article>
+    @endforeach
+  </div>
+
+  <div class="roadmap-foot">
+    <a
+      class="rex-link"
+      href="/blog/the-road-to-v1"
+      data-no-router
+    >Read The Road to v1.0s<i
+      class="i-hugeicons-arrow-right-01"
+      aria-hidden="true"
+  ></i></a>
+  <a
+    class="rex-link"
+    href="#subscribe"
+  >Join the 1.0 launch list<i
+    class="i-hugeicons-arrow-down-01"
+    aria-hidden="true"
+></i></a>
 </div>
 </section>
 

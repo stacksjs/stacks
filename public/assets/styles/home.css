@@ -2057,11 +2057,6 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   border-color: transparent;
 }
 
-.bento-cell--gradient p,
-.bento-cell--gradient .bento-foot code {
-  color: rgba(235, 242, 255, 0.8);
-}
-
 .bento-icon {
   display: inline-grid;
   place-items: center;
@@ -2073,11 +2068,6 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   font-size: 1.12rem;
 }
 
-.bento-cell--gradient .bento-icon {
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-}
-
 .bento-cell h3 {
   margin: 0;
   color: var(--bento-ink);
@@ -2087,15 +2077,24 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   letter-spacing: -0.018em;
 }
 
-.bento-cell--gradient h3 {
-  color: #ffffff;
-}
-
 .bento-cell p {
   margin: 0;
   color: var(--bento-muted);
   font-size: 0.88rem;
   line-height: 1.5;
+}
+
+.bento-cell.bento-cell--gradient .bento-icon {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.bento-cell.bento-cell--gradient h3 {
+  color: #ffffff;
+}
+
+.bento-cell.bento-cell--gradient p {
+  color: rgba(235, 242, 255, 0.88);
 }
 
 .bento-code {
@@ -2172,6 +2171,11 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   font-family: var(--font-mono);
   font-size: 0.76rem;
   color: var(--bento-muted);
+}
+
+.bento-cell.bento-cell--gradient .bento-foot,
+.bento-cell.bento-cell--gradient .bento-foot code {
+  color: rgba(235, 242, 255, 0.9);
 }
 
 /* ── Band 7: Cloud Deploys (with logo-mini watermark) + Long Tail ─ */
@@ -2285,8 +2289,8 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   padding: clamp(2rem, 4vw, 3.5rem) var(--pane-inset);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 1.5rem;
+  justify-content: flex-start;
+  gap: 1.75rem;
 }
 
 .tail-copy {
@@ -2539,6 +2543,111 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   max-width: 65ch;
 }
 
+/* ── Band 10b: Pre-release & Road to 1.0 ───────────────────────── */
+
+.roadmap-card {
+  padding: clamp(2.25rem, 4.5vw, 4rem) var(--pane-inset);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(1.5rem, 2.8vw, 2.25rem);
+  background:
+    radial-gradient(60% 80% at 92% 10%, rgba(var(--accent-rgb), 0.09), transparent 62%),
+    var(--bento-pane);
+}
+
+.roadmap-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  max-width: 52rem;
+}
+
+.roadmap-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.32rem 0.78rem;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.1);
+  border: 1px solid rgba(var(--accent-rgb), 0.24);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 620;
+}
+
+.roadmap-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.roadmap-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 1.25rem;
+  border-radius: 12px;
+  background: var(--bento-pane-2);
+  border: 1px solid var(--bento-pane-border);
+}
+
+.roadmap-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-bottom: 0.2rem;
+}
+
+.roadmap-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent);
+  font-size: 1.05rem;
+}
+
+.roadmap-status {
+  padding: 0.18rem 0.56rem;
+  border-radius: 999px;
+  background: var(--bento-soft);
+  color: var(--bento-muted);
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-weight: 560;
+  white-space: nowrap;
+}
+
+.roadmap-item h3 {
+  margin: 0;
+  color: var(--bento-ink);
+  font-family: var(--font-head);
+  font-size: 0.96rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.roadmap-item p {
+  margin: 0;
+  color: var(--bento-muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.roadmap-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.5rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--bento-pane-border);
+}
+
 /* ── Band 11: Final CTA & Newsletter Card ──────────────────────── */
 
 .cta-card {
@@ -2679,7 +2788,8 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   }
 
   .intro-stats,
-  .admin-highlights {
+  .admin-highlights,
+  .roadmap-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -2725,7 +2835,8 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
     display: none;
   }
 
-  .admin-highlights {
+  .admin-highlights,
+  .roadmap-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
