@@ -36,6 +36,8 @@ export type * from './types'
  * `buildQueryParams` helper come from the `./aws` subpath, which is the one
  * place ts-cloud exports them.
  */
+export * from './imap/egress-router'
+export * from './imap/smtp-inbound-server'
 export * from './imap/smtp-server'
 export { AWSClient, S3Client, SecretsManagerClient } from '@stacksjs/ts-cloud'
 export type {

@@ -17,6 +17,22 @@ import * as crypto from 'node:crypto'
 import { StringDecoder } from 'node:string_decoder'
 import { S3Client, SESClient } from '@stacksjs/ts-cloud'
 
+export interface SmtpAuthResult {
+  ok: boolean
+  email?: string
+  allowAnyFromDomain?: boolean
+  metadata?: Record<string, unknown>
+}
+
+export interface SmtpInboundPayload {
+  mailFrom: string
+  rcptTo: string[]
+  rawEmail: string
+  username?: string
+  email?: string
+  metadata?: Record<string, unknown>
+}
+
 export interface SmtpServerConfig {
   port?: number
   tlsPort?: number
@@ -24,6 +40,10 @@ export interface SmtpServerConfig {
   region?: string
   domain: string
   users: Record<string, { password: string; email: string }>
+  /** Optional async multi-tenant authenticator (overrides static `users` lookup when provided). */
+  authenticate?: (username: string, password: string, clientIp: string) => Promise<SmtpAuthResult>
+  /** Optional custom message handler (overrides hardcoded AWS SES relay when provided). */
+  onMessage?: (payload: SmtpInboundPayload) => Promise<{ accepted: boolean, messageId?: string, error?: string }>
   tls?: {
     key: string
     cert: string
@@ -54,6 +74,8 @@ interface SmtpSession {
   authUsername?: string
   username?: string
   email?: string
+  allowAnyFromDomain?: boolean
+  authMetadata?: Record<string, unknown>
   mailFrom?: string
   rcptTo: string[]
   dataChunks: string[]
@@ -620,6 +642,23 @@ export class SmtpServer {
       return
     }
 
+    if (this.config.authenticate) {
+      const authRes = await this.config.authenticate(username, password, clientIp).catch(() => ({ ok: false } as SmtpAuthResult))
+      if (authRes.ok) {
+        this.clearAuthFailures(clientIp)
+        session.authenticated = true
+        session.username = username
+        session.email = authRes.email
+        session.allowAnyFromDomain = Boolean(authRes.allowAnyFromDomain)
+        session.authMetadata = authRes.metadata
+        this.send(session, '235 Authentication successful')
+        return
+      }
+      this.recordAuthFailure(clientIp)
+      this.send(session, '535 Authentication failed')
+      return
+    }
+
     // Strip domain from username if present, but validate it matches this.config.domain
     let cleanUsername = username
     let domainValid = true
@@ -683,13 +722,15 @@ export class SmtpServer {
     }
 
     // Verify the sender matches the authenticated user's mailbox and configured domain
-    if (!fromAddress.toLowerCase().endsWith(`@${this.config.domain.toLowerCase()}`)) {
-      this.send(session, `553 Sender address must be from @${this.config.domain}`)
-      return
-    }
-    if (session.email && fromAddress.toLowerCase() !== session.email.toLowerCase()) {
-      this.send(session, '553 Sender address does not match authenticated user')
-      return
+    if (!session.allowAnyFromDomain) {
+      if (!fromAddress.toLowerCase().endsWith(`@${this.config.domain.toLowerCase()}`)) {
+        this.send(session, `553 Sender address must be from @${this.config.domain}`)
+        return
+      }
+      if (session.email && fromAddress.toLowerCase() !== session.email.toLowerCase()) {
+        this.send(session, '553 Sender address does not match authenticated user')
+        return
+      }
     }
 
     session.mailFrom = fromAddress
@@ -869,6 +910,26 @@ export class SmtpServer {
   private async sendEmail(session: SmtpSession): Promise<void> {
     try {
       const rawEmail = (session.dataChunks ?? []).join('')
+
+      if (this.config.onMessage) {
+        const res = await this.config.onMessage({
+          mailFrom: session.mailFrom!,
+          rcptTo: [...session.rcptTo],
+          rawEmail,
+          username: session.username,
+          email: session.email,
+          metadata: session.authMetadata,
+        })
+        if (res.accepted) {
+          this.send(session, `250 OK Message accepted, ID: ${res.messageId || 'queued'}`)
+        }
+        else {
+          this.send(session, `550 5.7.1 ${res.error || 'Message rejected'}`)
+        }
+        this.resetSession(session)
+        return
+      }
+
       const authorizedEmail = session.email || session.mailFrom || ''
       const headerCheck = this.validateMessageSenderHeaders(rawEmail, authorizedEmail)
       if (!headerCheck.ok) {
