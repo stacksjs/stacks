@@ -57,8 +57,8 @@ ai skill: `stacks-ai`
 ai exports: RealtimeError, assistantTurn, buildMessageWithImages, clearUsageReporters, connectRealtime, estimateMessageTokens, estimateTokens, fetchWithRetry
 ai exports: listUsageReporters, normalizeMessagesForProvider, onUsage, recordUsage, sanitizePrompt, toolResultsTurn
 ai modules: agent, agents/index, buddy, budget, client, complete, context, dev-mcp, documents, drivers/index, durable-retrieval, embedding-client, image
-ai modules: mcp-server, mcp-stdio, mcp, models, personalization, photo-ai, realtime, router-mcp, search, semantic-cache, speech, sse, text, types
-ai modules: utils/client-bedrock-runtime, utils/client-bedrock, utils/model-access, utils/retry, utils/tokens, utils/tools, utils/usage, utils/vision
+ai modules: mcp-server-card, mcp-server, mcp-stdio, mcp, models, personalization, photo-ai, realtime, router-mcp, search, semantic-cache, speech, sse, text
+ai modules: types, utils/client-bedrock-runtime, utils/client-bedrock, utils/model-access, utils/retry, utils/tokens, utils/tools, utils/usage, utils/vision
 
 ## @stacksjs/alias
 
@@ -180,7 +180,8 @@ cli modules: actions/index, cli, commands, exec, helpers, output, parse, process
 
 cloud skill: `stacks-cloud`
 cloud exports: AWSClient, S3Client, SecretsManagerClient, buildQueryParams
-cloud modules: cdn-purge, cloud/index, compliance, drivers/aws-shield, drivers/fastly, drivers/forge, helpers, imap/smtp-server
+cloud modules: cdn-purge, cloud/index, compliance, drivers/aws-shield, drivers/fastly, drivers/forge, helpers, imap/egress-router, imap/smtp-inbound-server
+cloud modules: imap/smtp-server
 
 ## @stacksjs/cms
 
@@ -403,7 +404,7 @@ development skill: `stacks-development`
 ## @stacksjs/dns
 
 dns skill: `stacks-dns`
-dns modules: drivers/aws, sync
+dns modules: drivers/aws, health, sync
 
 ## @stacksjs/docs
 
@@ -416,8 +417,9 @@ docs modules: meta
 email skill: `stacks-email`
 email exports: MAIL_SENT_CHANNEL, discoverMailables, inlineCss, loadSampleProps, onMailSent, renderIndexHtml, renderMailablePreview, renderPreviewHtml
 email exports: shouldInlineByDefault
-email modules: css-inliner, dkim, drivers/index, email, encryption, idempotency, inbound-parser, inbox-mailbox, mailable, markdown, mime-preview, mime, observer
-email modules: preview-ui, preview, sdk/index, suppression, template, types, unsubscribe, webhook-dedup, webhook-events, webhook-handlers, webhook-signatures
+email modules: attachment-verify, bounce-classifier, compat-sendgrid, css-inliner, dkim, dmarc-rua, drivers/index, email, encryption, firewall, idempotency
+email modules: inbound-parser, inbound-scanner, inbox-mailbox, liquid, mailable, markdown, mime-preview, mime, observer, preview-ui, preview, sdk/index
+email modules: server/inbound, server/outbound, suppression, template, types, unsubscribe, webhook-dedup, webhook-events, webhook-handlers, webhook-signatures
 
 ## @stacksjs/enums
 
@@ -471,12 +473,13 @@ features modules: names
 forms skill: `stacks-forms`
 forms exports: FormDraftNotFoundError, InMemoryFormDraftStore, activeFormSteps, checkFieldValue, checkSubmissionSpam, checkUpload, coerceFieldValue
 forms exports: completeSubmissionPayment, computeAmountCents, createForm, createFormDraftToken, createTurnstileVerifier, deliverFormWebhook
-forms exports: dispatchSubmissionNotifications, evaluateConditions, exportSubmissionsCsv, exportSubmissionsCsvStream, extensionOf, fetchSubmissions
-forms exports: fileFieldNamed, formUploadPrefix, isOwnedUploadPath, isStepVisible, loadFormByHandle, loadFormByUuid, malwareUploadRefusal, nameContainsLink
-forms exports: publicDefinition, resolveFormSigningSecret, resolveFormSteps, resolveUploadLimits, resumeFormDraft, saveFormDraft, signFormRenderTimestamp
-forms exports: signWebhookPayload, submissionIdentity, submitForm, toCreateFields, validateFormStep, validateSubmission, verifyFormDraftToken
-forms exports: verifyFormRenderTimestamp, verifyTurnstileToken, verifyWebhookSignature, visibleFields
-forms modules: conditions, create, definition, notifications, spam, submissions, uploads, validate, wizard
+forms exports: dispatchSubmissionNotifications, evaluateConditions, evaluateShieldSubmission, exportSubmissionsCsv, exportSubmissionsCsvStream, extensionOf
+forms exports: fetchSubmissions, fileFieldNamed, formUploadPrefix, generateShieldSiteKeys, hostnameAllowed, isOwnedUploadPath, isStepVisible
+forms exports: issueShieldChallenge, loadFormByHandle, loadFormByUuid, malwareUploadRefusal, matchesShieldAllowlist, nameContainsLink, publicDefinition
+forms exports: resolveFormSigningSecret, resolveFormSteps, resolveUploadLimits, resumeFormDraft, saveFormDraft, signFormRenderTimestamp, signShieldToken
+forms exports: signWebhookPayload, solveShieldPow, submissionIdentity, submitForm, toCreateFields, validateFormStep, validateSubmission, verifyFormDraftToken
+forms exports: verifyFormRenderTimestamp, verifyShieldPow, verifyShieldToken, verifyTurnstileToken, verifyWebhookSignature, visibleFields
+forms modules: conditions, create, definition, notifications, shield, spam, submissions, uploads, validate, wizard
 
 ## @stacksjs/git
 
@@ -828,13 +831,13 @@ security modules: device-enrollment, differential-privacy, digest-summary, dpop-
 security modules: event-order-guard, feature-gate, file-integrity-monitor, firmware-attestation, format-preserving-token, gdpr-export, geo-fence, geohash
 security modules: hash-chain, hash, health-probes, honeypot, http-message-sig, idempotency, incident-timeline, jit-elevation, jws-detached, key-material
 security modules: key-rotation-policy, key-transparency, key, log-firewall, lot-chain, macaroon-capability, magic-bytes, merkle-proof, mtls-cert-pin
-security modules: openmetrics, outbound, passkey-challenge, permission-matrix, persistent-sse, pii-masker, policy-sunset, problem-details, quorum-consensus
-security modules: rate-budget, rate-limit-store, rate-limiter, rbac-delegate, regex, replay-nonce-store, request, retention-scheduler, retention, safe-redirect
-security modules: safe-webhook, sbom-cyclonedx, schedule-conflicts, scoped-api-key-store, scoped-token, sealed, secret-lease, secret-rotation-envelope
-security modules: secret-scanner, secret-zeroize, secure-cookie, security-txt, shamir-split, siem-exporter, signed-envelope, signed-export, signed-receipt
-security modules: signed-tree-head, signed-webhook-verify, sla-error-budget, slsa-provenance, sql-backup-manifest, sql-query-guard, sqlite-store, sri-manifest
-security modules: sse, ssrf-dns-guard, ssrf-fetch-guard, tenant-quota, token-bucket, url-hygiene, webhook-dispatcher, webhook-idempotency, webhook-middleware
-security modules: webhook-subscription-store, webhook
+security modules: network-policy, openmetrics, outbound, passkey-challenge, permission-matrix, persistent-sse, pii-masker, policy-sunset, problem-details
+security modules: quorum-consensus, rate-budget, rate-limit-store, rate-limiter, rbac-delegate, regex, replay-nonce-store, request, retention-scheduler
+security modules: retention, rolling-cap, safe-redirect, safe-webhook, sbom-cyclonedx, schedule-conflicts, scoped-api-key-store, scoped-token, sealed
+security modules: secret-lease, secret-rotation-envelope, secret-scanner, secret-zeroize, secure-cookie, security-txt, shamir-split, siem-exporter
+security modules: signed-envelope, signed-export, signed-receipt, signed-tree-head, signed-webhook-verify, sla-error-budget, slsa-provenance
+security modules: sql-backup-manifest, sql-query-guard, sqlite-store, sri-manifest, sse, ssrf-dns-guard, ssrf-fetch-guard, tenant-quota, token-bucket
+security modules: url-hygiene, webhook-dispatcher, webhook-idempotency, webhook-middleware, webhook-subscription-store, webhook
 
 ## @stacksjs/server
 
