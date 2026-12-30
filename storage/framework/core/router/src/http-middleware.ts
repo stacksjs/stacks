@@ -32,9 +32,13 @@ function escapeErrorHtml(text: string): string {
     .replace(/'/g, '&#39;')
 }
 
-function requestPathname(req: EnhancedRequest): string | undefined {
+/** The encoded request path without query or fragment, including for relative URLs. */
+export function requestPathname(req: { readonly url?: string }): string | undefined {
+  if (!req.url)
+    return undefined
+
   try {
-    return new URL(req.url).pathname
+    return new URL(req.url, 'http://localhost').pathname
   }
   catch {
     return undefined

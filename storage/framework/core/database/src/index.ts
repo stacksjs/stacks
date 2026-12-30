@@ -215,6 +215,7 @@ export * from './vschema'
 
 // SQL dialect helpers & connection defaults
 export * from './sql-helpers'
+export * from './execute-sql'
 export * from './table-exists'
 export * from './defaults'
 

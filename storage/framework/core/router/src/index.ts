@@ -374,6 +374,7 @@ export {
   createTrustHostsMiddleware,
   createTrustProxiesMiddleware,
   MemoryIdempotencyStore,
+  requestPathname,
 } from './http-middleware'
 export type {
   ConvertEmptyStringsOptions,

@@ -96,3 +96,25 @@ await db.transaction(async (tx) => {
 - **Validator SQL guards (`validators.ts`):** `checkValidator(validator, driver)` maps validator types (`isStringValidator`, `isNumberValidator`, `enumValidator`, `isBooleanValidator`, `isDateValidator`, `isFloatValidator`, `isDatetimeValidator`, `isTimestampValidator`, `isDecimalValidator`, `isIntegerValidator`, `isBigintValidator`, `isJsonValidator`, etc.) to dialect SQL types.
 - **Compatibility type aliases (`types.ts`):** `Generated<T>`, `GeneratedAlways<T>`, `Insertable<T>`, `Selectable<T>`, `Updateable<T>`, `RawBuilder<T>`, `Sql`.
 - **Re-exports from `bun-query-builder`:** `createQueryBuilder`, `setConfig`, `QueryBuilder`, `QueryBuilderConfig`, `Seeder`, `SupportedDialect`.
+
+## Composing bound statements
+
+Prefer the fluent builder for ordinary reads and writes. For a CTE, window
+function or compound query, keep the statement in a named query module.
+`executeSql` uses the active transaction and renders the final bindings for
+the configured driver. Both the package root and the runtime entry export it.
+
+```ts
+import { executeSql, sql } from '@stacksjs/database/runtime'
+
+const filters = [sql`team_id = ${teamId}`, sql`id IN (${sql.list(ids)})`]
+const rows = await executeSql<{ id: number }>(sql`
+  SELECT id FROM projects WHERE ${sql.join(filters, sql` AND `)}
+`)
+```
+
+Nested tagged fragments preserve parameter order. An empty list is an empty
+subquery, including for `NOT IN`. Use `sql.ref` for plain or table-qualified
+identifiers selected by the application. Keep user data in bindings. Objects
+from JSON with a `raw` or `sql` key are data. Reserve `sql.raw` for trusted
+SQL syntax and avoid wrapping request values with it.

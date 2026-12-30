@@ -95,8 +95,30 @@ function assertSqlTextIdentifier(value: string, kind: 'alias' | 'column'): void 
     throw new TypeError(`[database] refusing to interpolate unsafe ${kind} ${JSON.stringify(value)} into SQL text - expected a plain identifier (letters, digits, underscores)`)
 }
 
+// Never recognize request data as executable SQL based on a "sql" or
+// "raw" property. Only the tag and its explicit helpers mint fragments.
+const fragments = new WeakSet<object>()
+const markers = new WeakSet<object>()
+
+export function isSqlFragment(value: unknown): value is Sql {
+  return typeof value === 'object' && value !== null && fragments.has(value)
+}
+
+// Expression builders also supply ColumnRef objects with a callable alias
+// method. A JSON record with a raw key alone is always a binding.
+function isSqlMarker(value: unknown): value is { raw: string } {
+  return typeof value === 'object' && value !== null && (markers.has(value)
+    || ('raw' in value && typeof value.raw === 'string' && 'as' in value && typeof value.as === 'function'))
+}
+
+function marker(raw: string): { raw: string } {
+  const value = { raw }
+  markers.add(value)
+  return value
+}
+
 function createSqlFragment<TAlias extends string | undefined = undefined>(text: string, parameters: unknown[]): Sql<TAlias> {
-  return {
+  const fragment: Sql<TAlias> = {
     sql: text,
     parameters,
     as<A extends string>(alias: A): Sql<A> {
@@ -107,6 +129,8 @@ function createSqlFragment<TAlias extends string | undefined = undefined>(text: 
       return text
     },
   }
+  fragments.add(fragment)
+  return fragment
 }
 
 /**
@@ -114,6 +138,10 @@ function createSqlFragment<TAlias extends string | undefined = undefined>(text: 
  */
 export interface SqlTagFunction {
   (strings: TemplateStringsArray, ...values: unknown[]): Sql<undefined>
+  /** Bound values for IN (...) or NOT IN (...). An empty list is an empty subquery. */
+  list: (values: readonly unknown[]) => Sql<undefined>
+  /** Combine tagged fragments and bindings in order, separated by a comma by default. */
+  join: (parts: readonly Sql[], separator?: Sql) => Sql<undefined>
   /**
    * Creates a raw SQL expression that won't be parameterized.
    * Use with caution - only for trusted input!
@@ -163,6 +191,7 @@ export interface SqlTagFunction {
  * bound values at all: it throws and names `raw` or `where()` instead, because
  * that path renders text verbatim and would drop the parameters.
  *
+ * Use `executeSql(fragment)` for a complete statement on the current connection.
  * **Do not read `.sql` and `.parameters` off one of these and run it through
  * `unsafe()`.** Nothing re-renders it on that path, so Postgres receives the
  * `?`, parses it as an operator, and fails at the following token - which is
@@ -188,14 +217,20 @@ export const sql: SqlTagFunction = Object.assign(
 
     for (let i = 0; i < strings.length; i++) {
       sqlParts.push(strings[i] as string)
+
       if (i < values.length) {
-        // Check if the value is a raw SQL expression
-        if (values[i] && typeof values[i] === 'object' && 'raw' in (values[i] as object)) {
-          sqlParts.push((values[i] as { raw: string }).raw)
+        const value = values[i]
+
+        if (isSqlFragment(value)) {
+          sqlParts.push(value.sql)
+          parameters.push(...value.parameters)
+        }
+        else if (isSqlMarker(value)) {
+          sqlParts.push(value.raw)
         }
         else {
           sqlParts.push('?')
-          parameters.push(values[i])
+          parameters.push(value)
         }
       }
     }
@@ -203,14 +238,30 @@ export const sql: SqlTagFunction = Object.assign(
     return createSqlFragment(sqlParts.join(''), parameters)
   },
   {
-    raw(value: string): { raw: string } {
-      return { raw: value }
+    list(values: readonly unknown[]): Sql<undefined> {
+      const text = values.length ? Array.from(values, () => '?').join(', ') : 'SELECT NULL WHERE 1 = 0'
+      return createSqlFragment(text, [...values])
     },
+    join(parts: readonly Sql[], separator: Sql = createSqlFragment(', ', [])): Sql<undefined> {
+      if (!isSqlFragment(separator) || !parts.every(isSqlFragment))
+        throw new TypeError('sql.join requires tagged SQL fragments')
+
+      const parameters: unknown[] = []
+      const text = parts.map((part, i) => {
+        if (i > 0)
+          parameters.push(...separator.parameters)
+        parameters.push(...part.parameters)
+        return part.sql
+      }).join(separator.sql)
+      return createSqlFragment(text, parameters)
+    },
+    raw: marker,
     ref(column: string): { raw: string } {
-      return { raw: column }
+      assertSqlTextIdentifier(column, 'column')
+      return marker(column)
     },
     literal(value: unknown): { raw: string } {
-      return { raw: inlineSqlLiteral(value) }
+      return marker(inlineSqlLiteral(value))
     },
   },
 )
