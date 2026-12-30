@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.37...v0.76.38)
+
+## 🐛 Bug Fixes
+
+- **commerce**: cancel orders in apps that keep no inventory_count ([47f863d](https://github.com/stacksjs/stacks/commit/47f863d)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## Contributors
+
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.36...v0.76.37)
 
 ## ✨ Features
