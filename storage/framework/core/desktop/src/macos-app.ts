@@ -303,6 +303,10 @@ export interface ResolvedMacosPrewarmWindow {
   title?: string
   width?: number
   height?: number
+  minWidth?: number
+  minHeight?: number
+  titlebarStyle?: 'standard' | 'transparent'
+  trafficLights?: [number, number]
   params?: Record<string, unknown>
   keepAlive: boolean
   closeBehavior: 'hide' | 'dispose'
@@ -354,6 +358,10 @@ export function resolveMacosPrewarmWindows(entries: MacosDesktopConfig['prewarmW
       ...(entry.title !== undefined ? { title: entry.title } : {}),
       ...(entry.width !== undefined ? { width: entry.width } : {}),
       ...(entry.height !== undefined ? { height: entry.height } : {}),
+      ...(entry.minWidth !== undefined ? { minWidth: entry.minWidth } : {}),
+      ...(entry.minHeight !== undefined ? { minHeight: entry.minHeight } : {}),
+      ...(entry.titlebarStyle !== undefined ? { titlebarStyle: entry.titlebarStyle } : {}),
+      ...(entry.trafficLights !== undefined ? { trafficLights: entry.trafficLights } : {}),
       ...(entry.params !== undefined ? { params: entry.params } : {}),
       keepAlive,
       closeBehavior,
@@ -398,11 +406,19 @@ function splashAndPrewarmProblems(config: ResolvedMacosDesktop, screens: string[
     else if (name.toLowerCase() === 'main') errors.push(`${where}.name cannot be "main": the main window is prepared automatically`)
     else if (seenNames.has(name.toLowerCase())) errors.push(`${where}: window name "${name}" is used twice`)
     else seenNames.add(name.toLowerCase())
-    for (const side of ['width', 'height'] as const) {
+    for (const side of ['width', 'height', 'minWidth', 'minHeight'] as const) {
       const value = entry[side]
       if (value !== undefined && !(Number.isFinite(value) && value > 0))
         errors.push(`${where}.${side} must be a positive number of points`)
     }
+    if (entry.width !== undefined && entry.minWidth !== undefined && entry.minWidth > entry.width)
+      errors.push(`${where}.minWidth (${entry.minWidth}) cannot exceed width (${entry.width})`)
+    if (entry.height !== undefined && entry.minHeight !== undefined && entry.minHeight > entry.height)
+      errors.push(`${where}.minHeight (${entry.minHeight}) cannot exceed height (${entry.height})`)
+    if (entry.titlebarStyle !== undefined && entry.titlebarStyle !== 'standard' && entry.titlebarStyle !== 'transparent')
+      errors.push(`${where}.titlebarStyle must be "standard" or "transparent"`)
+    if (entry.trafficLights !== undefined && !(Array.isArray(entry.trafficLights) && entry.trafficLights.length === 2 && entry.trafficLights.every(value => Number.isFinite(value) && value >= 0)))
+      errors.push(`${where}.trafficLights must be [x, y], two non-negative numbers of points`)
     if (entry.closeBehavior !== undefined && entry.closeBehavior !== 'hide' && entry.closeBehavior !== 'dispose')
       errors.push(`${where}.closeBehavior must be "hide" or "dispose"`)
     if (entry.keepAlive === false && entry.closeBehavior === 'hide')
@@ -425,7 +441,22 @@ function splashAndPrewarmProblems(config: ResolvedMacosDesktop, screens: string[
 export function renderHostConfig(config: ResolvedMacosDesktop, distribution?: MacosDistribution): string {
   const window = { ...MACOS_DEFAULTS.window, ...config.window }
   const splash = resolveMacosSplash(config.splash)
-  const prewarmWindows = resolveMacosPrewarmWindows(config.prewarmWindows)
+  const explicitPrewarm = resolveMacosPrewarmWindows(config.prewarmWindows)
+  // Bridge splash.preloadScreens into prewarmWindows when not already listed so Craft's AppKit host
+  // actually warms those secondary screens during the launch splash without duplicating config.
+  const prewarmedScreens = new Set(explicitPrewarm.map(entry => entry.screen))
+  const prewarmedNames = new Set(explicitPrewarm.map(entry => entry.name.toLowerCase()))
+  const splashDerivedPrewarm: ResolvedMacosPrewarmWindow[] = (splash?.preloadScreens ?? [])
+    .filter(screen => screen !== config.initialScreen && !prewarmedScreens.has(screen) && !prewarmedNames.has(screen.toLowerCase()))
+    .map(screen => ({
+      name: screen.toLowerCase(),
+      screen,
+      route: screen,
+      keepAlive: true,
+      closeBehavior: 'hide',
+      when: 'splash',
+    }))
+  const prewarmWindows = [...explicitPrewarm, ...splashDerivedPrewarm]
   return `${JSON.stringify({
     // An agent app with a fixed port bakes its loopback apiUrl into craft-app.json so
     // hardened Release builds (where Craft ignores --api-url overrides) still connect

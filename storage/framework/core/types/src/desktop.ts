@@ -417,6 +417,14 @@ export interface MacosPrewarmWindowConfig {
   width?: number
   /** Optional initial height in points. */
   height?: number
+  /** Optional minimum width in points. */
+  minWidth?: number
+  /** Optional minimum height in points. */
+  minHeight?: number
+  /** Optional window titlebar style (`'standard'` or `'transparent'`). */
+  titlebarStyle?: 'standard' | 'transparent'
+  /** Optional traffic-light offset `[x, y]` in points from the window's top-left. */
+  trafficLights?: [number, number]
   /** Optional parameters passed to the screen on boot. */
   params?: Record<string, unknown>
   /**

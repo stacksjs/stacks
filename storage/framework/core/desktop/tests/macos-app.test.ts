@@ -510,4 +510,75 @@ describe('macOS launch splash preloading and secondary-window prewarming', () =>
     expect(problems.some(p => p.includes('window name "Settings" is used twice'))).toBe(true)
     expect(problems.some(p => p.includes('when must be "splash" or "idle"'))).toBe(true)
   })
+
+  test('forwards minWidth, minHeight, titlebarStyle, trafficLights and bridges splash.preloadScreens', () => {
+    const config = resolveMacosDesktop({
+      ...base,
+      nativeScreens: ['Main', 'Settings', 'Inspector'],
+      splash: {
+        preloadScreens: ['Settings', 'Inspector'],
+      },
+      prewarmWindows: [
+        {
+          name: 'settings',
+          screen: 'Settings',
+          title: 'Library Settings',
+          width: 780,
+          height: 560,
+          minWidth: 660,
+          minHeight: 460,
+          titlebarStyle: 'transparent',
+          trafficLights: [16, 16],
+        },
+      ],
+    }, '1.0.0')
+
+    expect(validateMacosDesktop(config)).toEqual([])
+    const hostCfg = JSON.parse(renderHostConfig(config))
+    expect(hostCfg.prewarmWindows).toEqual([
+      {
+        name: 'settings',
+        screen: 'Settings',
+        route: 'Settings',
+        title: 'Library Settings',
+        width: 780,
+        height: 560,
+        minWidth: 660,
+        minHeight: 460,
+        titlebarStyle: 'transparent',
+        trafficLights: [16, 16],
+        keepAlive: true,
+        closeBehavior: 'hide',
+        when: 'splash',
+      },
+      {
+        name: 'inspector',
+        screen: 'Inspector',
+        route: 'Inspector',
+        keepAlive: true,
+        closeBehavior: 'hide',
+        when: 'splash',
+      },
+    ])
+
+    const invalid = validateMacosDesktop(resolveMacosDesktop({
+      ...base,
+      prewarmWindows: [
+        {
+          name: 'settings',
+          screen: 'Settings',
+          width: 500,
+          height: 400,
+          minWidth: 600,
+          minHeight: 450,
+          titlebarStyle: 'floating' as 'transparent',
+          trafficLights: [-1, 10],
+        },
+      ],
+    }, '1.0.0'))
+    expect(invalid.some(p => p.includes('minWidth (600) cannot exceed width (500)'))).toBe(true)
+    expect(invalid.some(p => p.includes('minHeight (450) cannot exceed height (400)'))).toBe(true)
+    expect(invalid.some(p => p.includes('titlebarStyle must be "standard" or "transparent"'))).toBe(true)
+    expect(invalid.some(p => p.includes('trafficLights must be [x, y]'))).toBe(true)
+  })
 })
