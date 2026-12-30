@@ -1,5 +1,22 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.32...v0.76.33)
+
+## ✨ Features
+
+- **desktop**: support Home runtime and gzipped views in webview apps ([663b72f](https://github.com/stacksjs/stacks/commit/663b72f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **desktop**: run part of an app in a process of its own ([cb33ed6](https://github.com/stacksjs/stacks/commit/cb33ed6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **cloud**: follow a mail link its own daemon made to its own mail ([d5799b0](https://github.com/stacksjs/stacks/commit/d5799b0)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cloud**: report why a nested host operation failed ([0ccea8c](https://github.com/stacksjs/stacks/commit/0ccea8c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **cloud**: archive mail kept on another volume and retry when it moves ([8cf5016](https://github.com/stacksjs/stacks/commit/8cf5016)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.31...v0.76.32)
 
 ## ✨ Features
