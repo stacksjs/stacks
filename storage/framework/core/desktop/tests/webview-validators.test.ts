@@ -39,6 +39,10 @@ describe('desktop validator bundling (stacksjs/stacks#3768)', () => {
       routes: [{ file: '/p/routes/api.ts', prefix: '/api' }],
       actions: { 'Actions/QueueAction': '/p/app/Actions/QueueAction.ts' },
       middleware: { Auth: '/p/app/Middleware/Auth.ts' },
+      middlewareAliases: [
+        '/p/storage/framework/defaults/app/Middleware.ts',
+        '/p/app/Middleware.ts',
+      ],
       validators: {
         'IsoDate': '/p/storage/framework/defaults/app/Validators/IsoDate.ts',
         'Postline/ChannelHandle': '/p/app/Validators/Postline/ChannelHandle.ts',
@@ -50,6 +54,9 @@ describe('desktop validator bundling (stacksjs/stacks#3768)', () => {
     }
 
     const webviewEntry = renderWebviewEntry({ manifest, launcherModule: '@stacksjs/desktop-build', ...bundle })
+    expect(webviewEntry).toContain('middlewareAliases: [')
+    expect(webviewEntry).toContain('() => import("/p/storage/framework/defaults/app/Middleware.ts"),')
+    expect(webviewEntry).toContain('() => import("/p/app/Middleware.ts"),')
     expect(webviewEntry).toContain('validators: {')
     expect(webviewEntry).toContain('"IsoDate": () => import("/p/storage/framework/defaults/app/Validators/IsoDate.ts"),')
     expect(webviewEntry).toContain('"Postline/ChannelHandle": () => import("/p/app/Validators/Postline/ChannelHandle.ts"),')
@@ -58,6 +65,8 @@ describe('desktop validator bundling (stacksjs/stacks#3768)', () => {
     expect(webviewEntry).toContain('() => import("/p/app/Validators.ts"),')
 
     const agentEntry = renderAgentEntry({ launcherModule: '@stacksjs/desktop-build', ...bundle })
+    expect(agentEntry).toContain('middlewareAliases: [')
+    expect(agentEntry).toContain('() => import("/p/app/Middleware.ts"),')
     expect(agentEntry).toContain('validators: {')
     expect(agentEntry).toContain('"Postline/ChannelHandle": () => import("/p/app/Validators/Postline/ChannelHandle.ts"),')
     expect(agentEntry).toContain('validatorAliases: [')

@@ -494,8 +494,12 @@ export function macosAgentActionFiles(root: string, sources: string[]): Record<s
  */
 export function macosAgentMiddlewareFiles(root: string): Record<string, string> {
   const middleware: Record<string, string> = {}
+  const defaultDir = [
+    join(root, 'storage/framework/defaults/app/Middleware'),
+    join(root, 'node_modules/@stacksjs/defaults/app/Middleware'),
+  ].find(dir => existsSync(dir))
   // The app's directory second, so its file replaces the default of the same name.
-  for (const dir of [join(root, 'storage/framework/defaults/app/Middleware'), join(root, 'app/Middleware')]) {
+  for (const dir of [...(defaultDir ? [defaultDir] : []), join(root, 'app/Middleware')]) {
     if (!existsSync(dir)) continue
     for (const file of readdirSync(dir)) {
       if (!file.endsWith('.ts') || file.endsWith('.d.ts') || file.endsWith('.test.ts')) continue
@@ -503,6 +507,23 @@ export function macosAgentMiddlewareFiles(root: string): Record<string, string> 
     }
   }
   return middleware
+}
+
+/**
+ * Middleware alias registry modules (`Middleware.ts`) in override order:
+ * framework defaults first (vendored or packaged), then the app's own
+ * `app/Middleware.ts` second so user aliases override defaults.
+ */
+export function macosAgentMiddlewareAliasFiles(root: string): string[] {
+  const defaultAliases = [
+    join(root, 'storage/framework/defaults/app/Middleware.ts'),
+    join(root, 'node_modules/@stacksjs/defaults/app/Middleware.ts'),
+  ].find(file => existsSync(file))
+  const userAliases = join(root, 'app/Middleware.ts')
+  return [
+    ...(defaultAliases ? [defaultAliases] : []),
+    ...(existsSync(userAliases) ? [userAliases] : []),
+  ]
 }
 
 /**
@@ -569,6 +590,7 @@ export async function appBundleFiles(root: string, extraSources: string[] = []):
     routes,
     actions: macosAgentActionFiles(root, [...routes.map(route => route.file), ...extraSources]),
     middleware: macosAgentMiddlewareFiles(root),
+    middlewareAliases: macosAgentMiddlewareAliasFiles(root),
     validators: macosAgentValidatorFiles(root),
     validatorAliases: macosAgentValidatorAliasFiles(root),
   }
@@ -850,10 +872,11 @@ export async function prepareMacosAgent(config: ResolvedMacosDesktop, prepared: 
   const routes = config.agent.appRoutes === false ? [] : await macosAgentRouteFiles(prepared.root)
   const actions = macosAgentActionFiles(prepared.root, [...routes.map(route => route.file), ...(agentEntry ? [agentEntry] : [])])
   const middleware = config.agent.appRoutes === false ? {} : macosAgentMiddlewareFiles(prepared.root)
+  const middlewareAliases = config.agent.appRoutes === false ? [] : macosAgentMiddlewareAliasFiles(prepared.root)
   const includeValidators = config.agent.appRoutes !== false || Object.keys(actions).length > 0
   const validators = includeValidators ? macosAgentValidatorFiles(prepared.root) : {}
   const validatorAliases = includeValidators ? macosAgentValidatorAliasFiles(prepared.root) : []
-  writeFileSync(entry, renderAgentEntry({ agentEntry, routes, actions, middleware, validators, validatorAliases }))
+  writeFileSync(entry, renderAgentEntry({ agentEntry, routes, actions, middleware, middlewareAliases, validators, validatorAliases }))
   const launcher = join(work, `${config.executable}-agent`)
   const compile = Bun.spawnSync(['bun', ...desktopLauncherCompileArgs({ entry, outfile: launcher, runtimeExecutable: process.env.DESKTOP_BUN_EXECUTABLE })], { cwd: prepared.root, stdout: 'pipe', stderr: 'pipe' })
   if (compile.exitCode !== 0)

@@ -328,7 +328,7 @@ export interface RunWebviewAppOptions {
    * `fetch`; a path no route matches goes on to the views
    * (stacksjs/stacks#3368).
    */
-  app?: Pick<StacksAgentHandlerOptions, 'routes' | 'actions' | 'middleware' | 'validators' | 'validatorAliases'>
+  app?: Pick<StacksAgentHandlerOptions, 'routes' | 'actions' | 'middleware' | 'middlewareAliases' | 'validators' | 'validatorAliases'>
   /**
    * The app's own SQLite database in its data directory, brought up
    * to date before the agent module loads (`agent.database`). `migrate` is
@@ -707,6 +707,8 @@ export function renderWebviewEntry(options: {
   const processes = Object.entries(options.processes ?? {})
   const hasBundle = Boolean(
     options.routes?.length
+    || (options.middleware && Object.keys(options.middleware).length)
+    || options.middlewareAliases?.length
     || (options.validators && Object.keys(options.validators).length)
     || options.validatorAliases?.length,
   )
@@ -757,7 +759,7 @@ export function renderWebviewEntry(options: {
   const run = `process.exit(await runWebviewApp({
   manifest: ${JSON.stringify(options.manifest, null, 2).replace(/\n/g, '\n  ')},
   views: ${views},
-  module: ${options.agentEntry ? `() => import(${JSON.stringify(options.agentEntry)})` : 'undefined'},${options.embeddedRuntime ? '\n  embeddedRuntime,' : ''}${bundled ? `\n  app: {\n    routes: ${bundled.routes.replace(/\n/g, '\n  ')},\n    actions: ${bundled.actions.replace(/\n/g, '\n  ')},\n    middleware: ${bundled.middleware.replace(/\n/g, '\n  ')},\n    validators: ${bundled.validators.replace(/\n/g, '\n  ')},\n    validatorAliases: ${bundled.validatorAliases.replace(/\n/g, '\n  ')},\n  },` : ''}${prepare}${database}${config}
+  module: ${options.agentEntry ? `() => import(${JSON.stringify(options.agentEntry)})` : 'undefined'},${options.embeddedRuntime ? '\n  embeddedRuntime,' : ''}${bundled ? `\n  app: {\n    routes: ${bundled.routes.replace(/\n/g, '\n  ')},\n    actions: ${bundled.actions.replace(/\n/g, '\n  ')},\n    middleware: ${bundled.middleware.replace(/\n/g, '\n  ')},\n    middlewareAliases: ${bundled.middlewareAliases.replace(/\n/g, '\n  ')},\n    validators: ${bundled.validators.replace(/\n/g, '\n  ')},\n    validatorAliases: ${bundled.validatorAliases.replace(/\n/g, '\n  ')},\n  },` : ''}${prepare}${database}${config}
 }))`
   const header = `// Written by buddy build:desktop and buddy dev:desktop (desktop.webview). Do not edit.
 import process from 'node:process'`
