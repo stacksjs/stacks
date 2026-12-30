@@ -1,6 +1,6 @@
 {
   "name": "@stacksjs/development",
-  "version": "0.76.31",
+  "version": "0.76.32",
   "description": "Deprecated placeholder package. Development server, HMR, and dev tooling live in @stacksjs/server and @stacksjs/actions.",
   "type": "module",
   "sideEffects": false,

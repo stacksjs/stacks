@@ -1,5 +1,25 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.31...v0.76.32)
+
+## ✨ Features
+
+- **release**: warn when a newer ts-cloud is out than Stacks asks for ([aaed70e](https://github.com/stacksjs/stacks/commit/aaed70e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **upgrade**: let stacks supply ts-cloud instead of the app's own pin ([851b80e](https://github.com/stacksjs/stacks/commit/851b80e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **desktop**: keep a packaged app from logging to the root folder ([958a591](https://github.com/stacksjs/stacks/commit/958a591)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **orm**: connect models to the configured database on their first query ([260ca57](https://github.com/stacksjs/stacks/commit/260ca57)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🔧 Chores
+
+- **deps**: require ts-cloud 0.17.15 ([4f6dd28](https://github.com/stacksjs/stacks/commit/4f6dd28)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.30...v0.76.31)
 
 ## ✨ Features
