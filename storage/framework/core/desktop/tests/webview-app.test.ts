@@ -304,4 +304,11 @@ describe('an app\'s own components', () => {
     const script = renderViewsBuildScript({ appName: 'A', root: '/a', viewsDir: '/a/resources/desktop', outDir: '/out' })
     expect(script).not.toContain('omponentsDir')
   })
+
+  test('passes spa: false when a single-page desktop app opts out of the SPA router', async () => {
+    const { renderViewsBuildScript } = await import('../src')
+    const script = renderViewsBuildScript({ appName: 'SinglePage', root: '/a', viewsDir: '/a/resources/desktop', outDir: '/out', spa: false })
+    const site = JSON.parse(script.slice(script.indexOf('buildStaticSite(') + 'buildStaticSite('.length, script.lastIndexOf(')'))) as Record<string, unknown>
+    expect(site.spa).toBe(false)
+  })
 })

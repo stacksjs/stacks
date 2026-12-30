@@ -483,27 +483,135 @@ export function macosAgentActionFiles(root: string, sources: string[]): Record<s
   return actions
 }
 
+function parseMiddlewareAliases(files: readonly string[]): Map<string, string> {
+  const aliases = new Map<string, string>()
+  const pairRe = /(?:['"]([^'"]+)['"]|([A-Za-z_$][\w$]*))\s*:\s*['"]([A-Za-z0-9_]+)['"]/g
+  for (const file of files) {
+    if (!existsSync(file)) continue
+    const source = readFileSync(file, 'utf8')
+    let match: RegExpExecArray | null
+    pairRe.lastIndex = 0
+    while ((match = pairRe.exec(source)) !== null)
+      aliases.set((match[1] ?? match[2])!, match[3]!)
+  }
+  return aliases
+}
+
+function normalizeMiddlewareToken(raw: string): string {
+  const stripped = raw.trim().replace(/^!+/, '')
+  return stripped
+}
+
+/**
+ * Resolve which framework default middleware classes are reachable from a
+ * compiled desktop app's routes, actions, and entrypoints. Returns `null` when
+ * a dynamic middleware expression is detected so the caller falls back to
+ * bundling every default middleware.
+ */
+function reachableDefaultMiddlewareClasses(
+  root: string,
+  sources: readonly string[],
+  routeMiddleware: readonly string[],
+  defaultClasses: ReadonlySet<string>,
+): Set<string> | null {
+  const keep = new Set<string>()
+  // Csrf is checked implicitly by the router on unsafe requests even when no
+  // route explicitly lists it.
+  if (defaultClasses.has('Csrf'))
+    keep.add('Csrf')
+
+  const aliases = parseMiddlewareAliases(macosAgentMiddlewareAliasFiles(root))
+  const addRef = (raw: string): void => {
+    const token = normalizeMiddlewareToken(raw)
+    if (!token) return
+    const exactAlias = aliases.get(token)
+    if (exactAlias && defaultClasses.has(exactAlias)) {
+      keep.add(exactAlias)
+      return
+    }
+    const colonIdx = token.indexOf(':')
+    const base = colonIdx === -1 ? token : token.slice(0, colonIdx)
+    const baseAlias = aliases.get(base)
+    if (baseAlias && defaultClasses.has(baseAlias))
+      keep.add(baseAlias)
+    if (defaultClasses.has(base))
+      keep.add(base)
+  }
+
+  for (const entry of routeMiddleware)
+    addRef(entry)
+
+  const filesToScan = new Set<string>(sources)
+  for (const extra of ['app/Middleware.ts', 'config/app.ts', 'config/security.ts']) {
+    const abs = join(root, extra)
+    if (existsSync(abs))
+      filesToScan.add(abs)
+  }
+
+  // Detect dynamic `.middleware(ident)` / `middleware: ident` calls where the
+  // target name cannot be determined statically.
+  const dynamicCallRe = /\.middleware\(\s*(?!['"`[\]])(?![)\s])/
+  const dynamicPropRe = /\bmiddleware\s*:\s*(?!['"`[\]]|undefined\b|null\b)/
+  const stringLiteralRe = /['"]([^'"\r\n]{1,64})['"]/g
+
+  for (const file of filesToScan) {
+    if (!existsSync(file)) continue
+    const source = readFileSync(file, 'utf8')
+    if (dynamicCallRe.test(source) || dynamicPropRe.test(source))
+      return null
+    stringLiteralRe.lastIndex = 0
+    let match: RegExpExecArray | null
+    while ((match = stringLiteralRe.exec(source)) !== null)
+      addRef(match[1]!)
+  }
+
+  return keep
+}
+
 /**
  * Every middleware a compiled app can be asked for, by class name: the app's
  * `app/Middleware/*.ts` first, then the framework defaults behind them.
  *
- * All of them, not only the ones the route files name. `csrf` is checked on
- * every write without a route asking for it, a route group can name one from
- * another file, and an alias map can point any name at any class, so reading
- * the route files for names would miss the ones that matter most.
+ * When `options.sources` is provided, every app-authored middleware and `Csrf`
+ * are always kept, while unreferenced framework defaults (such as auth/WAF/RBAC
+ * middleware unused by a local desktop app) are pruned to avoid pulling
+ * `@stacksjs/auth` and `@stacksjs/security` into the desktop bundle. Any
+ * dynamic middleware reference falls back conservatively to all defaults.
  */
-export function macosAgentMiddlewareFiles(root: string): Record<string, string> {
+export function macosAgentMiddlewareFiles(
+  root: string,
+  options?: { sources?: readonly string[], routeMiddleware?: readonly string[] },
+): Record<string, string> {
   const middleware: Record<string, string> = {}
   const defaultDir = [
     join(root, 'storage/framework/defaults/app/Middleware'),
     join(root, 'node_modules/@stacksjs/defaults/app/Middleware'),
   ].find(dir => existsSync(dir))
-  // The app's directory second, so its file replaces the default of the same name.
-  for (const dir of [...(defaultDir ? [defaultDir] : []), join(root, 'app/Middleware')]) {
-    if (!existsSync(dir)) continue
-    for (const file of readdirSync(dir)) {
+
+  const defaults: Record<string, string> = {}
+  if (defaultDir && existsSync(defaultDir)) {
+    for (const file of readdirSync(defaultDir)) {
       if (!file.endsWith('.ts') || file.endsWith('.d.ts') || file.endsWith('.test.ts')) continue
-      middleware[file.slice(0, -3)] = join(dir, file)
+      defaults[file.slice(0, -3)] = join(defaultDir, file)
+    }
+  }
+
+  const reachable = options?.sources
+    ? reachableDefaultMiddlewareClasses(root, options.sources, options.routeMiddleware ?? [], new Set(Object.keys(defaults)))
+    : null
+
+  for (const [name, file] of Object.entries(defaults)) {
+    if (!reachable || reachable.has(name))
+      middleware[name] = file
+  }
+
+  // The app's directory second, so every app-authored middleware is always
+  // included and overrides any framework default of the same name.
+  const appDir = join(root, 'app/Middleware')
+  if (existsSync(appDir)) {
+    for (const file of readdirSync(appDir)) {
+      if (!file.endsWith('.ts') || file.endsWith('.d.ts') || file.endsWith('.test.ts')) continue
+      middleware[file.slice(0, -3)] = join(appDir, file)
     }
   }
   return middleware
@@ -586,10 +694,13 @@ export function macosAgentValidatorAliasFiles(root: string): string[] {
  */
 export async function appBundleFiles(root: string, extraSources: string[] = []): Promise<Required<AgentBundleFiles>> {
   const routes = await macosAgentRouteFiles(root)
+  const actions = macosAgentActionFiles(root, [...routes.map(route => route.file), ...extraSources])
+  const routeMiddleware = routes.flatMap(route => route.middleware ?? [])
+  const middlewareSources = [...routes.map(route => route.file), ...extraSources, ...Object.values(actions)]
   return {
     routes,
-    actions: macosAgentActionFiles(root, [...routes.map(route => route.file), ...extraSources]),
-    middleware: macosAgentMiddlewareFiles(root),
+    actions,
+    middleware: macosAgentMiddlewareFiles(root, { sources: middlewareSources, routeMiddleware }),
     middlewareAliases: macosAgentMiddlewareAliasFiles(root),
     validators: macosAgentValidatorFiles(root),
     validatorAliases: macosAgentValidatorAliasFiles(root),
@@ -880,7 +991,9 @@ export async function prepareMacosAgent(config: ResolvedMacosDesktop, prepared: 
   const entry = join(work, 'agent-entry.ts')
   const routes = config.agent.appRoutes === false ? [] : await macosAgentRouteFiles(prepared.root)
   const actions = macosAgentActionFiles(prepared.root, [...routes.map(route => route.file), ...(agentEntry ? [agentEntry] : [])])
-  const middleware = config.agent.appRoutes === false ? {} : macosAgentMiddlewareFiles(prepared.root)
+  const routeMiddleware = routes.flatMap(route => route.middleware ?? [])
+  const middlewareSources = [...routes.map(route => route.file), ...(agentEntry ? [agentEntry] : []), ...Object.values(actions)]
+  const middleware = config.agent.appRoutes === false ? {} : macosAgentMiddlewareFiles(prepared.root, { sources: middlewareSources, routeMiddleware })
   const middlewareAliases = config.agent.appRoutes === false ? [] : macosAgentMiddlewareAliasFiles(prepared.root)
   const includeValidators = config.agent.appRoutes !== false || Object.keys(actions).length > 0
   const validators = includeValidators ? macosAgentValidatorFiles(prepared.root) : {}

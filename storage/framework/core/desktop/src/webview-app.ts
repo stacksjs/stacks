@@ -594,7 +594,7 @@ export function resolveWebviewComponents(root: string, components: readonly stri
  * files. It hands stx the same component directories, in the same order, as
  * the server `buddy dev:desktop` starts.
  */
-export function renderViewsBuildScript(options: { appName: string, root: string, viewsDir: string, outDir: string, components?: readonly string[] }): string {
+export function renderViewsBuildScript(options: { appName: string, root: string, viewsDir: string, outDir: string, components?: readonly string[], spa?: boolean }): string {
   const pages = relative(options.root, options.viewsDir)
   const site = {
     name: options.appName,
@@ -603,6 +603,7 @@ export function renderViewsBuildScript(options: { appName: string, root: string,
     outDir: options.outDir,
     publicDir: join(pages, 'public'),
     ...webviewComponentDirs(resolveWebviewComponents(options.root, options.components)),
+    ...(options.spa === false ? { spa: false } : {}),
     sitemap: false,
     robots: false,
   }

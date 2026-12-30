@@ -155,6 +155,34 @@ describe('appBundleFiles', () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
+
+  test('prunes unreferenced framework default middleware while keeping Csrf, referenced defaults, and all app middleware', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'stacks-app-bundle-mw-'))
+    try {
+      const put = (path: string, body: string) => {
+        mkdirSync(dirname(join(root, path)), { recursive: true })
+        writeFileSync(join(root, path), body)
+      }
+      put('app/Routes.ts', "export default { desktop: { path: 'desktop', prefix: '/api/desktop' } }\n")
+      put('routes/desktop.ts', "route.get('/ping', 'Actions/PingAction').middleware('throttle:60,1')\n")
+      put('app/Actions/PingAction.ts', 'export default {}\n')
+      put('storage/framework/defaults/app/Middleware.ts', "export default { csrf: 'Csrf', auth: 'Auth', throttle: 'Throttle', waf: 'Waf' }\n")
+      for (const name of ['Csrf', 'Auth', 'Throttle', 'Waf'])
+        put(`storage/framework/defaults/app/Middleware/${name}.ts`, 'export default {}\n')
+      put('app/Middleware/CustomDesktop.ts', 'export default {}\n')
+
+      const files = await appBundleFiles(root)
+      expect(Object.keys(files.middleware).sort()).toEqual(['Csrf', 'CustomDesktop', 'Throttle'])
+
+      // Dynamic middleware expression falls back conservatively to all defaults.
+      put('routes/desktop.ts', "const mw = 'auth'; route.get('/ping', 'Actions/PingAction').middleware(mw)\n")
+      const fallback = await appBundleFiles(root)
+      expect(Object.keys(fallback.middleware).sort()).toEqual(['Auth', 'Csrf', 'CustomDesktop', 'Throttle', 'Waf'])
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })
 
 // stacksjs/stacks#3368: a compiled app has no config/ beside it, so the

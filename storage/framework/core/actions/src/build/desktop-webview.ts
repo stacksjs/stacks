@@ -243,15 +243,28 @@ const builtViews = join(work, 'views')
 if (existsSync(viewsDir)) {
   rmSync(builtViews, { recursive: true, force: true })
   const own = join(root, 'app/Desktop/build-views.ts')
+  const prodViewsEnv = { ...process.env, NODE_ENV: process.env.NODE_ENV || 'production' }
   if (existsSync(own)) {
     // The project builds its own views; it is told where to put them.
-    const built = Bun.spawnSync(['bun', own], { cwd: root, env: { ...process.env, DESKTOP_VIEWS_OUT: builtViews }, stdio: ['ignore', 'inherit', 'inherit'] })
+    const built = Bun.spawnSync(['bun', own], { cwd: root, env: { ...prodViewsEnv, DESKTOP_VIEWS_OUT: builtViews }, stdio: ['ignore', 'inherit', 'inherit'] })
     if (built.exitCode !== 0) throw new Error('app/Desktop/build-views.ts failed')
   }
   else {
+    // Single-page desktop webview apps do not navigate across static pages, so
+    // skip bundling the SPA router when only one page exists under viewsDir.
+    const pageGlob = new Bun.Glob('**/*.stx')
+    const excludedViewDirs = new Set(['layouts', 'partials', 'components'])
+    let pageCount = 0
+    for (const rel of pageGlob.scanSync({ cwd: viewsDir, onlyFiles: true })) {
+      const segments = rel.replace(/\\/g, '/').split('/')
+      if (segments.slice(0, -1).some(seg => excludedViewDirs.has(seg)) || segments.some(seg => seg.startsWith('_')))
+        continue
+      pageCount++
+      if (pageCount > 1) break
+    }
     const script = join(work, 'build-views.ts')
-    writeFileSync(script, renderViewsBuildScript({ appName: config.appName, root, viewsDir, outDir: builtViews, components: config.agent.components }))
-    const built = Bun.spawnSync(['bun', script], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'] })
+    writeFileSync(script, renderViewsBuildScript({ appName: config.appName, root, viewsDir, outDir: builtViews, components: config.agent.components, spa: pageCount > 1 }))
+    const built = Bun.spawnSync(['bun', script], { cwd: root, env: prodViewsEnv, stdio: ['ignore', 'inherit', 'inherit'] })
     if (built.exitCode !== 0) throw new Error(`Building the views in ${config.agent.views} failed`)
     // Trim unrelated website assets and synthetic 404.html that buildStaticSite
     // copies from resources/assets/ so compiled desktop bundles stay lean.
