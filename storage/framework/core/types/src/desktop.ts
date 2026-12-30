@@ -380,6 +380,65 @@ export interface WebviewAppStoreConfig {
   testers?: string[]
 }
 
+export interface MacosSplashConfig {
+  /**
+   * Hold the launch splash until the initial screen calls `craft.splash.hide()`,
+   * capped at `maxSeconds` from launch so the window never stays stuck.
+   */
+  waitsForReady?: boolean
+  /** Maximum seconds the launch splash may remain visible. Must be a positive number. */
+  maxSeconds?: number
+  /** Brand mark or lockup asset path shown on the launch splash. */
+  image?: string
+  /** Dark-mode variant of `image`. */
+  imageDark?: string
+  /** Launch splash background colour (`#RRGGBB`), when distinct from the main window. */
+  background?: string
+  /** Dark-mode launch splash background colour (`#RRGGBB`). */
+  backgroundDark?: string
+  /** Native screen names from `macos.nativeScreens` to preload during the launch splash. */
+  preloadScreens?: string[]
+}
+
+export interface MacosPrewarmWindowConfig {
+  /**
+   * Secondary window identifier used by `craft.desktop.openWindow({ name, ... })`
+   * (for example `'settings'`). Defaults to the lowercased `screen` name.
+   * Must not be `'main'`, which the host prepares automatically.
+   */
+  name?: string
+  /** Native screen name from `macos.nativeScreens` to warm up ahead of time. */
+  screen: string
+  /** Optional route path or screen name passed to the prewarmed window. Defaults to `screen`. */
+  route?: string
+  /** Optional window title for the prewarmed window. */
+  title?: string
+  /** Optional initial width in points. */
+  width?: number
+  /** Optional initial height in points. */
+  height?: number
+  /** Optional parameters passed to the screen on boot. */
+  params?: Record<string, unknown>
+  /**
+   * Keep the secondary window's runtime alive when closed (hiding it with
+   * `orderOut` instead of disposing), so repeat opens are instantaneous.
+   * Default `true` unless `closeBehavior` is `'dispose'`.
+   */
+  keepAlive?: boolean
+  /**
+   * What happens when the user closes the secondary window: `'hide'` keeps the
+   * prewarmed runtime reusable, while `'dispose'` tears it down on close.
+   * Defaults to `'hide'` when `keepAlive !== false`.
+   */
+  closeBehavior?: 'hide' | 'dispose'
+  /**
+   * When to start the hidden secondary window runtime:
+   * - `'splash'` (default): alongside `prepareMainScreen()` while the launch splash plays.
+   * - `'idle'`: after the main window has drawn its first frame.
+   */
+  when?: 'splash' | 'idle'
+}
+
 export interface MacosWindowConfig {
   /** Points; the main window's first size. */
   width?: number
@@ -453,6 +512,18 @@ export interface MacosDesktopConfig {
    */
   shareStorage?: Record<string, string>
   window?: MacosWindowConfig
+  /**
+   * Launch splash configuration for native macOS builds, including readiness
+   * holding (`waitsForReady`) and splash-time screen preloading (`preloadScreens`).
+   */
+  splash?: MacosSplashConfig
+  /**
+   * Secondary windows (such as `'Settings'`) to prewarm ahead of time and keep
+   * reusable across close/reopen so `Cmd+,` and auxiliary windows open without
+   * cold-booting a fresh JS runtime. Accepts screen name shorthands (`['Settings']`)
+   * or full `MacosPrewarmWindowConfig` objects.
+   */
+  prewarmWindows?: Array<string | MacosPrewarmWindowConfig>
   /** `CFBundleURLSchemes`, for links that open the app. */
   urlSchemes?: string[]
   /** A 1024 pixel square PNG (or an `.icns`); the build makes the icon set. */

@@ -10,6 +10,8 @@ import {
   renderMacosInfoPlist,
   renderPrivacyManifest,
   resolveMacosDesktop,
+  resolveMacosPrewarmWindows,
+  resolveMacosSplash,
   validateMacosDesktop,
 } from '../src/index'
 
@@ -396,5 +398,116 @@ describe('development signing identity', () => {
     }, '1.0.0')
     const ephemeralCfg = JSON.parse(renderHostConfig(withoutPort, 'developer-id'))
     expect(ephemeralCfg.apiUrl).toBeUndefined()
+  })
+})
+
+describe('macOS launch splash preloading and secondary-window prewarming', () => {
+  test('normalizes shorthand and object prewarmWindows plus splash into craft-app.json', () => {
+    const config = resolveMacosDesktop({
+      ...base,
+      nativeScreens: ['Main', 'Settings', 'Inspector'],
+      splash: {
+        waitsForReady: true,
+        maxSeconds: 4,
+        background: '#ffffff',
+        backgroundDark: '#0b0d10',
+        image: 'bundle://brand/lockup.svg',
+        imageDark: 'bundle://brand/lockup-dark.svg',
+        preloadScreens: ['Settings', 'Settings'],
+      },
+      prewarmWindows: [
+        'Settings',
+        {
+          name: 'inspector',
+          screen: 'Inspector',
+          route: '/inspector',
+          title: 'Inspector',
+          width: 480,
+          height: 640,
+          params: { compact: true },
+          closeBehavior: 'dispose',
+          when: 'idle',
+        },
+      ],
+    }, '1.0.0')
+
+    expect(validateMacosDesktop(config)).toEqual([])
+    expect(resolveMacosSplash(config.splash)).toEqual({
+      waitsForReady: true,
+      maxSeconds: 4,
+      background: '#ffffff',
+      backgroundDark: '#0b0d10',
+      image: 'bundle://brand/lockup.svg',
+      imageDark: 'bundle://brand/lockup-dark.svg',
+      preloadScreens: ['Settings'],
+    })
+    expect(resolveMacosPrewarmWindows(config.prewarmWindows)).toEqual([
+      {
+        name: 'settings',
+        screen: 'Settings',
+        route: 'Settings',
+        keepAlive: true,
+        closeBehavior: 'hide',
+        when: 'splash',
+      },
+      {
+        name: 'inspector',
+        screen: 'Inspector',
+        route: '/inspector',
+        title: 'Inspector',
+        width: 480,
+        height: 640,
+        params: { compact: true },
+        keepAlive: false,
+        closeBehavior: 'dispose',
+        when: 'idle',
+      },
+    ])
+
+    const hostCfg = JSON.parse(renderHostConfig(config))
+    expect(hostCfg.splash).toEqual(resolveMacosSplash(config.splash))
+    expect(hostCfg.prewarmWindows).toEqual(resolveMacosPrewarmWindows(config.prewarmWindows))
+  })
+
+  test('omits splash and prewarmWindows from craft-app.json when unset', () => {
+    const hostCfg = JSON.parse(renderHostConfig(resolveMacosDesktop(base, '1.0.0')))
+    expect('splash' in hostCfg).toBe(false)
+    expect('prewarmWindows' in hostCfg).toBe(false)
+    expect(resolveMacosSplash(undefined)).toBeUndefined()
+    expect(resolveMacosSplash({})).toBeUndefined()
+    expect(resolveMacosPrewarmWindows(undefined)).toEqual([])
+  })
+
+  test('rejects invalid splash and prewarmWindows declarations', () => {
+    const problems = validateMacosDesktop(resolveMacosDesktop({
+      ...base,
+      splash: {
+        maxSeconds: 0,
+        background: 'white',
+        backgroundDark: '#123',
+        image: ' ',
+        preloadScreens: ['Missing'],
+      },
+      prewarmWindows: [
+        { name: 'main', screen: 'Settings' },
+        { screen: 'Unknown' },
+        { name: 'settings', screen: 'Settings', width: -10, height: 0, keepAlive: false, closeBehavior: 'hide', when: 'later' as 'splash' },
+        { name: 'Settings', screen: 'Settings', keepAlive: true, closeBehavior: 'dispose' },
+      ],
+    }, '1.0.0'))
+
+    expect(problems.some(p => p.includes('macos.splash.maxSeconds'))).toBe(true)
+    expect(problems.some(p => p.includes('macos.splash.background must be a #RRGGBB'))).toBe(true)
+    expect(problems.some(p => p.includes('macos.splash.backgroundDark must be a #RRGGBB'))).toBe(true)
+    expect(problems.some(p => p.includes('macos.splash.image'))).toBe(true)
+    expect(problems.some(p => p.includes('macos.splash.preloadScreens targets "Missing"'))).toBe(true)
+    expect(problems.some(p => p.includes('cannot be "main"'))).toBe(true)
+    expect(problems.some(p => p.includes('"Unknown" is not one of the native screens'))).toBe(true)
+    expect(problems.some(p => p.includes('width must be a positive number'))).toBe(true)
+    expect(problems.some(p => p.includes('height must be a positive number'))).toBe(true)
+    expect(problems.some(p => p.includes('keepAlive: false conflicts with closeBehavior: "hide"'))).toBe(true)
+    expect(problems.some(p => p.includes('keepAlive: true conflicts with closeBehavior: "dispose"'))).toBe(true)
+    expect(problems.some(p => p.includes('window name "Settings" is used twice'))).toBe(true)
+    expect(problems.some(p => p.includes('when must be "splash" or "idle"'))).toBe(true)
   })
 })

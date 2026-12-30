@@ -1,4 +1,4 @@
-import type { DesktopConfig, DesktopUpdatesConfig, MacosAgentConfig, MacosDesktopConfig, MacosPermissions } from '@stacksjs/types'
+import type { DesktopConfig, DesktopUpdatesConfig, MacosAgentConfig, MacosDesktopConfig, MacosPermissions, MacosPrewarmWindowConfig, MacosSplashConfig } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
@@ -177,6 +177,7 @@ export function validateMacosDesktop(config: ResolvedMacosDesktop): string[] {
   }
   const names = Object.keys(macosScreens(config))
   errors.push(...menuBarProblems(config, names))
+  errors.push(...splashAndPrewarmProblems(config, names))
   if (!names.length) errors.push('macos.nativeScreens must name at least one screen')
   if (names.length && !names.includes(config.initialScreen)) errors.push(`macos.initialScreen "${config.initialScreen}" is not one of the native screens (${names.join(', ')})`)
   for (const [pattern, screen] of Object.entries(config.routes ?? {})) {
@@ -294,6 +295,126 @@ function menuBarProblems(config: ResolvedMacosDesktop, screens: string[]): strin
   return errors
 }
 
+/** Normalized secondary-window prewarm entry written into `craft-app.json`. */
+export interface ResolvedMacosPrewarmWindow {
+  name: string
+  screen: string
+  route: string
+  title?: string
+  width?: number
+  height?: number
+  params?: Record<string, unknown>
+  keepAlive: boolean
+  closeBehavior: 'hide' | 'dispose'
+  when: 'splash' | 'idle'
+}
+
+/** Normalized launch splash configuration written into `craft-app.json`. */
+export interface ResolvedMacosSplash {
+  waitsForReady?: boolean
+  maxSeconds?: number
+  image?: string
+  imageDark?: string
+  background?: string
+  backgroundDark?: string
+  preloadScreens?: string[]
+}
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i
+
+/** Resolve `macos.splash`, deduplicating `preloadScreens` and omitting unset keys. */
+export function resolveMacosSplash(splash: MacosSplashConfig | undefined): ResolvedMacosSplash | undefined {
+  if (!splash) return undefined
+  const resolved: ResolvedMacosSplash = {}
+  if (splash.waitsForReady !== undefined) resolved.waitsForReady = splash.waitsForReady
+  if (splash.maxSeconds !== undefined) resolved.maxSeconds = splash.maxSeconds
+  if (splash.image?.trim()) resolved.image = splash.image.trim()
+  if (splash.imageDark?.trim()) resolved.imageDark = splash.imageDark.trim()
+  if (splash.background !== undefined) resolved.background = splash.background
+  if (splash.backgroundDark !== undefined) resolved.backgroundDark = splash.backgroundDark
+  if (splash.preloadScreens?.length) resolved.preloadScreens = [...new Set(splash.preloadScreens)]
+  return Object.keys(resolved).length > 0 ? resolved : undefined
+}
+
+/** Resolve `macos.prewarmWindows` (shorthand screen names or full entries) into host descriptors. */
+export function resolveMacosPrewarmWindows(entries: MacosDesktopConfig['prewarmWindows']): ResolvedMacosPrewarmWindow[] {
+  if (!entries?.length) return []
+  return entries.map((raw) => {
+    const entry: MacosPrewarmWindowConfig = typeof raw === 'string' ? { screen: raw } : raw
+    const screen = entry.screen?.trim() ?? ''
+    const name = (entry.name ?? screen.toLowerCase()).trim()
+    const route = (entry.route ?? screen).trim()
+    const keepAlive = entry.keepAlive ?? (entry.closeBehavior !== 'dispose')
+    const closeBehavior = entry.closeBehavior ?? (keepAlive ? 'hide' : 'dispose')
+    const when = entry.when ?? 'splash'
+    return {
+      name,
+      screen,
+      route,
+      ...(entry.title !== undefined ? { title: entry.title } : {}),
+      ...(entry.width !== undefined ? { width: entry.width } : {}),
+      ...(entry.height !== undefined ? { height: entry.height } : {}),
+      ...(entry.params !== undefined ? { params: entry.params } : {}),
+      keepAlive,
+      closeBehavior,
+      when,
+    }
+  })
+}
+
+function splashAndPrewarmProblems(config: ResolvedMacosDesktop, screens: string[]): string[] {
+  const errors: string[] = []
+  if (config.splash) {
+    const { splash } = config
+    if (splash.maxSeconds !== undefined && !(Number.isFinite(splash.maxSeconds) && splash.maxSeconds > 0))
+      errors.push('macos.splash.maxSeconds must be a positive number of seconds')
+    for (const key of ['background', 'backgroundDark'] as const) {
+      const value = splash[key]
+      if (value !== undefined && !HEX_COLOR.test(value))
+        errors.push(`macos.splash.${key} must be a #RRGGBB color`)
+    }
+    if (splash.image !== undefined && !splash.image.trim())
+      errors.push('macos.splash.image must be a non-empty asset path')
+    if (splash.imageDark !== undefined && !splash.imageDark.trim())
+      errors.push('macos.splash.imageDark must be a non-empty asset path')
+    for (const screen of splash.preloadScreens ?? []) {
+      if (!screens.includes(screen))
+        errors.push(`macos.splash.preloadScreens targets "${screen}", which is not one of the native screens (${screens.join(', ')})`)
+    }
+  }
+  const seenNames = new Set<string>()
+  for (const [index, raw] of (config.prewarmWindows ?? []).entries()) {
+    const where = `macos.prewarmWindows[${index}]`
+    const entry: MacosPrewarmWindowConfig = typeof raw === 'string' ? { screen: raw } : raw
+    const screen = entry?.screen?.trim() ?? ''
+    if (!screen) {
+      errors.push(`${where} needs a screen name`)
+      continue
+    }
+    if (!screens.includes(screen))
+      errors.push(`${where}.screen "${screen}" is not one of the native screens (${screens.join(', ')})`)
+    const name = (entry.name ?? screen.toLowerCase()).trim()
+    if (!name) errors.push(`${where}.name must not be empty`)
+    else if (name.toLowerCase() === 'main') errors.push(`${where}.name cannot be "main": the main window is prepared automatically`)
+    else if (seenNames.has(name.toLowerCase())) errors.push(`${where}: window name "${name}" is used twice`)
+    else seenNames.add(name.toLowerCase())
+    for (const side of ['width', 'height'] as const) {
+      const value = entry[side]
+      if (value !== undefined && !(Number.isFinite(value) && value > 0))
+        errors.push(`${where}.${side} must be a positive number of points`)
+    }
+    if (entry.closeBehavior !== undefined && entry.closeBehavior !== 'hide' && entry.closeBehavior !== 'dispose')
+      errors.push(`${where}.closeBehavior must be "hide" or "dispose"`)
+    if (entry.keepAlive === false && entry.closeBehavior === 'hide')
+      errors.push(`${where}: keepAlive: false conflicts with closeBehavior: "hide"`)
+    if (entry.keepAlive === true && entry.closeBehavior === 'dispose')
+      errors.push(`${where}: keepAlive: true conflicts with closeBehavior: "dispose"`)
+    if (entry.when !== undefined && entry.when !== 'splash' && entry.when !== 'idle')
+      errors.push(`${where}.when must be "splash" or "idle"`)
+  }
+  return errors
+}
+
 /**
  * What the host reads from `Contents/Resources/craft-app.json` when Finder
  * launches it with no arguments. `updates` is written for a development or
@@ -303,6 +424,8 @@ function menuBarProblems(config: ResolvedMacosDesktop, screens: string[]): strin
  */
 export function renderHostConfig(config: ResolvedMacosDesktop, distribution?: MacosDistribution): string {
   const window = { ...MACOS_DEFAULTS.window, ...config.window }
+  const splash = resolveMacosSplash(config.splash)
+  const prewarmWindows = resolveMacosPrewarmWindows(config.prewarmWindows)
   return `${JSON.stringify({
     // An agent app with a fixed port bakes its loopback apiUrl into craft-app.json so
     // hardened Release builds (where Craft ignores --api-url overrides) still connect
@@ -323,6 +446,8 @@ export function renderHostConfig(config: ResolvedMacosDesktop, distribution?: Ma
     minWidth: window.minWidth,
     minHeight: window.minHeight,
     ...(window.trafficLights ? { trafficLights: window.trafficLights } : {}),
+    ...(splash ? { splash } : {}),
+    ...(prewarmWindows.length ? { prewarmWindows } : {}),
     ...(config.webkit ? { webkit: true } : {}),
     ...(config.dockMenu?.length ? { dockMenu: config.dockMenu.map(item => ({ title: item.title, action: item.action })) } : {}),
     ...(config.menuBarOnly ? { menuBarOnly: true } : {}),
