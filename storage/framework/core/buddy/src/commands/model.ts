@@ -4,6 +4,7 @@ import { basename, extname, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { bold, cyan, dim, formatTable, green, intro, log, onUnknownSubcommand, outro, yellow } from '@stacksjs/cli'
+import { plural, snakeCase } from '@stacksjs/strings'
 import { ExitCode } from '@stacksjs/types'
 
 export interface ResolvedModelFile {
@@ -21,9 +22,13 @@ export interface ModelAttributeInfo {
   fillable: boolean
   guarded: boolean
   hidden: boolean
+  sensitive?: boolean
+  personal?: boolean
   encrypted: boolean
   default: string | null
   cast: string | null
+  enumValues?: string[]
+  dashboardFormat?: string | null
 }
 
 export interface ModelRelationshipInfo {
@@ -45,6 +50,13 @@ export interface ModelInspection {
   traits: Array<{ name: string, config: string }>
   scopes: string[]
   hooks: string[]
+  states?: Record<string, Record<string, unknown>>
+  softDeletes?: boolean
+  auditable?: boolean
+  uuid?: boolean
+  timestamps?: boolean
+  optimisticLocking?: boolean
+  prunable?: boolean
 }
 
 const RELATIONSHIP_KEYS = [
@@ -259,6 +271,30 @@ function extractRelationships(def: Record<string, unknown>): ModelRelationshipIn
   return list
 }
 
+function extractEnumValues(attr: Record<string, unknown>): string[] | undefined {
+  if (Array.isArray(attr.enum) && attr.enum.length > 0)
+    return attr.enum.map(String)
+  const validation = attr.validation as { rule?: Record<string, unknown> } | undefined
+  const rule = validation?.rule
+  if (!rule || typeof rule !== 'object')
+    return undefined
+  const direct = rule.allowedValues ?? rule.values ?? rule.enumValues ?? rule.options
+  if (Array.isArray(direct) && direct.length > 0)
+    return direct.map(String)
+  if (Array.isArray(rule.rules)) {
+    for (const sub of rule.rules) {
+      if (sub && typeof sub === 'object') {
+        const vals = (sub as Record<string, unknown>).allowedValues
+          ?? (sub as Record<string, unknown>).values
+          ?? (sub as Record<string, unknown>).params
+        if (Array.isArray(vals) && vals.length > 0 && ((sub as Record<string, unknown>).name === 'enum' || (sub as Record<string, unknown>).name === 'in'))
+          return vals.map(String)
+      }
+    }
+  }
+  return undefined
+}
+
 /**
  * Extract structured introspection metadata from a Stacks model definition object
  * (or a `defineModel(...)` runtime object exposing `definition` / properties).
@@ -272,7 +308,7 @@ export function inspectModelDefinition(
     : rawModel
 
   const name = String(def.name ?? meta.name)
-  const table = String(def.table ?? `${name.toLowerCase()}s`)
+  const table = String(def.table ?? snakeCase(plural(name)))
   const primaryKey = String(def.primaryKey ?? 'id')
   const autoIncrement = def.autoIncrement !== false
 
@@ -287,11 +323,22 @@ export function inspectModelDefinition(
     }
   }
 
+  const dashboardFields = (def.dashboard && typeof def.dashboard === 'object' && typeof (def.dashboard as Record<string, unknown>).fields === 'object')
+    ? (def.dashboard as Record<string, Record<string, unknown>>).fields
+    : undefined
+
   const attributes: ModelAttributeInfo[] = Object.entries(rawAttrs).map(([attrName, attrDef]) => {
     const attr = attrDef ?? {}
     const attrCast = typeof attr.cast === 'string' ? attr.cast : (casts[attrName] ?? null)
     if (attrCast && !casts[attrName])
       casts[attrName] = attrCast
+    const enumValues = extractEnumValues(attr)
+    const fieldFmt = dashboardFields?.[attrName]
+    const dashboardFormat = typeof fieldFmt === 'string'
+      ? fieldFmt
+      : (fieldFmt && typeof fieldFmt === 'object' && typeof (fieldFmt as Record<string, unknown>).format === 'string'
+          ? String((fieldFmt as Record<string, unknown>).format)
+          : null)
 
     return {
       name: attrName,
@@ -301,24 +348,29 @@ export function inspectModelDefinition(
       fillable: Boolean(attr.fillable),
       guarded: Boolean(attr.guarded),
       hidden: Boolean(attr.hidden),
+      sensitive: Boolean(attr.sensitive),
+      personal: Boolean(attr.personal),
       encrypted: Boolean(attr.encrypted || attrCast === 'encrypted'),
       default: attr.default !== undefined ? String(attr.default) : null,
       cast: attrCast,
+      ...(enumValues ? { enumValues } : {}),
+      ...(dashboardFormat ? { dashboardFormat } : {}),
     }
   })
 
   const relationships = extractRelationships(def)
 
+  const traitsObj = (def.traits && typeof def.traits === 'object')
+    ? def.traits as Record<string, unknown>
+    : {}
   const traits: Array<{ name: string, config: string }> = []
-  if (def.traits && typeof def.traits === 'object') {
-    for (const [traitName, traitVal] of Object.entries(def.traits as Record<string, unknown>)) {
-      if (traitVal === false || traitVal === undefined || traitVal === null)
-        continue
-      traits.push({
-        name: traitName,
-        config: traitVal === true ? 'enabled' : JSON.stringify(traitVal),
-      })
-    }
+  for (const [traitName, traitVal] of Object.entries(traitsObj)) {
+    if (traitVal === false || traitVal === undefined || traitVal === null)
+      continue
+    traits.push({
+      name: traitName,
+      config: traitVal === true ? 'enabled' : JSON.stringify(traitVal),
+    })
   }
 
   const scopes = def.scopes && typeof def.scopes === 'object'
@@ -339,6 +391,10 @@ export function inspectModelDefinition(
       hookSet.add(key)
   }
 
+  const states = (def.states && typeof def.states === 'object')
+    ? def.states as Record<string, Record<string, unknown>>
+    : undefined
+
   return {
     name,
     table,
@@ -352,6 +408,13 @@ export function inspectModelDefinition(
     traits,
     scopes,
     hooks: [...hookSet],
+    ...(states ? { states } : {}),
+    softDeletes: Boolean(traitsObj.useSoftDeletes),
+    auditable: Boolean(traitsObj.useAudit || traitsObj.useActivityLog),
+    uuid: Boolean(traitsObj.useUuid),
+    timestamps: traitsObj.useTimestamps !== false && Boolean(traitsObj.useTimestamps),
+    optimisticLocking: Boolean(traitsObj.optimisticLocking || def.optimisticLocking),
+    prunable: typeof def.pruning === 'function' || Boolean(traitsObj.usePrunable),
   }
 }
 
@@ -435,6 +498,81 @@ async function loadModelModule(filePath: string): Promise<Record<string, unknown
 }
 
 export function model(buddy: CLI): void {
+  buddy
+    .command('model:list', 'List all discovered application and framework models')
+    .option('--json', 'Output models as JSON', { default: false })
+    .option('--full', 'Include full schema, attributes, relationships, traits, and states', { default: false })
+    .option('--app-only', 'Only include application models from app/Models', { default: false })
+    .example('buddy model:list')
+    .example('buddy model:list --json --full')
+    .action(async (options: { json?: boolean, full?: boolean, appOnly?: boolean }) => {
+      try {
+        const discovered = discoverModelFiles(process.cwd())
+          .filter(m => !options.appOnly || m.source === 'app')
+
+        const models: ModelInspection[] = []
+        for (const item of discovered) {
+          try {
+            const loaded = await loadModelModule(item.filePath)
+            models.push(inspectModelDefinition(loaded, {
+              name: item.name,
+              file: item.relativePath,
+              source: item.source,
+            }))
+          }
+          catch {
+            models.push({
+              name: item.name,
+              table: snakeCase(plural(item.name)),
+              primaryKey: 'id',
+              autoIncrement: true,
+              file: item.relativePath,
+              source: item.source,
+              attributes: [],
+              casts: {},
+              relationships: [],
+              traits: [],
+              scopes: [],
+              hooks: [],
+            })
+          }
+        }
+
+        if (options.json) {
+          const payload = options.full
+            ? models
+            : models.map(m => ({
+                name: m.name,
+                table: m.table,
+                source: m.source,
+                file: m.file,
+                attributes: m.attributes.length,
+                relationships: m.relationships.length,
+                traits: m.traits.map(t => t.name),
+              }))
+          process.stdout.write(`${JSON.stringify({ models: payload }, null, 2)}\n`)
+        }
+        else {
+          process.stdout.write(`${formatTable(
+            ['Model', 'Table', 'Source', 'Attributes', 'Relations', 'File'],
+            models.map(m => [
+              cyan(m.name),
+              m.table,
+              m.source,
+              String(m.attributes.length),
+              String(m.relationships.length),
+              dim(m.file),
+            ]),
+          )}\n`)
+        }
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Failed to list models:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
   buddy
     .command('model:show <model>', 'Display detailed schema, attributes, casts, relationships, traits, scopes, and hooks for a model')
     .option('--json', 'Output model information as JSON', { default: false })
