@@ -4,7 +4,7 @@ import type { Faker } from '@stacksjs/faker'
 import type { ApiMiddleware, DashboardModelOptions, GeoPoint, ModelReadAuditOptions, ScopedSearchKeyOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchEngineSearchResponse, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
 import type { Validator } from '@stacksjs/validation'
 import { addScrubFields, log } from '@stacksjs/logging/runtime'
-import { db, getDatabaseDialect, hasBeforeQueryHooks, hasReadReplicas, isPretending, markContextWrote, mutationCount, recordPretendedQuery, runBeforeQueryHooks, serializeSqliteWrite, shouldRouteCurrentReadToReplica, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, ensureQueryBuilderBootstrapped, getDatabaseDialect, hasBeforeQueryHooks, hasReadReplicas, isPretending, markContextWrote, mutationCount, recordPretendedQuery, runBeforeQueryHooks, serializeSqliteWrite, shouldRouteCurrentReadToReplica, sqlDateTime } from '@stacksjs/database/runtime'
 import { snakeCase } from '@stacksjs/strings'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { isDeepStrictEqual } from 'node:util'
@@ -6846,6 +6846,11 @@ export function defineModel<const TDef extends ModelDefinition>(declared: TDef):
     ...(hooks ? { hooks } : {}),
     ...(guardedSetters ? { set: guardedSetters } : {}),
   }
+
+  // A model queries bun-query-builder directly, never through `db`, so nothing
+  // else hands it the app's connection: without this, a program whose first
+  // query is a model's ran it against the library's default database. Opens nothing.
+  ensureQueryBuilderBootstrapped()
 
   // Create the base model from bun-query-builder (provides all typed query methods)
   // Note: createModel's return type is declared as void in .d.ts but actually returns an object at runtime
