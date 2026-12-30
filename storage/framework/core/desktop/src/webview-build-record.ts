@@ -1,6 +1,6 @@
 import type { DesktopTargetName } from '@stacksjs/types'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 /**
@@ -37,10 +37,11 @@ export interface WebviewBuildRecord {
   targets: WebviewBuildTarget[]
 }
 
-/** A file's entry in a build record. A `.app` is a folder and is recorded by name alone. */
+/** A file's entry in a build record. A `.app` or directory is recorded by name alone. */
 export function describeBuildArtifact(directory: string, name: string): WebviewBuildArtifact {
-  if (name.endsWith('.app')) return { name }
-  const contents = readFileSync(join(directory, name))
+  const full = join(directory, name)
+  if (name.endsWith('.app') || (existsSync(full) && statSync(full).isDirectory())) return { name }
+  const contents = readFileSync(full)
   return { name, bytes: contents.byteLength, sha256: createHash('sha256').update(contents).digest('hex') }
 }
 

@@ -41,6 +41,10 @@ describe('isCompiledBinary', () => {
     expect(isCompiledBinary('B:/~BUN/root/app.exe')).toBe(true)
   })
 
+  it('recognises the Home standalone virtual entrypoint', () => {
+    expect(isCompiledBinary('home:standalone')).toBe(true)
+  })
+
   it('says no for an ordinary script, which is the common case', () => {
     for (const main of [
       '/Users/me/Projects/app/server.ts',

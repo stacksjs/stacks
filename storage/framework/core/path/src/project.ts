@@ -213,7 +213,7 @@ export function isCompiledBinary(main: string | undefined = Bun.main): boolean {
   if (!main)
     return false
 
-  return BUNDLED_ROOT.test(main)
+  return main === 'home:standalone' || BUNDLED_ROOT.test(main)
 }
 
 export interface RelativePathOptions {

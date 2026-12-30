@@ -336,9 +336,9 @@ export interface AssembleWebviewMacosAppOptions {
   run?: BundleCommand
 }
 
-const COMPRESSIBLE_VIEW_EXTENSIONS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt', '.vtt', '.xml', '.map'])
+const COMPRESSIBLE_VIEW_EXTENSIONS = new Set(['.html', '.js', '.mjs', '.ts', '.css', '.json', '.svg', '.txt', '.vtt', '.xml', '.map'])
 
-function stageStaticViews(sourceDir: string, targetDir: string, compress: boolean): { files: number, bytes: number, savedBytes: number } {
+export function stageStaticViews(sourceDir: string, targetDir: string, compress: boolean): { files: number, bytes: number, savedBytes: number } {
   let files = 0
   let bytes = 0
   let savedBytes = 0

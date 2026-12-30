@@ -87,7 +87,24 @@ export const HOME_APP_DEFAULT_PACKAGE_SHIMS: Record<string, string> = {
     '  const input = typeof data === "string" ? data : Buffer.from(data instanceof Uint8Array ? data : new Uint8Array(data));',
     '  return createHash(alg).update(input).digest("hex");',
     '};',
-    'module.exports = { md5: digestHex("md5"), sha1: digestHex("sha1"), sha256: digestHex("sha256"), sha512: digestHex("sha512") };',
+    'const makeHasher = (alg) => async () => {',
+    '  let h = createHash(alg);',
+    '  return {',
+    '    init() { h = createHash(alg); return this; },',
+    '    update(data) { h.update(typeof data === "string" ? data : Buffer.from(data instanceof Uint8Array ? data : new Uint8Array(data))); return this; },',
+    '    digest(outputType) { return outputType === "binary" ? new Uint8Array(h.digest()) : h.digest("hex"); },',
+    '  };',
+    '};',
+    'module.exports = {',
+    '  md5: digestHex("md5"),',
+    '  sha1: digestHex("sha1"),',
+    '  sha256: digestHex("sha256"),',
+    '  sha512: digestHex("sha512"),',
+    '  createMD5: makeHasher("md5"),',
+    '  createSHA1: makeHasher("sha1"),',
+    '  createSHA256: makeHasher("sha256"),',
+    '  createSHA512: makeHasher("sha512"),',
+    '};',
   ].join('\n'),
   'bunfig': [
     'async function loadConfig(options) { return (options && options.defaultConfig) || {}; }',
@@ -95,21 +112,75 @@ export const HOME_APP_DEFAULT_PACKAGE_SHIMS: Record<string, string> = {
   ].join('\n'),
 }
 
+const HOME_APP_ZLIB_BROTLI_SHIM: string = [
+  'const base = (globalThis.__home_require || globalThis.__zigjs_require)("node:zlib");',
+  'const unsupported = (name) => (...args) => {',
+  '  const cb = args[args.length - 1];',
+  '  const err = new Error(`node:zlib ${name} is not available in this desktop runtime`);',
+  '  if (typeof cb === "function") return cb(err);',
+  '  throw err;',
+  '};',
+  'const constants = Object.assign({ BROTLI_PARAM_QUALITY: 1 }, base.constants || {});',
+  'module.exports = Object.assign({}, base, {',
+  '  constants,',
+  '  brotliCompress: typeof base.brotliCompress === "function" ? base.brotliCompress : unsupported("brotliCompress"),',
+  '  brotliDecompress: typeof base.brotliDecompress === "function" ? base.brotliDecompress : unsupported("brotliDecompress"),',
+  '  brotliCompressSync: typeof base.brotliCompressSync === "function" ? base.brotliCompressSync : unsupported("brotliCompressSync"),',
+  '  brotliDecompressSync: typeof base.brotliDecompressSync === "function" ? base.brotliDecompressSync : unsupported("brotliDecompressSync"),',
+  '});',
+].join('\n')
+
+/**
+ * Default builtin shims merged into `bundleForHomeApp` so slim standalone Home
+ * runtimes satisfy `util.promisify(zlib.brotli*)` imports at module load.
+ */
+export const HOME_APP_DEFAULT_BUILTIN_SHIMS: Record<string, string> = {
+  'node:zlib': HOME_APP_ZLIB_BROTLI_SHIM,
+  'zlib': HOME_APP_ZLIB_BROTLI_SHIM,
+}
+
+export const HOME_APP_RUNTIME_PRELUDE: string = [
+  '(() => {',
+  '  const req = globalThis.__home_require || globalThis.__zigjs_require;',
+  '  if (typeof req !== "function") return;',
+  '  const getBuiltinModule = (id) => { try { return req(id); } catch { return undefined; } };',
+  '  const targets = [globalThis.process];',
+  '  try { const proc = req("node:process"); if (proc && proc !== globalThis.process) targets.push(proc); } catch {}',
+  '  for (const target of targets) {',
+  '    if (target && typeof target.getBuiltinModule !== "function") target.getBuiltinModule = getBuiltinModule;',
+  '  }',
+  '})();',
+].join('')
+
 export const HOME_APP_PRUNED_MODULE_SHIM: string = [
   'const noop = () => {};',
-  'const proxy = new Proxy(function () { return {}; }, {',
+  'const noopAsync = async () => ({});',
+  'const targetFn = function () { return {}; };',
+  'const proxy = new Proxy(targetFn, {',
   '  get(_t, prop) {',
   '    if (prop === "__esModule") return true;',
   '    if (prop === "default") return proxy;',
-  '    if (prop === "then") return undefined;',
+  '    if (prop === "then" || typeof prop === "symbol") return undefined;',
   '    return proxy;',
   '  },',
   '  apply() { return {}; },',
   '  construct() { return {}; },',
   '});',
+  'const fallbackProto = new Proxy(Object.create(Function.prototype), {',
+  '  get(target, prop) {',
+  '    if (prop === "__esModule") return true;',
+  '    if (prop === "default") return proxy;',
+  '    if (prop === "then" || typeof prop === "symbol") return undefined;',
+  '    if (prop in Object.prototype) return Reflect.get(target, prop);',
+  '    return proxy;',
+  '  },',
+  '});',
+  'Object.setPrototypeOf(targetFn, fallbackProto);',
+  'targetFn.__esModule = true;',
+  'targetFn.default = proxy;',
+  'targetFn.noop = noop;',
+  'targetFn.noopAsync = noopAsync;',
   'module.exports = proxy;',
-  'module.exports.default = proxy;',
-  'module.exports.noop = noop;',
 ].join('\n')
 
 /**
@@ -133,6 +204,38 @@ export const HOME_APP_PRUNED_PACKAGES: readonly RegExp[] = [
   /^@stacksjs\/search-engine(?:\/.*)?$/,
   /^@stacksjs\/bun-queue(?:\/.*)?$/,
 ]
+
+/**
+ * Pruned server/cloud/template/payment packages for full Stacks desktop apps
+ * (`appRoutes: true`, `database`, `config: true`, or `processes`), keeping
+ * `@stacksjs/{config,server,router,database,orm}` intact.
+ */
+export const HOME_APP_FULL_APP_PRUNED_PACKAGES: readonly RegExp[] = [
+  /^@stacksjs\/stx(?:\/.*)?$/,
+  /^@stacksjs\/ts-cloud(?:\/.*)?$/,
+  /^@stacksjs\/ts-faker(?:\/.*)?$/,
+  /^@stacksjs\/payments(?:\/.*)?$/,
+  /^stripe(?:\/.*)?$/,
+  /^@stacksjs\/mail(?:\/.*)?$/,
+  /^@stacksjs\/email(?:\/.*)?$/,
+  /^@stacksjs\/notifications(?:\/.*)?$/,
+  /^@stacksjs\/realtime(?:\/.*)?$/,
+  /^@stacksjs\/search-engine(?:\/.*)?$/,
+  /^@stacksjs\/bun-queue(?:\/.*)?$/,
+  /^@stacksjs\/queue(?:\/.*)?$/,
+  /^@stacksjs\/socials(?:\/.*)?$/,
+  /^@stacksjs\/debugbar(?:\/.*)?$/,
+  /^@stacksjs\/clapp(?:\/.*)?$/,
+  /^@stacksjs\/ts-(?:avif|heic|bmp|svg)(?:\/.*)?$/,
+  /^dynamodb-tooling(?:\/.*)?$/,
+  /^ts-images(?:\/.*)?$/,
+  /^ts-syntax-highlighter(?:\/.*)?$/,
+  /^localtunnels(?:\/.*)?$/,
+  /^ts-videos(?:\/.*)?$/,
+  /^ts-qr-codes(?:\/.*)?$/,
+]
+
+const HOME_APP_PRUNED_STORAGE_ADAPTER_FILTER: RegExp = /(?:\.\/adapters\/(?:azure|gcs|s3|sftp)|\.\/drivers\/aws|\.\.?\/(?:azure-signing|s3-presigned-post|tus))(?:\.js)?$/
 
 export interface BundleForHomeAppOptions {
   readonly minify?: boolean
@@ -401,7 +504,7 @@ export async function bundleForHomeApp(
   virtualOutfile: string,
   options: BundleForHomeAppOptions = {},
 ): Promise<string> {
-  const builtinShims = options.builtinShims ?? {}
+  const builtinShims = { ...HOME_APP_DEFAULT_BUILTIN_SHIMS, ...options.builtinShims }
   const packageShims = options.packageShims ?? HOME_APP_DEFAULT_PACKAGE_SHIMS
   const packageShimNames = Object.keys(packageShims)
   const packageShimFilter = packageShimNames.length > 0
@@ -452,6 +555,15 @@ export async function bundleForHomeApp(
           }))
         }
 
+        if (pruneRegexes.length > 0) {
+          build.onResolve({ filter: HOME_APP_PRUNED_STORAGE_ADAPTER_FILTER }, (args) => {
+            if (args.importer.includes('@stacksjs/storage') || args.importer.includes('@stacksjs\\storage')) {
+              return { path: args.path, namespace: 'home-app-pruned' }
+            }
+            return undefined
+          })
+        }
+
         build.onLoad({ filter: /.*/, namespace: 'home-app-pruned' }, () => ({
           contents: HOME_APP_PRUNED_MODULE_SHIM,
           loader: 'js',
@@ -472,8 +584,30 @@ export async function bundleForHomeApp(
     .replace(/\bimport\s+([$\w]+)\s+from\s*["'](?:node:)?process["'];?/g, 'const $1=globalThis.process;')
     .replace(/\bimport\.meta\.require\b/g, '(globalThis.__home_require||globalThis.__zigjs_require)')
     .replace(/\bimport\.meta\.resolve\b/g, '(s=>s)')
-  const prelude = options.prelude ? `${options.prelude}\n` : ''
-  return `(async () => {\n${prelude}${rawCode}\n})().catch(e => { console.error(e && e.stack ? e.stack : String(e)); process.exit(1); });\n`
+  const prelude = [HOME_APP_RUNTIME_PRELUDE, options.prelude].filter(Boolean).join('\n')
+  return `(async () => {\n${prelude}\n${rawCode}\n})().catch(e => { console.error(e && e.stack ? e.stack : String(e)); process.exit(1); });\n`
+}
+
+/**
+ * Patch a Windows PE32/PE32+ binary's Optional Header Subsystem field from
+ * Console (3) to Windows GUI (2) so launching the executable does not flash a
+ * console window.
+ */
+export function patchPeSubsystemGui(bytes: Buffer): boolean {
+  if (bytes.length < 0x40 || bytes[0] !== 0x4D || bytes[1] !== 0x5A)
+    return false
+  const peOff = bytes.readUInt32LE(0x3C)
+  if (peOff + 24 + 70 > bytes.length)
+    return false
+  if (bytes[peOff] !== 0x50 || bytes[peOff + 1] !== 0x45 || bytes[peOff + 2] !== 0 || bytes[peOff + 3] !== 0)
+    return false
+  const optOff = peOff + 24
+  const magic = bytes.readUInt16LE(optOff)
+  if (magic !== 0x10B && magic !== 0x20B)
+    return false
+  bytes.writeUInt16LE(2, optOff + 68)
+  bytes.writeUInt32LE(0, optOff + 64)
+  return true
 }
 
 /**
@@ -483,6 +617,12 @@ export async function bundleForHomeApp(
 export function compressHomeAppBundleZstd(bundleJs: string | Uint8Array): Uint8Array {
   const input = typeof bundleJs === 'string' ? Buffer.from(bundleJs, 'utf8') : Buffer.from(bundleJs)
   return Bun.zstdCompressSync(input, { level: 19 })
+}
+
+/** Map a Stacks desktop target (`darwin-arm64`, `linux-x64`, `win32-x64`) to its published Home runtime target, or undefined if none exists. */
+export function homeAppTargetFor(target: string): HomeAppTarget | undefined {
+  const normalized = target.startsWith('win32-') ? `windows-${target.slice('win32-'.length)}` : target
+  return normalized in HOME_APP_ASSETS ? normalized as HomeAppTarget : undefined
 }
 
 /** The published Home runtime for a Node platform and architecture. */

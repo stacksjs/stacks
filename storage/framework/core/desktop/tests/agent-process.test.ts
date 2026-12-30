@@ -16,6 +16,7 @@ describe('helper processes of a desktop app', () => {
     expect(selfCommand({ execPath: '/bin/bun', execArgv: ['--smol'], main: '/p/entry.ts' })).toEqual(['/bin/bun', '--smol', '/p/entry.ts'])
     expect(selfCommand({ execPath: '/Applications/F.app/Contents/MacOS/F', execArgv: [], main: '/$bunfs/root/entry' })).toEqual(['/Applications/F.app/Contents/MacOS/F'])
     expect(selfCommand({ execPath: 'C:\\F\\F.exe', execArgv: [], main: 'B:\\~BUN\\root\\entry.js' })).toEqual(['C:\\F\\F.exe'])
+    expect(selfCommand({ execPath: '/Applications/F.app/Contents/MacOS/F', execArgv: [], main: 'home:standalone' })).toEqual(['/Applications/F.app/Contents/MacOS/F'])
   })
 
   test('the app itself goes on to start; a helper runs only its own module', async () => {
@@ -72,4 +73,28 @@ describe('helper processes of a desktop app', () => {
     for (const command of [[process.execPath, join(dir, 'app.ts')], [executable]])
       expect(Bun.spawnSync(command, { cwd: tmpdir(), timeout: 10_000 }).stdout.toString().trim()).toBe('{"got":"9007199254740993","helper":"unset"}')
   }, 60_000)
+
+  test('talks to a helper over framed stdio IPC under the Home runtime', async () => {
+    const module = JSON.stringify(join(import.meta.dir, '../src/agent-process.ts'))
+    writeFileSync(join(dir, 'home-helper.ts'), `export default () => {
+      process.on('message', ({ ping }) => {
+        process.send!({ pong: ping + 1, envCleared: !process.env.${AGENT_PROCESS_ENV} })
+      })
+      process.on('disconnect', () => process.exit(0))
+      process.send!({ ready: true })
+    }`)
+    writeFileSync(join(dir, 'home-app.ts'), `import { enterAgentProcess, spawnAgentProcess } from ${module}
+    ;(globalThis as { __home_require?: unknown }).__home_require = () => ({})
+    if (!await enterAgentProcess({ helper: () => import('./home-helper.ts') })) {
+      const child = spawnAgentProcess('helper', { ipc(message: { ready?: boolean, pong?: number, envCleared?: boolean }) {
+        if (message.ready) return void child.send({ ping: 41 })
+        console.log(JSON.stringify(message))
+        child.disconnect()
+      } })
+      await child.exited
+    }`)
+    const run = Bun.spawnSync([process.execPath, join(dir, 'home-app.ts')], { cwd: tmpdir(), timeout: 10_000 })
+    expect(run.exitCode).toBe(0)
+    expect(run.stdout.toString().trim()).toBe('{"pong":42,"envCleared":true}')
+  }, 30_000)
 })

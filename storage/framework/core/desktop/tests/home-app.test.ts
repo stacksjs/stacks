@@ -6,13 +6,18 @@ import { join } from 'node:path'
 import { deflateRawSync, gzipSync } from 'node:zlib'
 import {
   buildHomeAppLauncher,
+  bundleForHomeApp,
   compressHomeAppBundleZstd,
   extractHomeAppBinary,
   HOME_APP_ASSETS,
+  HOME_APP_FULL_APP_PRUNED_PACKAGES,
+  HOME_APP_PRUNED_PACKAGES,
   HOME_APP_REPO,
   HOME_APP_TAG,
   HOME_APP_VERSION,
   homeAppTarget,
+  homeAppTargetFor,
+  patchPeSubsystemGui,
   resolveHomeAppRuntime,
   sha256File,
 } from '../src/home-app'
@@ -368,5 +373,66 @@ describe('an app launcher on Home', () => {
     expect(existsSync(join(assembled.appPath, 'Contents/Resources/views/small.txt'))).toBe(true)
     expect(assembled.staticViews?.savedBytes).toBeGreaterThan(5000)
     expect(calls.length).toBe(2)
+  })
+
+  test('maps desktop targets to published Home runtimes and keeps core packages for full apps', () => {
+    expect(homeAppTargetFor('darwin-arm64')).toBe('darwin-arm64')
+    expect(homeAppTargetFor('linux-x64')).toBe('linux-x64')
+    expect(homeAppTargetFor('win32-x64')).toBe('windows-x64')
+    expect(homeAppTargetFor('darwin-x64')).toBeUndefined()
+
+    const kept = ['@stacksjs/config', '@stacksjs/server', '@stacksjs/router', '@stacksjs/database', '@stacksjs/orm']
+    for (const pkg of kept) {
+      expect(HOME_APP_PRUNED_PACKAGES.some(re => re.test(pkg))).toBe(true)
+      expect(HOME_APP_FULL_APP_PRUNED_PACKAGES.some(re => re.test(pkg))).toBe(false)
+    }
+    expect(HOME_APP_FULL_APP_PRUNED_PACKAGES.some(re => re.test('@stacksjs/ts-cloud'))).toBe(true)
+    expect(HOME_APP_FULL_APP_PRUNED_PACKAGES.some(re => re.test('@stacksjs/stx'))).toBe(true)
+  })
+
+  test('bundleForHomeApp shims zlib brotli, installs process.getBuiltinModule, and inlines text migrations', async () => {
+    const root = makeTempDir('stacks-home-full-bundle-')
+    writeFileSync(join(root, '001.sql'), 'CREATE TABLE items (id INTEGER PRIMARY KEY);')
+    writeFileSync(join(root, 'entry.ts'), `
+      import zlib from 'node:zlib'
+      import sql from './001.sql' with { type: 'text' }
+      globalThis.__homeFullTest = {
+        sql,
+        hasBrotli: typeof zlib.brotliCompress === 'function' && typeof zlib.brotliDecompressSync === 'function',
+        hasBuiltinFn: typeof process.getBuiltinModule === 'function',
+      }
+    `)
+    const js = await bundleForHomeApp(join(root, 'entry.ts'), join(root, 'out/app'), {
+      root,
+      prunePackages: HOME_APP_FULL_APP_PRUNED_PACKAGES,
+    })
+    const scope = globalThis as { __homeFullTest?: { sql: string, hasBrotli: boolean, hasBuiltinFn: boolean }, __home_require?: NodeJS.Require }
+    scope.__home_require = ((id: string) => id === 'node:zlib' ? { gzipSync } : require(id)) as NodeJS.Require
+    try {
+      await (0, eval)(js)
+      expect(scope.__homeFullTest).toEqual({
+        sql: 'CREATE TABLE items (id INTEGER PRIMARY KEY);',
+        hasBrotli: true,
+        hasBuiltinFn: true,
+      })
+    }
+    finally {
+      delete scope.__homeFullTest
+      delete scope.__home_require
+    }
+  })
+
+  test('patchPeSubsystemGui switches PE32+ Console subsystem to Windows GUI and ignores non-PE input', () => {
+    const pe = Buffer.alloc(0x100)
+    pe.write('MZ', 0, 'ascii')
+    pe.writeUInt32LE(0x40, 0x3C)
+    pe.write('PE\0\0', 0x40, 'ascii')
+    pe.writeUInt16LE(0x20B, 0x40 + 24) // PE32+
+    pe.writeUInt32LE(0x12345678, 0x40 + 24 + 64)
+    pe.writeUInt16LE(3, 0x40 + 24 + 68) // CONSOLE
+    expect(patchPeSubsystemGui(pe)).toBe(true)
+    expect(pe.readUInt16LE(0x40 + 24 + 68)).toBe(2) // WINDOWS_GUI
+    expect(pe.readUInt32LE(0x40 + 24 + 64)).toBe(0)
+    expect(patchPeSubsystemGui(Buffer.from('not-a-pe'))).toBe(false)
   })
 })

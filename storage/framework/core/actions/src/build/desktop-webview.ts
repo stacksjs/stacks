@@ -16,7 +16,9 @@ import {
   describeBuildArtifact,
   fetchCraftRuntime,
   findDevelopmentIdentity,
-  HOME_APP_ASSETS,
+  HOME_APP_FULL_APP_PRUNED_PACKAGES,
+  HOME_APP_PRUNED_PACKAGES,
+  homeAppTargetFor,
   hostDesktopTarget,
   importWebviewBuild,
   installedCraftVersion,
@@ -25,6 +27,7 @@ import {
   nativeBuildSteps,
   nativeHostRuntime,
   parseDesktopTargets,
+  patchPeSubsystemGui,
   probeCraftFlags,
   recordPackagedInstallers,
   renderViewsBuildScript,
@@ -35,6 +38,7 @@ import {
   signingIdentityNote,
   signtoolArgs,
   splitDesktopTarget,
+  stageStaticViews,
   validateWebviewDesktop,
   webviewAgentEntry,
   webviewAgentProcesses,
@@ -287,7 +291,10 @@ for (const target of targets) {
   // Copied verbatim into the app, so it has to be the native binary: a dev wrapper script points outside the bundle.
   if (readFileSync(runtime).subarray(0, 2).toString() === '#!') throw new Error(`The Craft runtime for ${target} is a script, not a native binary: ${runtime}`)
 
-  const embedded = platform === 'linux'
+  const resolvedHomeTarget = homeAppTargetFor(target)
+  const useHomeRuntime = agentRuntime === 'home' && resolvedHomeTarget !== undefined
+
+  const embedded = platform === 'linux' && !useHomeRuntime
   const manifest = webviewManifest(config, { runtime: embedded ? 'embedded' : 'beside', runtimeFlags: probeCraftFlags(runtime), platform, sourceRevision })
   rmSync(directory, { recursive: true, force: true })
   mkdirSync(directory, { recursive: true })
@@ -338,16 +345,7 @@ for (const target of targets) {
     continue
   }
 
-  const useHomeRuntime = agentRuntime === 'home'
-    && platform === 'darwin'
-    && process.platform === 'darwin'
-    && target in HOME_APP_ASSETS
-    && !appFiles
-    && !migrationFiles
-    && !configFiles
-    && Object.keys(processes).length === 0
-
-  if (useHomeRuntime) {
+  if (useHomeRuntime && resolvedHomeTarget) {
     for (const [url, file] of Object.entries(clientScripts)) {
       const dest = join(builtViews, url.replace(/^\/+/, ''))
       if (!existsSync(dest)) {
@@ -355,36 +353,123 @@ for (const target of targets) {
         copyFileSync(file, dest)
       }
     }
-    const homeRuntime = await resolveHomeAppRuntime(target as keyof typeof HOME_APP_ASSETS, { root })
+    const homeRuntime = await resolveHomeAppRuntime(resolvedHomeTarget, { root })
+    const staticViewsDirRelative = platform === 'darwin' && process.platform === 'darwin'
+      ? '../Resources/views'
+      : 'resources/views'
     writeFileSync(entry, renderWebviewEntry({
       manifest,
       agentEntry,
       prepareEntry,
-      staticViewsDirRelative: '../Resources/views',
+      processes,
+      databaseFilename: databaseOptions?.filename,
+      databaseAuth: databaseOptions?.auth,
+      ...appFiles,
+      ...(migrationFiles ? { migrations: migrationFiles, schemaDump } : {}),
+      ...(configFiles ? { configFiles } : {}),
+      staticViewsDirRelative,
     }))
-    const virtualExe = join(directory, `${config.appName}.app`, 'Contents', 'MacOS', config.executable)
-    const bundleJs = await bundleForHomeApp(entry, virtualExe, { root, minify: process.env.DESKTOP_MINIFY !== 'false' })
-    const launcherBundleZst = compressHomeAppBundleZstd(bundleJs)
-    const identity = process.env.DESKTOP_SIGNING_IDENTITY || findDevelopmentIdentity() || '-'
-    const assembled = assembleWebviewMacosApp({
-      config,
+    const virtualExe = platform === 'darwin' && process.platform === 'darwin'
+      ? join(directory, `${config.appName}.app`, 'Contents', 'MacOS', config.executable)
+      : join(directory, platform === 'win32' ? `${config.executable}.exe` : config.slug)
+    const hasFullApp = Boolean(appFiles || migrationFiles || configFiles)
+    const bundleJs = await bundleForHomeApp(entry, virtualExe, {
       root,
-      agent: homeRuntime,
-      runtime,
-      output: directory,
-      signingIdentity: identity,
-      launcherBundleZst,
-      staticViewsDir: existsSync(builtViews) ? builtViews : undefined,
-      compressStaticViews: true,
+      minify: process.env.DESKTOP_MINIFY !== 'false',
+      prunePackages: hasFullApp ? HOME_APP_FULL_APP_PRUNED_PACKAGES : HOME_APP_PRUNED_PACKAGES,
     })
+    const launcherBundleZst = compressHomeAppBundleZstd(bundleJs)
     const homeBytes = statSync(homeRuntime).size
-    const viewsInfo = assembled.staticViews
-      ? `, ${(assembled.staticViews.bytes / 1024 / 1024).toFixed(1)} MB views (saved ${(assembled.staticViews.savedBytes / 1024 / 1024).toFixed(1)} MB via gzip)`
+
+    if (platform === 'darwin' && process.platform === 'darwin') {
+      const identity = process.env.DESKTOP_SIGNING_IDENTITY || findDevelopmentIdentity() || '-'
+      const assembled = assembleWebviewMacosApp({
+        config,
+        root,
+        agent: homeRuntime,
+        runtime,
+        output: directory,
+        signingIdentity: identity,
+        launcherBundleZst,
+        staticViewsDir: existsSync(builtViews) ? builtViews : undefined,
+        compressStaticViews: true,
+      })
+      const viewsInfo = assembled.staticViews
+        ? `, ${(assembled.staticViews.bytes / 1024 / 1024).toFixed(1)} MB views (saved ${(assembled.staticViews.savedBytes / 1024 / 1024).toFixed(1)} MB via gzip)`
+        : ''
+      await log.info(`Packaged ${target} on Home (${(homeBytes / 1024 / 1024).toFixed(1)} MB runtime, ${(launcherBundleZst.byteLength / 1024).toFixed(1)} KB zstd launcher${viewsInfo})`)
+      for (const key of assembled.ignoredPlistKeys) await log.warn(`webview.macos.infoPlist: ${key} is set by the build and was ignored`)
+      const note = signingIdentityNote(identity, Boolean(process.env.DESKTOP_SIGNING_IDENTITY))
+      built.push({ target, directory, artifacts: [basename(assembled.appPath)], ...(note ? { remaining: note } : {}) })
+      continue
+    }
+
+    const resourcesDir = join(directory, 'resources')
+    mkdirSync(resourcesDir, { recursive: true })
+    writeFileSync(join(resourcesDir, 'launcher.bundle.js.zst'), launcherBundleZst)
+    const staticViews = existsSync(builtViews)
+      ? stageStaticViews(builtViews, join(resourcesDir, 'views'), true)
+      : undefined
+    const viewsInfo = staticViews
+      ? `, ${(staticViews.bytes / 1024 / 1024).toFixed(1)} MB views (saved ${(staticViews.savedBytes / 1024 / 1024).toFixed(1)} MB via gzip)`
       : ''
+
+    if (platform === 'darwin') {
+      copyFileSync(homeRuntime, join(directory, config.executable))
+      chmodSync(join(directory, config.executable), 0o755)
+      copyFileSync(runtime, join(directory, 'craft-runtime'))
+      chmodSync(join(directory, 'craft-runtime'), 0o755)
+      await log.info(`Packaged ${target} on Home (${(homeBytes / 1024 / 1024).toFixed(1)} MB runtime, ${(launcherBundleZst.byteLength / 1024).toFixed(1)} KB zstd launcher${viewsInfo})`)
+      built.push({ target, directory, artifacts: [config.executable, 'craft-runtime', 'resources/launcher.bundle.js.zst'], remaining: nativeBuildSteps(target) })
+      continue
+    }
+
+    const packages = join(directory, 'packages')
+    const icon = config.icon ? resolve(root, config.icon) : undefined
+    let packageConfig: Record<string, unknown>
+    const artifacts: string[] = []
+    if (platform === 'win32') {
+      const binary = join(directory, `${config.executable}.exe`)
+      const winBytes = readFileSync(homeRuntime)
+      patchPeSubsystemGui(winBytes)
+      writeFileSync(binary, winBytes)
+      const companions = [join(directory, 'craft-runtime.exe')]
+      copyFileSync(runtime, companions[0]!)
+      for (const file of config.windows?.additionalFiles ?? []) {
+        const from = resolve(root, file)
+        if (!existsSync(from)) throw new Error(`webview.windows.additionalFiles: ${from} does not exist`)
+        companions.push(join(directory, basename(from)))
+        copyFileSync(from, companions.at(-1)!)
+      }
+      for (const from of windowsRuntimeCompanions(runtime, config.windows?.additionalFiles)) {
+        companions.push(join(directory, basename(from)))
+        copyFileSync(from, companions.at(-1)!)
+      }
+      artifacts.push(basename(binary), ...companions.map(file => basename(file)), 'resources/launcher.bundle.js.zst')
+      packageConfig = webviewPackageConfig(config, target, { binary, additionalFiles: companions, outDir: packages, icon })
+    }
+    else {
+      const binary = join(directory, config.slug)
+      copyFileSync(homeRuntime, binary)
+      chmodSync(binary, 0o755)
+      const craftRuntime = join(directory, 'craft-runtime')
+      copyFileSync(runtime, craftRuntime)
+      chmodSync(craftRuntime, 0o755)
+      artifacts.push(basename(binary), 'craft-runtime', 'resources/launcher.bundle.js.zst')
+      packageConfig = webviewPackageConfig(config, target, { binary, outDir: packages, icon })
+    }
+    if (icon) copyFileSync(icon, join(directory, basename(icon)))
+    writeFileSync(join(directory, 'craft-package.json'), `${JSON.stringify(packageConfig, (_key, value: unknown) => typeof value === 'string' && value.startsWith(`${directory}/`) ? `./${relative(directory, value)}` : value === icon && icon ? `./${basename(icon)}` : value, 2)}\n`)
+    artifacts.push('craft-package.json')
     await log.info(`Packaged ${target} on Home (${(homeBytes / 1024 / 1024).toFixed(1)} MB runtime, ${(launcherBundleZst.byteLength / 1024).toFixed(1)} KB zstd launcher${viewsInfo})`)
-    for (const key of assembled.ignoredPlistKeys) await log.warn(`webview.macos.infoPlist: ${key} is set by the build and was ignored`)
-    const note = signingIdentityNote(identity, Boolean(process.env.DESKTOP_SIGNING_IDENTITY))
-    built.push({ target, directory, artifacts: [basename(assembled.appPath)], ...(note ? { remaining: note } : {}) })
+    const canPackage = process.platform === platform
+    if (process.env.DESKTOP_PACKAGE === '1' && canPackage) {
+      artifacts.push(...await packageStaged(target, directory, packageConfig, artifacts.filter(file => file.endsWith('.exe'))))
+      built.push({ target, directory, artifacts })
+    }
+    else {
+      built.push({ target, directory, artifacts, remaining: canPackage ? 'Pass --package to make the installers from craft-package.json.' : nativeBuildSteps(target) })
+    }
     continue
   }
 
