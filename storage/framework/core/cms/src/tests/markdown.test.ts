@@ -26,6 +26,28 @@ describe('renderSafeMarkdown', () => {
     expect(renderSafeMarkdown('<javascript:alert(1)>')).not.toContain('<a')
   })
 
+  it('drops protocol-relative links, images, and video sources (#3786)', () => {
+    for (const url of [
+      '//evil.example/phish',
+      '///evil.example/phish',
+      '//EVIL.EXAMPLE/pixel.png',
+      '/\u005cevil.example/phish',
+      '&#47;&#47;evil.example/phish',
+      '&#x2f;&#x2f;evil.example/phish',
+      '&sol;&sol;evil.example/phish',
+      '&sol;&bsol;evil.example/phish',
+    ]) {
+      const html = renderSafeMarkdown(`[click](${url})\n\n![img](${url})`)
+      expect(html).not.toContain('href=')
+      expect(html).not.toContain('src=')
+      expect(html.toLowerCase()).not.toContain('evil.example')
+    }
+
+    const videoHtml = renderSafeMarkdown('<figure><video src="//evil.example/video.mp4"></video></figure>', { allowVideos: true })
+    expect(videoHtml).not.toContain('<video')
+    expect(videoHtml).not.toContain('src="//evil.example')
+  })
+
   it('keeps http, https, mailto, relative and anchor links', () => {
     const html = renderSafeMarkdown('[a](https://example.com/x?y=1&z=2) [b](http://example.com) [c](mailto:a@example.com) [d](/blog/post) [e](../up) [f](#section) [g](post.md)\n\n![pic](/images/a.png "Caption")')
     for (const href of ['https://example.com/x?y=1&amp;z=2', 'http://example.com', 'mailto:a@example.com', '/blog/post', '../up', '#section', 'post.md'])
@@ -56,10 +78,29 @@ describe('renderSafeMarkdown', () => {
 })
 
 describe('safeUrl', () => {
-  it('refuses controls, whitespace and backslashes', () => {
+  it('refuses controls, whitespace, backslashes, and protocol-relative URLs', () => {
     expect(safeUrl('java\tscript:x')).toBeNull()
     expect(safeUrl('java\u0000script:x')).toBeNull()
     expect(safeUrl('/\\evil.example')).toBeNull()
+    for (const bad of [
+      '//evil.example/phish',
+      '///evil.example/phish',
+      ' //evil.example/phish',
+      '\t//evil.example/phish',
+      '\n//evil.example/phish',
+      '\uFEFF//evil.example/phish',
+      '/\t/evil.example/phish',
+      '\u0000//evil.example/phish',
+      '//EVIL.EXAMPLE/a.png',
+    ]) {
+      expect(safeUrl(bad, 'link')).toBeNull()
+      expect(safeUrl(bad, 'image')).toBeNull()
+    }
+    expect(safeUrl('/', 'link')).toBe('/')
+    expect(safeUrl('/docs', 'link')).toBe('/docs')
+    expect(safeUrl('/images/a.png', 'image')).toBe('/images/a.png')
+    expect(safeUrl('#section', 'link')).toBe('#section')
+    expect(safeUrl('https://example.com/path', 'link')).toBe('https://example.com/path')
   })
 
   it('allows mailto for links but not images', () => {

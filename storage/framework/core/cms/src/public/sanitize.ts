@@ -60,6 +60,8 @@ function decodeEntitiesForUrl(value: string): string {
       return Number.isInteger(cp) && cp >= 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : ''
     })
     .replace(/&colon;/gi, ':')
+    .replace(/&sol;/gi, '/')
+    .replace(/&bsol;/gi, '\\')
     .replace(/&tab;/gi, '\t')
     .replace(/&newline;/gi, '\n')
     .replace(/&quot;/gi, '"')

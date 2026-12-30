@@ -30,6 +30,10 @@ describe('@stacksjs/cms hardening — markdown, safeUrl & rich-text sanitization
       'vbscript:msgbox(1)',
       'data:text/html,<script>alert(1)</script>',
       'file:///etc/passwd',
+      '//evil.example/phish',
+      '///evil.example/phish',
+      ' //evil.example/phish',
+      '/\\evil.example/phish',
       'https://example.com\\evil',
       'https://example.com/\u0000x',
       'https://example.com/has space',
@@ -77,6 +81,23 @@ describe('@stacksjs/cms hardening — markdown, safeUrl & rich-text sanitization
 
     const tabLink = sanitizeRichText('<a href="java&tab;script&colon;alert(1)">Click</a>')
     expect(tabLink).not.toContain('href=')
+
+    // Protocol-relative URLs (raw and HTML5 entity-obfuscated) are stripped from links and images
+    for (const raw of [
+      '<a href="//evil.example/phish">Click</a>',
+      '<a href="///evil.example/phish">Click</a>',
+      '<a href=" //evil.example/phish">Click</a>',
+      '<a href="&sol;&sol;evil.example/phish">Click</a>',
+      '<a href="&#x2f;&#x2f;evil.example/phish">Click</a>',
+      '<a href="/\\evil.example/phish">Click</a>',
+      '<a href="&sol;&bsol;evil.example/phish">Click</a>',
+    ]) {
+      const sanitized = sanitizeRichText(raw)
+      expect(sanitized).not.toContain('href=')
+      expect(sanitized).toBe('<a>Click</a>')
+    }
+    expect(sanitizeRichText('<img src="//evil.example/tracker.png" alt="x" />')).toBe('<img alt="x" />')
+    expect(sanitizeRichText('<a href="/docs">Docs</a>')).toBe('<a href="/docs">Docs</a>')
 
     // target="_blank" automatically enforces rel="noopener noreferrer" and strips `opener`
     const blank = sanitizeRichText('<a href="https://example.com" target="_blank" rel="opener external">Link</a>')

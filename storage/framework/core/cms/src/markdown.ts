@@ -176,6 +176,8 @@ function decodeEntities(value: string): string {
     .replace(/&#x([\da-f]+);?/gi, (_, hex: string) => safeFromCodePoint(Number.parseInt(hex, 16)))
     .replace(/&#(\d+);?/g, (_, dec: string) => safeFromCodePoint(Number(dec)))
     .replace(/&colon;/gi, ':')
+    .replace(/&sol;/gi, '/')
+    .replace(/&bsol;/gi, '\\')
     .replace(/&tab;/gi, '\t')
     .replace(/&newline;/gi, '\n')
     .replace(/&quot;/gi, '"')
@@ -186,14 +188,19 @@ function decodeEntities(value: string): string {
 }
 
 /**
- * `url` when a reader can follow it safely, otherwise `null`. Relative paths,
- * anchors and the allowed schemes pass. Anything with control characters,
- * whitespace or a backslash is refused rather than guessing how a browser
- * would read it.
+ * `url` when a reader can follow it safely, otherwise `null`. Single-slash
+ * relative paths, anchors and the allowed schemes pass. Protocol-relative URLs
+ * (`//...`) and anything with control characters, whitespace or a backslash
+ * are refused rather than guessing how a browser would read them.
  */
 export function safeUrl(url: string, kind: 'link' | 'image' = 'link'): string | null {
   const value = url.trim()
   if (!value || /[\u0000- \u007F-\u009F\\]/.test(value))
+    return null
+  // Reject protocol-relative URLs (`//evil.example`, `///evil.example`) and
+  // leading slash-backslash forms (including `/%5C` emitted by CommonMark for
+  // `/\` and `&sol;&bsol;`) while keeping single-slash relative paths.
+  if (value.startsWith('//') || /^\/%5c/i.test(value))
     return null
   // A colon before any `/`, `?` or `#` is a scheme.
   const scheme = /^([^/?#]*):/.exec(value)?.[1]
