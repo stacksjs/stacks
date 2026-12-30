@@ -38,14 +38,24 @@ const total = useCases.length
               These are not editions, tiers, or starter templates. They are the same install pointed at a different problem, which is the whole argument: the SaaS you build next year and the store you build after it share a schema, a queue, a mailer, and a deploy command.
             </p>
             <div class="hero-actions">
-              <a class="button primary" href="/docs" data-no-router>Read the docs</a>
-              <a class="button" href="/compare">Compare frameworks</a>
+              <a
+                class="button primary"
+                href="/docs"
+                data-no-router
+              >Read the docs</a>
+              <a
+                class="button"
+                href="/compare"
+              >Compare frameworks</a>
             </div>
           </div>
         </section>
 
         @foreach (groups as group)
-          <section class="feature-group site-shell" aria-labelledby="group-{{ group.id }}">
+          <section
+            class="feature-group site-shell"
+            aria-labelledby="group-{{ group.id }}"
+          >
             <div class="feature-group-head">
               <h2 id="group-{{ group.id }}">{{ group.title }}</h2>
               <p>{{ group.text }}</p>
@@ -53,38 +63,51 @@ const total = useCases.length
 
             <div class="related-grid">
               @foreach (group.items as useCase)
-                <a class="related-card rise" href="/use-cases/{{ useCase.slug }}">
-                  <h3><i class="{{ useCase.icon }}" aria-hidden="true"></i>{{ useCase.title }}</h3>
-                  <p>{{ useCase.blurb }}</p>
-                </a>
-              @endforeach
+                <a
+                  class="related-card rise"
+                  href="/use-cases/{{ useCase.slug }}"
+                >
+                  <h3><i
+                      class="{{ useCase.icon }}"
+                      aria-hidden="true"
+                    ></i>{{ useCase.title }}</h3>
+                    <p>{{ useCase.blurb }}</p>
+                  </a>
+                @endforeach
+              </div>
+            </section>
+          @endforeach
+
+          <section
+            class="section site-shell"
+            aria-labelledby="start-heading"
+          >
+            <div class="rise signup-panel">
+              <div
+                class="section-head"
+                style="margin-bottom: 0"
+              >
+                <h2
+                  id="start-heading"
+                  class="section-title"
+                >Whichever one you are building.</h2>
+                <p class="section-copy">Start with <code>bunx</code>, <code>npx</code>, or <code>panx</code>. Nothing on this page is an add-on.</p>
+              </div>
+              <div class="signup-actions">
+                @include('marketing-install-switcher')
+                <a
+                  class="button primary"
+                  href="/docs"
+                  data-no-router
+                >Read the docs</a>
+              </div>
             </div>
           </section>
-        @endforeach
+        </main>
 
-        <section class="section site-shell" aria-labelledby="start-heading">
-          <div class="rise signup-panel">
-            <div class="section-head" style="margin-bottom: 0">
-              <h2 id="start-heading" class="section-title">Whichever one you are building.</h2>
-              <p class="section-copy"><code>panx buddy new my-app</code> gets you the whole framework. Nothing on this page is an add-on.</p>
-            </div>
-            <div class="signup-actions">
-              <button type="button" class="command-line copy-trigger" data-copy="panx buddy new my-app" aria-label="Copy command: panx buddy new my-app">
-                <span>panx buddy new my-app</span>
-                <span class="copy-state" aria-hidden="true">
-                  <i class="copy-icon i-hugeicons-copy-01"></i>
-                  <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
-                </span>
-              </button>
-              <a class="button primary" href="/docs" data-no-router>Read the docs</a>
-            </div>
-          </div>
-        </section>
-      </main>
+        @include('marketing-footer')
+      </div>
 
-      @include('marketing-footer')
-    </div>
-
-    @include('marketing-theme-toggle')
-  </body>
-</html>
+      @include('marketing-theme-toggle')
+    </body>
+  </html>

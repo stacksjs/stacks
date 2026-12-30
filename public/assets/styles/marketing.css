@@ -2066,6 +2066,93 @@ input[type="email"]:focus {
   background: var(--surface);
 }
 
+/* Shared bunx / npx / panx zero-JS install switcher for closing CTAs */
+.install-switcher {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+  width: min(100%, 23rem);
+}
+
+.install-switcher-radio {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.install-switcher-tabs {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.install-switcher-tab {
+  padding: 0.22rem 0.64rem;
+  border-radius: 999px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.install-switcher-tab:hover {
+  color: var(--text);
+}
+
+#cta-install-bunx:checked ~ .install-switcher-tabs label[for='cta-install-bunx'],
+#cta-install-npx:checked ~ .install-switcher-tabs label[for='cta-install-npx'],
+#cta-install-panx:checked ~ .install-switcher-tabs label[for='cta-install-panx'] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+#cta-install-bunx:focus-visible ~ .install-switcher-tabs label[for='cta-install-bunx'],
+#cta-install-npx:focus-visible ~ .install-switcher-tabs label[for='cta-install-npx'],
+#cta-install-panx:focus-visible ~ .install-switcher-tabs label[for='cta-install-panx'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.install-switcher-panel {
+  display: none;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+#cta-install-bunx:checked ~ .install-switcher-panels .install-switcher-panel:nth-child(1),
+#cta-install-npx:checked ~ .install-switcher-panels .install-switcher-panel:nth-child(2),
+#cta-install-panx:checked ~ .install-switcher-panels .install-switcher-panel:nth-child(3) {
+  display: flex;
+}
+
+.install-switcher-cmd {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.install-switcher-cmd code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.install-switcher-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.44;
+}
+
 @media (max-width: 700px) {
   .challenge {
     padding-left: 1.25rem;

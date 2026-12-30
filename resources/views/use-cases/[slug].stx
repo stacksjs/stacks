@@ -66,132 +66,215 @@ const related = useCase
         @if (useCase)
           <section class="page-hero site-shell">
             <div>
-              <nav class="breadcrumb" aria-label="Breadcrumb">
+              <nav
+                class="breadcrumb"
+                aria-label="Breadcrumb"
+              >
                 <a href="/use-cases">Use cases</a>
-                <i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+                <i
+                  class="i-hugeicons-arrow-right-01"
+                  aria-hidden="true"
+                ></i>
                 <span aria-current="page">{{ useCase.title }}</span>
               </nav>
 
-              <div class="page-glyph"><i class="{{ useCase.icon }}" aria-hidden="true"></i></div>
+              <div class="page-glyph">
+                <i
+                  class="{{ useCase.icon }}"
+                  aria-hidden="true"
+                ></i>
+              </div>
               <span class="kicker">{{ useCase.page.kicker }}</span>
               <h1 class="page-title">{{ useCase.page.headline }}</h1>
               <p class="page-lede">{{ useCase.page.lede }}</p>
 
               <div class="hero-actions">
-                <a class="button primary" href="{{ useCase.page.docs }}" data-no-router>Read the docs</a>
-                <a class="button" href="/use-cases">All use cases</a>
+                <a
+                  class="button primary"
+                  href="{{ useCase.page.docs }}"
+                  data-no-router
+                >Read the docs</a>
+                <a
+                  class="button"
+                  href="/use-cases"
+                >All use cases</a>
               </div>
             </div>
 
-            <aside class="product-preview" aria-label="{{ useCase.title }} in code">
+            <aside
+              class="product-preview"
+              aria-label="{{ useCase.title }} in code"
+            >
               <div class="code-window">
                 <div class="code-titlebar">
-                  <span class="code-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="code-file">{{ useCase.page.code.file }}</span>
-                </div>
-                <pre class="code-body"><code>{!! codeHtml !!}</code></pre>
+                  <span
+                    class="code-dots"
+                    aria-hidden="true"
+                  ><i></i>
+                  <i></i>
+                  <i></i></span>
+                <span class="code-file">{{ useCase.page.code.file }}</span>
               </div>
-            </aside>
-          </section>
-
-          <section class="section site-shell" aria-labelledby="challenges-heading">
-            <div class="section-head">
-              <h2 id="challenges-heading" class="section-title">What this always turns out to involve.</h2>
-              <p class="section-copy">The work that arrives whether you planned for it or not.</p>
+              <pre class="code-body"><code>{!! codeHtml !!}</code></pre>
             </div>
+          </aside>
+        </section>
 
-            <div class="challenge-grid">
-              @foreach (useCase.page.challenges as challenge)
-                <article class="challenge rise">
-                  <h3>{{ challenge.title }}</h3>
-                  <p>{{ challenge.text }}</p>
-                </article>
-              @endforeach
-            </div>
-          </section>
+        <section
+          class="section site-shell"
+          aria-labelledby="challenges-heading"
+        >
+          <div class="section-head">
+            <h2
+              id="challenges-heading"
+              class="section-title"
+            >What this always turns out to involve.</h2>
+            <p class="section-copy">The work that arrives whether you planned for it or not.</p>
+          </div>
 
-          <section class="section site-shell" aria-labelledby="capabilities-heading">
-            <div class="section-head">
-              <h2 id="capabilities-heading" class="section-title">What is already in the box.</h2>
-              <p class="section-copy">All of it in the same install, typed against the rest of your application.</p>
-            </div>
+          <div class="challenge-grid">
+            @foreach (useCase.page.challenges as challenge)
+              <article class="challenge rise">
+                <h3>{{ challenge.title }}</h3>
+                <p>{{ challenge.text }}</p>
+              </article>
+            @endforeach
+          </div>
+        </section>
 
-            <div class="capability-grid">
-              @foreach (useCase.page.capabilities as capability)
-                <article class="capability rise">
-                  <h3>{{ capability.title }}</h3>
-                  <p>{{ capability.text }}</p>
-                </article>
-              @endforeach
-            </div>
-          </section>
+        <section
+          class="section site-shell"
+          aria-labelledby="capabilities-heading"
+        >
+          <div class="section-head">
+            <h2
+              id="capabilities-heading"
+              class="section-title"
+            >What is already in the box.</h2>
+            <p class="section-copy">All of it in the same install, typed against the rest of your application.</p>
+          </div>
 
-          <section class="section site-shell" aria-labelledby="stack-heading">
-            <div class="section-head">
-              <h2 id="stack-heading" class="section-title">The layers it leans on.</h2>
-              <p class="section-copy">Every one of these ships in the same install. Follow one to see what it covers.</p>
-            </div>
+          <div class="capability-grid">
+            @foreach (useCase.page.capabilities as capability)
+              <article class="capability rise">
+                <h3>{{ capability.title }}</h3>
+                <p>{{ capability.text }}</p>
+              </article>
+            @endforeach
+          </div>
+        </section>
 
-            <div class="rise stack-strip">
-              @foreach (stack as feature)
-                <a class="stack-chip" href="/features/{{ feature.slug }}">
-                  <i class="{{ feature.icon }}" aria-hidden="true"></i>
-                  {{ feature.title }}
-                </a>
-              @endforeach
-            </div>
-          </section>
+        <section
+          class="section site-shell"
+          aria-labelledby="stack-heading"
+        >
+          <div class="section-head">
+            <h2
+              id="stack-heading"
+              class="section-title"
+            >The layers it leans on.</h2>
+            <p class="section-copy">Every one of these ships in the same install. Follow one to see what it covers.</p>
+          </div>
 
-          <section class="section site-shell" aria-labelledby="commands-heading">
-            <div class="section-head">
-              <h2 id="commands-heading" class="section-title">From the command line.</h2>
-              <p class="section-copy">Buddy scaffolds, runs, and ships this the same way it does the rest of the app.</p>
-            </div>
+          <div class="rise stack-strip">
+            @foreach (stack as feature)
+              <a
+                class="stack-chip"
+                href="/features/{{ feature.slug }}"
+              >
+                <i
+                  class="{{ feature.icon }}"
+                  aria-hidden="true"
+                ></i>
+                {{ feature.title }}
+              </a>
+            @endforeach
+          </div>
+        </section>
 
-            <div class="command-strip rise">
-              @foreach (useCase.page.commands as command)
-                <button type="button" class="command-line copy-trigger" data-copy="{{ command }}" aria-label="Copy command: {{ command }}">
-                  <span>{{ command }}</span>
-                  <span class="copy-state" aria-hidden="true">
-                    <i class="copy-icon i-hugeicons-copy-01"></i>
-                    <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
-                  </span>
-                </button>
-              @endforeach
-            </div>
-          </section>
+        <section
+          class="section site-shell"
+          aria-labelledby="commands-heading"
+        >
+          <div class="section-head">
+            <h2
+              id="commands-heading"
+              class="section-title"
+            >From the command line.</h2>
+            <p class="section-copy">Buddy scaffolds, runs, and ships this the same way it does the rest of the app.</p>
+          </div>
 
-          <section class="section site-shell" aria-labelledby="related-heading">
-            <div class="section-head">
-              <h2 id="related-heading" class="section-title">Next door to this.</h2>
-              <p class="section-copy">Projects of this shape usually grow into one of these.</p>
-            </div>
+          <div class="command-strip rise">
+            @foreach (useCase.page.commands as command)
+              <button
+                type="button"
+                class="command-line copy-trigger"
+                data-copy="{{ command }}"
+                aria-label="Copy command: {{ command }}"
+              >
+                <span>{{ command }}</span>
+                <span
+                  class="copy-state"
+                  aria-hidden="true"
+                >
+                  <i class="copy-icon i-hugeicons-copy-01"></i>
+                  <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
+                </span>
+              </button>
+            @endforeach
+          </div>
+        </section>
 
-            <div class="related-grid">
-              @foreach (related as other)
-                <a class="related-card rise" href="/use-cases/{{ other.slug }}">
-                  <h3><i class="{{ other.icon }}" aria-hidden="true"></i>{{ other.title }}</h3>
+        <section
+          class="section site-shell"
+          aria-labelledby="related-heading"
+        >
+          <div class="section-head">
+            <h2
+              id="related-heading"
+              class="section-title"
+            >Next door to this.</h2>
+            <p class="section-copy">Projects of this shape usually grow into one of these.</p>
+          </div>
+
+          <div class="related-grid">
+            @foreach (related as other)
+              <a
+                class="related-card rise"
+                href="/use-cases/{{ other.slug }}"
+              >
+                <h3><i
+                    class="{{ other.icon }}"
+                    aria-hidden="true"
+                  ></i>{{ other.title }}</h3>
                   <p>{{ other.blurb }}</p>
                 </a>
               @endforeach
             </div>
           </section>
 
-          <section class="section site-shell" aria-labelledby="start-heading">
+          <section
+            class="section site-shell"
+            aria-labelledby="start-heading"
+          >
             <div class="rise signup-panel">
-              <div class="section-head" style="margin-bottom: 0">
-                <h2 id="start-heading" class="section-title">Start building with Stacks.</h2>
+              <div
+                class="section-head"
+                style="margin-bottom: 0"
+              >
+                <h2
+                  id="start-heading"
+                  class="section-title"
+                >Start building with Stacks.</h2>
                 <p class="section-copy">Everything on this page arrives in one install. No plugins or tiers required.</p>
               </div>
               <div class="signup-actions">
-                <button type="button" class="command-line copy-trigger" data-copy="panx buddy new my-app" aria-label="Copy command: panx buddy new my-app">
-                  <span>panx buddy new my-app</span>
-                  <span class="copy-state" aria-hidden="true">
-                    <i class="copy-icon i-hugeicons-copy-01"></i>
-                    <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
-                  </span>
-                </button>
-                <a class="button primary" href="{{ useCase.page.docs }}" data-no-router>Read the docs</a>
+                @include('marketing-install-switcher')
+                <a
+                  class="button primary"
+                  href="{{ useCase.page.docs }}"
+                  data-no-router
+                >Read the docs</a>
               </div>
             </div>
           </section>
@@ -202,8 +285,14 @@ const related = useCase
               <h1 class="page-title">No use case by that name.</h1>
               <p class="page-lede">The URL does not match anything on this site. The full list is one click away.</p>
               <div class="hero-actions">
-                <a class="button primary" href="/use-cases">All use cases</a>
-                <a class="button" href="/">Back to home</a>
+                <a
+                  class="button primary"
+                  href="/use-cases"
+                >All use cases</a>
+                <a
+                  class="button"
+                  href="/"
+                >Back to home</a>
               </div>
             </div>
           </section>

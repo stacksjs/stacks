@@ -2216,7 +2216,31 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   overflow: hidden;
 }
 
-.bento-caps,
+.bento-caps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+}
+
+.bento-caps span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.48rem 0.68rem;
+  border-radius: 9px;
+  background: var(--bento-pane);
+  border: 1px solid var(--bento-pane-border);
+  color: var(--bento-ink);
+  font-size: 0.78rem;
+  font-weight: 540;
+}
+
+.bento-caps span i {
+  color: var(--accent);
+  flex: 0 0 auto;
+}
+
 .bento-targets,
 .bento-providers,
 .bento-content,
@@ -2227,7 +2251,6 @@ html[data-home-nav='ready'] body[data-home-bento='true'] .site-nav:focus-within 
   margin-top: 0.3rem;
 }
 
-.bento-caps span,
 .bento-target,
 .bento-provider,
 .bento-content span,

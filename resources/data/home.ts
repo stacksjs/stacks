@@ -273,8 +273,8 @@ export const workflowHighlights: WorkflowHighlight[] = [
   {
     id: 'toolchain',
     title: 'One-command toolchain.',
-    body: 'Pantry installs Bun, SQLite, Git, and every declared tool per project. Zero version drift across laptops and CI.',
-    command: 'panx buddy new my-app',
+    body: 'Start with bunx, npx, or panx. Pantry installs Bun, SQLite, Git, and every declared tool automatically.',
+    command: 'bunx @stacksjs/buddy new my-app',
     visual: 'toolchain',
   },
   {

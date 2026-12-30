@@ -1,0 +1,63 @@
+<script server>
+import { highlightCli } from '../data/highlight'
+import { heroInstallers } from '../data/home'
+
+const ctaInstallers = heroInstallers.map((installer, i) => ({
+  id: `cta-${installer.id}`,
+  label: installer.label,
+  command: installer.command,
+  commandHtml: highlightCli(installer.command),
+  note: installer.note,
+  checked: i === 0 ? 'checked' : '',
+}))
+</script>
+
+<div class="install-switcher">
+  @foreach (ctaInstallers as tab)
+    <input
+      type="radio"
+      name="cta-install-runner"
+      id="{{ tab.id }}"
+      class="install-switcher-radio"
+      {{
+      tab.checked
+      }}
+    >
+  @endforeach
+
+  <div
+    class="install-switcher-tabs"
+    role="group"
+    aria-label="Choose install runner"
+  >
+    @foreach (ctaInstallers as tab)
+      <label
+        class="install-switcher-tab"
+        for="{{ tab.id }}"
+      >{{ tab.label }}</label>
+    @endforeach
+  </div>
+
+  <div class="install-switcher-panels">
+    @foreach (ctaInstallers as tab)
+      <div class="install-switcher-panel">
+        <button
+          type="button"
+          class="command-line copy-trigger install-switcher-cmd"
+          data-copy="{{ tab.command }}"
+          aria-label="Copy command: {{ tab.command }}"
+        >
+          <code>{!! tab.commandHtml !!}</code>
+          <span
+            class="copy-state"
+            aria-hidden="true"
+          >
+            <i class="copy-icon i-hugeicons-copy-01"></i>
+            <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
+          </span>
+        </button>
+        <p class="install-switcher-note">{{ tab.note }}</p>
+      </div>
+    @endforeach
+  </div>
+</div>
