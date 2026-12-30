@@ -18,9 +18,10 @@ export function mailBackupPaths(): { mail: string, backups: string } {
 /**
  * Production keeps each of these on the mail volume and links to it, so the
  * link has to be followed: archiving the link itself is a backup without mail.
- * Only a link the backup's own user made counts, and only at the top. Below,
- * mail daemons can write, and following their links as root could copy any
- * file on the host into the archive.
+ * Mail daemons can write here, and following their links as root could copy any
+ * file on the host into the archive. So a link counts only at the top, and only
+ * if the backup's own user made it or it leads to something its maker already
+ * owns, which is the rule Linux applies to links in shared directories.
  */
 export function archiveSource(mail: string, name: string): string[] {
   const path = join(mail, name)
@@ -28,9 +29,13 @@ export function archiveSource(mail: string, name: string): string[] {
   if (!link.isSymbolicLink())
     return ['-C', mail, name]
   const target = realpathSync(path)
-  if (link.uid !== process.geteuid?.() || basename(target) !== name)
-    throw new Error(`Refusing to follow ${path}: it must be the backup user's own link to a path named ${name}`)
+  if (!trustedLink(link.uid, statSync(target).uid) || basename(target) !== name)
+    throw new Error(`Refusing to follow ${path}: it must lead to a path named ${name} that the link's owner also owns`)
   return ['-C', dirname(target), name]
+}
+
+export function trustedLink(linkOwner: number, targetOwner: number, self = process.geteuid?.()): boolean {
+  return linkOwner === self || linkOwner === targetOwner
 }
 
 const movedDuringArchive = /file changed as we read it|File removed before we read it|Cannot stat: No such file/
