@@ -93,12 +93,15 @@ describe('smtp time limits', () => {
   }
 
   test('a session that keeps moving outlasts the silence limit', async () => {
-    Object.assign(limits, { IDLE_TIMEOUT: 250, ACCEPT_TIMEOUT: 2000 })
-    await withServer(100, 500, async (driver) => {
+    // Five answers 200ms apart, then 800ms for the message: well past 600ms in
+    // all, never that long in one go. The gap is wide because a busy CI machine
+    // can hold a 200ms timer back by a few hundred.
+    Object.assign(limits, { IDLE_TIMEOUT: 600, ACCEPT_TIMEOUT: 4000 })
+    await withServer(200, 800, async (driver) => {
       const started = Date.now()
       const result = await driver.send({ ...message, text: 'x\n'.repeat(300_000) } as never)
       expect(result).toMatchObject({ success: true })
-      expect(Date.now() - started).toBeGreaterThan(700)
+      expect(Date.now() - started).toBeGreaterThan(1200)
     })
   })
 
