@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { escapeHtml, highlightCli, highlightDiff } from '../../resources/data/highlight'
 import { adminShowcase, corePillars, dxPrimitives, heroInstallers, heroScene, roadToV1, workflowHighlights } from '../../resources/data/home'
+import { hubJsonLd } from '../../resources/data/schema'
 import { themeBootScript } from '../../resources/data/theme'
 
 const root = join(import.meta.dir, '../..')
@@ -149,6 +150,28 @@ describe('Rex-style home scene data and template contracts', () => {
     expect(headPartial).toContain('og:image:type')
     expect(headPartial).toContain('content="630"')
     expect(headPartial).toContain('twitter:image:alt')
+    expect(headPartial).toContain('/site.webmanifest')
+
+    const manifest = JSON.parse(readFileSync(join(root, 'public/site.webmanifest'), 'utf8'))
+    expect(manifest.name).toBe('Stacks')
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(2)
+  })
+
+  test('ships zero-JS category filters on /compare, hub ItemList JSON-LD, and dashboard feature preview', () => {
+    const compareView = readFileSync(join(root, 'resources/views/compare/index.stx'), 'utf8')
+    const dashboardFeatureView = readFileSync(join(root, 'resources/views/features/[slug].stx'), 'utf8')
+    const installSwitcher = readFileSync(join(root, 'resources/partials/marketing-install-switcher.stx'), 'utf8')
+
+    expect(compareView).toContain('name="compare-filter"')
+    expect(compareView).toContain('data-group=')
+    expect(compareView).toContain('All-in-one framework (Pre-release)')
+    expect(compareView).toContain('hubJsonLd(')
+    expect(dashboardFeatureView).toContain('feature.slug === \'dashboard\'')
+    expect(dashboardFeatureView).toContain('adminShowcase.lightImage')
+    expect(installSwitcher).toContain('name="cta-install-runner"')
+
+    const hub = JSON.parse(hubJsonLd([{ name: 'Compare', path: '/compare' }], 'Stacks framework comparisons', [{ name: 'Stacks vs Laravel', path: '/compare/laravel' }]))
+    expect(hub['@graph'].map((node: { '@type': string }) => node['@type'])).toEqual(['BreadcrumbList', 'ItemList'])
   })
 
   test('wires zero-JS interactive controls and reduced-motion guardrails', () => {

@@ -19,12 +19,13 @@
  * a GitHub button. So the imports are pinned.
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { comparisons } from '../../resources/data/comparisons'
 import { features } from '../../resources/data/features'
 import { footerColumns, navLinks, navMenus } from '../../resources/data/nav'
 import { useCases } from '../../resources/data/use-cases'
+import { renderStx } from './fixtures/stx-page'
 
 const root = join(import.meta.dir, '../..')
 const views = join(root, 'resources/views')
@@ -144,5 +145,21 @@ describe('the chrome partials', () => {
     expect(nav).not.toContain('megaGroups')
     expect(nav).not.toContain('appName')
     expect(footer).not.toContain('appName')
+  })
+
+  test('renders all three mega menus without STX errors and keeps brand-badge outside a.brand', async () => {
+    const rendered = await renderStx(nav, resolve(partials, 'marketing-nav.stx'), { canonicalPath: '/compare' })
+
+    expect(rendered).not.toContain('Foreach Error')
+    expect(rendered).toContain('Features')
+    expect(rendered).toContain('Use cases')
+    expect(rendered).toContain('Compare')
+    expect(rendered).toContain('nav-trigger--active')
+    expect(rendered).toContain('aria-current="page"')
+    // WCAG 2.5.3: a.brand aria-label ("Stacks home") must not wrap unrelated visible text ("Pre-release")
+    const brandLink = rendered.match(/<a\b[^>]*class="brand"[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>/)?.[0] ?? ''
+    expect(brandLink).toContain('Stacks')
+    expect(brandLink).not.toContain('brand-badge')
+    expect(brandLink).not.toContain('Pre-release')
   })
 })
