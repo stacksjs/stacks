@@ -4,13 +4,17 @@
  * groups them, from the same data. It is also where the menu's trigger
  * lands on a touch device, which has no hover to open a panel with.
  */
-import { breadcrumbJsonLd } from '../../data/schema'
+import { hubJsonLd } from '../../data/schema'
 import { useCaseGroups, useCases, useCasesInGroup } from '../../data/use-cases'
 
 const pageTitle = 'Use cases - Stacks'
 const pageDescription = 'SaaS, commerce, marketplaces, content sites, docs, APIs, realtime, background work, AI, admin tools, and multi-tenant platforms. What teams build with Stacks, and what ships in the box for each.'
 const canonicalPath = '/use-cases'
-const jsonLd = breadcrumbJsonLd([{ name: 'Use cases', path: '/use-cases' }])
+const jsonLd = hubJsonLd(
+  [{ name: 'Use cases', path: '/use-cases' }],
+  'Stacks use cases',
+  useCases.map(useCase => ({ name: useCase.title, path: `/use-cases/${useCase.slug}`, description: useCase.blurb })),
+)
 
 const groups = useCaseGroups.map(group => ({
   ...group,

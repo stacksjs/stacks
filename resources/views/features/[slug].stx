@@ -26,6 +26,7 @@
  */
 import { featureBySlug } from '../../data/features'
 import { highlight } from '../../data/highlight'
+import { adminShowcase } from '../../data/home'
 import { breadcrumbJsonLd } from '../../data/schema'
 
 const requestedSlug = String(params?.slug || '')
@@ -124,6 +125,66 @@ const related = feature
             </div>
           </aside>
         </section>
+
+        @if (feature.slug === 'dashboard')
+          <section
+            class="section site-shell"
+            aria-labelledby="dashboard-preview-heading"
+          >
+            <div class="section-head">
+              <h2
+                id="dashboard-preview-heading"
+                class="section-title"
+              >Inside the Stacks Admin Panel.</h2>
+              <p class="section-copy">The default Studio theme adapts automatically between light and dark modes, alongside 14 additional bundled palettes.</p>
+            </div>
+
+            <div class="feature-admin-stage rise">
+              <div class="feature-admin-frame">
+                <div
+                  class="feature-admin-bar"
+                  aria-hidden="true"
+                >
+                  <span class="code-dots"><i></i>
+                    <i></i>
+                    <i></i></span>
+                  <span>{{ adminShowcase.urlLabel }}</span>
+                  <span class="feature-admin-badge">{{ adminShowcase.themeNote }}</span>
+                </div>
+                <img
+                  class="feature-admin-shot feature-admin-shot--light"
+                  src="{{ adminShowcase.lightImage }}"
+                  srcset="/images/screenshots/admin-studio-light-680.webp 680w, {{ adminShowcase.lightImage }} 1040w"
+                  sizes="(max-width: 640px) 84vw, 1040px"
+                  alt="{{ adminShowcase.lightAlt }}"
+                  width="{{ adminShowcase.width }}"
+                  height="{{ adminShowcase.height }}"
+                  loading="lazy"
+                  decoding="async"
+                >
+                <img
+                  class="feature-admin-shot feature-admin-shot--dark"
+                  src="{{ adminShowcase.darkImage }}"
+                  srcset="/images/screenshots/admin-studio-dark-680.webp 680w, {{ adminShowcase.darkImage }} 1040w"
+                  sizes="(max-width: 640px) 84vw, 1040px"
+                  alt="{{ adminShowcase.darkAlt }}"
+                  width="{{ adminShowcase.width }}"
+                  height="{{ adminShowcase.height }}"
+                  loading="lazy"
+                  decoding="async"
+                >
+              </div>
+            </div>
+
+            <div class="feature-admin-foot">
+              <span>Toggle the site theme in the corner to preview both Studio light and dark appearances.</span>
+              <a
+                href="/docs/dashboard/themes"
+                data-no-router
+              >Browse all 15 dashboard themes -></a>
+            </div>
+          </section>
+        @endif
 
         <section
           class="section site-shell"

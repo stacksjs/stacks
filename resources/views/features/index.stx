@@ -5,12 +5,16 @@
  * lands on a touch device, which has no hover to open a panel with.
  */
 import { featureGroups, features, featuresInGroup } from '../../data/features'
-import { breadcrumbJsonLd } from '../../data/schema'
+import { hubJsonLd } from '../../data/schema'
 
 const pageTitle = 'Features - Stacks'
 const pageDescription = 'Routing, views, models, auth, CMS, commerce, AI, native apps, storage, realtime, search, testing, cloud deploys, environment setup, and automated updates. Every layer of a Stacks app, first-party and typed against the others.'
 const canonicalPath = '/features'
-const jsonLd = breadcrumbJsonLd([{ name: 'Features', path: '/features' }])
+const jsonLd = hubJsonLd(
+  [{ name: 'Features', path: '/features' }],
+  'Stacks framework subsystems',
+  features.map(feature => ({ name: feature.title, path: `/features/${feature.slug}`, description: feature.blurb })),
+)
 
 const megaGroups = featureGroups.map(group => ({
   ...group,

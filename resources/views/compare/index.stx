@@ -17,12 +17,16 @@ import {
   matrixLegend,
   stacksMatrix,
 } from '../../data/comparisons'
-import { breadcrumbJsonLd } from '../../data/schema'
+import { hubJsonLd } from '../../data/schema'
 
 const pageTitle = 'Compare - Stacks'
 const pageDescription = 'How Stacks compares to Next.js, Nuxt, SvelteKit, Remix, Astro, NestJS, AdonisJS, Hono, Elysia, Laravel, Rails, Django, Supabase, Shopify, WooCommerce, Magento, and more. What ships in the box, and where each one is the better choice.'
 const canonicalPath = '/compare'
-const jsonLd = breadcrumbJsonLd([{ name: 'Compare', path: '/compare' }])
+const jsonLd = hubJsonLd(
+  [{ name: 'Compare', path: '/compare' }],
+  'Stacks framework comparisons',
+  comparisons.map(comparison => ({ name: `Stacks vs ${comparison.name}`, path: `/compare/${comparison.slug}`, description: comparison.blurb })),
+)
 
 const groups = comparisonGroups.map(group => ({
   ...group,

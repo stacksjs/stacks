@@ -2153,6 +2153,79 @@ input[type="email"]:focus {
   line-height: 1.44;
 }
 
+/* Dashboard feature page live Admin Panel screenshot frame */
+.feature-admin-stage {
+  padding: clamp(0.85rem, 2.2vw, 1.6rem);
+  border-radius: 16px;
+  background:
+    radial-gradient(85% 75% at 15% 10%, rgba(126, 163, 255, 0.28), transparent 60%),
+    linear-gradient(145deg, #1b3688 0%, #0f2159 55%, #091335 100%);
+  border: 1px solid rgba(126, 163, 255, 0.18);
+}
+
+.feature-admin-frame {
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0d1322;
+  border: 1px solid rgba(232, 237, 247, 0.16);
+  box-shadow: 0 28px 64px -22px rgba(4, 9, 24, 0.7);
+}
+
+.feature-admin-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.95rem;
+  background: #121a2d;
+  border-bottom: 1px solid rgba(232, 237, 247, 0.08);
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  color: rgba(232, 237, 247, 0.78);
+}
+
+.feature-admin-badge {
+  margin-left: auto;
+  color: rgba(214, 224, 245, 0.74);
+}
+
+.feature-admin-shot {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.feature-admin-shot--dark {
+  display: none;
+}
+
+:root[data-theme='dark'] .feature-admin-shot--light {
+  display: none;
+}
+
+:root[data-theme='dark'] .feature-admin-shot--dark {
+  display: block;
+}
+
+.feature-admin-foot {
+  margin-top: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.feature-admin-foot a {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.feature-admin-foot a:hover {
+  color: var(--accent-strong);
+}
+
 @media (max-width: 700px) {
   .challenge {
     padding-left: 1.25rem;

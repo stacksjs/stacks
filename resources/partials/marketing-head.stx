@@ -101,6 +101,10 @@ const styles = inlineStyles(['theme', 'marketing', ...(typeof pageStyles !== 'un
   rel="apple-touch-icon"
   href="/images/logos/logo.png"
 >
+<link
+  rel="manifest"
+  href="/site.webmanifest"
+>
 
 {{-- Open Graph. Defining og:title here makes stx skip its default SEO
 injection, which would otherwise stamp placeholder "stx Project" tags. --}}

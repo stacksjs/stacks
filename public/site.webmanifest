@@ -1,0 +1,21 @@
+{
+  "name": "Stacks",
+  "short_name": "Stacks",
+  "description": "The all-in-one framework. Routing, models, auth, CMS, commerce, AI, queues, mail, admin panel, and cloud deploys in one install.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070b14",
+  "theme_color": "#1747c9",
+  "icons": [
+    {
+      "src": "/images/logos/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/images/logos/logo.png",
+      "sizes": "800x800",
+      "type": "image/png"
+    }
+  ]
+}

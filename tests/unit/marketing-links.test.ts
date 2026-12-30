@@ -13,7 +13,7 @@
  * the section it names is renamed, and nothing about the page looks wrong;
  * the browser just does not move.
  */
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { comparisons } from '../../resources/data/comparisons'
@@ -66,6 +66,9 @@ function resolves(path: string): boolean {
     return true
 
   if (isForeign(path) || path.startsWith('/assets/') || path.startsWith('/images/'))
+    return true
+
+  if (existsSync(join(root, 'public', path)))
     return true
 
   const parent = path.slice(0, path.lastIndexOf('/'))

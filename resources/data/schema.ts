@@ -33,6 +33,45 @@ export interface Crumb {
  * nothing else, which is the condition for a search engine to show the trail
  * in place of the bare URL.
  */
+export interface HubListItem {
+  name: string
+  path: string
+  description?: string
+}
+
+/**
+ * Hub structured data combining the page's BreadcrumbList with an ItemList
+ * describing every entry linked from /features, /use-cases, and /compare.
+ */
+export function hubJsonLd(trail: Crumb[], listName: string, items: HubListItem[]): string {
+  return JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'BreadcrumbList',
+        'itemListElement': trail.map((crumb, i) => ({
+          '@type': 'ListItem',
+          'position': i + 1,
+          'name': crumb.name,
+          'item': `${site}${crumb.path}`,
+        })),
+      },
+      {
+        '@type': 'ItemList',
+        'name': listName,
+        'numberOfItems': items.length,
+        'itemListElement': items.map((entry, i) => ({
+          '@type': 'ListItem',
+          'position': i + 1,
+          'name': entry.name,
+          'url': `${site}${entry.path}`,
+          ...(entry.description ? { description: entry.description } : {}),
+        })),
+      },
+    ],
+  })
+}
+
 export function breadcrumbJsonLd(trail: Crumb[]): string {
   return JSON.stringify({
     '@context': 'https://schema.org',
