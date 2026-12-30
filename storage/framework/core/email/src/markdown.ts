@@ -118,11 +118,12 @@ function escapeHtml(str: string): string {
 
 function sanitizeUrl(url: string): string {
   const trimmed = url.trim()
-  // Reject protocol-relative (`//evil.com`) and backslash-prefixed URLs
-  if (trimmed.startsWith('//') || trimmed.startsWith('\\\\')) {
+  // Reject control characters, backslashes (`/\evil.com`, `\\evil.com`), and protocol-relative (`//evil.com`) URLs
+  // eslint-disable-next-line no-control-regex
+  if (!trimmed || /[\u0000-\u001F\u007F\\]/.test(trimmed) || trimmed.startsWith('//')) {
     return '#'
   }
-  if (/^(?:https?:|mailto:|tel:|cid:|\/(?!\/)|#)/i.test(trimmed)) {
+  if (/^(?:https?:|mailto:|tel:|cid:|\/(?![/\\])|#)/i.test(trimmed)) {
     return trimmed
   }
   return '#'

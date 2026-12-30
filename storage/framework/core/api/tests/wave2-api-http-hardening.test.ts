@@ -122,5 +122,13 @@ describe('wave 2 api & http hardening (#13-#15, #35)', () => {
     expect(html).not.toContain('java\tscript:')
     const occurrences = html.split('UniqueSpecMarker999').length - 1
     expect(occurrences).toBe(1)
+
+    const protoRel = renderScalarDocsHtml({
+      specUrl: '//evil.example/openapi.json',
+      cdnUrl: '///evil.example/scalar.js',
+      favicon: '/\\evil.example/icon.png',
+    })
+    expect(protoRel).not.toContain('evil.example')
+    expect(protoRel).toContain('/__openapi.json')
   })
 })

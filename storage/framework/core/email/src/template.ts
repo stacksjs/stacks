@@ -96,7 +96,8 @@ function normalizeEmailUrl(raw: unknown): string {
     return ''
 
   const trimmed = raw.trim()
-  if (!trimmed || trimmed.startsWith('//'))
+  // eslint-disable-next-line no-control-regex
+  if (!trimmed || trimmed.startsWith('//') || /[\u0000-\u001F\u007F\\]/.test(trimmed))
     return ''
 
   const schemeMatch = /^([a-z][a-z0-9+.-]*):/i.exec(trimmed)

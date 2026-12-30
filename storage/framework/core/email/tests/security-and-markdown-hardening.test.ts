@@ -98,12 +98,13 @@ describe('email path traversal, protected headers, attachments, markdown & plain
     )
     expect(spoofed.html).toContain('@@MAILCOMPONENT0@@')
 
-    // 5. Protocol-relative // URLs are sanitized to '#'
+    // 5. Protocol-relative //, ///, and backslash /\ URLs are sanitized to '#'
     const protoRel = renderMarkdownEmail(
-      "[Click](//evil.example.com/phish)\n\n@component('mail::button', ['url' => '//evil.example.com/btn'])Btn@endcomponent",
+      "[Click](//evil.example.com/phish)\n\n[Triple](///evil.example.com/phish)\n\n[SlashBack](/\\evil.example.com/phish)\n\n@component('mail::button', ['url' => '//evil.example.com/btn'])Btn@endcomponent\n\n[Safe](/docs)",
     )
-    expect(protoRel.html).not.toContain('//evil.example.com')
+    expect(protoRel.html).not.toContain('evil.example.com')
     expect(protoRel.html).toContain('href="#"')
+    expect(protoRel.html).toContain('href="/docs"')
   })
 
   test('htmlToText decodes &times;, &middot;, &ndash;, &mdash; and listTemplates includes defaults', () => {

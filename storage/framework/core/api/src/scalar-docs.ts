@@ -73,8 +73,14 @@ function sanitizeUrl(raw: string): string {
   // `java\tscript:` / `\x00javascript:` cannot bypass the check.
   // eslint-disable-next-line no-control-regex
   const cleaned = raw.replace(/[\x00-\x1F\x7F]+/g, '').trim()
-  if (/^(?:javascript|vbscript|data):/i.test(cleaned))
+  if (
+    /^(?:javascript|vbscript|data):/i.test(cleaned)
+    || cleaned.startsWith('//')
+    || cleaned.startsWith('/\\')
+    || cleaned.startsWith('\\')
+  ) {
     return '/__openapi.json'
+  }
   return cleaned || '/__openapi.json'
 }
 
