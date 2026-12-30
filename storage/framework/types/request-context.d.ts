@@ -57,4 +57,15 @@ declare global {
    * with null.
    */
   const cookies: Record<string, string>
+
+  /**
+   * Raw per-request serve snapshot injected by `bun-plugin-stx`'s serve path
+   * (`injectServeRequestContext`) and scoped per request by
+   * `scopeStxServeContext`.
+   *
+   * Undefined during standalone renders (SSG or `processDirectives` without an
+   * active HTTP request), so server scripts should guard reads (for example
+   * `__stxServeContext?.request`).
+   */
+  const __stxServeContext: import('bun-plugin-stx/serve').ServeRequestContext | undefined
 }

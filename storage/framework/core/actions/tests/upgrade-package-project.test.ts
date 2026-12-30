@@ -445,6 +445,57 @@ describe('framework type declarations', () => {
     expect(build).toContain('server-auto-imports.d.ts')
     expect(existsSync(join(import.meta.dir, '../../../types/model-events.d.ts'))).toBe(true)
   })
+
+  it('syncs __stxServeContext in request-context.d.ts so buddy upgrade keeps typecheck:views green (#3785)', () => {
+    const repoRoot = join(import.meta.dir, '../../../../..')
+    const sourceRequestContext = readFileSync(join(repoRoot, 'storage/framework/types/request-context.d.ts'), 'utf8')
+    expect(sourceRequestContext).toContain("const __stxServeContext: import('bun-plugin-stx/serve').ServeRequestContext | undefined")
+
+    // Mirror `@stacksjs/defaults/build.ts` rewriting the workspace-relative config path.
+    const packagedRequestContext = sourceRequestContext.replace('../core/config/src/request-context', '@stacksjs/config')
+    writeDefault('project/storage/framework/types/request-context.d.ts', packagedRequestContext)
+    write('storage/framework/types/request-context.d.ts', '// stale pre-upgrade declaration\nexport {}\n')
+
+    const changes = syncPackageProjectFiles(root, defaultsRoot)
+    expect(changes).toContainEqual({ path: 'storage/framework/types/request-context.d.ts', action: 'update' })
+
+    const syncedLib = join(root, 'storage/framework/types/request-context.d.ts')
+    expect(readFileSync(syncedLib, 'utf8')).toContain("const __stxServeContext: import('bun-plugin-stx/serve').ServeRequestContext | undefined")
+
+    write('resources/views/serve-context-probe.stx', [
+      '<script server>',
+      'const req: Request | undefined = __stxServeContext?.request',
+      'const currentPath: string | undefined = __stxServeContext?.path',
+      'const currentCookies: Record<string, string> | undefined = __stxServeContext?.cookies',
+      'export { req, currentPath, currentCookies }',
+      '</script>',
+      '<div>{{ currentPath ?? \'\' }}</div>',
+      '',
+    ].join('\n'))
+    write('resources/views/serve-context-bad.stx', [
+      '<script server>',
+      'const bad: number | undefined = __stxServeContext?.url',
+      'export { bad }',
+      '</script>',
+      '<div>{{ bad }}</div>',
+      '',
+    ].join('\n'))
+
+    const stxBin = join(repoRoot, 'node_modules/.bin/stx')
+    symlinkSync(join(repoRoot, 'node_modules/bun-plugin-stx'), join(root, 'node_modules/bun-plugin-stx'), 'dir')
+    const good = Bun.spawnSync(
+      [stxBin, 'typecheck', '--lib', syncedLib, join(root, 'resources/views/serve-context-probe.stx')],
+      { cwd: root, stdout: 'pipe', stderr: 'pipe' },
+    )
+    expect(good.exitCode, `${good.stdout.toString()}\n${good.stderr.toString()}`).toBe(0)
+
+    const bad = Bun.spawnSync(
+      [stxBin, 'typecheck', '--lib', syncedLib, join(root, 'resources/views/serve-context-bad.stx')],
+      { cwd: root, stdout: 'pipe', stderr: 'pipe' },
+    )
+    expect(bad.exitCode).not.toBe(0)
+    expect(`${bad.stdout.toString()}\n${bad.stderr.toString()}`).toContain('TS2322')
+  }, 30000)
 })
 
 describe('framework defaults provenance', () => {
