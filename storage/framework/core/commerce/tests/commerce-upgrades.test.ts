@@ -28,6 +28,7 @@ import {
   setInventoryHoldStore,
   verifyCartRecoveryToken,
 } from '../src/index'
+import { resetRefundLedgerSupport } from '../src/orders/refund-ledger'
 import { refreshDatabase } from '../src/tests/setup'
 
 const RECOVERY_SECRET = 'commerce-test-recovery-secret-32bytes!'
@@ -188,6 +189,26 @@ describe('Order state-machine enforcement & PARTIALLY_REFUNDED', () => {
     expect((await orders.fetchById(orderId))?.status).toBe('PROCESSING')
     const { orderId: delivered } = await seedOrder({ status: 'DELIVERED' })
     await expect(orders.softDelete(delivered)).rejects.toThrow(InvalidOrderTransitionError)
+  })
+
+  it('cancels and reopens an order in an app whose products keep no inventory_count', async () => {
+    // An app with its own products model, say one that counts stock in
+    // `inventory_quantity`, has no column to give stock back to. Its products
+    // are not tracked here, so the order moves and nothing is restocked.
+    const productId = await seedProduct('Poster', 1000, 3)
+    const { orderId } = await seedOrder({ status: 'PENDING', items: [{ productId, quantity: 2, price: 1000 }] })
+    await db.unsafe('ALTER TABLE products RENAME COLUMN inventory_count TO inventory_quantity').execute()
+    resetRefundLedgerSupport()
+    try {
+      expect(await orders.transitionStatus(orderId, 'PENDING', 'CANCELLED')).toBe(true)
+      expect(await orders.transitionStatus(orderId, 'CANCELLED', 'PROCESSING')).toBe(true)
+      const product = await db.selectFrom('products').where('id', '=', productId).selectAll().executeTakeFirst() as { inventory_quantity?: number }
+      expect(Number(product.inventory_quantity)).toBe(3)
+    }
+    finally {
+      await db.unsafe('ALTER TABLE products RENAME COLUMN inventory_quantity TO inventory_count').execute()
+      resetRefundLedgerSupport()
+    }
   })
 
   it('joins a transaction that is already open', async () => {

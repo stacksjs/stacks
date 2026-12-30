@@ -78,7 +78,24 @@ export async function refundLedgerSupport(): Promise<LedgerSupport> {
   return 'full'
 }
 
-/** Forget which tables were seen (for tests that drop them). */
+/**
+ * Whether a table counts stock in `inventory_count`. An app with its own
+ * products model may count stock another way or not at all; its products are
+ * not tracked here, so an order gives nothing back and takes nothing again.
+ * Asked rather than tried, as {@link hasTable} is, and only a yes is remembered.
+ */
+export async function tracksStock(table: 'products' | 'product_variants'): Promise<boolean> {
+  const key = `${table}.inventory_count`
+  if (!present.has(key) && await tableHasColumn(table, 'inventory_count'))
+    present.add(key)
+  return present.has(key)
+}
+
+function stockTable(item: Pick<RestockedItem, 'variantId'>): 'products' | 'product_variants' {
+  return item.variantId === undefined ? 'products' : 'product_variants'
+}
+
+/** Forget which tables and columns were seen (for tests that drop them). */
 export function resetRefundLedgerSupport(): void {
   present.clear()
 }
@@ -180,7 +197,7 @@ export async function unitsLeftToRestock(trx: CommerceDb, orderId: number, suppo
 export async function restock(trx: CommerceDb, items: readonly RestockedItem[], now: string): Promise<RestockedItem[]> {
   const restocked: RestockedItem[] = []
   for (const item of items) {
-    if (item.quantity > 0 && await adjustInventoryOnConnection(trx, item.productId, item.quantity, now, item.variantId) > 0)
+    if (item.quantity > 0 && await tracksStock(stockTable(item)) && await adjustInventoryOnConnection(trx, item.productId, item.quantity, now, item.variantId) > 0)
       restocked.push(item)
   }
   return restocked
@@ -200,7 +217,7 @@ export async function retakeOrderInventory(trx: CommerceDb, orderId: number, now
   const taken: RestockedItem[] = []
   for (const line of (await unitsLeftToRestock(trx, orderId, support)).values()) {
     const { productId, variantId, quantity } = line
-    if (quantity <= 0)
+    if (quantity <= 0 || !await tracksStock(stockTable(line)))
       continue
     if (await adjustInventoryOnConnection(trx, productId, -quantity, now, variantId) > 0) {
       taken.push(line)
