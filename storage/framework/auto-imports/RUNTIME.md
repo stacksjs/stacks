@@ -182,11 +182,11 @@ Call them directly in the client script; do not assume an unused helper exists o
 `requestMediaPermissions`, `requestMotionPermission`, `requestNotificationPermission`, `requestOrientationPermission`, `setCookie`, `share`, `shareCurrentPage`
 `shareFiles`, `shareText`, `shareURL`, `shareWithFallback`, `speak`, `stopSpeaking`, `toggleFullscreen`, `useAmbientSound`, `useAnimationFrame`
 `useAttributeObserver`, `useAutoLogout`, `useAutoWakeLock`, `useBattery`, `useBreakpoint`, `useBreathPacer`, `useBroadcastChannel`, `useChannel`
-`useChildListObserver`, `useClipboard`, `useColorHistory`, `useCompletion`, `useConditionalWakeLock`, `useCookies`, `useCopySelection`, `useDeviceMotion`
-`useDeviceOrientation`, `useElementSize`, `useElementTextSelection`, `useElementVisibility`, `useEyeDropper`, `useFavicon`, `useForm`, `useFullscreen`
-`useGeolocation`, `useGeolocationWatch`, `useHotkey`, `useIdle`, `useIdleState`, `useInfiniteScroll`, `useIntersectionObserver`
-`useIntersectionObserverMultiple`, `useIsDesktop`, `useIsMobile`, `useIsTablet`, `useKeyPressed`, `useKeySequence`, `useKeyboard`, `useLastActive`
-`useLazyLoad`, `useMeta`, `useMouse`, `useMouseInElement`, `useMutationObserver`, `useNetwork`, `useNotification`, `useOnline`, `useOutbox`, `useParallax`
-`usePermission`, `usePermissions`, `usePointer`, `usePost`, `useResizeObserver`, `useResizeObserverMultiple`, `useSSE`, `useScroll`, `useSelectionPopup`
-`useShare`, `useSpeechRecognition`, `useSpeechSynthesis`, `useStorage`, `useSuggestions`, `useTextObserver`, `useTextSelection`, `useTitle`, `useVirtualList`
-`useVisibility`, `useWakeLock`, `useWindowSize`
+`useChildListObserver`, `useClipboard`, `useClipboardImage`, `useColorHistory`, `useCompletion`, `useConditionalWakeLock`, `useCookies`, `useCopySelection`
+`useDeviceMotion`, `useDeviceOrientation`, `useElementSize`, `useElementTextSelection`, `useElementVisibility`, `useEyeDropper`, `useFavicon`, `useForm`
+`useFullscreen`, `useGeolocation`, `useGeolocationWatch`, `useHaptics`, `useHotkey`, `useIdle`, `useIdleState`, `useInfiniteScroll`, `useIntersectionObserver`
+`useIntersectionObserverMultiple`, `useIsDesktop`, `useIsMobile`, `useIsTablet`, `useKeyPressed`, `useKeySequence`, `useKeyboard`, `useKineticCamera`
+`useLastActive`, `useLazyLoad`, `useMeta`, `useMouse`, `useMouseInElement`, `useMutationObserver`, `useNetwork`, `useNotification`, `useOnline`, `useOutbox`
+`useParallax`, `usePermission`, `usePermissions`, `usePointer`, `usePost`, `useResizeObserver`, `useResizeObserverMultiple`, `useSSE`, `useScroll`
+`useSelectionPopup`, `useShare`, `useSpeechRecognition`, `useSpeechSynthesis`, `useStorage`, `useSuggestions`, `useTextObserver`, `useTextSelection`, `useTitle`
+`useVirtualList`, `useVisibility`, `useWakeLock`, `useWindowSize`

@@ -61,10 +61,10 @@
     "@bughq/sdk": "^0.3.0",
     "@stacksjs/config": "workspace:*",
     "@stacksjs/path": "workspace:*",
-    "@stacksjs/stx": "^0.2.1088",
+    "@stacksjs/stx": "^0.2.1103",
     "@stacksjs/types": "workspace:*",
     "ts-error-handling": "^0.1.5",
-    "ts-syntax-highlighter": "^0.2.22"
+    "ts-syntax-highlighter": "^0.2.23"
   },
   "devDependencies": {
     "@stacksjs/cli": "workspace:*",

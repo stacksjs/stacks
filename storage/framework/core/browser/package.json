@@ -78,8 +78,8 @@
     "@stacksjs/composables": "workspace:*",
     "@stacksjs/datetime": "workspace:*",
     "@stacksjs/strings": "workspace:*",
-    "@stacksjs/stx": "^0.2.1088",
-    "bun-query-builder": "^0.6.17"
+    "@stacksjs/stx": "^0.2.1103",
+    "bun-query-builder": "^0.6.19"
   },
   "peerDependencies": {
     "@stripe/stripe-js": "^10.0.0"

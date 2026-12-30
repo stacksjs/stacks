@@ -63,10 +63,10 @@
     "@stacksjs/config": "workspace:*",
     "@stacksjs/path": "workspace:*",
     "@stacksjs/orm": "workspace:*",
-    "@stacksjs/stx": "^0.2.1088",
+    "@stacksjs/stx": "^0.2.1103",
     "@stacksjs/testing": "workspace:*",
     "@ts-videos/mp4": "^0.5.0",
-    "craft-native": ">=0.0.616",
+    "craft-native": ">=0.0.619",
     "ts-videos": "^0.5.0"
   },
   "devDependencies": {
