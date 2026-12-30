@@ -1,5 +1,35 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.28...v0.76.29)
+
+## ✨ Features
+
+- **marketing**: update 1200x630 OG image and SEO metadata ([cafb542](https://github.com/stacksjs/stacks/commit/cafb542)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: highlight all-in-one tagline and add bunx/npx installer ([59042cd](https://github.com/stacksjs/stacks/commit/59042cd)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **database**: compose bound SQL and expose request pathnames ([54928ff](https://github.com/stacksjs/stacks/commit/54928ff)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: add Road to 1.0 section and fix contrast and spacing ([e1316f1](https://github.com/stacksjs/stacks/commit/e1316f1)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: showcase Stacks Admin Panel with light and dark shots ([f62356b](https://github.com/stacksjs/stacks/commit/f62356b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: mark site as pre-release with 1.0 coming soon ([4019673](https://github.com/stacksjs/stacks/commit/4019673)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **marketing**: clear final bento code contrast and 680w mobile srcset ([fdbdfb2](https://github.com/stacksjs/stacks/commit/fdbdfb2)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: fix Lighthouse a11y, contrast, CLS, and mobile images ([b42d415](https://github.com/stacksjs/stacks/commit/b42d415)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: align hero workspace, Craft iOS preview, and stats ([8aa896d](https://github.com/stacksjs/stacks/commit/8aa896d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- refresh the native skill catalog for bound SQL ([d21beff](https://github.com/stacksjs/stacks/commit/d21beff)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ✅ Tests
+
+- **marketing**: pin Lighthouse a11y, OG 1200x630, and hero installer ([5ac39cb](https://github.com/stacksjs/stacks/commit/5ac39cb)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: cover pre-release status, admin showcase, and contrast ([2ff27cd](https://github.com/stacksjs/stacks/commit/2ff27cd)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.27...v0.76.28)
 
 ## ✨ Features
