@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { log } from '@stacksjs/logging/runtime'
 import { createStacksRouter, redirect } from '../src'
 
 const COOKIE = '_stacks_old_input='
 const warn = spyOn(log, 'warn').mockImplementation(() => {})
 afterEach(() => warn.mockClear())
+afterAll(() => warn.mockRestore())
 
 function flashed(response: Response): Record<string, unknown> {
   const cookie = response.headers.getSetCookie().find(value => value.startsWith(COOKIE))!
