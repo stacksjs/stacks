@@ -35,6 +35,8 @@ const projects = await client.get('/v1/projects')
 
 - **Input:** `req.get(key, def?)`, `req.input(key, def?)`, `req.all()`, `req.only(keys)`, `req.except(keys)`, `req.has(k)`, `req.hasAny(keys)`, `req.filled(k)`, `req.missing(k)`, `req.query`.
 - **Typed getters:** `req.string(k, '')`, `req.integer(k, 1)`, `req.float(k, 0)`, `req.boolean(k, false)`, `req.array(k)`.
+- **Bounded uploads** use `readUploadBytes(request, { maxBytes, fileFields: ['avatar', 'file'] })` from `@stacksjs/router/body`. Leave multipart parsing on. A missing upload returns null. The first matching file is checked before copying and returned with the last text value per field. Raw binary bodies stream under the same limit unless `allowRaw: false`. Overflows raise `RequestBodyError` with status 413.
+- **Private CSP logs** can use `summarizeCspReports(parsed)` from `@stacksjs/router` for just the directive and blocked origin. For a custom endpoint, pair `.parseBody(false)` with `readTextBody` to limit the bytes before parsing legacy or Reporting API JSON.
 - **Files:** `req.file('avatar')` (`UploadedFile | null`), `req.getFiles('images')`, `req.hasFile('avatar')`, `req.allFiles()`.
 - **Auth:** `await req.user()`, `await req.userToken()`, `await req.tokenCan('ability')`, `await req.tokenCant('ability')`.
 - **Context & query tracking:** `getCurrentRequest()`, `setCurrentRequest()`, `runWithRequest(req, fn)`, `request` proxy, `trackQuery()`, `clearTrackedQueries()`, `clearMiddlewareCache()`.

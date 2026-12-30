@@ -67,6 +67,22 @@ export function disputeUrgency(
   return 'open'
 }
 
+const INACTIVE_EVIDENCE_STATUSES = new Set(['won', 'lost', 'prevented', 'warning_closed', 'under_review', 'warning_under_review', 'appeal_under_review'])
+
+/**
+ * Stripe may retain the evidence deadline after submission or closure. Keep
+ * those disputes in the queue for review, without prompting another response.
+ * Unknown or absent statuses retain deadline-based alerts.
+ */
+export function reversalUrgency(
+  row: ReversalLike,
+  nowSeconds: number = Math.floor(Date.now() / 1000),
+): DisputeUrgency {
+  if (row.kind !== 'dispute' || (row.status && INACTIVE_EVIDENCE_STATUSES.has(row.status)))
+    return 'none'
+  return disputeUrgency(row.evidenceDueAt, nowSeconds)
+}
+
 const URGENCY_RANK: Record<DisputeUrgency, number> = {
   overdue: 0,
   urgent: 1,
@@ -90,15 +106,13 @@ export function compareReversalsByUrgency<T extends ReversalLike>(
     return aDispute ? -1 : 1
 
   if (aDispute && bDispute) {
-    const aUrgency = disputeUrgency(a.evidenceDueAt, nowSeconds)
-    const bUrgency = disputeUrgency(b.evidenceDueAt, nowSeconds)
+    const aUrgency = reversalUrgency(a, nowSeconds)
+    const bUrgency = reversalUrgency(b, nowSeconds)
     if (URGENCY_RANK[aUrgency] !== URGENCY_RANK[bUrgency])
       return URGENCY_RANK[aUrgency] - URGENCY_RANK[bUrgency]
 
-    const aDue = typeof a.evidenceDueAt === 'number' && a.evidenceDueAt > 0 ? a.evidenceDueAt : Number.MAX_SAFE_INTEGER
-    const bDue = typeof b.evidenceDueAt === 'number' && b.evidenceDueAt > 0 ? b.evidenceDueAt : Number.MAX_SAFE_INTEGER
-    if (aDue !== bDue)
-      return aDue - bDue
+    if (aUrgency !== 'none' && a.evidenceDueAt !== b.evidenceDueAt)
+      return a.evidenceDueAt! - b.evidenceDueAt!
   }
 
   return String(a.id ?? '').localeCompare(String(b.id ?? ''), 'en', { numeric: true })
@@ -126,7 +140,7 @@ export function summarizeReversals(
   for (const row of rows) {
     if (row.kind === 'dispute') {
       disputes += 1
-      const urgency = disputeUrgency(row.evidenceDueAt, nowSeconds)
+      const urgency = reversalUrgency(row, nowSeconds)
 
       if (urgency === 'overdue') {
         overdueCount += 1

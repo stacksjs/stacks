@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { Buffer } from 'node:buffer'
 import { log } from '@stacksjs/logging/runtime'
+import { readTextBody, RequestBodyError } from './body'
 
 /** Process-global symbol anchoring the per-request CSP nonce AsyncLocalStorage. */
 export const CSP_NONCE_STORAGE_KEY: unique symbol = Symbol.for('stacks.router.cspNonce')
@@ -261,10 +262,12 @@ function normalizeViolationReports(parsed: unknown): CspViolationReport[] {
   // Reporting API v1 (`application/reports+json`): array of `{ type: 'csp-violation', body: {...} }`
   if (Array.isArray(parsed)) {
     const reports: CspViolationReport[] = []
-    for (const item of parsed) {
+    for (const item of parsed.slice(0, MAX_CSP_REPORTS_PER_REQUEST)) {
       if (!item || typeof item !== 'object')
         continue
       const rec = item as Record<string, unknown>
+      if (rec.type !== undefined && rec.type !== 'csp-violation')
+        continue
       const body = (rec.body && typeof rec.body === 'object' ? rec.body : rec) as Record<string, unknown>
       reports.push({
         type: 'reporting-api',
@@ -304,45 +307,25 @@ function normalizeViolationReports(parsed: unknown): CspViolationReport[] {
   }]
 }
 
-async function readBoundedText(request: Request, maxBytes: number): Promise<{ ok: true, text: string } | { ok: false, reason: 'too-large' | 'read-error' }> {
-  const contentLength = request.headers.get('content-length')
-  if (contentLength) {
-    const parsedLength = Number(contentLength)
-    if (Number.isFinite(parsedLength) && parsedLength > maxBytes)
-      return { ok: false, reason: 'too-large' }
-  }
-
-  if (!request.body)
-    return { ok: true, text: '' }
-
-  try {
-    const reader = request.body.getReader()
-    const chunks: Uint8Array[] = []
-    let total = 0
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done)
-        break
-      if (value) {
-        total += value.byteLength
-        if (total > maxBytes) {
-          await reader.cancel().catch(() => {})
-          return { ok: false, reason: 'too-large' }
-        }
-        chunks.push(value)
+/** Keep only a directive and origin for logs that must omit private page URLs. */
+export function summarizeCspReports(parsed: unknown): { directive: string, blocked: string }[] {
+  return normalizeViolationReports(parsed).flatMap((report) => {
+    const directive = (report.effectiveDirective || report.violatedDirective || '').split(' ')[0]!.toLowerCase()
+    if (!/^[a-z-]{3,40}$/.test(directive))
+      return []
+    const raw = report.blockedUri ?? ''
+    let blocked = 'unknown'
+    if (raw.length <= MAX_CSP_FIELD_LENGTH) {
+      try {
+        const url = new URL(raw)
+        blocked = url.origin === 'null' ? url.protocol : url.origin
+      }
+      catch {
+        if (/^[a-z-]{1,40}$/i.test(raw)) blocked = raw
       }
     }
-    const merged = new Uint8Array(total)
-    let offset = 0
-    for (const chunk of chunks) {
-      merged.set(chunk, offset)
-      offset += chunk.byteLength
-    }
-    return { ok: true, text: new TextDecoder().decode(merged) }
-  }
-  catch {
-    return { ok: false, reason: 'read-error' }
-  }
+    return [{ directive, blocked }]
+  })
 }
 
 /**
@@ -363,7 +346,9 @@ function clampCspField(value: string | undefined): string | undefined {
 }
 
 export function createCspReportHandler(options: CspReportHandlerOptions = {}): (request: Request) => Promise<Response> {
-  const maxBytes = Math.max(256, Math.floor(options.maxBytes ?? 64 * 1024))
+  const maxBytes = options.maxBytes ?? 64 * 1024
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1)
+    throw new RangeError('maxBytes must be a positive safe integer')
   const rateCounters = new Map<string, { count: number, resetAt: number }>()
 
   return async (request: Request): Promise<Response> => {
@@ -386,14 +371,15 @@ export function createCspReportHandler(options: CspReportHandlerOptions = {}): (
         rateCounters.set(rateKey, { count: 1, resetAt: now + CSP_REPORT_RATE_WINDOW_MS })
       }
 
-      const bodyResult = await readBoundedText(request, maxBytes)
-      if (!bodyResult.ok) {
-        if (bodyResult.reason === 'too-large')
-          return new Response(null, { status: 413 })
-        return new Response(null, { status: 400 })
+      let trimmed: string
+      try {
+        trimmed = request.body || typeof Reflect.get(request, '_rawBody') === 'string'
+          ? (await readTextBody(request, maxBytes)).trim()
+          : ''
       }
-
-      const trimmed = bodyResult.text.trim()
+      catch (error) {
+        return new Response(null, { status: error instanceof RequestBodyError ? error.status : 400 })
+      }
       if (!trimmed)
         return new Response(null, { status: 204 })
 
@@ -405,8 +391,7 @@ export function createCspReportHandler(options: CspReportHandlerOptions = {}): (
         return new Response(null, { status: 400 })
       }
 
-      const allReports = normalizeViolationReports(parsed)
-      const reports = allReports.slice(0, MAX_CSP_REPORTS_PER_REQUEST)
+      const reports = normalizeViolationReports(parsed)
       for (const report of reports) {
         try {
           await log.warn('[csp] violation report', {

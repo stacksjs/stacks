@@ -4,7 +4,6 @@
  */
 
 const EARTH_RADIUS_METERS = 6_371_000
-const METERS_PER_DEGREE_LATITUDE = 111_320
 
 export interface Coordinates {
   latitude: number
@@ -52,14 +51,14 @@ export function distanceInMeters(from: Coordinates, to: Coordinates): number {
  * pole clamping to [-90, 90], and antimeridian wrapping across +/-180 degrees.
  */
 export function boundingBox(center: Coordinates, radiusMeters: number): BoundingBox {
-  const latitudeDelta = radiusMeters / METERS_PER_DEGREE_LATITUDE
+  // Use the same sphere as distanceInMeters so an index scan cannot discard
+  // a point before the exact radius check sees it.
+  const angularRadius = Math.max(0, radiusMeters) / EARTH_RADIUS_METERS
+  const latitudeDelta = angularRadius * 180 / Math.PI
   const minLatitude = Math.max(-90, center.latitude - latitudeDelta)
   const maxLatitude = Math.min(90, center.latitude + latitudeDelta)
 
-  const cosLatitude = Math.max(Math.cos(toRadians(center.latitude)), 0.000_001)
-  const longitudeDelta = radiusMeters / (METERS_PER_DEGREE_LATITUDE * cosLatitude)
-
-  if (minLatitude <= -90 || maxLatitude >= 90 || longitudeDelta >= 180) {
+  if (minLatitude <= -90 || maxLatitude >= 90) {
     return {
       minLatitude,
       maxLatitude,
@@ -69,6 +68,10 @@ export function boundingBox(center: Coordinates, radiusMeters: number): Bounding
     }
   }
 
+  // The outermost meridians are tangent to the circle. Their points of
+  // tangency can be well north or south of the center at high latitudes.
+  const sinDelta = Math.sin(angularRadius) / Math.cos(toRadians(center.latitude))
+  const longitudeDelta = Math.asin(Math.min(1, sinDelta)) * 180 / Math.PI
   const rawMinLon = center.longitude - longitudeDelta
   const rawMaxLon = center.longitude + longitudeDelta
 

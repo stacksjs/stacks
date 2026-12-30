@@ -21,7 +21,8 @@ import { createEarlyHintsResponse, withPreloadHints } from './early-hints'
 import type { FileResponseOptions, SseSource, StreamHelperOptions, StreamSource } from './response-helpers'
 import { back, downloadResponse, fileResponse, redirect, RedirectResponse, sse, streamDownload, streamJson, streamResponse } from './response-helpers'
 
-export { readJsonBody, readTextBody, RequestBodyError } from './body'
+export type { UploadOptions, UploadRequest } from './body'
+export { readJsonBody, readTextBody, readUploadBytes, RequestBodyError } from './body'
 export { createCsrfCookie, CSRF_COOKIE_NAME, csrfCookieToken, generateCsrfToken, isSecureCsrfOrigin } from './csrf'
 export { parseBoundedJson, parseJsonText, quotedJsonStringBytes } from './json'
 export type { JsonParseOptions } from './json'
@@ -443,6 +444,7 @@ export {
   getCspNonce,
   runWithCspNonce,
   stampHtmlCspNonces,
+  summarizeCspReports,
 } from './csp'
 export type {
   CspBuilderOptions,

@@ -29,6 +29,19 @@ export async function readJsonBody(request: Request | ReadableBodyRequest, maxBy
 
 /** Bounded UTF-8 for form and text protocols, counted from actual streamed bytes. */
 export async function readTextBody(request: Request | ReadableBodyRequest, maxBytes = 1_048_576): Promise<string> {
+  validateLength(request, maxBytes)
+  const cached = (request as Request & { _rawBody?: unknown })._rawBody
+  if (typeof cached === 'string') {
+    if (Buffer.byteLength(cached, 'utf-8') > maxBytes)
+      throw new RequestBodyError('Request body is too large', 413)
+    return cached
+  }
+  const bytes = await readStream(request, maxBytes)
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes) }
+  catch { throw new RequestBodyError('Send valid UTF-8', 400) }
+}
+
+function validateLength(request: ReadableBodyRequest, maxBytes: number): void {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1)
     throw new RangeError('maxBytes must be a positive safe integer')
   const declared = request.headers.get('content-length')
@@ -38,12 +51,9 @@ export async function readTextBody(request: Request | ReadableBodyRequest, maxBy
     if (Number(declared) > maxBytes)
       throw new RequestBodyError('Request body is too large', 413)
   }
-  const cached = (request as Request & { _rawBody?: unknown })._rawBody
-  if (typeof cached === 'string') {
-    if (Buffer.byteLength(cached, 'utf-8') > maxBytes)
-      throw new RequestBodyError('Request body is too large', 413)
-    return cached
-  }
+}
+
+async function readStream(request: ReadableBodyRequest, maxBytes: number): Promise<Uint8Array> {
   if (!request.body)
     throw new RequestBodyError('Send a request body', 400)
   const reader = request.body.getReader()
@@ -70,6 +80,53 @@ export async function readTextBody(request: Request | ReadableBodyRequest, maxBy
   finally {
     reader.releaseLock()
   }
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size)) }
-  catch { throw new RequestBodyError('Send valid UTF-8', 400) }
+  return bytes.subarray(0, size)
+}
+
+export interface UploadRequest extends ReadableBodyRequest {
+  file?: (key: string) => Pick<Blob, 'size' | 'arrayBuffer'> | null
+  formBody?: Record<string, unknown>
+}
+
+export interface UploadOptions {
+  /** Limit the selected file or raw payload, excluding multipart overhead. */
+  maxBytes: number
+  /** Parsed multipart field names in order of preference. Defaults to file. */
+  fileFields?: readonly string[]
+  /** Disable for endpoints that require a named multipart file. */
+  allowRaw?: boolean
+}
+
+/**
+ * Read one router-parsed multipart upload or a streamed binary body.
+ * Repeated text fields use the last value. No JSON or query fields are merged.
+ */
+export async function readUploadBytes(request: UploadRequest, options: UploadOptions): Promise<{ bytes: Uint8Array, fields: Record<string, string> } | null> {
+  const { maxBytes, fileFields = ['file'], allowRaw = true } = options
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1)
+    throw new RangeError('maxBytes must be a positive safe integer')
+  const fields: Record<string, string> = Object.create(null)
+  const type = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()
+  if (type === 'multipart/form-data') {
+    for (const key of fileFields) {
+      const file = request.file?.(key)
+      if (!file) continue
+      if (file.size > maxBytes)
+        throw new RequestBodyError('File is too large', 413)
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      if (bytes.byteLength > maxBytes)
+        throw new RequestBodyError('File is too large', 413)
+      for (const [name, value] of Object.entries(request.formBody ?? {})) {
+        const field = Array.isArray(value) ? value.at(-1) : value
+        if (typeof field === 'string') fields[name] = field
+      }
+      return { bytes, fields }
+    }
+    return null
+  }
+  if (!allowRaw) return null
+  validateLength(request, maxBytes)
+  if (!request.body) return null
+  const bytes = await readStream(request, maxBytes)
+  return bytes.length ? { bytes, fields } : null
 }

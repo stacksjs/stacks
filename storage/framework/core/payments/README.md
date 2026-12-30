@@ -1,4 +1,4 @@
-# Stacks Path
+# Stacks Payments
 
 Stripe Checkout returns default to `config.app.url`. Deployments with a separate
 browser frontend can explicitly list its bare origin in
@@ -6,30 +6,31 @@ browser frontend can explicitly list its bare origin in
 Only exact HTTP origins are accepted. Paths, credentials and wildcards are refused;
 checkout callers cannot supply additional trusted origins.
 
-Easily work with file paths.
+## Checking a Stripe payment
 
-## ☘️ Features
+Import `isFullyCapturedPayment` and `paymentInstrumentFingerprint` from
+`@stacksjs/payments/payment-intent` or `@stacksjs/payments`.
 
-- Ensures paths are normalized across all Operating Systems
-- Easily access the path's basename, dirname, extension, filename, and more
-- Drop-in Node.js module replacement
-- Written in modern ESM/TypeScript
+```ts
+import { isFullyCapturedPayment, paymentInstrumentFingerprint, stripe } from '@stacksjs/payments'
 
-## 🤖 Usage
-
-```bash
-bun install -d @stacksjs/path
+const intent = await stripe.paymentIntents.retrieve(intentId, { expand: ['latest_charge', 'payment_method'] })
+const captured = isFullyCapturedPayment(intent, expectedLiveMode)
+const fingerprint = paymentInstrumentFingerprint(intent)
 ```
 
-Now, you can easily access it in your project:
+The capture check requires the full amount on a successful intent with a paid,
+undisputed charge in the expected mode and no refunds. Match the intent to the
+order, currency, amount and recipient separately. The fingerprint is an opaque
+provider value from an expanded card or SEPA method and can be null.
 
-```js
-import { filename, normalizeAliases, resolve, resolveAlias } from '@stacksjs/path'
+## Reviewing reversals
 
-// and more...
-```
-
-To view the full documentation, please visit [<https://stacksjs.com/pat>h](https://stacksjs.com/path).
+Use `reversalUrgency(row)`, `sortReversalsByUrgency(rows)` and
+`summarizeReversals(rows)` from `@stacksjs/payments/reversals` for a consistent
+queue. Closed disputes and those already under review can retain an old
+evidence deadline. The helpers exclude those deadlines from alerts and still
+include any withdrawn money in the currency totals.
 
 ## 🧪 Testing
 

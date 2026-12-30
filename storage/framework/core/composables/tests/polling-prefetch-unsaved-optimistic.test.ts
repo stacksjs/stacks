@@ -565,3 +565,15 @@ it('a stopped poll ignores a late callback rejection', async () => {
   expect(onError).not.toHaveBeenCalled()
   expect(poll.errorCount.value).toBe(0)
 })
+
+it('a callback can pause the polling loop synchronously during resume', async () => {
+  let reads = 0
+  const poll = usePoll(() => {
+    reads++
+    poll.pause()
+  }, 10, { immediate: false })
+  poll.resume()
+  await sleep(35)
+  poll.stop()
+  expect(reads).toBe(1)
+})

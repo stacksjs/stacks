@@ -1,5 +1,6 @@
 import type { Ref } from '@stacksjs/stx'
 import { onUnmounted, ref } from '@stacksjs/stx'
+import { createPoller } from './polling'
 
 export interface PollDocumentLike {
   readonly visibilityState: DocumentVisibilityState
@@ -75,150 +76,81 @@ export function usePoll(
   const isPolling = ref<boolean>(false) as Ref<boolean>
   const errorCount = ref<number>(0) as Ref<number>
 
-  let timer: ReturnType<typeof setTimeout> | null = null
-  let generation = 0
   let stopped = false
   let userPaused = !immediate
-  let pausedByVisibility = false
 
-  function clearTimer(): void {
-    if (timer !== null) {
-      clearTimeout(timer)
-      timer = null
+  // Keep the original reactive API's timing and single-flight semantics. The
+  // scheduler runs independently of STX and can also serve native screens.
+  const scheduler = createPoller({
+    intervalMs,
+    visibility: false,
+    async run(signal) {
+      try {
+        await callback()
+        if (!signal.aborted)
+          errorCount.value = 0
+      }
+      catch (err) {
+        if (signal.aborted)
+          return
+
+        errorCount.value += 1
+        onError?.(err, errorCount.value)
+        return false
+      }
+    },
+    delayMs(interval, failures) {
+      if (!backoff || failures <= 0)
+        return interval
+
+      return Math.min(Math.max(interval, maxIntervalMs), interval * backoffFactor ** failures)
+    },
+  })
+
+  function trigger(): Promise<void> {
+    return scheduler.poke({ join: true })
+  }
+
+  function syncVisibility(): void {
+    if (stopped)
+      return
+
+    isPolling.value = !userPaused && (!pauseOnHidden || doc?.visibilityState !== 'hidden')
+
+    if (isPolling.value) {
+      scheduler.start()
+      void trigger()
+    }
+    else {
+      scheduler.pause()
     }
   }
 
-  function nextDelay(): number {
-    if (!backoff || errorCount.value <= 0)
-      return intervalMs
-    const computed = intervalMs * (backoffFactor ** errorCount.value)
-    return Math.min(Math.max(intervalMs, maxIntervalMs), computed)
-  }
-
-  let active: Promise<void> | null = null
-
-  async function runCallback(): Promise<void> {
-    try {
-      await callback()
-      if (!stopped) errorCount.value = 0
-    }
-    catch (err) {
-      if (stopped) return
-      errorCount.value += 1
-      onError?.(err, errorCount.value)
-    }
-  }
-
-  function runOnce(): Promise<void> {
-    active ??= runCallback().finally(() => { active = null })
-    return active
-  }
-
-  async function executeAndSchedule(gen: number): Promise<void> {
-    if (stopped || userPaused || pausedByVisibility || gen !== generation)
-      return
-
-    await runOnce()
-
-    if (stopped || userPaused || pausedByVisibility || gen !== generation)
-      return
-
-    clearTimer()
-    const delay = nextDelay()
-    timer = setTimeout(() => {
-      void executeAndSchedule(gen)
-    }, delay)
-  }
-
-  function startLoop(): void {
-    if (stopped || userPaused)
-      return
-
-    if (pauseOnHidden && doc && doc.visibilityState === 'hidden') {
-      pausedByVisibility = true
-      isPolling.value = false
-      clearTimer()
-      return
-    }
-
-    pausedByVisibility = false
-    isPolling.value = true
-    clearTimer()
-    const gen = ++generation
-    void executeAndSchedule(gen)
+  function resume(): void {
+    userPaused = false
+    syncVisibility()
   }
 
   function pause(): void {
     userPaused = true
-    pausedByVisibility = false
-    generation += 1
-    isPolling.value = false
-    clearTimer()
+    syncVisibility()
   }
-
-  function resume(): void {
-    if (stopped)
-      return
-    userPaused = false
-    startLoop()
-  }
-
-  async function trigger(): Promise<void> {
-    if (stopped)
-      return
-
-    const shouldReschedule = isPolling.value && !userPaused && !pausedByVisibility
-    clearTimer()
-    const gen = ++generation
-
-    await runOnce()
-
-    if (shouldReschedule && !stopped && !userPaused && !pausedByVisibility && gen === generation) {
-      const delay = nextDelay()
-      timer = setTimeout(() => {
-        void executeAndSchedule(gen)
-      }, delay)
-    }
-  }
-
-  const onVisibilityChange = (): void => {
-    if (stopped || !pauseOnHidden || !doc)
-      return
-
-    if (doc.visibilityState === 'hidden') {
-      if (isPolling.value || (!userPaused && !pausedByVisibility)) {
-        pausedByVisibility = true
-        generation += 1
-        isPolling.value = false
-        clearTimer()
-      }
-    }
-    else if (doc.visibilityState === 'visible') {
-      if (pausedByVisibility && !userPaused) {
-        pausedByVisibility = false
-        startLoop()
-      }
-    }
-  }
-
-  if (pauseOnHidden && doc)
-    doc.addEventListener('visibilitychange', onVisibilityChange)
 
   function stop(): void {
     if (stopped)
       return
+
     stopped = true
-    userPaused = true
-    pausedByVisibility = false
-    generation += 1
     isPolling.value = false
-    clearTimer()
-    if (pauseOnHidden && doc)
-      doc.removeEventListener('visibilitychange', onVisibilityChange)
+    scheduler.stop()
+    if (pauseOnHidden)
+      doc?.removeEventListener('visibilitychange', syncVisibility)
   }
 
+  if (pauseOnHidden)
+    doc?.addEventListener('visibilitychange', syncVisibility)
   if (immediate)
-    startLoop()
+    syncVisibility()
 
   try {
     onUnmounted(() => stop())

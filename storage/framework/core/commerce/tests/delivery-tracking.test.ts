@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { boundingBox } from '../src/geo'
+import { boundingBox, isWithinRadius } from '../src/geo'
 import { canTransition } from '../src/orders/events'
 import {
   bearingInDegrees,
@@ -93,6 +93,30 @@ describe('estimateSecondsRemaining', () => {
 })
 
 describe('boundingBox pole clamping and antimeridian wrapping', () => {
+  it('keeps points just inside the haversine circle on both axes', () => {
+    const center = { latitude: 0, longitude: 0 }
+    const radius = 10_000
+    const box = boundingBox(center, radius)
+    const edge = 0.0899
+    expect(isWithinRadius(center, { latitude: edge, longitude: 0 }, radius)).toBe(true)
+    expect(box.minLatitude).toBeLessThanOrEqual(-edge)
+    expect(box.maxLatitude).toBeGreaterThanOrEqual(edge)
+    expect(box.minLongitude).toBeLessThanOrEqual(-edge)
+    expect(box.maxLongitude).toBeGreaterThanOrEqual(edge)
+  })
+
+  it('includes the widest part of a high-latitude circle away from its central parallel', () => {
+    for (const sign of [-1, 1]) {
+      const center = { latitude: sign * 88, longitude: 0 }
+      const radius = 200_000
+      const box = boundingBox(center, radius)
+      expect(isWithinRadius(center, { latitude: sign * 89, longitude: 57 }, radius)).toBe(true)
+      expect(box.minLongitude).toBeLessThanOrEqual(-57)
+      expect(box.maxLongitude).toBeGreaterThanOrEqual(57)
+      expect(box.maxLongitude).toBeLessThan(90)
+    }
+  })
+
   it('clamps latitude to [-90, 90] and widens longitude near the poles', () => {
     const north = boundingBox({ latitude: 89.5, longitude: 10 }, 200_000)
     expect(north.maxLatitude).toBe(90)

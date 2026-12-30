@@ -4,6 +4,7 @@ import {
   DISPUTE_URGENT_WINDOW_SECONDS,
   disputeHoldsFunds,
   disputeUrgency,
+  reversalUrgency,
   sortReversalsByUrgency,
   summarizeReversals,
 } from '../src/reversals'
@@ -31,6 +32,26 @@ describe('payment reversal triage helpers', () => {
     expect(disputeUrgency(now + DISPUTE_URGENT_WINDOW_SECONDS + 60, now)).toBe('soon')
     expect(disputeUrgency(now + DISPUTE_SOON_WINDOW_SECONDS, now)).toBe('soon')
     expect(disputeUrgency(now + DISPUTE_SOON_WINDOW_SECONDS + 60, now)).toBe('open')
+  })
+
+  test('keeps old deadlines off the action queue without erasing held funds', () => {
+    const rows = [
+      ...['won', 'lost', 'warning_closed', 'under_review', 'warning_under_review', 'prevented', 'appeal_under_review'].map((status, id) => ({
+        id, status, kind: 'dispute', evidenceDueAt: now - 60, withdrawnCents: status === 'lost' ? 2500 : 0, currency: 'usd',
+      })),
+      { id: 8, status: 'warning_needs_response', kind: 'dispute', evidenceDueAt: now + 600 },
+      { id: 9, status: 'needs_response', kind: 'dispute', evidenceDueAt: now - 1 },
+    ]
+    expect(summarizeReversals(rows, now)).toMatchObject({
+      urgentCount: 2, overdueCount: 1, heldByCurrency: [{ currency: 'USD', amountCents: 2500 }],
+    })
+    expect(sortReversalsByUrgency(rows, now).map(row => row.id)).toEqual([9, 8, 0, 1, 2, 3, 4, 5, 6])
+  })
+
+  test('uses the deadline for unrecognized dispute states only and ignores invalid dates', () => {
+    expect(reversalUrgency({ kind: 'refund', evidenceDueAt: now }, now)).toBe('none')
+    expect(reversalUrgency({ kind: 'dispute', evidenceDueAt: now, status: 'new_status' }, now)).toBe('overdue')
+    expect(reversalUrgency({ kind: 'dispute', evidenceDueAt: Infinity }, now)).toBe('none')
   })
 
   test('sorts overdue and urgent disputes ahead of later disputes and external refunds', () => {
