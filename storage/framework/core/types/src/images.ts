@@ -184,7 +184,12 @@ export interface AppStoreScreenshotsConfig {
 
 export interface AppIconsConfig {
   enabled?: boolean
-  /** Square source image, 1024x1024 or larger. Project-relative. */
+  /**
+   * Square source image, 1024x1024 or larger (PNG, WebP, JPEG, or SVG).
+   * Project-relative. When omitted, falls back to the canonical app icon from
+   * `config/desktop.ts` (`macos.icon` / `webview.icon`), `config/mobile.ts`
+   * (`ios.appIcon` / `android.appIcon`), or `resources/desktop/icon.png`.
+   */
   source?: string
   /** @default 'resources/app-icons' */
   outputDir?: string
@@ -197,6 +202,13 @@ export interface AppIconsConfig {
   platforms?: Array<'ios' | 'macos'>
   /** Also emit a favicon set to `faviconDir`. */
   favicon?: boolean
+  /**
+   * Also emit `favicon.svg` beside `favicon.ico` derived from the canonical app
+   * icon so browsers never fall back to a stale SVG that disagrees with the
+   * desktop or mobile app icon.
+   * @default true
+   */
+  svg?: boolean
   /** @default 'public' */
   faviconDir?: string
   /**

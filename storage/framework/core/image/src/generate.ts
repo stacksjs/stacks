@@ -1,4 +1,4 @@
-import type { AppStoreDisplay, ImagesConfig } from '@stacksjs/types'
+import type { AppStoreDisplay, DesktopConfig, ImagesConfig, MobileConfig } from '@stacksjs/types'
 import type { AppIconSetResult } from './app-icons'
 import type { SocialCardResult } from './social'
 import process from 'node:process'
@@ -9,8 +9,8 @@ import { generateSocialCardSet } from './social'
 /**
  * Run every image generator a project has declared.
  *
- * The three are independent — a site with cards has no App Store listing, an
- * app with a listing may not have a marketing site — so each is skipped
+ * The three are independent: a site with cards has no App Store listing, an
+ * app with a listing may not have a marketing site, so each is skipped
  * silently when it is not configured. What they share is the reason for
  * existing at all: generated imagery goes stale without anyone noticing,
  * because nothing fails when it does.
@@ -28,6 +28,10 @@ export interface GenerateImagesOptions {
   only?: ImageTarget[]
   /** Project root. Defaults to the working directory. */
   root?: string
+  /** Optional desktop config used as canonical app icon fallback when `images.appIcons.source` is omitted. */
+  desktop?: Pick<DesktopConfig, 'macos' | 'webview'>
+  /** Optional mobile config used as canonical app icon fallback when `images.appIcons.source` is omitted. */
+  mobile?: Pick<MobileConfig, 'ios' | 'android'>
 }
 
 export async function generateImages(
@@ -40,7 +44,9 @@ export async function generateImages(
   return {
     social: wanted('social') ? await generateSocialCardSet(images, root) : [],
     appStore: wanted('app-store') ? await generateAppStoreScreenshotSet(images, root) : {},
-    appIcons: wanted('app-icons') ? await generateAppIconSet(images, root) : { icons: [], favicons: [] },
+    appIcons: wanted('app-icons')
+      ? await generateAppIconSet(images, root, { desktop: options.desktop, mobile: options.mobile })
+      : { icons: [], favicons: [] },
   }
 }
 
@@ -49,6 +55,8 @@ export function countGeneratedImages(result: GenerateImagesResult): { social: nu
   return {
     social: result.social.reduce((total, card) => total + Object.keys(card.files).length, 0),
     appStore: Object.values(result.appStore).reduce((total, paths) => total + (paths?.length ?? 0), 0),
-    appIcons: result.appIcons.icons.reduce((total, set) => total + set.sizes.length, 0) + result.appIcons.favicons.length,
+    appIcons: result.appIcons.icons.reduce((total, set) => total + set.sizes.length, 0)
+      + result.appIcons.favicons.length
+      + (result.appIcons.svgPath ? 1 : 0),
   }
 }

@@ -5,7 +5,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { createImageData, encode, getMetadata } from 'ts-images'
 import { generateAppStoreScreenshotSet } from '../src/app-store'
-import { generateAppIconSet } from '../src/app-icons'
+import { generateAppIconSet, resolveCanonicalAppIcon, syncWebFavicons, validateWebFavicons } from '../src/app-icons'
 import { generateImages } from '../src/generate'
 import { resolveFontPath } from '../src/fonts'
 import { drawsGlyphs } from '../src/fonts'
@@ -255,6 +255,107 @@ describe('app icons', () => {
 
     expect(await Bun.file(resolve(faviconDir, 'site.webmanifest')).exists()).toBe(false)
     expect(await Bun.file(resolve(faviconDir, 'favicon.ico')).exists()).toBe(true)
+    expect(await Bun.file(resolve(faviconDir, 'favicon.svg')).exists()).toBe(true)
+  }, 30000)
+
+  test('resolves canonical app icons in priority order and skips .icns containers', async () => {
+    const projectDir = resolve(import.meta.dir, 'output/canonical-priority')
+    await mkdir(resolve(projectDir, 'resources/desktop'), { recursive: true })
+    await mkdir(resolve(projectDir, 'resources/mobile'), { recursive: true })
+    const desktopPng = resolve(projectDir, 'resources/desktop/icon.png')
+    const desktopIcns = resolve(projectDir, 'resources/desktop/AppIcon.icns')
+    const iosPng = resolve(projectDir, 'resources/mobile/ios-icon.png')
+    await writeFile(desktopPng, await encode(createImageData(128, 128, { fill: { r: 24, g: 120, b: 220 } }), 'png'))
+    await writeFile(desktopIcns, new Uint8Array([0x69, 0x63, 0x6E, 0x73]))
+    await writeFile(iosPng, await encode(createImageData(128, 128, { fill: { r: 220, g: 50, b: 50 } }), 'png'))
+
+    expect(resolveCanonicalAppIcon({
+      desktop: { macos: { appName: 'App', bundleId: 'com.example.app', nativeScreens: ['Main'], icon: 'resources/desktop/AppIcon.icns' } },
+      mobile: { ios: { appName: 'App', bundleId: 'com.example.app', appIcon: 'resources/mobile/ios-icon.png' } },
+    }, projectDir)).toEqual({
+      path: iosPng,
+      relativePath: 'resources/mobile/ios-icon.png',
+      origin: 'mobile.ios',
+    })
+
+    expect(resolveCanonicalAppIcon({}, projectDir)).toEqual({
+      path: desktopPng,
+      relativePath: 'resources/desktop/icon.png',
+      origin: 'convention',
+    })
+  })
+
+  test('syncs web favicons from canonical app icon and detects drift cleanly', async () => {
+    const projectDir = resolve(import.meta.dir, 'output/favicon-sync')
+    await mkdir(resolve(projectDir, 'resources/desktop'), { recursive: true })
+    const canonicalPng = resolve(projectDir, 'resources/desktop/icon.png')
+    await writeFile(canonicalPng, await encode(createImageData(256, 256, { fill: { r: 17, g: 76, b: 254 } }), 'png'))
+
+    const synced = await syncWebFavicons({
+      desktop: { macos: { appName: 'ProjectsHQ', bundleId: 'hq.projects.app', nativeScreens: ['Main'], icon: 'resources/desktop/icon.png' } },
+      manifest: false,
+    }, projectDir)
+
+    expect(synced.source?.origin).toBe('desktop.macos')
+    expect(synced.svgPath).toBe(resolve(projectDir, 'public/favicon.svg'))
+    expect(await Bun.file(resolve(projectDir, 'public/favicon.ico')).exists()).toBe(true)
+    expect(await Bun.file(resolve(projectDir, 'public/apple-touch-icon.png')).exists()).toBe(true)
+    const svgText = await Bun.file(resolve(projectDir, 'public/favicon.svg')).text()
+    expect(svgText).toContain('data-stacks-icon-sha256=')
+
+    // Right after sync, drift validation passes with zero issues.
+    const clean = await validateWebFavicons({
+      desktop: { macos: { appName: 'ProjectsHQ', bundleId: 'hq.projects.app', nativeScreens: ['Main'], icon: 'resources/desktop/icon.png' } },
+    }, projectDir)
+    expect(clean.ok).toBe(true)
+    expect(clean.issues).toEqual([])
+
+    // Replacing public/favicon.svg with a hand-maintained SVG triggers unmanaged-svg drift.
+    await writeFile(resolve(projectDir, 'public/favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><circle r="8"/></svg>')
+    const unmanaged = await validateWebFavicons({
+      desktop: { macos: { appName: 'ProjectsHQ', bundleId: 'hq.projects.app', nativeScreens: ['Main'], icon: 'resources/desktop/icon.png' } },
+    }, projectDir)
+    expect(unmanaged.ok).toBe(false)
+    expect(unmanaged.issues.some(issue => issue.file === 'public/favicon.svg' && issue.reason === 'unmanaged-svg')).toBe(true)
+
+    // Updating the canonical icon causes favicon.ico, apple-touch-icon.png, and favicon.svg to report stale.
+    await syncWebFavicons({
+      desktop: { macos: { appName: 'ProjectsHQ', bundleId: 'hq.projects.app', nativeScreens: ['Main'], icon: 'resources/desktop/icon.png' } },
+      manifest: false,
+    }, projectDir)
+    await writeFile(canonicalPng, await encode(createImageData(256, 256, { fill: { r: 220, g: 38, b: 38 } }), 'png'))
+    const drifted = await validateWebFavicons({
+      desktop: { macos: { appName: 'ProjectsHQ', bundleId: 'hq.projects.app', nativeScreens: ['Main'], icon: 'resources/desktop/icon.png' } },
+    }, projectDir)
+    expect(drifted.ok).toBe(false)
+    expect(drifted.issues.filter(issue => issue.reason === 'stale').map(issue => issue.file).sort()).toEqual([
+      'public/apple-touch-icon.png',
+      'public/favicon.ico',
+      'public/favicon.svg',
+    ])
+  }, 30000)
+
+  test('supports SVG canonical app icons and auto-falls back in generateAppIconSet', async () => {
+    const projectDir = resolve(import.meta.dir, 'output/svg-canonical')
+    await mkdir(resolve(projectDir, 'resources/desktop'), { recursive: true })
+    const canonicalSvg = resolve(projectDir, 'resources/desktop/icon.svg')
+    await writeFile(canonicalSvg, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#114cfe"/></svg>')
+
+    const generated = await generateAppIconSet({
+      appIcons: { enabled: true, platforms: [], favicon: true, manifest: false },
+    }, projectDir, {
+      desktop: { macos: { appName: 'App', bundleId: 'com.example.app', nativeScreens: ['Main'], icon: 'resources/desktop/icon.svg' } },
+    })
+
+    expect(generated.source).toBe(canonicalSvg)
+    expect(generated.svgPath).toBe(resolve(projectDir, 'public/favicon.svg'))
+    expect(generated.favicons.length).toBeGreaterThan(0)
+
+    const valid = await validateWebFavicons({
+      desktop: { macos: { appName: 'App', bundleId: 'com.example.app', nativeScreens: ['Main'], icon: 'resources/desktop/icon.svg' } },
+    }, projectDir)
+    expect(valid.ok).toBe(true)
+    expect(valid.issues).toEqual([])
   }, 30000)
 })
 
