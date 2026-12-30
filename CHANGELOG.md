@@ -1,5 +1,28 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.30...v0.76.31)
+
+## ✨ Features
+
+- **desktop**: give the app's database its own migrations folder ([df734b6](https://github.com/stacksjs/stacks/commit/df734b6)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: format inline code on features and use-cases hubs ([aedc677](https://github.com/stacksjs/stacks/commit/aedc677)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: format inline code on home, features, and use cases ([d150ebd](https://github.com/stacksjs/stacks/commit/d150ebd)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: format inline commands and code on /compare pages ([066710e](https://github.com/stacksjs/stacks/commit/066710e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: add formatInlineCode helper and inline code styles ([ede551c](https://github.com/stacksjs/stacks/commit/ede551c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **marketing**: keep flags unbroken and scope command-strip $ prompt ([0006169](https://github.com/stacksjs/stacks/commit/0006169)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ✅ Tests
+
+- **email**: give the silence limit test room for a slow CI machine ([f681b77](https://github.com/stacksjs/stacks/commit/f681b77)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **marketing**: cover formatInlineCode and inline code rendering ([cc9a344](https://github.com/stacksjs/stacks/commit/cc9a344)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.29...v0.76.30)
 
 ## ✨ Features
