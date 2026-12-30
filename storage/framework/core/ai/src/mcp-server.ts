@@ -1,7 +1,7 @@
 import { readJsonBody, RequestBodyError } from '@stacksjs/router/body'
 import { compileSafePattern, validateSchema } from './schema'
 
-export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'] as const
+export const MCP_PROTOCOL_VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'] as const
 
 type JsonObject = Record<string, unknown>
 type MaybePromise<T> = T | Promise<T>
@@ -63,6 +63,10 @@ export interface MCPServerOptions<Principal> {
   tools?: readonly MCPServerTool<Principal>[]
   resources?: readonly MCPServerResource<Principal>[]
   prompts?: readonly MCPServerPrompt<Principal>[]
+  /** Optional per-request rate limiter (e.g. 600 req/min per API key). Return `{ ok: false, retryAfter }` to answer 429. */
+  rateLimit?: (principal: Principal, request: Request) => MaybePromise<{ ok: boolean, retryAfter?: number }>
+  /** Optional secret redactor run on every successful tool result before returning to the agent. */
+  redactSecrets?: (toolName: string, result: MCPServerToolResult) => MCPServerToolResult
   /** Server-side diagnostics only. Exceptions never become public messages. */
   onError?: (error: unknown, context: MCPServerContext<Principal>) => void
 }
@@ -224,7 +228,8 @@ export function createMCPServer<Principal>(options: MCPServerOptions<Principal>)
       if (errors.length) invalid(errors.slice(0, 5).join('; '))
       try {
         context.signal.throwIfAborted()
-        const result = await tool!.execute(args, context)
+        const rawResult = await tool!.execute(args, context)
+        const result = options.redactSecrets ? options.redactSecrets(tool!.name, rawResult) : rawResult
         if (tool!.outputSchema && !result.isError) {
           if (!result.structuredContent || validateSchema(result.structuredContent, tool!.outputSchema).length)
             throw new Error(`MCP output failed validation: ${tool!.name}`)
@@ -285,6 +290,13 @@ export function createMCPServer<Principal>(options: MCPServerOptions<Principal>)
           catch (error) { reportError(error, { principal, request, signal: request.signal }) }
         }
         return response
+      }
+      if (options.rateLimit) {
+        const limitVerdict = await options.rateLimit(principal, request)
+        if (!limitVerdict.ok) {
+          const retry = limitVerdict.retryAfter ? { 'Retry-After': String(limitVerdict.retryAfter) } : undefined
+          return finish(json({ jsonrpc: '2.0', id: null, error: { code: -32029, message: 'Rate limit exceeded' } }, 429, retry))
+        }
       }
       if (request.method !== 'POST')
         return finish(json({ error: 'Use POST for this stateless MCP endpoint' }, 405, { Allow: 'POST' }))

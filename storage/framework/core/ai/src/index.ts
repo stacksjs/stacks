@@ -55,6 +55,7 @@ export * from './personalization'
 // Model Context Protocol (MCP) client & servers
 export * from './mcp'
 export * from './mcp-server'
+export * from './mcp-server-card'
 export * from './mcp-stdio'
 export * from './router-mcp'
 export * from './dev-mcp'
