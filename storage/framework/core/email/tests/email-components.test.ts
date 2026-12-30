@@ -277,6 +277,94 @@ describe('the base email design', () => {
     expect(fallback).not.toContain('height:3px;font-size:1px;line-height:1px;')
   })
 
+  test('coerces interpolated boolean props in notification, EmailLink, and EmailList (#3777)', async () => {
+    const levelCases: Array<{ level: string, accent: string }> = [
+      { level: 'error', accent: '#dc2626' },
+      { level: 'warning', accent: '#d97706' },
+      { level: 'success', accent: '#15803d' },
+      { level: 'info', accent: '#2563eb' },
+    ]
+    for (const { level, accent } of levelCases) {
+      const { html } = await template('notification', {
+        variables: {
+          appName: 'Acme',
+          appUrl: 'https://acme.test',
+          level,
+          subject: 'Disk full',
+          paragraphs: [[{ text: 'Root volume is at 95%.' }]],
+        },
+        inline: true,
+      })
+      expect(html).toContain(`height:3px;font-size:1px;line-height:1px;background-color:${accent};`)
+    }
+
+    const suppressed = await template('notification', {
+      variables: {
+        appName: 'Acme',
+        appUrl: 'https://acme.test',
+        level: 'error',
+        accentBar: 'false',
+        subject: 'Quiet alert',
+        paragraphs: [[{ text: 'No top bar requested.' }]],
+      },
+      inline: true,
+    })
+    expect(suppressed.html).not.toContain('height:3px;')
+
+    const plain = await template('notification', {
+      variables: {
+        appName: 'Acme',
+        appUrl: 'https://acme.test',
+        accentBar: 'false',
+        subject: 'General update',
+        paragraphs: [[{ text: 'Routine notice.' }]],
+      },
+      inline: true,
+    })
+    expect(plain.html).not.toContain('height:3px;')
+
+    const links = await renderInline(
+      `<EmailLayout title="Links">
+        <EmailLink href="https://acme.test/a" underline="false">No underline literal</EmailLink>
+        <EmailLink href="https://acme.test/b" underline="{{ off }}">No underline interpolated</EmailLink>
+        <EmailLink href="https://acme.test/c" underline="{{ on }}">Underline interpolated</EmailLink>
+        <EmailLink href="https://acme.test/d">Default underline</EmailLink>
+      </EmailLayout>`,
+      { off: false, on: true },
+    )
+    expect(links).toContain('href="https://acme.test/a" style="color:#3451b2;text-decoration:none;"')
+    expect(links).toContain('href="https://acme.test/b" style="color:#3451b2;text-decoration:none;"')
+    expect(links).toContain('href="https://acme.test/c" style="color:#3451b2;text-decoration:underline;"')
+    expect(links).toContain('href="https://acme.test/d" style="color:#3451b2;text-decoration:underline;"')
+
+    const lists = await renderInline(
+      `<EmailLayout title="Lists">
+        <EmailList ordered="{{ off }}" :items="items" />
+        <EmailList ordered="{{ on }}" :items="items" />
+      </EmailLayout>`,
+      { off: 'false', on: true, items: ['One', 'Two'] },
+    )
+    expect(lists).toContain('<ul class="email-list"')
+    expect(lists).toContain('<ol class="email-list"')
+
+    const siblings = await renderInline(
+      `<EmailLayout title="Siblings" badge="Alert" badgeTone="{{ tone }}" accentBar="{{ on }}">
+        <EmailBadge tone="{{ tone }}">Status</EmailBadge>
+        <EmailCallout tone="{{ tone }}" title="Notice">Check status</EmailCallout>
+        <EmailCodeBlock label="Output" tone="{{ codeTone }}">Error line</EmailCodeBlock>
+        <EmailButton href="https://acme.test" variant="{{ variant }}" align="{{ align }}">Open</EmailButton>
+        <EmailText size="{{ size }}" align="{{ align }}">Footer note</EmailText>
+      </EmailLayout>`,
+      { tone: 'error', on: true, codeTone: 'error', variant: 'danger', align: 'center', size: 'sm' },
+    )
+    expect(siblings).toContain('height:3px;font-size:1px;line-height:1px;')
+    expect(siblings).toContain('class="email-badge-error"')
+    expect(siblings).toContain('class="email-callout-error"')
+    expect(siblings).toContain('class="email-codeblock email-codeblock-error"')
+    expect(siblings).toContain('background-color:#dc2626')
+    expect(siblings).toContain('text-align:center')
+  })
+
   test('ships dark-mode hooks for HQ lockup and lists across prefers-color-scheme and Outlook data-ogsc', async () => {
     const raw = await renderInline(
       `<EmailLayout title="Dark" brand="AnalyticsHQ" brandUrl="https://analyticshq.org"><EmailList :items="items" /></EmailLayout>`,

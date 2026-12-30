@@ -25,7 +25,9 @@ const levelAccents: Record<string, string> = {
   info: '#2563eb',
 }
 const accentColor = props.accentColor || (level && levelAccents[level] ? levelAccents[level]! : primaryColor)
-const showAccentBar = Boolean(props.accentBar || level)
+const explicitAccentBar = props.accentBar === true || (typeof props.accentBar === 'string' && props.accentBar.trim().toLowerCase() === 'true')
+const accentBarDisabled = props.accentBar === false || (typeof props.accentBar === 'string' && props.accentBar.trim().toLowerCase() === 'false')
+const showAccentBar = accentBarDisabled ? false : Boolean(explicitAccentBar || level)
 const headingParts = Array.isArray(props.headingParts) ? props.headingParts : []
 const paragraphs = Array.isArray(props.paragraphs) ? props.paragraphs : []
 const details = Array.isArray(props.details) ? props.details : []

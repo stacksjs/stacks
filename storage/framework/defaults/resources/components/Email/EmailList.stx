@@ -11,7 +11,7 @@ interface EmailListProps {
 
 const props = defineProps<EmailListProps>()
 const items = Array.isArray(props.items) ? props.items : []
-const ordered = props.ordered === true || props.ordered === 'true'
+const ordered = props.ordered === true || (typeof props.ordered === 'string' && props.ordered.trim().toLowerCase() === 'true')
 const spacing = props.spacing ?? '16px'
 const color = props.color || '#3f3f46'
 const listStyle = `margin:0 0 ${spacing} 0;padding:0 0 0 30px;color:${color};font-size:14px;line-height:1.6;`

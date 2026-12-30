@@ -57,7 +57,7 @@ const preheader = props.preheader || ''
 const brand = (props.brand || '').trim()
 const brandUrl = props.brandUrl || ''
 const accent = props.accent || '#3451b2'
-const accentBar = props.accentBar === true || props.accentBar === 'true'
+const accentBar = props.accentBar === true || (typeof props.accentBar === 'string' && props.accentBar.trim().toLowerCase() === 'true')
 const badge = props.badge || ''
 const badgeTone = props.badgeTone || 'neutral'
 const footer = props.footer || ''
@@ -110,7 +110,7 @@ const wordmark = hqMatch ? hqMatch[1]!.trim() : brand
 const brandBadge = typeof props.brandBadge === 'string' && props.brandBadge.trim()
   ? props.brandBadge.trim()
   : (hqMatch ? 'HQ' : '')
-const iconDisabled = props.brandIconUrl === false || props.brandIconUrl === 'false'
+const iconDisabled = props.brandIconUrl === false || (typeof props.brandIconUrl === 'string' && props.brandIconUrl.trim().toLowerCase() === 'false')
 const explicitIcon = resolveRasterIcon(props.brandIconUrl || props.logo)
 const brandIconUrl = iconDisabled
   ? ''

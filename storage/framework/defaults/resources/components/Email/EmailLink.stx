@@ -8,13 +8,13 @@
 interface EmailLinkProps {
   href: string
   color?: string
-  underline?: boolean
+  underline?: boolean | string
 }
 
 const props = defineProps<EmailLinkProps>()
 const href = props.href || '#'
 const color = props.color || '#3451b2'
-const underline = props.underline === false ? false : true
+const underline = props.underline !== false && !(typeof props.underline === 'string' && props.underline.trim().toLowerCase() === 'false')
 const decoration = underline ? 'underline' : 'none'
 </script>
 <a href="{{ href }}" style="color:{{ color }};text-decoration:{{ decoration }};">
