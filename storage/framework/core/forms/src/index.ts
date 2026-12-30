@@ -14,6 +14,24 @@ export type {
   FormWebhookOptions,
 } from './notifications'
 export {
+  evaluateShieldSubmission,
+  generateShieldSiteKeys,
+  hostnameAllowed,
+  issueShieldChallenge,
+  matchesShieldAllowlist,
+  signShieldToken,
+  solveShieldPow,
+  verifyShieldPow,
+  verifyShieldToken,
+} from './shield'
+export type {
+  ShieldChallenge,
+  ShieldEvaluation,
+  ShieldSitePolicy,
+  ShieldSubmissionSignals,
+  ShieldTokenPayload,
+} from './shield'
+export {
   checkSubmissionSpam,
   createTurnstileVerifier,
   nameContainsLink,
