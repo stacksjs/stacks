@@ -57,3 +57,7 @@ export * from './direct-debit'
 // Card-present payments with Stripe Terminal: locations, readers, charges on a
 // reader, refunds to the card. Also `@stacksjs/payments/terminal`.
 export * from './terminal'
+
+// Dispute and external refund triage: fund holds, evidence-deadline urgency,
+// sorting, and multi-currency summaries. Pure; also `@stacksjs/payments/reversals`.
+export * from './reversals'
