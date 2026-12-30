@@ -1,5 +1,24 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.38...v0.76.39)
+
+## ✨ Features
+
+- **desktop**: forward prewarm window bounds and splash screens ([a5ec255](https://github.com/stacksjs/stacks/commit/a5ec255)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ✅ Tests
+
+- **actions**: match minified client payload setup in locale test ([1362f3e](https://github.com/stacksjs/stacks/commit/1362f3e)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## 🔧 Chores
+
+- **deps**: move to stx 0.2.1103 and craft 0.0.619 cohort ([f61ee99](https://github.com/stacksjs/stacks/commit/f61ee99)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3779](https://github.com/stacksjs/stacks/issues/3779))
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.37...v0.76.38)
 
 ## 🐛 Bug Fixes
