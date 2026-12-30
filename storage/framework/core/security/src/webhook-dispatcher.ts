@@ -275,3 +275,107 @@ export function recordWebhookOutcome(
     },
   }
 }
+
+/**
+ * 6-attempt retry schedule spanning ~35 hours (5m, 30m, 2h, 8h, 24h) matching
+ * PostShiba & CommsHQ delivery webhook durability.
+ */
+export const WEBHOOK_35H_BACKOFF_SECONDS: readonly number[] = [300, 1800, 7200, 28800, 86400] as const
+
+export function compute35hWebhookRetryDelay(attempt: number, random: () => number = Math.random): number | null {
+  if (attempt < 1 || attempt > WEBHOOK_35H_BACKOFF_SECONDS.length) return null
+  const base = WEBHOOK_35H_BACKOFF_SECONDS[attempt - 1]!
+  // Up to 20% negative jitter so retry storms spread smoothly
+  const jitter = Math.floor(base * 0.2 * Math.max(0, Math.min(1, random())))
+  return Math.max(10, base - jitter)
+}
+
+export type WebhookHealthStatus = 'idle' | 'up' | 'retrying' | 'down'
+
+export interface WebhookCanaryState {
+  status: WebhookHealthStatus
+  consecutiveFailures: number
+  nextCanaryAt: string | null
+  lastSuccessAt: string | null
+  lastFailureAt: string | null
+}
+
+/**
+ * 8-failure canary circuit breaker: after 8 consecutive failures, status flips
+ * to `down`, new events queue instead of firing, and one queued canary event is
+ * probed at `nextCanaryAt` (backing off up to 1 hour) until a 2xx flips status
+ * back to `up`.
+ */
+export function computeWebhookCanaryTransition(
+  current: WebhookCanaryState,
+  ok: boolean,
+  now: Date = new Date(),
+  downThreshold = 8,
+): WebhookCanaryState {
+  const iso = now.toISOString()
+  if (ok) {
+    return {
+      status: 'up',
+      consecutiveFailures: 0,
+      nextCanaryAt: null,
+      lastSuccessAt: iso,
+      lastFailureAt: current.lastFailureAt,
+    }
+  }
+  const failures = current.consecutiveFailures + 1
+  if (failures >= downThreshold) {
+    const downStep = failures - downThreshold
+    const delaySec = Math.min(3600, 60 * (2 ** Math.min(downStep, 6)))
+    return {
+      status: 'down',
+      consecutiveFailures: failures,
+      nextCanaryAt: new Date(now.getTime() + delaySec * 1000).toISOString(),
+      lastSuccessAt: current.lastSuccessAt,
+      lastFailureAt: iso,
+    }
+  }
+  return {
+    status: 'retrying',
+    consecutiveFailures: failures,
+    nextCanaryAt: null,
+    lastSuccessAt: current.lastSuccessAt,
+    lastFailureAt: iso,
+  }
+}
+
+/**
+ * Build a signed raw-body webhook envelope (`sha256=<hex>` over `${timestamp}.${rawBody}`)
+ * for SendGrid-compatible JSON event arrays or inbound webhooks.
+ */
+export function buildRawHmacWebhookEnvelope(options: {
+  url: string
+  secret: string
+  rawBody: string
+  contentType?: string
+  timestampHeader?: string
+  signatureHeader?: string
+  extraHeaders?: Record<string, string>
+  resolvedIps?: string[]
+  now?: Date
+}): SignedWebhookEnvelope {
+  const timestamp = Math.floor((options.now ?? new Date()).getTime() / 1000)
+  const check = isSafeWebhookUrl(options.url, options.resolvedIps)
+  if (!check.safe) {
+    return { safe: false, reason: check.reason, url: options.url, timestamp, body: options.rawBody, headers: {} }
+  }
+  const hex = createHmac('sha256', options.secret).update(`${timestamp}.${options.rawBody}`, 'utf8').digest('hex')
+  const tsHeader = options.timestampHeader ?? 'X-CommsHQ-Timestamp'
+  const sigHeader = options.signatureHeader ?? 'X-CommsHQ-Signature'
+  return {
+    safe: true,
+    url: options.url,
+    timestamp,
+    body: options.rawBody,
+    headers: {
+      'Content-Type': options.contentType ?? 'application/json; charset=utf-8',
+      [tsHeader]: String(timestamp),
+      [sigHeader]: `sha256=${hex}`,
+      ...(options.extraHeaders ?? {}),
+    },
+  }
+}
