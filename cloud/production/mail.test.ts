@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { command, withScratch } from '../../storage/framework/core/cloud/src/host-backup/io'
-import { archiveMail, archiveSource } from './mail'
+import { archiveMail, archiveSource, trustedLink } from './mail'
 
 test.skipIf(!Bun.which('sqlite3') || !Bun.which('tar'))('mail backup preserves aged archives and archives current mail and SQLite together', async () => {
   await withScratch(join(tmpdir(), 'mail-archive-'), async (root) => {
@@ -62,6 +62,15 @@ test.skipIf(!Bun.which('sqlite3') || !Bun.which('tar'))('mail kept on another vo
     expect(await command(['tar', '-xOzf', file, 'forwards.json'])).toBe('{}')
     expect(await command(['tar', '-xOzf', file, 'mail/user/new/2.eml'])).toBe('')
   })
+})
+
+test('a mail daemon can link to its own mail but not to files it does not own', () => {
+  const root = 0
+  const daemon = 990
+  expect(trustedLink(daemon, daemon, root)).toBe(true)
+  expect(trustedLink(root, daemon, root)).toBe(true)
+  expect(trustedLink(daemon, root, root)).toBe(false)
+  expect(trustedLink(daemon, 1000, root)).toBe(false)
 })
 
 test('a mail link to a differently named path is refused', async () => {
