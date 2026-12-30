@@ -42,7 +42,10 @@ export function buildSunsetHeaders(rule: PolicySunsetRule): Record<string, strin
   if (rule.successorUrl) {
     // eslint-disable-next-line no-control-regex
     const safeUrl = rule.successorUrl.replace(/[\x00-\x1F\x7F<>]/g, '').trim()
-    if (/^https?:\/\//i.test(safeUrl) || safeUrl.startsWith('/')) {
+    if (
+      !safeUrl.includes('\\')
+      && (/^https?:\/\//i.test(safeUrl) || (safeUrl.startsWith('/') && !safeUrl.startsWith('//')))
+    ) {
       headers.Link = `<${safeUrl}>; rel="sunset"`
     }
   }

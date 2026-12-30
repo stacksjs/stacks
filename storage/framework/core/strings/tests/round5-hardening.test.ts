@@ -34,6 +34,20 @@ describe('@stacksjs/strings Round 5 markdown hardening', () => {
     expect(pngImg).toContain('src="data:image/png;base64,iVBORw0KGgo="')
   })
 
+  it('rejects protocol-relative and backslash-prefixed URLs while keeping relative paths', () => {
+    for (const bad of ['//evil.example/phish', '///evil.example/phish', '/\\evil.example/phish', '\\\\evil.example/phish']) {
+      expect(inlineMarkdown(`[click](${bad})`)).toContain('href=""')
+      expect(inlineMarkdown(`![img](${bad})`)).toContain('src=""')
+    }
+    for (const spaced of [' //evil.example/phish', '/\t/evil.example/phish']) {
+      expect(inlineMarkdown(`[click](${spaced})`)).not.toMatch(/href="[^"]*evil\.example/)
+      expect(inlineMarkdown(`![img](${spaced})`)).not.toMatch(/src="[^"]*evil\.example/)
+    }
+    expect(inlineMarkdown('[docs](/docs)')).toContain('href="/docs"')
+    expect(inlineMarkdown('[sec](#section)')).toContain('href="#section"')
+    expect(inlineMarkdown('[site](https://example.com)')).toContain('href="https://example.com"')
+  })
+
   it('loop-strips nested tags, unclosed tags, and HTML comments in strip mode', () => {
     const nested = inlineMarkdown('<scr<script>ipt>alert(1)</scr</script>ipt>', { htmlInput: 'strip' })
     expect(nested).not.toContain('<script>')

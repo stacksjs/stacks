@@ -894,6 +894,9 @@ function sanitizeUrl(rawUrl: string, allowUnsafeLinks: boolean): string {
   const trimmed = rawUrl.trim()
   if (allowUnsafeLinks) return trimmed
   const normalized = trimmed.replace(/[\s\u0000-\u001F\u007F]+/g, '')
+  if (normalized.startsWith('//') || normalized.startsWith('/\\') || normalized.startsWith('\\')) {
+    return ''
+  }
   const lower = normalized.toLowerCase()
   if (URL_SCHEME.test(lower)) {
     if (

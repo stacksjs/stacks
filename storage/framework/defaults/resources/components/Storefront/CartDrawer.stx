@@ -35,7 +35,7 @@ let inflightRefresh: Promise<void> | null = null
 function safeUrl(raw: string | undefined): string {
   const val = String(raw ?? '').trim()
   if (!val) return ''
-  if (val.startsWith('/') && !val.startsWith('//')) return val
+  if (val.startsWith('/') && !val.startsWith('//') && !val.includes('\\')) return val
   try {
     const parsed = new URL(val)
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:')

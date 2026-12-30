@@ -21,7 +21,7 @@ import { MemoryIdempotencyStore, withIdempotencyKey } from '../src/idempotency'
 import { isProductionEnv, openPrivateKeyPem, requireAppKeyMaterial, sealPrivateKeyPem } from '../src/key-material'
 import { buildMerkleTree, verifyMerkleProof } from '../src/merkle-proof'
 import { createPasskeyChallengeManager, verifyAuthenticatorSignCount } from '../src/passkey-challenge'
-import { evaluatePolicySunset } from '../src/policy-sunset'
+import { buildSunsetHeaders, evaluatePolicySunset } from '../src/policy-sunset'
 import { buildProblemDetails } from '../src/problem-details'
 import { createPersistentNonceStore } from '../src/replay-nonce-store'
 import { issueScopedToken, verifyScopedToken } from '../src/scoped-token'
@@ -247,6 +247,12 @@ describe('Core Stacks Round 4 Audit Hardening & Extracted Primitives', () => {
     expect(computeWebhookRetryDelaySeconds(Number.NaN)).toBe(15)
     expect(buildProblemDetails({ status: Number.NaN, code: 'err', title: 't', detail: 'd', requestId: 'id\r\nX-Inject: 1' }).requestId).toBe('idX-Inject: 1')
     expect(evaluatePolicySunset({ policyId: 'p1', title: 't', sunsetAt: 'not-a-date' }).shouldBlock).toBe(true)
+    expect(buildSunsetHeaders({ policyId: 'p1', title: 't', sunsetAt: '2027-01-01T00:00:00Z', successorUrl: '//evil.example/v2' }).Link).toBeUndefined()
+    expect(buildSunsetHeaders({ policyId: 'p1', title: 't', sunsetAt: '2027-01-01T00:00:00Z', successorUrl: '///evil.example/v2' }).Link).toBeUndefined()
+    expect(buildSunsetHeaders({ policyId: 'p1', title: 't', sunsetAt: '2027-01-01T00:00:00Z', successorUrl: '/\\evil.example/v2' }).Link).toBeUndefined()
+    expect(buildSunsetHeaders({ policyId: 'p1', title: 't', sunsetAt: '2027-01-01T00:00:00Z', successorUrl: ' //evil.example/v2' }).Link).toBeUndefined()
+    expect(buildSunsetHeaders({ policyId: 'p1', title: 't', sunsetAt: '2027-01-01T00:00:00Z', successorUrl: '/v2/docs' }).Link).toBe('</v2/docs>; rel="sunset"')
+    expect(buildSunsetHeaders({ policyId: 'p1', title: 't', sunsetAt: '2027-01-01T00:00:00Z', successorUrl: 'https://api.example.com/v2' }).Link).toBe('<https://api.example.com/v2>; rel="sunset"')
     const shares = splitSecret('top-secret', 3, 2)
     expect(combineShares(shares.slice(0, 2)).toString('utf8')).toBe('top-secret')
     const tree = buildMerkleTree(['a', 'b'])
