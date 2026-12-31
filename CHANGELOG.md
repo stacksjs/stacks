@@ -1,5 +1,37 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.43...v0.76.44)
+
+## ✨ Features
+
+- **release**: upgrade Pantry GitHub release workflow and helpers ([2fe72c5](https://github.com/stacksjs/stacks/commit/2fe72c5)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **actions**: infer changelog repo and attach binary release assets ([0d57128](https://github.com/stacksjs/stacks/commit/0d57128)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **actions**: wire inferred mobile config into build and dev commands ([f6fe748](https://github.com/stacksjs/stacks/commit/f6fe748)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **mobile**: add shared iOS and Android config default resolver ([449fc6a](https://github.com/stacksjs/stacks/commit/449fc6a)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **desktop**: infer macOS and webview desktop config defaults ([4fba83d](https://github.com/stacksjs/stacks/commit/4fba83d)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **config**: infer app, email, and shared native config defaults ([6a30266](https://github.com/stacksjs/stacks/commit/6a30266)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## 🐛 Bug Fixes
+
+- clean framework templates and prerender published site routes ([e808c3d](https://github.com/stacksjs/stacks/commit/e808c3d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- refresh buddy command reference and native skills catalog ([1eb0eb7](https://github.com/stacksjs/stacks/commit/1eb0eb7)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## 💄 Styles
+
+- apply statement spacing across framework sources ([f45b1fe](https://github.com/stacksjs/stacks/commit/f45b1fe)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🔧 Chores
+
+- regenerate email helper auto-imports ([9f934ff](https://github.com/stacksjs/stacks/commit/9f934ff)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.42...v0.76.43)
 
 ## 🐛 Bug Fixes
