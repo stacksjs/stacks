@@ -6998,6 +6998,7 @@ Create the GitHub release for a pushed tag (default: the newest), with the chang
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--assets` | Attach comma-separated immutable native JSON receipts to the release | value, required | - |
+| `--binaries` | Attach comma-separated binary/installer artifacts (.dmg, .exe, .msi, .zip, .tar.gz) with SHA256SUMS.txt | value, required | - |
 | `--dry-run` | Print the release instead of creating it | boolean, optional | `false` |
 
 ### `release:ios`

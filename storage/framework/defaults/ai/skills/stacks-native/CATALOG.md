@@ -133,7 +133,8 @@ buddy exports: executeDesktopDistribution, formatDesktopDistributionSummary, for
 buddy exports: listOffsiteBackups, orchestrateUnifiedRelease, parseEnvKeyMap, parseOffsiteBackupSource, pruneOffsiteBackups, readDesktopDistributionReceipt
 buddy exports: readUnifiedReleaseReceipt, verifyDesktopDistributionReceipt, verifyLinuxDesktopArtifact, verifyMacosAppBundle, verifyMacosDmg, verifyMacosPackage
 buddy exports: verifyUnifiedReleaseReceipt, verifyWindowsSignedArtifact, writeDesktopDistributionReceipt, writeUnifiedReleaseReceipt
-buddy modules: commands/index, container-templates, database-backup, desktop-distribution, doctor-checks, production-server, release-orchestrator
+buddy modules: commands/index, container-templates, database-backup, desktop-distribution, doctor-checks, pantry-release-workflow, production-server
+buddy modules: release-orchestrator
 
 ## @stacksjs/build
 
@@ -314,7 +315,7 @@ config skill: `stacks-config`
 config exports: CMS_PREFIXABLE_TABLES, CMS_SUBSYSTEMS, COMPLIANCE_PROFILES, DEFAULT_VIEWS_ALWAYS, DEFAULT_VIEW_ROUTE_BUNDLES, DEFAULT_VIEW_TEMPLATES
 config exports: FORM_FLASH_COOKIE, FORM_FLASH_MAX_BYTES, FORM_FLASH_SECONDS, FRAMEWORK_DEFAULTS, clearConfigCache, clearShownFormFlash, cmsModelEnabled
 config exports: cmsSubsystem, cmsSubsystems, cmsTable, cmsTablePrefix, complianceDefault, complianceProfile, configSource, createRequestContext
-config exports: defaultConfigCachePath, deployedComplianceProfile, describeConfigSource, disableFeature, enableFeature, enterRequestScope
+config exports: defaultConfigCachePath, deployedComplianceProfile, deriveProjectDefaults, describeConfigSource, disableFeature, enableFeature, enterRequestScope
 config exports: expiredFormFlashCookie, feature, flashableField, flashableInput, formFlashCookie, hasConfigCache, installRequestContext, installRequestScope
 config exports: isDeployedEnvironment, isLocalHost, listFeatures, openFormFlash, packageComponentRoots, packageJobRoots, packageMigrationRoots
 config exports: packageModelRoots, packageViewRoots, parseCookieHeader, readConfigCache, registerBundledConfig, reportConfigIssues, resetFeature
@@ -393,9 +394,9 @@ desktop-build exports: describeRuntimeDuplication, desktopAppVersion, desktopLau
 desktop-build exports: isCraftActivationScript, isMachO, looksLikeBunExecutable, notarizationOutcome, notarytoolAuthArgs, openDevWindow, plistValue
 desktop-build exports: renderInfoPlist, renderUserlandPlistEntries, resolveCraftBinary, resolveCraftExecutable, resolveDesktopLauncher, resolveDevWindowUrl
 desktop-build exports: resolveDmgPackaging, xmlEscape
-desktop-build modules: agent-launcher, agent-process, agent, apple-platforms, craft-runtime, home-app, hq-client, invites, keychain, macos-app, macos-bundle
-desktop-build modules: macos-release, native-webview-launcher, support, update-feed, update-install, update-signing, updater, webview-agent, webview-app
-desktop-build modules: webview-build-record, webview-launcher
+desktop-build modules: agent-launcher, agent-process, agent, apple-platforms, craft-runtime, home-app, hq-client, inferred-defaults, invites, keychain
+desktop-build modules: macos-app, macos-bundle, macos-release, native-webview-launcher, support, update-feed, update-install, update-signing, updater
+desktop-build modules: webview-agent, webview-app, webview-build-record, webview-launcher
 
 ## @stacksjs/development
 
@@ -570,8 +571,8 @@ mobile exports: appReview, biometrics, brightness, camera, createVoiceRecorder, 
 mobile exports: isNativeMobile, keepAwake, lifecycle, liveActivities, location, mobile, music, network, normalizeDeepLinkURL, notifications, onMobileReady
 mobile exports: permissions, pushNotifications, secureStorage, share, snapshots, speech, splash, voiceRecordingFormData, watchConnectivity, whenNativeMobile
 mobile exports: withNativeFeedback
-mobile modules: automotive, bridge, browser, controls, crash-reporting, crypto, events, gestures, indoor, native, navigation, passkeys, refresh-control, route
-mobile modules: scheduled-workouts, session-clock, sheet-gesture, sheets, shell, spotlight, storage, tab-bar, types, voice-recorder
+mobile modules: automotive, bridge, browser, config-defaults, controls, crash-reporting, crypto, events, gestures, indoor, native, navigation, passkeys
+mobile modules: refresh-control, route, scheduled-workouts, session-clock, sheet-gesture, sheets, shell, spotlight, storage, tab-bar, types, voice-recorder
 
 ## @stacksjs/model-meta
 
