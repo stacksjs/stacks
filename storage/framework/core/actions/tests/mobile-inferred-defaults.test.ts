@@ -18,11 +18,13 @@ const tempDirs: string[] = []
 function makeProject(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), 'stacks-mobile-inferred-'))
   tempDirs.push(dir)
+
   for (const [rel, content] of Object.entries(files)) {
     const abs = join(dir, rel)
     mkdirSync(join(abs, '..'), { recursive: true })
     writeFileSync(abs, content)
   }
+
   return dir
 }
 
@@ -186,5 +188,49 @@ describe('inferred mobile defaults', () => {
     expect(android.targetSdk).toBe(36)
     expect(android.capabilities).toEqual({ haptics: true, share: false })
     expect(() => validateAndroidMobileConfig(android)).not.toThrow()
+  })
+
+  test('Pass 2 probes icon-phone.png and launch-logo.png, cascades backgroundRefresh and tintColor -> notificationColor/splash.accent, and reads GITHUB_RUN_NUMBER', () => {
+    const root = makeProject({
+      'package.json': JSON.stringify({ name: 'projectshq', version: '1.0.0', homepage: 'https://projectshq.org' }),
+      'resources/desktop/icon.png': 'desktop-png',
+      'resources/desktop/icon-phone.png': 'phone-png',
+      'resources/desktop/launch-logo.png': 'splash-png',
+      'resources/native/mobile/Boards.stx': '<template />',
+    })
+
+    const inferred = probeMobileProjectDefaults(root)
+    expect(inferred.appIcon).toBe('resources/desktop/icon-phone.png')
+    expect(inferred.splashLogo).toBe('resources/desktop/launch-logo.png')
+
+    const mobile: MobileConfig = {
+      appName: 'ProjectsHQ',
+      tintColor: '#4a52d6',
+      backgroundRefresh: { enabled: true, minimumIntervalMinutes: 120 },
+      nativeScreens: { '/': 'Boards' },
+      tabs: [{ id: '/', title: 'Projects' }],
+      ios: {},
+      android: {},
+    }
+
+    const env = { GITHUB_RUN_NUMBER: '90' }
+    const ios = resolveIosMobileConfig(mobile, { env, inferred })
+    expect(() => validateIosMobileConfig(ios)).not.toThrow()
+    expect(ios.appIcon).toBe('resources/desktop/icon-phone.png')
+    expect(ios.buildNumber).toBe('90')
+    expect(ios.backgroundRefresh).toEqual({ enabled: true, minimumIntervalMinutes: 120 })
+    expect(ios.splash).toEqual({ logo: 'resources/desktop/launch-logo.png', accent: '#4a52d6' })
+
+    const android = resolveAndroidMobileConfig(mobile, { env, inferred })
+    expect(() => validateAndroidMobileConfig(android)).not.toThrow()
+    expect(android.appIcon).toBe('resources/desktop/icon-phone.png')
+    expect(android.versionCode).toBe(90)
+    expect(android.notificationColor).toBe('#4a52d6')
+    expect(android.backgroundRefresh).toEqual({ enabled: true, minimumIntervalMinutes: 120 })
+    expect(android.splash).toEqual({ logo: 'resources/desktop/launch-logo.png', accent: '#4a52d6' })
+
+    // Explicit splash: false opts out even when launch-logo.png exists on disk.
+    const noSplash = resolveIosMobileConfig({ ...mobile, splash: false }, { env, inferred })
+    expect(noSplash.splash).toBe(false)
   })
 })

@@ -38,6 +38,7 @@ export interface MobileProjectInference {
   version?: string
   url?: string
   appIcon?: string
+  splashLogo?: string
   nativeScreensDir?: string
 }
 
@@ -161,21 +162,40 @@ function inferRenderer(
   return undefined
 }
 
+const SIX_DIGIT_HEX = /^#[0-9a-f]{6}$/i
+
 function resolveSplashWithPreloadRoutes(
   splash: MobileSplashConfig | false | undefined,
   tabs: Array<{ id: string, title: string, symbol?: string }> | undefined,
+  tintColor?: string,
+  inferredSplashLogo?: string,
 ): MobileSplashConfig | false | undefined {
-  if (splash === false || splash === undefined) return splash
+  if (splash === false) return false
 
-  if (splash.waitsForReady && splash.preloadRoutes === undefined && tabs?.length) {
+  if (splash === undefined) {
+    if (!inferredSplashLogo) return undefined
+
+    return {
+      logo: inferredSplashLogo,
+      ...(tintColor && SIX_DIGIT_HEX.test(tintColor) ? { accent: tintColor } : {}),
+    }
+  }
+
+  let resolved: MobileSplashConfig = splash
+  if (resolved.logo === undefined && inferredSplashLogo)
+    resolved = { ...resolved, logo: inferredSplashLogo }
+  if (resolved.accent === undefined && tintColor && SIX_DIGIT_HEX.test(tintColor))
+    resolved = { ...resolved, accent: tintColor }
+
+  if (resolved.waitsForReady && resolved.preloadRoutes === undefined && tabs?.length) {
     const inferredRoutes = tabs
       .map(tab => tab.id)
       .filter(id => typeof id === 'string' && id.startsWith('/') && id !== '/')
     if (inferredRoutes.length > 0)
-      return { ...splash, preloadRoutes: [...new Set(inferredRoutes)] }
+      return { ...resolved, preloadRoutes: [...new Set(inferredRoutes)] }
   }
 
-  return splash
+  return resolved
 }
 
 function parsePositiveInt(value: string | number | undefined): number | undefined {
@@ -213,7 +233,12 @@ export function resolveIosMobileConfig(
     ?? ''
   const version = ios.version ?? env.IOS_APP_VERSION?.trim() ?? mobile.version ?? inferred?.version ?? '1.0.0'
   const sharedBuild = mobile.buildNumber !== undefined ? String(mobile.buildNumber) : undefined
-  const buildNumber = ios.buildNumber ?? env.IOS_BUILD_NUMBER?.trim() ?? env.APPLE_BUILD_NUMBER?.trim() ?? sharedBuild ?? '1'
+  const buildNumber = ios.buildNumber
+    ?? env.IOS_BUILD_NUMBER?.trim()
+    ?? env.APPLE_BUILD_NUMBER?.trim()
+    ?? env.GITHUB_RUN_NUMBER?.trim()
+    ?? sharedBuild
+    ?? '1'
   const teamId = ios.teamId ?? mobile.teamId ?? (env.APPLE_TEAM_ID?.trim() || undefined)
   const deploymentTarget = ios.deploymentTarget ?? (ios.remoteSiteSelection ? MOBILE_DEFAULTS.iosRemoteSiteDeploymentTarget : MOBILE_DEFAULTS.iosDeploymentTarget)
   const nativeScreens = ios.nativeScreens ?? mobile.nativeScreens
@@ -238,11 +263,12 @@ export function resolveIosMobileConfig(
   const nativeApp = ios.nativeApp ?? mobile.nativeApp
   const nativeMessages = ios.nativeMessages ?? mobile.nativeMessages
   const appIcon = ios.appIcon ?? mobile.appIcon ?? mobile.android?.appIcon ?? inferred?.appIcon
-  const splash = resolveSplashWithPreloadRoutes(ios.splash !== undefined ? ios.splash : mobile.splash, tabs)
+  const splash = resolveSplashWithPreloadRoutes(ios.splash !== undefined ? ios.splash : mobile.splash, tabs, tintColor, inferred?.splashLogo)
   const derivedScheme = deriveMobileUrlScheme(appName || slug)
   const urlSchemes = ios.urlSchemes ?? mobile.urlSchemes ?? (derivedScheme ? [derivedScheme] : undefined)
   const trustedOrigins = ios.trustedOrigins ?? mobile.trustedOrigins
   const capabilities = mergeCapabilities(mobile.capabilities, ios.capabilities)
+  const backgroundRefresh = ios.backgroundRefresh ?? mobile.backgroundRefresh
   const orientations = ios.orientations ?? mobile.orientations ?? [...MOBILE_DEFAULTS.orientations]
   const privacy = ios.privacy ?? mobile.privacy ?? DEFAULT_IOS_PRIVACY_MANIFEST
   const nativeAssets = mergeNativeAssets(mobile.nativeAssets, ios.nativeAssets)
@@ -277,6 +303,7 @@ export function resolveIosMobileConfig(
     ...(urlSchemes !== undefined ? { urlSchemes } : {}),
     ...(trustedOrigins !== undefined ? { trustedOrigins } : {}),
     ...(capabilities !== undefined ? { capabilities } : {}),
+    ...(backgroundRefresh !== undefined ? { backgroundRefresh } : {}),
     orientations,
     privacy,
     ...(nativeAssets !== undefined ? { nativeAssets } : {}),
@@ -309,6 +336,7 @@ export function resolveAndroidMobileConfig(
   const version = android.version ?? env.ANDROID_APP_VERSION?.trim() ?? mobile.version ?? inferred?.version ?? '1.0.0'
   const versionCode = android.versionCode
     ?? parsePositiveInt(env.ANDROID_VERSION_CODE)
+    ?? parsePositiveInt(env.GITHUB_RUN_NUMBER)
     ?? parsePositiveInt(mobile.buildNumber)
     ?? parsePositiveInt(mobile.ios?.buildNumber)
     ?? 1
@@ -336,7 +364,16 @@ export function resolveAndroidMobileConfig(
   const nativeApp = android.nativeApp ?? mobile.nativeApp
   const nativeMessages = android.nativeMessages ?? mobile.nativeMessages
   const appIcon = android.appIcon ?? mobile.appIcon ?? mobile.ios?.appIcon ?? inferred?.appIcon
-  const splash = resolveSplashWithPreloadRoutes(android.splash !== undefined ? android.splash : mobile.splash, tabs)
+  const splash = resolveSplashWithPreloadRoutes(android.splash !== undefined ? android.splash : mobile.splash, tabs, tintColor, inferred?.splashLogo)
+  const notificationColor = android.notificationColor ?? (tintColor && SIX_DIGIT_HEX.test(tintColor) ? tintColor : undefined)
+  const backgroundRefresh = android.backgroundRefresh ?? (mobile.backgroundRefresh
+    ? {
+        enabled: mobile.backgroundRefresh.enabled,
+        ...(mobile.backgroundRefresh.minimumIntervalMinutes !== undefined
+          ? { minimumIntervalMinutes: mobile.backgroundRefresh.minimumIntervalMinutes }
+          : {}),
+      }
+    : undefined)
   const derivedScheme = deriveMobileUrlScheme(appName || slug)
   const urlSchemes = android.urlSchemes ?? mobile.urlSchemes ?? (derivedScheme ? [derivedScheme] : undefined)
   const trustedOrigins = android.trustedOrigins ?? mobile.trustedOrigins
@@ -369,6 +406,8 @@ export function resolveAndroidMobileConfig(
     ...(headingFontFamily !== undefined ? { headingFontFamily } : {}),
     ...(appIcon !== undefined ? { appIcon } : {}),
     ...(splash !== undefined ? { splash } : {}),
+    ...(notificationColor !== undefined ? { notificationColor } : {}),
+    ...(backgroundRefresh !== undefined ? { backgroundRefresh } : {}),
     ...(urlSchemes !== undefined ? { urlSchemes } : {}),
     ...(trustedOrigins !== undefined ? { trustedOrigins } : {}),
     ...(capabilities !== undefined ? { capabilities } : {}),

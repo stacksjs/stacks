@@ -6,13 +6,21 @@ import { join } from 'node:path'
 export { resolveAndroidMobileConfig, resolveIosMobileConfig }
 
 const CONVENTIONAL_MOBILE_ICON_PATHS: readonly string[] = [
+  'resources/desktop/icon-phone.png',
+  'resources/mobile/icon.png',
   'resources/desktop/icon.png',
   'resources/assets/images/app-icon.png',
   'resources/app-icons/icon.png',
 ]
 
+const CONVENTIONAL_MOBILE_SPLASH_LOGOS: readonly string[] = [
+  'resources/mobile/launch-logo.png',
+  'resources/desktop/launch-logo.png',
+]
+
 function hasStxFiles(dir: string): boolean {
   if (!existsSync(dir)) return false
+
   try {
     return readdirSync(dir).some(entry => entry.endsWith('.stx') && statSync(join(dir, entry)).isFile())
   }
@@ -25,6 +33,7 @@ function displayNameFromPkg(rawName: string | undefined): string | undefined {
   const cleaned = (rawName ?? '').trim().replace(/^@[^/]+\//, '')
   if (!cleaned) return undefined
   if (/[A-Z]/.test(cleaned) && !/[-_]/.test(cleaned)) return cleaned
+
   return cleaned.replace(/[-_]+/g, ' ').replace(/(^|\s)\w/g, c => c.toUpperCase())
 }
 
@@ -41,6 +50,7 @@ function slugFromPkg(rawName: string | undefined): string | undefined {
 export function probeMobileProjectDefaults(root: string): MobileProjectInference {
   let pkg: { name?: string, version?: string, homepage?: string } = {}
   const pkgPath = join(root, 'package.json')
+
   if (existsSync(pkgPath)) {
     try {
       pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as typeof pkg
@@ -49,10 +59,23 @@ export function probeMobileProjectDefaults(root: string): MobileProjectInference
   }
 
   let appIcon: string | undefined
+
   for (const rel of CONVENTIONAL_MOBILE_ICON_PATHS) {
     const abs = join(root, rel)
+
     if (existsSync(abs) && statSync(abs).isFile()) {
       appIcon = rel
+      break
+    }
+  }
+
+  let splashLogo: string | undefined
+
+  for (const rel of CONVENTIONAL_MOBILE_SPLASH_LOGOS) {
+    const abs = join(root, rel)
+
+    if (existsSync(abs) && statSync(abs).isFile()) {
+      splashLogo = rel
       break
     }
   }
@@ -76,6 +99,7 @@ export function probeMobileProjectDefaults(root: string): MobileProjectInference
     ...(pkg.version?.trim() ? { version: pkg.version.trim() } : {}),
     ...(pkg.homepage?.trim() ? { url: pkg.homepage.trim() } : {}),
     ...(appIcon ? { appIcon } : {}),
+    ...(splashLogo ? { splashLogo } : {}),
     nativeScreensDir,
   }
 }

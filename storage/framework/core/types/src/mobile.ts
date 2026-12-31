@@ -861,6 +861,8 @@ export interface MobileConfig {
   trustedOrigins?: string[]
   /** Shared capabilities merged underneath platform-specific `capabilities`. */
   capabilities?: MobileCapabilities
+  /** Shared background refresh schedule inherited by `ios.backgroundRefresh` and `android.backgroundRefresh`. */
+  backgroundRefresh?: IosBackgroundRefreshConfig
   /** Shared Apple privacy manifest inherited by `ios.privacy`. */
   privacy?: MobilePrivacyManifest
   /** Shared supported orientations inherited by `ios.orientations`. */
