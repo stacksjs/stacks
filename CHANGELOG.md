@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.44...v0.76.45)
+
+## 🐛 Bug Fixes
+
+- preserve scaffold redirects and validate formatted framework views ([4b891f7](https://github.com/stacksjs/stacks/commit/4b891f7)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.43...v0.76.44)
 
 ## ✨ Features
