@@ -1,4 +1,5 @@
 @import('../UI/Button', '../UI/Textarea')
+@import('../UI/Modal')
 <script client>
 import type { UpsellOfferRecord } from '../../../../app/Actions/Dashboard/Commerce/upsell-offer-records'
 import { minorToInput, moneyInputError, moneyInputStep, parseMoneyInput } from '@stacksjs/commerce/money'

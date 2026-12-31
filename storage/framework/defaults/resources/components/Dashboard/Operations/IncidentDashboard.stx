@@ -1,4 +1,5 @@
 @import('../UI/Badge', '../UI/Button')
+@import('../UI/Modal')
 <script client>
 import type { BadgeVariant } from '../../../../functions/dashboard-badge'
 import type { IncidentAlert, IncidentOperationsResponse } from '../../../../functions/operations'

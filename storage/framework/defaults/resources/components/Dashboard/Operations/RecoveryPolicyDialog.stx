@@ -1,4 +1,5 @@
 @import('../UI/Button', '../UI/Select')
+@import('../UI/Modal')
 <script client>
 import type { BackupResourceKind, RecoveryDataService, RecoveryDestination, RecoveryPolicyInput, RecoveryResource } from '../../../../functions/operations'
 import { pushToast } from '../../../../functions/toasts'

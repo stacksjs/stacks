@@ -1,3 +1,4 @@
+@import('../UI/Modal')
 <script client>
 const liveId = useReactiveProp('id', '')
 const liveShow = useReactiveProp('show', true)

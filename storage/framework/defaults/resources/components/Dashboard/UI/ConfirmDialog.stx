@@ -1,4 +1,5 @@
 @import('./Button')
+@import('./Modal')
 <script client>
 type ConfirmVariant = 'danger' | 'warning'
 

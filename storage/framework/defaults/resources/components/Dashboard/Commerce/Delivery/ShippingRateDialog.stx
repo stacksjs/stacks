@@ -1,4 +1,5 @@
 @import('../../UI/Button', '../../UI/Select')
+@import('../../UI/Modal')
 <script client>
 import { minorToInput, moneyInputError, moneyInputStep, parseMoneyInput } from '@stacksjs/commerce/money'
 interface ShippingResourceOption {

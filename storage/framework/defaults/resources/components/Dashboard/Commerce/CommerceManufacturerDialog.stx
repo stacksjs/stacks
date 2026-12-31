@@ -1,4 +1,5 @@
 @import('../UI/Button', '../UI/Textarea')
+@import('../UI/Modal')
 <script client>
 import type { ManufacturerRecord } from '../../../../app/Actions/Dashboard/Commerce/manufacturer-records'
 import { formErrorMessages } from '../../../../functions/dashboard-form'

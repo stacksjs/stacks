@@ -1,3 +1,4 @@
+@import('../UI/Modal')
 <script client>
 import type { DashboardDnsRecord } from '../../../../app/Actions/Dashboard/Infrastructure/dns-overview'
 

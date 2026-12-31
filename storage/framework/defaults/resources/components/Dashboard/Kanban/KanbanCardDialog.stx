@@ -1,4 +1,5 @@
 @import('../UI/Button', '../UI/Textarea')
+@import('../UI/Modal')
 <script client>
 import { kanbanStore } from '@stacksjs/defaults/views/dashboard/stores/kanban'
 import { safeHttpUrl } from '../../../../functions/dashboard-browser-utils'

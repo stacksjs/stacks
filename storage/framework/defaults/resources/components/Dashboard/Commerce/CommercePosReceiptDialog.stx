@@ -1,4 +1,5 @@
 @import('../UI/Button')
+@import('../UI/Modal')
 <script client>
 import { formatCurrency } from '@stacksjs/commerce/money'
 interface PosReceiptLine {

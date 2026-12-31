@@ -1,4 +1,5 @@
 @import('../../UI/Button')
+@import('../../UI/Modal')
 <script client>
 type AlertType = 'info' | 'warning' | 'danger' | 'success' | 'error'
 

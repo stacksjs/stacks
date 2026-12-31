@@ -1,4 +1,5 @@
 @import('../UI/Button')
+@import('../UI/Modal')
 <script client>
 interface ServerDefinition {
   id: string

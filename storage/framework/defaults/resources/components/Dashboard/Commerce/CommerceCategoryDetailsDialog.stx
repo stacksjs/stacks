@@ -1,4 +1,5 @@
 @import('../UI/Button')
+@import('../UI/Modal')
 <script client>
 import type { CommerceCategoryRecord } from '../../../../app/Actions/Dashboard/Commerce/commerce-category-records'
 

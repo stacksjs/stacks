@@ -1,4 +1,5 @@
 @import('../UI/Button')
+@import('../UI/Modal')
 <script client>
 // The form an action's input is asked for in, before it runs: a refund's
 // reason, a new owner. The fields are the action's own `validations`, read by

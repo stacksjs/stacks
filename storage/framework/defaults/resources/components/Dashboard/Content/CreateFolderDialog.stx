@@ -1,4 +1,5 @@
 @import('../UI/Button')
+@import('../UI/Modal')
 <script client>
 const open = useReactiveProp('open', false)
 const location = useReactiveProp('location', 'Storage root')

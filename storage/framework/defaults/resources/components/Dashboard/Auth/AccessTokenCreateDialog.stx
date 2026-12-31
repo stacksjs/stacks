@@ -1,4 +1,5 @@
 @import('../UI/Button', '../UI/Checkbox', '../UI/Select', '../UI/Textarea')
+@import('../UI/Modal')
 <script server>
 import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
 

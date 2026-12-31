@@ -1,4 +1,5 @@
 @import('../UI/Button')
+@import('../UI/Modal')
 <script client>
 import { dashboardApi, DashboardApiError } from '@stacksjs/defaults/functions/dashboard-api'
 import { countEnvironmentVariables, formatEnvironmentContent, hasEnvironmentVariable, serializeEnvironmentValue } from '@stacksjs/defaults/resources/functions/dashboard/environment-value'

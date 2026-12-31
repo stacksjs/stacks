@@ -1,4 +1,5 @@
 @import('../UI/Button', '../UI/Select', '../UI/Textarea')
+@import('../UI/Modal')
 <script client>
 import type { ReviewRecord } from '../../../../app/Actions/Dashboard/Commerce/review-records'
 import { formErrorMessages } from '../../../../functions/dashboard-form'

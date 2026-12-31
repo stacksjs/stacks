@@ -1,4 +1,5 @@
 @import('../UI/Button', '../UI/Select', '../UI/Textarea')
+@import('../UI/Modal')
 <script client>
 import type { CommerceCategoryRecord } from '../../../../app/Actions/Dashboard/Commerce/commerce-category-records'
 import { formErrorMessages, slugify } from '../../../../functions/dashboard-form'

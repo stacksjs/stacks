@@ -1,4 +1,5 @@
 @import('../UI/Button')
+@import('../UI/Modal')
 <script client>
 import type { PrintDeviceRecord } from '../../../../app/Actions/Dashboard/Commerce/print-device-records'
 

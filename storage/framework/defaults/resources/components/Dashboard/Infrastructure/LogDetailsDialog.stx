@@ -1,4 +1,5 @@
 @import('../UI/CopyButton')
+@import('../UI/Modal')
 <script client>
 import type { DashboardLogRecord } from '../../../../app/Actions/Dashboard/Infrastructure/log-dashboard'
 

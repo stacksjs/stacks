@@ -1,4 +1,5 @@
 @import('../UI/Button', '../UI/Textarea')
+@import('../UI/Modal')
 <script client>
 interface TaxonomyDraft {
   name: string

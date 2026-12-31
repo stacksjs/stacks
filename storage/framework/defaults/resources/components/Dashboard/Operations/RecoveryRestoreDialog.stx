@@ -1,4 +1,5 @@
 @import('../UI/Button', '../UI/Checkbox', '../UI/Select')
+@import('../UI/Modal')
 <script client>
 import type { RecoveryPoint, RestorePlanInput } from '../../../../functions/operations'
 
