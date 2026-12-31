@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { CSSGenerator, defaultConfig } from '@stacksjs/ts-css/engine'
 import { buttonVariantClasses } from '../../storage/framework/defaults/functions/dashboard-button'
 
 const read = (path: string) => readFileSync(resolve(path), 'utf8')
@@ -107,5 +108,39 @@ describe('default 150ms button, link, tab, and nav micro-interaction contracts',
     const hero = read('storage/framework/defaults/resources/components/Marketing/MarketingHero.stx')
     expect(hero).toContain('hover:bg-slate-100')
     expect(hero).toContain('active:scale-[0.98]')
+  })
+
+  test('disabled dashboard buttons do not deepen shadow or apply hover/active surfaces (stacksjs/stacks#3793)', () => {
+    const gen = new CSSGenerator(defaultConfig)
+    const allVariantTokens = Object.values(buttonVariantClasses)
+      .flatMap(list => list.split(/\s+/))
+      .filter(Boolean)
+    gen.generateBatch(allVariantTokens)
+    const generatedCss = gen.toCSS(false, false)
+
+    // Primary hover shadow compiles with both :not(:disabled) and :not([aria-disabled="true"]).
+    expect(generatedCss).toContain(':not(:disabled):not([aria-disabled="true"]):hover')
+    expect(generatedCss).toContain(':not(:disabled):not([aria-disabled="true"]):active')
+
+    // Every emitted :hover or :active selector from button variants must exclude disabled states.
+    const selectorLines = generatedCss
+      .split('\n')
+      .map(line => line.trim())
+      .filter(line => line.endsWith('{') && (line.includes(':hover') || line.includes(':active')))
+    expect(selectorLines.length).toBeGreaterThan(0)
+
+    for (const selector of selectorLines) {
+      expect(selector).toContain(':not(:disabled):not([aria-disabled="true"])')
+    }
+
+    // Dashboard theme button hover/active rules also guard against disabled states.
+    const themeCss = read('storage/framework/defaults/styles/dashboard-theme.css')
+    expect(themeCss).toContain('html [data-dashboard-button="primary"]:not(:disabled, [aria-disabled="true"]):hover')
+    expect(themeCss).toContain('html [data-dashboard-button="primary"]:not(:disabled, [aria-disabled="true"]):active')
+    expect(themeCss).not.toContain('html [data-dashboard-button="primary"]:hover')
+    expect(themeCss).not.toContain('html [data-dashboard-button="primary"]:active')
+    expect(themeCss).not.toContain('[data-dashboard-button="secondary"]:hover')
+    expect(themeCss).not.toContain('[data-dashboard-button="ghost"]:hover')
+    expect(themeCss).not.toContain('[data-dashboard-button="outline"]:hover')
   })
 })

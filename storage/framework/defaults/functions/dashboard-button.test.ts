@@ -35,4 +35,15 @@ describe('dashboard button variant toggles', () => {
     const caller = 'inline-flex gap-1.5 items-center tracking-wider uppercase'
     expect(apply('', buttonVariantToggles('bare', caller))).toEqual(sorted(caller))
   })
+
+  test('every hover and active variant utility is guarded against disabled and aria-disabled states (stacksjs/stacks#3793)', () => {
+    for (const [variant, classes] of Object.entries(buttonVariantClasses)) {
+      const tokens = classes.split(/\s+/).filter(Boolean)
+      const interactiveTokens = tokens.filter(token => /(?:^|:)(?:hover|active):/.test(token))
+
+      for (const token of interactiveTokens) {
+        expect(token, `${variant} token ${token}`).toContain('not-disabled:not-aria-disabled:')
+      }
+    }
+  })
 })
