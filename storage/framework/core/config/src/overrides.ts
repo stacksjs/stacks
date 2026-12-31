@@ -172,6 +172,99 @@ export const overrides: StacksConfig = sharedOverrides ?? (() => {
   return created
 })()
 
+/** A plain object, as opposed to an array, a class instance, or null. */
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return false
+
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+/** Recursively overlay `over` onto `base`, treating explicit `undefined` as omitted. */
+function overlayRecords(base: Record<string, unknown>, over: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...base }
+
+  for (const key of Object.keys(over)) {
+    const next = over[key]
+    if (next === undefined)
+      continue
+
+    const prev = out[key]
+    out[key] = isPlainRecord(prev) && isPlainRecord(next)
+      ? overlayRecords(prev, next)
+      : next
+  }
+
+  return out
+}
+
+/**
+ * Preserve env-inferred `app` and `email` defaults when a project ships a
+ * minimal partial `config/app.ts` or `config/email.ts` (stacksjs/stacks#3791).
+ *
+ * Only environment variables that are actually set contribute to the base
+ * layer, so omitted keys still fall through to static `defaults` when env is
+ * unset, while explicit non-undefined values in the loaded config always win.
+ * Exported for tests.
+ */
+export function mergeLoadedConfigSection(key: string, loaded: unknown): unknown {
+  if (!isPlainRecord(loaded))
+    return loaded
+
+  if (key === 'app') {
+    const envBase: Record<string, unknown> = {}
+    const envName = plainEnv('APP_NAME')?.trim()
+    const envAppEnv = plainEnv('APP_ENV')?.trim()
+    const envUrl = plainEnv('APP_URL')?.trim()
+    const rawDebug = plainEnv('DEBUG')?.trim()
+    const envKey = plainEnv('APP_KEY')?.trim()
+    const rawMaintenance = plainEnv('APP_MAINTENANCE')?.trim()
+    const rawComingSoon = plainEnv('APP_COMING_SOON')?.trim()
+    const envComingSoonSecret = plainEnv('APP_COMING_SOON_SECRET')?.trim()
+
+    if (envName) envBase.name = envName
+    if (envAppEnv) envBase.env = envAppEnv
+    if (envUrl) envBase.url = envUrl
+
+    const explicitEnv = typeof loaded.env === 'string' && loaded.env.trim() ? loaded.env.trim() : undefined
+    const effectiveEnv = explicitEnv ?? envAppEnv
+
+    if (effectiveEnv === 'production') {
+      envBase.debug = false
+    }
+    else if (rawDebug) {
+      envBase.debug = rawDebug.toLowerCase() === 'true'
+    }
+
+    if (envKey) envBase.key = envKey
+    if (rawMaintenance) envBase.maintenanceMode = rawMaintenance.toLowerCase() === 'true'
+    if (rawComingSoon) envBase.comingSoonMode = rawComingSoon.toLowerCase() === 'true'
+    if (envComingSoonSecret) envBase.comingSoonSecret = envComingSoonSecret
+
+    return Object.keys(envBase).length > 0 ? overlayRecords(envBase, loaded) : loaded
+  }
+
+  if (key === 'email') {
+    const derived = deriveProjectDefaults({
+      packageName: defaults.app?.name,
+      env: envKey => plainEnv(envKey) || undefined,
+    })
+    const hasEmailName = Boolean(plainEnv('MAIL_FROM_NAME')?.trim() || plainEnv('APP_NAME')?.trim())
+    const hasEmailAddress = Boolean(
+      plainEnv('MAIL_FROM_ADDRESS')?.trim()
+      || derived.emailFromAddress !== defaults.email?.from?.address,
+    )
+    const from: Record<string, unknown> = {}
+    if (hasEmailName) from.name = derived.emailFromName
+    if (hasEmailAddress) from.address = derived.emailFromAddress
+
+    return Object.keys(from).length > 0 ? overlayRecords({ from }, loaded) : loaded
+  }
+
+  return loaded
+}
+
 /**
  * Which of a config's accepted filenames this project actually ships.
  *
@@ -293,7 +386,7 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
       const mod = bundled ? await bundled[name]!() as ConfigModule : await import(modulePath) as ConfigModule
 
       if (mod?.default !== undefined) {
-        (overrides as Record<string, unknown>)[key] = mod.default
+        (overrides as Record<string, unknown>)[key] = mergeLoadedConfigSection(key, mod.default)
         source.loaded.push(name)
         if (typeof mod.validate === 'function')
           validators.push({ key, name, validate: mod.validate })
