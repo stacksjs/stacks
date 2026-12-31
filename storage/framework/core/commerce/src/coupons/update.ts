@@ -1,7 +1,6 @@
 import type { Coupon, ModelRow, UpdateModelData } from '@stacksjs/orm'
 import type { CommerceDb } from '../utils/db'
-import { db, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
-import { env } from '@stacksjs/env'
+import { db, getDatabaseDialect, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { formatDate, isUniqueViolation } from '@stacksjs/orm'
 
@@ -89,11 +88,13 @@ export async function update(id: number, data: Omit<CouponUpdate, 'id'>): Promis
  * ```
  */
 export async function redeem(id: number, conn: CommerceDb = db): Promise<CouponRedemptionResult> {
-  const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
+  const dialectName = getDatabaseDialect()
+  const dialect = sqlHelpers(dialectName)
   const p = dialect.param
   const nowDate = new Date()
   const now = formatDate(nowDate)
   const todayUtc = nowDate.toISOString().slice(0, 10)
+  const compareDate = dialectName === 'postgres' ? todayUtc : now
   const statement = await conn.unsafe(
     `UPDATE coupons
     SET usage_count = COALESCE(usage_count, 0) + 1, updated_at = ${p(1)}
@@ -102,7 +103,7 @@ export async function redeem(id: number, conn: CommerceDb = db): Promise<CouponR
       AND is_active = ${dialect.boolTrue}
       AND (start_date IS NULL OR start_date <= ${p(3)})
       AND (end_date IS NULL OR end_date >= ${p(4)} OR end_date = ${p(5)})`,
-    [now, id, now, now, todayUtc],
+    [now, id, compareDate, compareDate, todayUtc],
   )
 
   if (mutationCount(statement) > 0) {

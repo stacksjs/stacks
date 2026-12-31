@@ -9,12 +9,18 @@ import type { WebhookEventStore } from './webhook-events'
 import { log } from '@stacksjs/logging'
 import { stripe } from '../drivers/stripe'
 import { config } from '@stacksjs/config'
+import { getConnectedAccountId } from '../connect/webhook'
 import { invalidateEntitlements } from '../entitlements'
 import { SUBSCRIPTION_SYNC_EVENTS, subscriptionIdOfEvent, syncStripeSubscription } from './subscription-sync'
 import { webhookEventStore } from './webhook-events'
 
 /** Whether webhooks keep the `subscriptions` table in step (`config.saas.syncSubscriptions`, default on). */
 function syncsSubscriptions(event: Stripe.Event): boolean {
+  // Connected-account events belong to a merchant's Stripe account, not the
+  // platform's `subscriptions` table; retrieving them against the platform
+  // account returns 404 and triggers an endless webhook 500 retry loop.
+  if (getConnectedAccountId(event) !== null)
+    return false
   const saas = (config as { saas?: { syncSubscriptions?: boolean } }).saas
   return saas?.syncSubscriptions !== false && SUBSCRIPTION_SYNC_EVENTS.includes(event.type) && subscriptionIdOfEvent(event) !== null
 }
@@ -290,7 +296,7 @@ async function runHandlers(event: Stripe.Event, eventHandlers: WebhookHandler[])
   const errors: string[] = []
   // A subscription changed at the provider: what an account is entitled to may
   // have too (stacksjs/stacks#3561).
-  if (event.type.startsWith('customer.subscription.'))
+  if (event.type.startsWith('customer.subscription.') && getConnectedAccountId(event) === null)
     invalidateEntitlements()
 
   // The subscription's row first, so the app's handlers read the state Stripe holds now.

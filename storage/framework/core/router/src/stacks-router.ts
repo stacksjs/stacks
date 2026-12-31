@@ -2415,6 +2415,7 @@ function createMiddlewareHandler(
     preparedBaseResult?: Response | Promise<Response>,
     hasPreparedBaseResult = false,
   ): Promise<Response> => {
+    req._routePattern = routeKey
     if (routeState?.name)
       req._routeName = routeState.name
 
@@ -3356,6 +3357,7 @@ function createMiddlewareHandler(
   if (!synchronousInlineHandler || (routeFlags & ROUTE_MAY_HAVE_BODY) !== 0) {
     if ((synchronousInlineHandler || wrappedBase) && (routeFlags & ROUTE_MAY_HAVE_BODY) !== 0) {
       const handleCleanBodyRoute = (req: EnhancedRequest): Response | Promise<Response> => {
+        req._routePattern = routeKey
         if (routeState) {
           if (routeState.name)
             req._routeName = routeState.name
@@ -3502,6 +3504,7 @@ function createMiddlewareHandler(
   }
 
   const handleSynchronous = (req: EnhancedRequest): Response | Promise<Response> => {
+    req._routePattern = routeKey
     if (routeState) {
       if (routeState.name)
         req._routeName = routeState.name

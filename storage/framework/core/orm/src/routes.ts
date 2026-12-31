@@ -803,11 +803,16 @@ async function verifyBelongsToOwnership(
       continue
 
     const fkSnake = toSnakeCase(rel.foreignKey)
-    const submittedKey = Object.keys(data).find(k => toSnakeCase(k) === fkSnake)
-    if (!submittedKey)
+    const matchingKeys = Object.keys(data).filter(k => toSnakeCase(k) === fkSnake)
+    if (matchingKeys.length === 0)
       continue
 
-    const fkVal = data[submittedKey]
+    const fkVal = data[matchingKeys[0]!]
+    for (let i = 1; i < matchingKeys.length; i++) {
+      if (String(data[matchingKeys[i]!]) !== String(fkVal)) {
+        return jsonResponse({ error: `Conflicting values provided for ${fkSnake}` }, 422)
+      }
+    }
     if (fkVal === null || fkVal === undefined || fkVal === '')
       continue
 

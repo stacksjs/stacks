@@ -19,20 +19,34 @@ export interface RunSchedulerOptions {
   pollIntervalMs?: number
   /** Exit with code 0 after graceful shutdown on interrupt (defaults to true outside tests). */
   exitOnInterrupt?: boolean
+  /**
+   * Register process SIGTERM/SIGINT handlers that call `process.exit(0)` once
+   * scheduler jobs drain (default: true). Pass `false` when embedding the
+   * scheduler inside a long-lived HTTP server that coordinates shutdown via
+   * `installProcessLifecycle` so an idle scheduler does not kill in-flight HTTP
+   * requests before `server.stop()` drains them.
+   */
+  registerSignals?: boolean
+  /** Watch for cross-process `schedule:interrupt` signals (default: true). */
+  watchInterrupt?: boolean
   /** Optional callback invoked after graceful shutdown completes on interrupt. */
   onInterrupt?: () => void | Promise<void>
 }
 
 export async function runScheduler(options: RunSchedulerOptions = {}): Promise<Result<string, string>> {
   // A deploy's SIGTERM lets running jobs finish rather than killing them (#3364).
-  schedule.stopOnSignals()
+  if (options.registerSignals !== false) {
+    schedule.stopOnSignals()
+  }
   // Cross-process `buddy schedule:interrupt` gracefully stops the running daemon.
-  schedule.watchForInterrupt({
-    interruptOptions: options.interrupt,
-    pollIntervalMs: options.pollIntervalMs,
-    exitOnInterrupt: options.exitOnInterrupt ?? (process.env.NODE_ENV !== 'test'),
-    onInterrupt: options.onInterrupt,
-  })
+  if (options.watchInterrupt !== false) {
+    schedule.watchForInterrupt({
+      interruptOptions: options.interrupt,
+      pollIntervalMs: options.pollIntervalMs,
+      exitOnInterrupt: options.exitOnInterrupt ?? (process.env.NODE_ENV !== 'test'),
+      onInterrupt: options.onInterrupt,
+    })
+  }
   await emitScheduleHeartbeat()
 
   // `app/Scheduler.ts` runs FIRST, before the `rate` fields are read.

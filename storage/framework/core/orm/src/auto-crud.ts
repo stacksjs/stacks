@@ -239,23 +239,35 @@ export function stampOwnership(
   field: string,
   value: unknown,
 ): { data: Record<string, unknown>, error?: string } {
-  const ownerKey = Object.keys(data).find(key => toSnakeCase(key) === toSnakeCase(field))
+  const targetSnake = toSnakeCase(field)
+  const matchingKeys = Object.keys(data).filter(key => toSnakeCase(key) === targetSnake)
 
   if (Array.isArray(value)) {
-    if (ownerKey === undefined)
+    if (matchingKeys.length === 0)
       return { data, error: 'Ownership value is required' }
-    if (!value.some(allowed => String(allowed) === String(data[ownerKey])))
+
+    const firstVal = data[matchingKeys[0]!]
+    for (let i = 1; i < matchingKeys.length; i++) {
+      if (String(data[matchingKeys[i]!]) !== String(firstVal))
+        return { data, error: 'Conflicting ownership values provided' }
+    }
+    if (!value.some(allowed => String(allowed) === String(firstVal)))
       return { data, error: 'Ownership value is not available to this caller' }
 
-    return { data: { ...data, [field]: data[ownerKey] } }
+    const stamped = { ...data }
+    for (const key of matchingKeys) {
+      delete stamped[key]
+    }
+    stamped[field] = firstVal
+    return { data: stamped }
   }
 
   if (value === null || value === undefined)
     return { data, error: 'Caller has no ownership identity' }
 
   const stamped = { ...data }
-  for (const key of Object.keys(stamped)) {
-    if (toSnakeCase(key) === toSnakeCase(field)) delete stamped[key]
+  for (const key of matchingKeys) {
+    delete stamped[key]
   }
   stamped[field] = value
   return { data: stamped }
@@ -285,9 +297,17 @@ export function getWritableFields(model: {
   if (!model) return []
 
   const attributes = Object.entries(model.attributes ?? {})
-  const fields = attributes
-    .filter(([, attribute]) => attribute?.fillable === true)
-    .map(([name]) => name)
+  const fields: string[] = []
+  const seenSnake = new Set<string>()
+  for (const [name, attribute] of attributes) {
+    if (attribute?.fillable === true) {
+      const snake = toSnakeCase(name)
+      if (!seenSnake.has(snake)) {
+        seenSnake.add(snake)
+        fields.push(name)
+      }
+    }
+  }
 
   // A foreign key its model guards stays out, as Model.create keeps it out
   // ("guarded wins, FK included"). The API admitted it, so a guarded
@@ -297,7 +317,8 @@ export function getWritableFields(model: {
     .map(([name]) => toSnakeCase(name)))
 
   for (const relation of belongsToEntries(model.belongsTo)) {
-    if (guardedColumns.has(toSnakeCase(relation.foreignKey)))
+    const fkSnake = toSnakeCase(relation.foreignKey)
+    if (guardedColumns.has(fkSnake) || seenSnake.has(fkSnake))
       continue
 
     const words = relation.foreignKey.split('_').filter(Boolean)
@@ -306,6 +327,7 @@ export function getWritableFields(model: {
 
     // The column in camelCase: `board_column_id` is written as `boardColumnId`.
     const relationField = `${words[0]}${words.slice(1).map(word => `${word[0]?.toUpperCase()}${word.slice(1)}`).join('')}`
+    seenSnake.add(fkSnake)
     fields.push(relationField)
   }
 

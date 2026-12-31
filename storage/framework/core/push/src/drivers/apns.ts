@@ -469,7 +469,7 @@ function sendOnSession(
     }
 
     if (session.destroyed || session.closed) {
-      finish({ success: false, status: 0, reason: 'TransportClosed', transportRetryable: true })
+      finish({ success: false, status: 0, reason: 'TransportClosed', transportRetryable: true, sessionBroken: true })
       return
     }
 
@@ -485,7 +485,7 @@ function sendOnSession(
       })
     }
     catch {
-      finish({ success: false, status: 0, reason: 'TransportError', transportRetryable: true })
+      finish({ success: false, status: 0, reason: 'TransportError', transportRetryable: true, sessionBroken: session.destroyed || session.closed })
       return
     }
 
@@ -500,7 +500,21 @@ function sendOnSession(
     }, 15_000)
     if (typeof deadline === 'object' && deadline && 'unref' in deadline)
       (deadline as { unref: () => void }).unref()
-    stream.on('close', () => finish({ success: false, status, reason: 'TransportClosed', transportRetryable: status === 0 }))
+    stream.on('close', () => {
+      // APNs returns HTTP 200 with an empty body; if `close` fires before `end`
+      // after status 200 was received, treat it as delivered rather than re-sending.
+      if (status === 200 && body.length === 0) {
+        finish({ success: true, status: 200, messageId })
+        return
+      }
+      finish({
+        success: false,
+        status,
+        reason: 'TransportClosed',
+        transportRetryable: status === 0,
+        sessionBroken: session.destroyed || session.closed,
+      })
+    })
     stream.on('response', (resHeaders) => {
       status = Number(resHeaders[':status'])
       messageId = String(resHeaders['apns-id'] ?? '') || undefined
@@ -521,7 +535,13 @@ function sendOnSession(
         bodyBytes = MAX_APNS_RESPONSE_BODY_BYTES
       }
     })
-    stream.on('error', () => finish({ success: false, status, reason: 'TransportError', transportRetryable: status === 0 }))
+    stream.on('error', () => finish({
+      success: false,
+      status,
+      reason: 'TransportError',
+      transportRetryable: status === 0,
+      sessionBroken: session.destroyed || session.closed,
+    }))
     stream.on('end', () => {
       let reason: string | undefined
 
@@ -549,7 +569,7 @@ async function deliver(
 
   const sendWithToken = async (deviceToken: string, token: string): Promise<Delivery> => {
     const pooled = acquireApnsSession(authority)
-    let first: Delivery & { transportRetryable?: boolean }
+    let first: Delivery & { transportRetryable?: boolean, sessionBroken?: boolean }
 
     try {
       first = await sendOnSession(pooled.session, deviceToken, token, payload, headers)
@@ -559,7 +579,11 @@ async function deliver(
     }
 
     if (first.transportRetryable) {
-      evictPooledSession(pooled.key, pooled.session)
+      // Only destroy the shared HTTP/2 session on session-level failure; a
+      // single-stream RST_STREAM must not tear down up to 49 concurrent pushes.
+      if (first.sessionBroken || pooled.session.destroyed || pooled.session.closed) {
+        evictPooledSession(pooled.key, pooled.session)
+      }
       const fresh = acquireApnsSession(authority)
 
       try {
@@ -767,8 +791,14 @@ export async function sendLiveActivity(to: string | string[], update: APNSLiveAc
       validTokens.push(token)
     }
   })
-  if (!validTokens.length)
-    return { success: false, provider: 'apns', message: 'A valid Live Activity push token is required' }
+  if (!validTokens.length) {
+    return {
+      success: false,
+      provider: 'apns',
+      message: 'A valid Live Activity push token is required',
+      data: { results: tokens.map(() => ({ success: false, status: 400, reason: 'BadDeviceToken' })) },
+    }
+  }
 
   const { teamId, keyId, privateKey, topic, sandbox } = await resolveConfig(credentials)
   if (!teamId || !keyId || !privateKey || !topic)

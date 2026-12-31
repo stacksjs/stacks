@@ -75,19 +75,28 @@ function inspectArchiveMembers(archive: string, cwd?: string): CommandError | un
   let totalUncompressedBytes = 0
   const maxUncompressedBytes = 512 * 1024 * 1024 // 512 MiB zip-bomb ceiling
 
-  for (const line of lines) {
-    if (/^l[rwxstST-]{9}\s/.test(line)) {
-      throw new Error(`Refusing to extract zip archive containing symlink entry: ${line.trim()}`)
+  for (const rawLine of lines) {
+    const line = rawLine.trim()
+    if (!line || /^Archive:/i.test(line) || /^Zip file size:/i.test(line) || /^\d+\s+files?,/i.test(line) || /^Empty zipfile/i.test(line))
+      continue
+
+    // Reject symlinks across both POSIX mode (`lrwxrwxrwx`) and zipinfo flag (`tl`/`bl`).
+    if (/^l[rwxstST-]{9}\s/.test(line) || /^\S+\s+\d+\.\d+\s+\S+\s+\d+\s+[tTbB]l\s/.test(line)) {
+      throw new Error(`Refusing to extract zip archive containing symlink entry: ${line}`)
     }
 
-    const sizeMatch = line.match(/^[d\-][rwxstST-]{9}\s+\S+\s+\S+\s+(\d+)\s/)
+    // Match entry sizes across all host OS attribute formats (Unix, MS-DOS/NTFS, VMS).
+    const sizeMatch = line.match(/^\S+\s+\d+\.\d+\s+\S+\s+(\d+)\s+[tTbB][-lxX]\s/)
+      ?? line.match(/^[d\-][rwxstST-]{9}\s+\S+\s+\S+\s+(\d+)\s/)
 
-    if (sizeMatch) {
-      totalUncompressedBytes += Number(sizeMatch[1])
+    if (!sizeMatch) {
+      throw new Error(`Refusing to extract zip archive: unrecognized entry metadata line: ${line}`)
+    }
 
-      if (totalUncompressedBytes > maxUncompressedBytes) {
-        throw new Error(`Refusing to extract zip archive: uncompressed size exceeds ${maxUncompressedBytes} bytes`)
-      }
+    totalUncompressedBytes += Number(sizeMatch[1])
+
+    if (totalUncompressedBytes > maxUncompressedBytes) {
+      throw new Error(`Refusing to extract zip archive: uncompressed size exceeds ${maxUncompressedBytes} bytes`)
     }
   }
 }

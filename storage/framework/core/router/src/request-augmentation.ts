@@ -227,6 +227,9 @@ export interface StacksRequestMarkers {
   /** Matched route name stamped at dispatch time for `request.routeIs(...)`. */
   _routeName?: string
 
+  /** Matched route key (`METHOD /path/pattern`) stamped at dispatch time for per-route middleware scoping (e.g. Throttle). */
+  _routePattern?: string
+
   /** Staged flash input from `request.flashInput*()` serialized onto outgoing `Set-Cookie`. */
   _pendingFlashInput?: Record<string, unknown>
 

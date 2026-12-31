@@ -142,6 +142,29 @@ export interface LockableDb extends LockSession {
   reserve?: () => LockSession | Promise<LockSession>
 }
 
+interface SharedPgLockHolder {
+  session: LockSession | null
+  heldTasks: Set<string>
+  chain: Promise<void>
+}
+
+const sharedPgLockHolders = new WeakMap<LockableDb, SharedPgLockHolder>()
+
+function getSharedPgLockHolder(adminDb: LockableDb): SharedPgLockHolder {
+  let holder = sharedPgLockHolders.get(adminDb)
+  if (!holder) {
+    holder = { session: null, heldTasks: new Set(), chain: Promise.resolve() }
+    sharedPgLockHolders.set(adminDb, holder)
+  }
+  return holder
+}
+
+function enqueuePgLockOp<T>(holder: SharedPgLockHolder, op: () => Promise<T>): Promise<T> {
+  const next = holder.chain.then(op, op)
+  holder.chain = next.then(() => {}, () => {})
+  return next
+}
+
 export async function acquireSchedulerLock(
   taskName: string,
   expiryMs: number,
@@ -163,7 +186,69 @@ export async function acquireSchedulerLock(
   let dbReleased = false
   let dbRelease: (() => Promise<void>) | null = null
 
-  if (adminDb && (dialect === 'postgres' || dialect === 'mysql')) {
+  if (adminDb && dialect === 'postgres') {
+    // Multiplex all PostgreSQL advisory locks for this process onto a single
+    // shared reserved connection so concurrent `.onOneServer()` ticks never
+    // exhaust a small application connection pool (e.g. `pool.max = 4`).
+    const holder = getSharedPgLockHolder(adminDb)
+    const acquired = await enqueuePgLockOp(holder, async () => {
+      // PG advisory locks are re-entrant within the same session; guard
+      // intra-process overlap explicitly before calling pg_try_advisory_lock.
+      if (holder.heldTasks.has(taskName))
+        return false
+
+      if (!holder.session) {
+        holder.session = typeof adminDb.reserve === 'function'
+          ? await adminDb.reserve()
+          : adminDb
+      }
+
+      try {
+        const ok = await tryDbLock(taskName, 'postgres', holder.session)
+        if (!ok) {
+          if (holder.heldTasks.size === 0) {
+            const stale = holder.session
+            holder.session = null
+            await stale.release?.()
+          }
+          return false
+        }
+        holder.heldTasks.add(taskName)
+        return true
+      }
+      catch (err) {
+        const broken = holder.session
+        holder.session = null
+        holder.heldTasks.clear()
+        await broken?.release?.().catch(() => {})
+        throw err
+      }
+    })
+
+    if (!acquired)
+      return null
+
+    dbRelease = async () => {
+      if (dbReleased) return
+      dbReleased = true
+      await enqueuePgLockOp(holder, async () => {
+        const session = holder.session
+        holder.heldTasks.delete(taskName)
+        if (session) {
+          try {
+            await releaseDbLock(taskName, 'postgres', session).catch(() => {})
+          }
+          finally {
+            if (holder.heldTasks.size === 0) {
+              holder.session = null
+              await session.release?.().catch(() => {})
+            }
+          }
+        }
+      })
+    }
+  }
+  else if (adminDb && dialect === 'mysql') {
     const session: LockSession = typeof adminDb.reserve === 'function'
       ? await adminDb.reserve()
       : adminDb

@@ -286,6 +286,13 @@ export default new Middleware({
       cacheName = `${params}:${budget.max}:${budget.window}`
     }
     else {
+      // Scope inline `throttle:N,W` buckets to the matched route pattern so
+      // unrelated endpoints that happen to share the same literal limit string
+      // (e.g. `throttle:30,1` or `throttle:12,1h`) do not starve each other.
+      const routeScope = (request as { _routePattern?: string })._routePattern
+      if (routeScope)
+        cacheName = `${params}@${routeScope}`
+
       try {
         const parsed = parseThrottleString(params as Parameters<typeof parseThrottleString>[0])
         budget = { max: scaledLimit(parsed.maxAttempts), window: parsed.windowMs }

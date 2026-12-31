@@ -1070,6 +1070,7 @@ async function cancelBatchInDatabase(id: string): Promise<boolean> {
     })
     .where('id', '=', id)
     .whereNull('cancelled_at')
+    .whereNull('finished_at')
     .executeTakeFirst()
   return updatedRowCount(result) > 0
 }
@@ -1306,10 +1307,12 @@ async function decrementBatchInRedis(id: string, failed: boolean, allowFailures:
       await client.hincrby(key, 'failed_jobs', 1)
 
     const data = await client.hgetall(key)
-    const shouldFinish = !data.finished_at && (!failed || allowFailures ? pending === 0 : true)
+    const shouldFinish = !data.finished_at && !data.cancelled_at && (!failed || allowFailures ? pending === 0 : true)
     const finishedAt = new Date().toISOString().slice(0, 19).replace('T', ' ')
     // `finished_at` is stored as an empty string for unfinished hashes, so it
-    // cannot itself be used with HSETNX as the terminal claim field.
+    // cannot itself be used with HSETNX as the terminal claim field. Both
+    // completion and cancellation race for `terminal_claimed` so `finally` runs
+    // at most once.
     const completed = shouldFinish && await client.hsetnx(key, 'terminal_claimed', '1')
     if (completed)
       await client.hset(key, { finished_at: finishedAt })
@@ -1332,7 +1335,13 @@ async function cancelBatchInRedis(id: string): Promise<boolean> {
   const { prefix } = await resolveBatchRedisKeys()
   return await withBatchRedis(async (client) => {
     const key = `${prefix}${id}`
-    const claimed = await client.hsetnx(key, 'cancel_claimed', '1')
+    const data = await client.hgetall(key)
+    if (data.finished_at || data.cancelled_at)
+      return false
+    // Share `terminal_claimed` with `decrementBatchInRedis` so concurrent
+    // cancel vs completion cannot both claim terminal execution and run
+    // persistent `finally` handlers twice.
+    const claimed = await client.hsetnx(key, 'terminal_claimed', '1')
     if (!claimed)
       return false
 

@@ -199,9 +199,12 @@ export async function redeemApplied(applied: readonly Pick<AppliedDiscount, 'rul
 
 /** Count one use of a `discounts` row, refusing past its limit or outside its dates. */
 export async function redeemDiscount(id: number, conn: DiscountUnsafeConnection = db): Promise<boolean> {
-  const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
+  const dialectName = getDatabaseDialect()
+  const dialect = sqlHelpers(dialectName)
   const p = dialect.param
-  const now = formatDate(new Date())
+  const nowDate = new Date()
+  const now = formatDate(nowDate)
+  const compareDate = dialectName === 'postgres' ? nowDate.toISOString().slice(0, 10) : now
   const statement = await conn.unsafe(
     `UPDATE discounts
     SET usage_count = COALESCE(usage_count, 0) + 1, updated_at = ${p(1)}
@@ -210,7 +213,7 @@ export async function redeemDiscount(id: number, conn: DiscountUnsafeConnection 
       AND (is_active IS NULL OR is_active = ${dialect.boolTrue})
       AND (starts_at IS NULL OR starts_at <= ${p(3)})
       AND (ends_at IS NULL OR ends_at >= ${p(4)})`,
-    [now, id, now, now],
+    [now, id, compareDate, compareDate],
   )
   return mutationCount(statement) > 0
 }
