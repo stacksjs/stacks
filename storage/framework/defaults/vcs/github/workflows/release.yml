@@ -127,26 +127,51 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
-        with:
-          version: '0.11.239'
-          install: 'false'
-      - run: bun install --frozen-lockfile --ignore-scripts
       - name: Fetch durable release receipts
         if: needs.accept.outputs.accepted == 'true'
         uses: actions/download-artifact@v8
         with:
           name: stacks-library-registry-receipt
           path: storage/framework/runtime/library-release-receipts/
-      - name: Create standard GitHub release
+      - name: Stage release receipts and binary assets
+        id: assets
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.accept.outputs.tag }}
           HAS_LIBRARIES: ${{ needs.accept.outputs.accepted }}
         run: |
+          mkdir -p storage/framework/runtime/release-assets
           if [ "$HAS_LIBRARIES" = 'true' ]; then
-            bun buddy release:github "$RELEASE_TAG" --assets storage/framework/runtime/library-release-receipts/candidate.json,storage/framework/runtime/library-release-receipts/accepted-source.json,storage/framework/runtime/library-release-receipts/registry-receipt.json
-          else
-            bun buddy release:github "$RELEASE_TAG"
+            for receipt in candidate.json accepted-source.json registry-receipt.json; do
+              if [ -f "storage/framework/runtime/library-release-receipts/$receipt" ]; then
+                cp "storage/framework/runtime/library-release-receipts/$receipt" storage/framework/runtime/release-assets/
+              fi
+            done
           fi
+          for dir in release storage/framework/runtime/release-binaries; do
+            if [ -d "$dir" ]; then
+              find "$dir" -maxdepth 2 -type f \( \
+                -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.pkg' \
+                -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \
+                -o -name '*.tar.gz' -o -name '*.zip' -o -name '*.ipa' -o -name '*.apk' -o -name '*.aab' \
+                -o -name 'update.json' -o -name 'SHA256SUMS*' -o -name 'checksums*' \
+              \) -exec cp {} storage/framework/runtime/release-assets/ \;
+            fi
+          done
+          if [ -n "$(ls -A storage/framework/runtime/release-assets 2>/dev/null)" ]; then
+            echo "files=storage/framework/runtime/release-assets/*" >> "$GITHUB_OUTPUT"
+            echo "checksums=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "files=none" >> "$GITHUB_OUTPUT"
+            echo "checksums=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish GitHub release with Pantry
+        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
+        with:
+          version: '0.11.239'
+          install: 'false'
+          release: 'true'
+          release-tag: ${{ needs.accept.outputs.tag }}
+          release-files: ${{ steps.assets.outputs.files }}
+          release-checksums: ${{ steps.assets.outputs.checksums }}
+          release-changelog: auto
+          release-attach-changelog: section
+          release-token: ${{ secrets.GITHUB_TOKEN }}

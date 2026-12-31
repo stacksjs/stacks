@@ -43,8 +43,21 @@ test('default tag lifecycle uses current verifier, read-only acceptance and publ
   }
   expect(release.jobs.publish!.if).toContain("needs.accept.outputs.accepted == 'true'")
   expect(release.jobs.release!.if).toContain("needs.accept.outputs.accepted != 'true'")
-  const github = release.jobs.release!.steps.find(step => step.name === 'Create standard GitHub release')!
-  expect(github.run).toContain('release:github "$RELEASE_TAG" --assets')
-  expect(github.run).toContain('registry-receipt.json')
+  const stage = release.jobs.release!.steps.find(step => step.name === 'Stage release receipts and binary assets')!
+  expect(stage.run).toContain('registry-receipt.json')
+  expect(stage.run).toContain('*.exe')
+  expect(stage.run).toContain('*.dmg')
+  const pantryRelease = release.jobs.release!.steps.find(step => step.name === 'Publish GitHub release with Pantry')!
+  expect(pantryRelease.uses).toMatch(/^pantry-pm\/pantry\/packages\/action@[0-9a-f]{40}$/)
+  expect(pantryRelease.with).toMatchObject({
+    install: 'false',
+    release: 'true',
+    'release-tag': '${{ needs.accept.outputs.tag }}',
+    'release-files': '${{ steps.assets.outputs.files }}',
+    'release-checksums': '${{ steps.assets.outputs.checksums }}',
+    'release-changelog': 'auto',
+    'release-attach-changelog': 'section',
+    'release-token': '${{ secrets.GITHUB_TOKEN }}',
+  })
   expect(Object.values(release.jobs).flatMap(job => job.steps).some(step => /build:libs|libs:build|pm pack|release:prepare/.test(step.run ?? ''))).toBe(false)
 })

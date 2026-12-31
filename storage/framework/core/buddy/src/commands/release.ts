@@ -2,10 +2,11 @@ import { releaseLibrary } from './release-library'
 import type { CLI, ReleaseOptions } from '@stacksjs/types'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
 import { resolveXcodegen } from '@stacksjs/actions/build/ios-toolchain'
+import { probeMobileProjectDefaults, resolveAndroidMobileConfig, resolveIosMobileConfig } from '@stacksjs/actions/build/mobile-project-defaults'
 import { describeGitHubRelease, publishGitHubRelease, resolveGitHubToken } from '@stacksjs/actions/github-release'
 import { validateReleaseEvidencePlan, verifyReleaseEvidence } from '@stacksjs/actions/release-evidence'
 import { assertPublicationAllowed } from '@stacksjs/actions/publication-preflight'
@@ -139,7 +140,13 @@ async function uploadRetainedIpa(root: string, tag: string, credentials: AppStor
 }
 
 async function loadMobileConfig(configPath: string): Promise<MobileReleaseSettings> {
-  return ((await import(pathToFileURL(configPath).href)).default ?? {}) as MobileReleaseSettings
+  const raw = ((await import(pathToFileURL(configPath).href)).default ?? {}) as MobileReleaseSettings & Record<string, unknown>
+  const inferred = probeMobileProjectDefaults(dirname(dirname(configPath)))
+  return {
+    ...raw,
+    ...(raw.ios ? { ios: resolveIosMobileConfig(raw as Parameters<typeof resolveIosMobileConfig>[0], { env: process.env, inferred }) } : {}),
+    ...(raw.android ? { android: resolveAndroidMobileConfig(raw as Parameters<typeof resolveAndroidMobileConfig>[0], { env: process.env, inferred }) } : {}),
+  }
 }
 
 /** `--wait` as minutes, or null when the release should not wait. */
@@ -1024,8 +1031,9 @@ export function release(buddy: CLI): void {
   buddy
     .command('release:github [tag]', 'Create the GitHub release for a pushed tag (default: the newest), with the changes since the tag before it')
     .option('--assets <paths>', 'Attach comma-separated immutable native JSON receipts to the release')
+    .option('--binaries <paths>', 'Attach comma-separated binary/installer artifacts (.dmg, .exe, .msi, .zip, .tar.gz) with SHA256SUMS.txt')
     .option('--dry-run', 'Print the release instead of creating it', { default: false })
-    .action(async (tag: string | undefined, options: { dryRun?: boolean, assets?: string }) => {
+    .action(async (tag: string | undefined, options: { dryRun?: boolean, assets?: string, binaries?: string }) => {
       const startTime = await intro('buddy release:github')
       try {
         if (!options.dryRun)
@@ -1049,6 +1057,10 @@ export function release(buddy: CLI): void {
         if (options.assets && !options.dryRun) {
           const { attachGitHubReleaseAssets } = await import('@stacksjs/actions/github-release-assets')
           for (const link of await attachGitHubReleaseAssets({ cwd: process.cwd(), tag: target, files: options.assets.split(',') })) log.info(link)
+        }
+        if (options.binaries && !options.dryRun) {
+          const { attachGitHubReleaseBinaries } = await import('@stacksjs/actions/github-release-assets')
+          for (const link of await attachGitHubReleaseBinaries({ cwd: process.cwd(), tag: target, files: options.binaries.split(',') })) log.info(link)
         }
         log.info(options.dryRun && result.draft
           ? `Would create the GitHub release ${target} (${result.draft.name}):\n\n${result.draft.body}`

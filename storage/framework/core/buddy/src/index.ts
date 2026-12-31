@@ -1,5 +1,6 @@
 export * from './commands'
 export * from './container-templates'
+export * from './pantry-release-workflow'
 export type {
   CutoverHealthCheckResult,
   CutoverHealthRollbackOptions,
