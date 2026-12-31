@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { craftRuntimeAsset, fetchCraftRuntime, installedCraftVersion, parseCraftReleaseManifest, windowsRuntimeCompanions } from '../src/craft-runtime'
+import { craftRuntimeAsset, fetchCraftRuntime, installedCraftVersion, parseCraftReleaseManifest, unpackArchiveCommands, windowsRuntimeCompanions } from '../src/craft-runtime'
 import { mergeReleaseRecord, releaseRecordKey } from '../src/update-feed'
 import { configuredWebviewRuntime, isWrapperScript, nativeHostRuntime, webviewRuntimeFor } from '../src/webview-app'
 
@@ -193,5 +193,16 @@ describe('release.json across the runs of one release', () => {
     expect(releaseRecordKey({})).toBe('desktop-updates/stable/release.json')
     expect(releaseRecordKey({ channel: 'beta', prefix: '/tinkerbelle/updates/' })).toBe('tinkerbelle/updates/beta/release.json')
     expect(() => releaseRecordKey({ channel: '../x' })).toThrow('Invalid release channel')
+  })
+
+  test('unpackArchiveCommands avoids Git Bash GNU tar drive-letter parsing on Windows', () => {
+    const win = unpackArchiveCommands('D:\\work\\craft-windows-x64.zip', 'D:\\work\\out', 'win32')
+    expect(win[0]).toEqual(['C:\\Windows\\System32\\tar.exe', '-xf', 'D:\\work\\craft-windows-x64.zip', '-C', 'D:\\work\\out'])
+    expect(win[1]?.[0]).toBe('powershell.exe')
+    expect(win.some(cmd => cmd[0] === 'tar' && cmd.includes('--force-local'))).toBe(true)
+
+    const posix = unpackArchiveCommands('/tmp/craft.zip', '/tmp/out', 'linux')
+    expect(posix[0]?.[0]).toBe('unzip')
+    expect(posix[1]?.[0]).toBe('tar')
   })
 })

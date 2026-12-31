@@ -103,9 +103,29 @@ export interface CraftRuntime {
   fetched: boolean
 }
 
+export function unpackArchiveCommands(archive: string, directory: string, platform: NodeJS.Platform = process.platform): string[][] {
+  if (platform === 'win32') {
+    // Under Git Bash on Windows, GNU `tar` shadows Windows' System32 bsdtar and
+    // treats drive-letter paths like `D:\...` as remote hosts unless forced local.
+    // Try Windows' built-in bsdtar and PowerShell Expand-Archive first.
+    const psArchive = archive.replace(/'/g, "''")
+    const psDirectory = directory.replace(/'/g, "''")
+    return [
+      ['C:\\Windows\\System32\\tar.exe', '-xf', archive, '-C', directory],
+      ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', `Expand-Archive -LiteralPath '${psArchive}' -DestinationPath '${psDirectory}' -Force`],
+      ['7z', 'x', '-y', `-o${directory}`, archive],
+      ['tar', '--force-local', '-xf', archive, '-C', directory],
+      ['unzip', '-oq', archive, '-d', directory],
+    ]
+  }
+  return [
+    ['unzip', '-oq', archive, '-d', directory],
+    ['tar', '-xf', archive, '-C', directory],
+  ]
+}
+
 function unpackArchive(archive: string, directory: string): void {
-  // `unzip` on macOS and Linux; Windows has no unzip but its tar reads a zip.
-  const attempts = [['unzip', '-oq', archive, '-d', directory], ['tar', '-xf', archive, '-C', directory]]
+  const attempts = unpackArchiveCommands(archive, directory)
   let failure = ''
 
   for (const command of attempts) {
