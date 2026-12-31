@@ -32,7 +32,7 @@
  *      Auth.loginUsingId().
  */
 
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
@@ -386,17 +386,22 @@ export async function verifyTwoFactorLoginCode(userId: number, code: string): Pr
  * an opaque random id instead of (user_id, purpose) since a user can
  * only have one login attempt in flight that matters here.
  */
+function hashTwoFactorChallenge(token: string): string {
+  return createHash('sha256').update(token).digest('hex')
+}
+
 export async function createTwoFactorChallenge(userId: number, options: number | TwoFactorChallengeOptions = {}): Promise<string> {
   const ttlSeconds = typeof options === 'number' ? options : options.ttlSeconds ?? DEFAULT_CHALLENGE_TTL_SECONDS
   const remembered = typeof options === 'object' && options.remembered === true
-  const id = `${remembered ? REMEMBERED_CHALLENGE_PREFIX : BASELINE_CHALLENGE_PREFIX}${randomBytes(32).toString('hex')}`
+  const rawToken = `${remembered ? REMEMBERED_CHALLENGE_PREFIX : BASELINE_CHALLENGE_PREFIX}${randomBytes(32).toString('hex')}`
+  const storedId = hashTwoFactorChallenge(rawToken)
   const expiresAt = challengeExpiry(ttlSeconds)
 
   await db.transaction(async () => {
     await db.deleteFrom('two_factor_challenges').where('user_id', '=', userId).execute()
 
     await db.insertInto('two_factor_challenges').values({
-      id,
+      id: storedId,
       user_id: userId,
       expires_at: expiresAt,
     } as never).execute()
@@ -405,11 +410,11 @@ export async function createTwoFactorChallenge(userId: number, options: number |
     // actually stored. Silent or altered inserts must roll back the deletion.
     const stored = await db.primary.selectFrom('two_factor_challenges')
       .where('user_id', '=', userId).select('id').execute()
-    if (stored.length !== 1 || stored[0]?.id !== id)
+    if (stored.length !== 1 || stored[0]?.id !== storedId)
       throw new Error('[auth] Two-factor login challenge could not be stored.')
   }, sqliteWriteOptions())
 
-  return id
+  return rawToken
 }
 
 /**
@@ -417,17 +422,29 @@ export async function createTwoFactorChallenge(userId: number, options: number |
  * was issued for, or null if missing/expired.
  */
 export async function consumeTwoFactorChallenge(challengeToken: string): Promise<number | null> {
-  const row = await db.primary
+  const digest = hashTwoFactorChallenge(challengeToken)
+  let lookupId = digest
+  let row = await db.primary
     .selectFrom('two_factor_challenges')
-    .where('id', '=', challengeToken)
+    .where('id', '=', digest)
     .select(['user_id', 'expires_at'])
     .executeTakeFirst()
+
+  if (!row) {
+    // Rolling-deploy fallback for legacy unhashed rows created before digest storage.
+    row = await db.primary
+      .selectFrom('two_factor_challenges')
+      .where('id', '=', challengeToken)
+      .select(['user_id', 'expires_at'])
+      .executeTakeFirst()
+    lookupId = challengeToken
+  }
 
   if (!row) return null
 
   const claimed = await db
     .deleteFrom('two_factor_challenges')
-    .where('id', '=', challengeToken)
+    .where('id', '=', lookupId)
     .execute()
 
   if (mutationCount(claimed) !== 1) return null
@@ -447,8 +464,11 @@ export async function withTwoFactorChallenge<T>(
   challengeToken: string,
   complete: (userId: number, context: TwoFactorChallengeContext) => Promise<T>,
 ): Promise<T | null> {
+  const digest = hashTwoFactorChallenge(challengeToken)
   const pending = await db.primary.selectFrom('two_factor_challenges')
-    .where('id', '=', challengeToken).select('user_id').executeTakeFirst()
+    .where('id', '=', digest).select('user_id').executeTakeFirst()
+    ?? await db.primary.selectFrom('two_factor_challenges')
+      .where('id', '=', challengeToken).select('user_id').executeTakeFirst()
   if (!pending) return null
 
   const userId = Number(pending.user_id)

@@ -2,18 +2,32 @@ import type { OAuthRevocationRequest } from './oauth-token-request'
 import { createHash } from 'node:crypto'
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import { withAuthenticatedOAuthTokenClient } from './oauth-client-registration'
+import { disconnectOAuthGrant } from './oauth-grants'
 import { OAuthTokenRequestError, parseOAuthRevocationRequest } from './oauth-token-request'
 import { oauthTokenErrorResponse } from './oauth-token-response'
 import { revokeTokenPair } from './token-revocation'
+
+export interface OAuthRevocationEvent {
+  kind: 'access_token' | 'refresh_token'
+  clientId: string
+  tokenId: number
+  grantId: string | null
+  subjectType: string | null
+  subjectId: number | null
+}
 
 export interface OAuthRevocationEndpointRequest {
   body: string
   contentType?: string | null
   authorization?: string | null
+  onRevoke?: (event: OAuthRevocationEvent) => Promise<void> | void
 }
 
-interface TokenIdRow {
+interface DelegatedTokenRow {
   id: number | string | bigint
+  oauth_grant_id: string | null
+  tokenable_type: string | null
+  tokenable_id: number | string | bigint | null
 }
 
 const REVOCATION_HEADERS = {
@@ -21,10 +35,10 @@ const REVOCATION_HEADERS = {
   'Pragma': 'no-cache',
 } as const
 
-async function delegatedAccessTokenId(
+async function delegatedAccessToken(
   request: OAuthRevocationRequest,
   kind: 'access_token' | 'refresh_token',
-): Promise<number | null> {
+): Promise<OAuthRevocationEvent | null> {
   if (!/^[a-f0-9]{80}$/.test(request.token))
     return null
 
@@ -33,34 +47,55 @@ async function delegatedAccessTokenId(
   const lock = sql.isSqlite ? '' : ' FOR UPDATE'
   const rows = kind === 'access_token'
     ? await db.unsafe(`
-        SELECT id FROM oauth_access_tokens
+        SELECT id, oauth_grant_id, tokenable_type, tokenable_id FROM oauth_access_tokens
         WHERE token = ${sql.param(1)} AND oauth_client_id = ${sql.param(2)}
           AND oauth_grant_id IS NOT NULL
         LIMIT 1${lock}
-      `, [hash, request.clientId]) as unknown as TokenIdRow[]
+      `, [hash, request.clientId]) as unknown as DelegatedTokenRow[]
     : await db.unsafe(`
-        SELECT a.id
+        SELECT a.id, a.oauth_grant_id, a.tokenable_type, a.tokenable_id
         FROM oauth_refresh_tokens r
         JOIN oauth_access_tokens a ON a.id = r.access_token_id
         WHERE r.token = ${sql.param(1)} AND a.oauth_client_id = ${sql.param(2)}
           AND a.oauth_grant_id IS NOT NULL
         LIMIT 1${lock}
-      `, [hash, request.clientId]) as unknown as TokenIdRow[]
-  const id = Number(rows[0]?.id)
-  return Number.isSafeInteger(id) && id > 0 ? id : null
+      `, [hash, request.clientId]) as unknown as DelegatedTokenRow[]
+  const row = rows[0]
+  const id = Number(row?.id)
+  if (!Number.isSafeInteger(id) || id <= 0)
+    return null
+  const subjectId = row?.tokenable_id == null ? null : Number(row.tokenable_id)
+  return {
+    kind,
+    clientId: String(request.clientId),
+    tokenId: id,
+    grantId: typeof row?.oauth_grant_id === 'string' && row.oauth_grant_id ? row.oauth_grant_id : null,
+    subjectType: typeof row?.tokenable_type === 'string' && row.tokenable_type ? row.tokenable_type : null,
+    subjectId: subjectId != null && Number.isSafeInteger(subjectId) && subjectId > 0 ? subjectId : null,
+  }
 }
 
-async function revokeOAuthClientToken(request: OAuthRevocationRequest): Promise<void> {
+async function revokeOAuthClientToken(
+  request: OAuthRevocationRequest,
+  onRevoke?: (event: OAuthRevocationEvent) => Promise<void> | void,
+): Promise<void> {
   const order: Array<'access_token' | 'refresh_token'> = request.tokenTypeHint === 'refresh_token'
     ? ['refresh_token', 'access_token']
     : ['access_token', 'refresh_token']
 
   for (const kind of order) {
-    const id = await delegatedAccessTokenId(request, kind)
-    if (id == null)
+    const found = await delegatedAccessToken(request, kind)
+    if (!found)
       continue
 
-    await revokeTokenPair({ id })
+    await revokeTokenPair({ id: found.tokenId })
+    // Per RFC 7009 §2.1, revoking a refresh token revokes the underlying
+    // authorization grant and all sibling tokens issued under it.
+    if (kind === 'refresh_token' && found.grantId && found.subjectType && found.subjectId != null) {
+      await disconnectOAuthGrant(found.subjectType, found.subjectId, found.grantId)
+    }
+    if (onRevoke)
+      await onRevoke(found)
     return
   }
 }
@@ -79,7 +114,7 @@ export async function handleOAuthRevocationRequest(input: OAuthRevocationEndpoin
       String(request.clientId),
       request.clientSecret,
       async () => {
-        await revokeOAuthClientToken(request)
+        await revokeOAuthClientToken(request, input.onRevoke)
         return true
       },
     )

@@ -446,11 +446,19 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
         const info = await stat(dirOf(id)).catch(() => null)
 
         if (info && now - info.mtimeMs > ttl) {
+          let deleted = false
           await withLock(sessionLocks, id, async () => {
+            // Re-stat inside the lock so an active receive() or complete()
+            // that refreshed the directory while we waited is never deleted.
+            const fresh = await stat(dirOf(id)).catch(() => null)
+            if (!fresh || now - fresh.mtimeMs <= ttl)
+              return
             await rm(dirOf(id), { recursive: true, force: true })
             untrackIdAnyOwner(id)
+            deleted = true
           })
-          removed++
+          if (deleted)
+            removed++
         }
       }
       return removed

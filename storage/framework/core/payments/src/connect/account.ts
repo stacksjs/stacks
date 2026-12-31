@@ -37,11 +37,16 @@ export interface ConnectAccountStatus {
 export interface CreateConnectedAccountOptions {
   /**
    * Your stable name for the account, such as `gym:12` or `storefront`. The
-   * idempotency key is built from it, the user and the creation parameters,
-   * so a retry of the same call returns the original account and a different
-   * reference creates a different one.
+   * idempotency key is built from it, the user (or `scopeKey`) and the creation
+   * parameters, so a retry of the same call returns the original account and a
+   * different reference creates a different one.
    */
   reference?: string
+  /**
+   * Entity-level idempotency owner (e.g. `org:42`) used instead of `user.id`
+   * when multiple admins can initiate onboarding for the same merchant.
+   */
+  scopeKey?: string
 }
 
 export interface ManageConnectedAccount {
@@ -123,7 +128,7 @@ export const manageConnectedAccount: ManageConnectedAccount = (() => {
     // reused the first key, and Stripe refused it for differing parameters
     // or handed back the first account.
     return await stripe.accounts.create(merged, {
-      idempotencyKey: connectedAccountIdempotencyKey('connect.account.create', user.id, merged, options.reference),
+      idempotencyKey: connectedAccountIdempotencyKey('connect.account.create', options.scopeKey ?? user.id, merged, options.reference),
     })
   }
 
@@ -162,7 +167,7 @@ export const manageConnectedAccount: ManageConnectedAccount = (() => {
     const merged = { ...defaults, ...params } as Stripe.AccountCreateParams
 
     return await stripe.accounts.create(merged, {
-      idempotencyKey: connectedAccountIdempotencyKey('connect.account.create_test', user.id, merged, options.reference),
+      idempotencyKey: connectedAccountIdempotencyKey('connect.account.create_test', options.scopeKey ?? user.id, merged, options.reference),
     })
   }
 

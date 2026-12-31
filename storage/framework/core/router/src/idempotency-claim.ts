@@ -104,12 +104,13 @@ export class IdempotencyClaim<TResponse = unknown> {
   }
 
   /**
-   * Nobody else holds or answered the key. A lapsed lease nobody took still
-   * counts, and so does a pending entry from a store that keeps no owner.
+   * This claim still owns the key in the store. An evicted or released key
+   * (`!current`) is NOT owned — a delayed worker must never resurrect a dead
+   * lock or overwrite a subsequent attempt's state.
    */
   private async owns(): Promise<boolean> {
     const current = await this.store.get(this.key)
-    return !current || current.owner === this.owner || (current.state === 'pending' && current.owner === undefined)
+    return Boolean(current && (current.owner === this.owner || (current.state === 'pending' && current.owner === undefined)))
   }
 
   private async renew(): Promise<void> {

@@ -47,7 +47,9 @@ export async function claimRowLease(table: string, scope: Record<string, string 
   }, readCommittedTransactionOptions())
   if (!claimed) return null
 
-  const owned = () => scoped(db.primary.selectFrom(table).select(columns.token)).where(columns.token, '=', token)
+  const owned = () => scoped(db.primary.selectFrom(table).select(columns.token))
+    .where(columns.token, '=', token)
+    .where(db.raw(`${column(columns.heartbeat)} > ?`, [sqlDateTime(new Date(Date.now() - ttlMs))]))
   return {
     token,
     async assertOwned() {

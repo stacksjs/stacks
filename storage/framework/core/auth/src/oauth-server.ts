@@ -12,6 +12,7 @@ import { loadOAuthAuthorizationConsentView } from './oauth-consent'
 import { handleDynamicOAuthRegistration } from './oauth-dynamic-registration'
 import { disconnectOAuthGrant, listOAuthConnections } from './oauth-grants'
 import { oauthAuthorizationServerMetadata } from './oauth-metadata'
+import type { OAuthRevocationEvent } from './oauth-revocation'
 import { createJwksResponse, openidConfigurationMetadata } from './oauth-oidc'
 import { handleOAuthRevocationRequest } from './oauth-revocation'
 import { handleOAuthTokenRequest } from './oauth-token-endpoint'
@@ -31,6 +32,8 @@ export interface OAuthAuthorizationServerOptions {
   connectionAudience?: string
   /** Optional OpenID Connect discovery, JWKS, and ID token signing options. */
   oidc?: OAuthServerOidcOptions
+  /** Optional callback invoked when a client revokes a token or grant via `/oauth/revoke`. */
+  onRevoke?: (event: OAuthRevocationEvent) => Promise<void> | void
 }
 
 /** HTTP response contracts remain concrete in published declaration files. */
@@ -161,7 +164,12 @@ export function createOAuthAuthorizationServer(options: OAuthAuthorizationServer
         { isSubjectEligible: resolved.subjectEligibility ?? (() => false), oidc: options.oidc },
       )
     }),
-    revoke: (request: Request) => wire(request, body => handleOAuthRevocationRequest({ body, contentType: request.headers.get('content-type'), authorization: request.headers.get('authorization') })),
+    revoke: (request: Request) => wire(request, body => handleOAuthRevocationRequest({
+      body,
+      contentType: request.headers.get('content-type'),
+      authorization: request.headers.get('authorization'),
+      onRevoke: options.onRevoke,
+    })),
     async connections(request: Request): Promise<Response> {
       const denied = method(request, 'GET')
       if (denied) return denied

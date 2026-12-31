@@ -107,14 +107,21 @@ export function requestCaptureEnabled(): boolean {
     && (setting === true || (typeof setting === 'object' && setting !== null && setting.enabled !== false))
 }
 
+function matchesExclusionPattern(path: string, pattern: string): boolean {
+  if (!pattern.includes('*'))
+    return path === pattern
+  if (pattern.endsWith('/*') && !pattern.slice(0, -2).includes('*'))
+    return path === pattern.slice(0, -2) || path.startsWith(pattern.slice(0, -1))
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')
+  return new RegExp(`^${escaped}$`).test(path)
+}
+
 function capturePathAllowed(path: string): boolean {
   if (/^\/(?:api\/dashboard(?:\/|$)|_stx(?:\/|$)|__deps(?:\/|$)|__hmr(?:\/|$)|favicon\.)/.test(path)) return false
 
   const setting = captureSetting()
   const exclusions = typeof setting === 'object' && setting !== null ? setting.exclude ?? [] : []
-  return !exclusions.some(pattern => pattern.endsWith('/*')
-    ? path === pattern.slice(0, -2) || path.startsWith(pattern.slice(0, -1))
-    : path === pattern)
+  return !exclusions.some(pattern => matchesExclusionPattern(path, pattern))
 }
 
 export interface RequestCapture {

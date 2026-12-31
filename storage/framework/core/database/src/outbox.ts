@@ -312,6 +312,7 @@ export const Outbox: OutboxService = {
         )
         if (existing.length > 0)
           return rowToMessage<TPayload>(existing[0] as unknown as OutboxRow)
+        throw new Error(`Outbox idempotency conflict for key "${idempotencyKey}": existing row is not visible in the current transaction snapshot`)
       }
     }
     else {

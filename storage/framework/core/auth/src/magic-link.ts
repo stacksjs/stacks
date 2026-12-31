@@ -285,13 +285,13 @@ export async function withMagicLink<T>(
   const outcome = await db.transaction(async () => {
     // Same owner-first order as sending/replacing a link. Hold the row until
     // credential issuance commits, not merely until its email was checked.
-    let ownerQuery = db.primary.selectFrom('users').where('id', '=', pending.user_id).select(['id', 'email'])
+    let ownerQuery = db.primary.selectFrom('users').where('id', '=', pending.user_id).selectAll()
     if (getDatabaseDialect() !== 'sqlite') ownerQuery = ownerQuery.lockForUpdate()
     const owner = pending.user_id == null ? undefined : await ownerQuery.executeTakeFirst()
     const grant = await claimMagicLink(hashed)
     if (!grant.ok) return { result: grant }
 
-    if (!owner || String(owner.id) !== String(grant.userId)
+    if (!owner || isDisabledAccount(owner as Record<string, unknown>) || String(owner.id) !== String(grant.userId)
       || String(owner.email).trim().toLowerCase() !== grant.email.trim().toLowerCase())
       return { result: { ok: false as const, reason: 'no-user' as const } }
 

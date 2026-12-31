@@ -103,10 +103,19 @@ export async function collectDirectInvoice(invoiceId: string, account: string, o
 
   const payments = await allPages<Stripe.InvoicePayment>(after => client.invoicePayments.list({ invoice: invoiceId, limit: 100, ...(after ? { starting_after: after } : {}) }, request))
   const candidates = payments.filter(payment => payment.status !== 'canceled' && payment.payment.type === 'payment_intent')
-  if (candidates.length !== 1 || id(candidates[0]!.invoice) !== invoiceId || !id(candidates[0]!.payment.payment_intent))
+  // Under Stripe's 2025+ InvoicePayment model, a paid invoice may have 0
+  // payment_intent entries (e.g. settled via customer balance / out-of-band)
+  // or multiple entries (an earlier failed attempt plus the paid attempt).
+  if (invoice.status === 'paid' && candidates.length === 0) {
+    return result('paid')
+  }
+  const canonical = invoice.status === 'paid' && candidates.length > 1
+    ? candidates.filter(payment => payment.status === 'paid')
+    : candidates
+  if (canonical.length !== 1 || id(canonical[0]!.invoice) !== invoiceId || !id(canonical[0]!.payment.payment_intent))
     throw new Error('[payments/connect] Expected one canonical invoice payment intent')
 
-  const intentId = id(candidates[0]!.payment.payment_intent)!
+  const intentId = id(canonical[0]!.payment.payment_intent)!
   const readIntent = async () => {
     const intent = await client.paymentIntents.retrieve(intentId, {}, request)
     if (intent.id !== intentId || id(intent.customer) !== options.customer || intent.currency.toUpperCase() !== options.currency.toUpperCase() || intent.amount !== basis.gross || (intent.application_fee_amount ?? 0) !== fee || intent.status === 'canceled')
