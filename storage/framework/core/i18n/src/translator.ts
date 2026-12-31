@@ -11,6 +11,7 @@ import type {
   InterpolationValues,
   InterpolationValuesFor,
   LocaleCode,
+  MessageLoader,
   TranslationKey,
   TranslationMessages,
   Translations,
@@ -48,12 +49,15 @@ export class I18n implements I18nInstance {
   private _messages: Translations
   private _config: I18nConfig
   private readonly listeners = new Set<() => void>()
+  private readonly loadedLocales: Set<string>
+  private readonly pendingLocales = new Map<string, Promise<boolean>>()
 
   constructor(options: Partial<I18nConfig> = {}, private readonly track: () => void = () => {}) {
     this._config = { ...defaultConfig, ...options }
     this._locale = this._config.locale
     this._fallbackLocale = this._config.fallbackLocale
     this._messages = { ...this._config.messages }
+    this.loadedLocales = new Set(Object.keys(this._messages))
   }
 
   get locale(): LocaleCode {
@@ -131,6 +135,42 @@ export class I18n implements I18nInstance {
     const existing = Object.hasOwn(this._messages, locale) ? this._messages[locale] : undefined
     this._messages[locale] = deepMerge(existing ?? {}, messages)
     this.notify()
+  }
+
+  /**
+   * Fetch a locale's catalog through `loadMessages`. Concurrent calls share one
+   * request. Until it arrives, text falls back as for any missing message.
+   */
+  loadLocale: I18nInstance['loadLocale'] = (locale: string): Promise<boolean> => {
+    if (this.loadedLocales.has(locale)) return Promise.resolve(true)
+
+    const load = this._config.loadMessages
+    if (!load || UNSAFE_TRANSLATION_KEYS.has(locale)) return Promise.resolve(false)
+
+    const pending = this.pendingLocales.get(locale)
+    if (pending) return pending
+
+    const request = this.fetchLocale(locale, load).finally(() => { this.pendingLocales.delete(locale) })
+    this.pendingLocales.set(locale, request)
+    return request
+  }
+
+  private async fetchLocale(locale: string, load: MessageLoader): Promise<boolean> {
+    let messages: TranslationMessages | null | undefined
+
+    try {
+      messages = await load(locale)
+    }
+    catch (error) {
+      console.warn(`[i18n] Could not load the "${locale}" translations:`, error)
+      return false
+    }
+
+    if (!messages) return false
+
+    this.loadedLocales.add(locale)
+    this.addTranslations(locale, messages)
+    return true
   }
 
   private readonly _dateFormatCache = new Map<string, Intl.DateTimeFormat>()

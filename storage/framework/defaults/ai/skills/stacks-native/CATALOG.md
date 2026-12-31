@@ -520,8 +520,8 @@ i18n skill: `stacks-i18n`
 i18n exports: I18n, addTranslations, applyRequestLocale, createI18n, createLocaleSwitchResponse, createSimpleTranslator, ensureLocalesLoaded, formatCurrency
 i18n exports: formatDate, formatDateTime, formatList, formatNumber, formatPercent, formatPlural, formatRelativeTime, formatTime, generateI18nSampleConfig
 i18n exports: generateI18nTypes, generateI18nTypesFromModule, getAvailableLocales, getLocale, hasTranslation, loadTranslations, loadTranslationsFromDisk
-i18n exports: localizePath, resolveRequestLocale, setLocale, stripLocalePrefix, t, tc, te, tm, trans, useI18n, writeI18nOutputs
-i18n modules: audit, bootstrap, formatter, loader, locale-switch, pluralization, stx, translator, types
+i18n exports: localizePath, matchLocale, resolveRequestLocale, setLocale, stripLocalePrefix, t, tc, te, tm, trans, translatorFor, useI18n, writeI18nOutputs
+i18n modules: audit, bootstrap, fetch-messages, formatter, loader, locale-switch, pluralization, publish, stx, translator, types
 
 ## @stacksjs/image
 

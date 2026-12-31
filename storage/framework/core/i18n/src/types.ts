@@ -78,6 +78,9 @@ export type Translations = {
   [locale: string]: TranslationMessages
 }
 
+/** Resolves to a locale's messages, or to nothing when the app does not have that language. */
+export type MessageLoader = (locale: LocaleCode) => Promise<TranslationMessages | null | undefined>
+
 /**
  * Interpolation values for translations
  */
@@ -120,6 +123,12 @@ export interface I18nConfig {
    * Initial translations
    */
   messages?: Translations
+
+  /**
+   * Fetch the catalog of a locale that `messages` does not include. Called by
+   * `loadLocale()`, once per locale.
+   */
+  loadMessages?: MessageLoader
 
   /**
    * Missing translation handler
@@ -249,6 +258,12 @@ export interface I18nInstance {
    * Add translations for a locale
    */
   addTranslations: (locale: LocaleCode, messages: TranslationMessages) => void
+
+  /**
+   * Fetch a locale's catalog through `loadMessages`, once. Resolves to whether
+   * the catalog is available; a failed load can be tried again.
+   */
+  loadLocale: (locale: LocaleCode) => Promise<boolean>
 
   /**
    * Format a date

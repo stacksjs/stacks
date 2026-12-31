@@ -94,6 +94,8 @@ const fr = await loader.loadLocale('fr', 'messages.yml')
 
 - **Request integration:** `ensureLocalesLoaded()` loads locale files once with `config.app.locale` / `fallbackLocale`. `resolveRequestLocale(request)` checks STX locale header/prefix -> query param -> cookie -> `Accept-Language` -> default. `applyRequestLocale(request)` loads and sets the global singleton.
 - **Server navigation switch:** `createLocaleSwitchResponse(request, localeCode, config)` sets the locale cookie and redirects to a path on the same site using `stripLocalePrefix` / `localizePath` (default locale stays unprefixed; others get a prefix).
+- **One reader's language in jobs, listeners and emails:** `const { locale, t, tc, formatNumber, formatDate } = await translatorFor(user.locale)` loads `locales/`, matches `de-AT` to `de`, falls back to `config.app.locale`, and leaves the global locale alone. `matchLocale(code, locales)` is the matching on its own (also in `/client`).
+- **Browser catalogs:** `buddy lang:publish --namespace <name>` (API: `publishCatalogs({ directory, outDir, namespace, check })`) writes `public/locales/<locale>.json` from `locales/`. Without a namespace every string becomes public. `--check` fails on stale output; `buddy lang:check --strict` fails on missing strings.
 - **Disk codegen (separate from runtime `loadTranslations(messages)`):** `loadTranslationsFromDisk`, `generateI18nTypes`, `generateI18nTypesFromModule`, `generateI18nSampleConfig`, `writeI18nOutputs`, `createSimpleTranslator`.
 - Tests: `core/i18n/tests/{bootstrap,loader,scaffolded-locales,client-i18n}.test.ts`.
 
@@ -116,4 +118,5 @@ stop()
 ```
 
 - `setLocale`, `.locale = ...`, and `addTranslations` invalidate reads (setting the current locale is a no-op; instances are isolated).
+- Lazy languages: pass `loadMessages: fetchMessages('/locales/{locale}.json')` (from `/client`) and call `await words.loadLocale('de')`. It fetches once, shares concurrent calls, resolves `false` on a failed or absent catalog (retryable), and shows the fallback meanwhile. Locales in `messages` count as loaded.
 - App owns cookie/account persistence and `<html lang>`; every visible label (including nav and error strings) must use a reactive binding because static SSR text does not become reactive automatically.

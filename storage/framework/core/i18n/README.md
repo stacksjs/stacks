@@ -28,7 +28,8 @@ i18n.t('greeting', { name: 'Ada' }) // 'Hallo, Ada!'
 ```
 
 A Stacks app keeps its translations in `locales/`, one file per language.
-Locales may be written `de-AT` or `de_AT`.
+Locales may be written `de-AT` or `de_AT`. `buddy lang:publish` turns them into JSON
+that a browser loads one language at a time.
 
 ## Learn more
 

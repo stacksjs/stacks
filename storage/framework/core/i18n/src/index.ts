@@ -47,6 +47,8 @@ export * from './formatter'
 export * from './pluralization'
 export * from './loader'
 export * from './audit'
+export * from './publish'
+export * from './fetch-messages'
 export * from './types'
 export { useI18n } from './stx'
 
@@ -88,11 +90,14 @@ export {
   ensureLocalesLoaded,
   resolveRequestLocale,
   applyRequestLocale,
+  translatorFor,
+  type LocaleTranslator,
 } from './bootstrap'
 
 export {
   createLocaleSwitchResponse,
   localizePath,
+  matchLocale,
   stripLocalePrefix,
   type LocaleSwitchConfig,
 } from './locale-switch'

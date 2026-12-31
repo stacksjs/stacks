@@ -1,9 +1,12 @@
+import type { DateFormatOptions, DateStyle, NumberFormatOptions } from './formatter'
+import type { InterpolationValuesFor, LocaleCode, TranslationKey } from './types'
 import { existsSync } from 'node:fs'
 import { config } from '@stacksjs/config'
 import { projectPath } from '@stacksjs/path'
 import { matchLocale, stripLocalePrefix } from './locale-switch'
 import { loadFromDirectory } from './loader'
-import { configure, getAvailableLocales, setLocale } from './translator'
+import { formatDate, formatNumber } from './formatter'
+import { configure, getAvailableLocales, setLocale, t, tc } from './translator'
 
 let localesLoaded = false
 
@@ -118,4 +121,35 @@ export async function applyRequestLocale(request?: Request): Promise<string> {
   const locale = resolveRequestLocale(request)
   setLocale(locale)
   return locale
+}
+
+/** `t` and the formatters bound to one reader's language. */
+export interface LocaleTranslator {
+  /** The language in use: the reader's when the app has it, else the app's default. */
+  locale: LocaleCode
+  t: <K extends TranslationKey>(key: K, values?: InterpolationValuesFor<K>) => string
+  tc: <K extends TranslationKey>(key: K, count: number, values?: InterpolationValuesFor<K>) => string
+  formatNumber: (value: number, options?: NumberFormatOptions) => string
+  formatDate: (date: Date | number | string, style?: DateStyle | DateFormatOptions) => string
+}
+
+/**
+ * A translator for one person, from the language stored with their account.
+ *
+ * A job, listener or email writes to many readers in one process, where the
+ * global `setLocale()` would leak one reader's language into the next. `de-AT`
+ * is written in `de`; a language the app does not have, in its default.
+ */
+export async function translatorFor(reader?: string | null): Promise<LocaleTranslator> {
+  await ensureLocalesLoaded()
+  const defaultLocale = (config as { app?: { locale?: string } }).app?.locale ?? 'en'
+  const locale = matchLocale(reader ?? '', getAvailableLocales()) ?? defaultLocale
+
+  return {
+    locale,
+    t: (key, values) => t(key, values, locale),
+    tc: (key, count, values) => tc(key, count, values, locale),
+    formatNumber: (value, options) => formatNumber(value, options, locale),
+    formatDate: (date, style) => formatDate(date, style, locale),
+  }
 }

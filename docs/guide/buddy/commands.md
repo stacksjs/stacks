@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **491 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **492 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -54,7 +54,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `inspire` | 1 |
 | `integrations` | 1 |
 | `key` | 3 |
-| `lang` | 1 |
+| `lang` | 2 |
 | `libs` | 2 |
 | `license` | 1 |
 | `link` | 1 |
@@ -4289,6 +4289,25 @@ Audit translation files for missing keys, extra keys, empty strings, and placeho
 | `--base` | Base locale to compare other locales against (default: en) | value, required | `"en"` |
 | `--dir` | Directory containing translation files (default: locales/) | value, required | - |
 | `--json` | Emit the audit report as JSON | boolean, optional | `false` |
+| `-q`, `--quiet` | Suppress non-essential output | boolean, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `lang:publish`
+
+Write translations as one JSON file per locale for browsers to load on demand
+
+- Usage: `$ buddy lang:publish`
+- Namespace: `lang`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--namespace` | Publish only this branch of the translations, without its prefix (default: everything) | value, required | - |
+| `--dir` | Directory containing translation files (default: locales/) | value, required | - |
+| `--out` | Directory to write to (default: public/locales/) | value, required | - |
+| `--check` | Write nothing, and exit with a non-zero status code when the published files are out of date | boolean, optional | `false` |
+| `--json` | Emit the result as JSON | boolean, optional | `false` |
 | `-q`, `--quiet` | Suppress non-essential output | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 

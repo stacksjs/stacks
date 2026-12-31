@@ -1,9 +1,9 @@
 import type { CLI } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { relative, resolve } from 'node:path'
 import process from 'node:process'
 import { green, intro, outro, red, yellow } from '@stacksjs/cli'
-import { auditTranslations } from '@stacksjs/i18n'
+import { auditTranslations, publishCatalogs } from '@stacksjs/i18n'
 import { log } from '@stacksjs/logging'
 import { path as p } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
@@ -12,6 +12,16 @@ export interface LangCheckOptions {
   strict?: boolean
   base?: string
   dir?: string
+  json?: boolean
+  quiet?: boolean
+  verbose?: boolean
+}
+
+export interface LangPublishOptions {
+  namespace?: string
+  dir?: string
+  out?: string
+  check?: boolean
   json?: boolean
   quiet?: boolean
   verbose?: boolean
@@ -98,5 +108,49 @@ export function lang(buddy: CLI): void {
       }
 
       process.exit(options.strict && report.hasIssues ? ExitCode.FatalError : ExitCode.Success)
+    })
+
+  buddy
+    .command('lang:publish', 'Write translations as one JSON file per locale for browsers to load on demand')
+    .option('--namespace <name>', 'Publish only this branch of the translations, without its prefix (default: everything)')
+    .option('--dir <path>', 'Directory containing translation files (default: locales/)')
+    .option('--out <path>', 'Directory to write to (default: public/locales/)')
+    .option('--check', 'Write nothing, and exit with a non-zero status code when the published files are out of date', { default: false })
+    .option('--json', 'Emit the result as JSON', { default: false })
+    .option('-q, --quiet', 'Suppress non-essential output', { default: false })
+    .option('--verbose', 'Enable verbose output', { default: false })
+    .action(async (options: LangPublishOptions) => {
+      log.debug('Running `buddy lang:publish` ...', options)
+
+      const directory = options.dir ? resolve(process.cwd(), options.dir) : p.projectPath('locales')
+      const outDir = options.out ? resolve(process.cwd(), options.out) : p.projectPath('public/locales')
+
+      try {
+        const catalogs = publishCatalogs({ directory, outDir, namespace: options.namespace, check: options.check })
+        const stale = Boolean(options.check) && catalogs.some(catalog => catalog.changed)
+
+        if (options.json) {
+          console.log(JSON.stringify({ ok: !stale, catalogs }, null, 2))
+        }
+        else if (!options.quiet || stale) {
+          for (const { path, changed } of catalogs) {
+            const state = !changed ? green('current') : options.check ? red('stale  ') : green('written')
+            console.log(`  ${state} ${relative(process.cwd(), path)}`)
+          }
+
+          if (stale)
+            console.log('Run `buddy lang:publish` with the same options to update them.')
+        }
+
+        process.exit(stale ? ExitCode.FatalError : ExitCode.Success)
+      }
+      catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        if (options.json)
+          console.log(JSON.stringify({ ok: false, error: message }, null, 2))
+        else
+          console.error(red(message))
+        process.exit(ExitCode.FatalError)
+      }
     })
 }

@@ -22,6 +22,8 @@ for (const words of [createI18n(), useI18n()]) {
   const date: string = words.d(new Date())
   words.setLocale('de')
   words.addTranslations('de', { title: 'Titel' })
+  const loaded: Promise<boolean> = words.loadLocale('fr')
+  void loaded
   const stop: () => void = words.subscribe(() => {})
   stop()
   void [text, plural, exists, number, date, words.tm('section')]

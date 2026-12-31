@@ -42,5 +42,7 @@ const i18n = createI18n({ locale: 'en', fallbackLocale: 'en', messages: { en: { 
 - **Missing keys return the key string** (not an error or empty string); HTML escaping is opt-in (`escapeValues: true`).
 - **Pluralization uses `|` pipe syntax** with runtime `Intl.PluralRules`, not ICU MessageFormat.
 - **YAML files parse with `Bun.YAML`** (no external YAML library); formatting delegates to native `Intl.*` APIs.
+- **Do not branch on the locale in code:** `locale === 'de' ? … : …` silently drops every other language. Put the strings in `locales/` and use `translatorFor(user.locale)` in jobs, listeners and emails.
+- **Do not hand-roll lazy catalogs:** use `loadMessages` + `loadLocale()` with files from `buddy lang:publish`.
 - **Codegen vs runtime merge:** `loadTranslationsFromDisk` / `generateI18nTypes` are disk codegen utilities, distinct from runtime `loadTranslations(messages)`.
 - **In-place STX language switches:** `@stacksjs/i18n/stx` updates only reactive bindings (not static SSR text) and does not navigate, refetch HTML, or persist cookies/`<html lang>` for you; use `createLocaleSwitchResponse()` only for full server-navigation switches.
