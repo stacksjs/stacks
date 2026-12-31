@@ -1,7 +1,7 @@
 import type { WebviewBuildRecord } from '@stacksjs/desktop-build'
 import type { DesktopTargetName } from '@stacksjs/types'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, join, relative, resolve } from 'node:path'
+import { basename, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import {
@@ -472,7 +472,7 @@ for (const target of targets) {
       packageConfig = webviewPackageConfig(config, target, { binary, outDir: packages, icon })
     }
     if (icon) copyFileSync(icon, join(directory, basename(icon)))
-    writeFileSync(join(directory, 'craft-package.json'), `${JSON.stringify(packageConfig, (_key, value: unknown) => typeof value === 'string' && value.startsWith(`${directory}/`) ? `./${relative(directory, value)}` : value === icon && icon ? `./${basename(icon)}` : value, 2)}\n`)
+    writeFileSync(join(directory, 'craft-package.json'), `${JSON.stringify(packageConfig, (_key, value: unknown) => typeof value === 'string' && value.startsWith(`${directory}${sep}`) ? `./${relative(directory, value).replace(/\\/g, '/')}` : value === icon && icon ? `./${basename(icon)}` : value, 2)}\n`)
     artifacts.push('craft-package.json')
     await log.info(`Packaged ${target} on Home (${(homeBytes / 1024 / 1024).toFixed(1)} MB runtime, ${(launcherBundleZst.byteLength / 1024).toFixed(1)} KB zstd launcher${viewsInfo})`)
     const canPackage = process.platform === platform
