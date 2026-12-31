@@ -312,6 +312,28 @@ describe('assembleMacosApp', () => {
     finally { rmSync(dir, { recursive: true, force: true }) }
   })
 
+  test('copies a per-route native-screens directory into Resources and records it in desktop-agent.json', () => {
+    const { mkdirSync } = require('node:fs')
+    const dir = fixture()
+    try {
+      writeFileSync(join(dir, 'launcher'), '#!bun')
+      mkdirSync(join(dir, 'native-screens'), { recursive: true })
+      writeFileSync(join(dir, 'native-screens/__runtime.js'), 'runtime')
+      writeFileSync(join(dir, 'native-screens/Main.js'), 'main')
+      writeFileSync(join(dir, 'native-screens/Settings.js'), 'settings')
+      const config = resolveMacosDesktop({ ...base, agent: true }, '1.0.0')
+      const agent = { launcher: join(dir, 'launcher'), manifest: { appName: 'Library', bundleId: base.bundleId, version: '1.0.0', hostArguments: [], appRoutes: false } }
+      const result = assembleMacosApp({ config, root: dir, host: join(dir, 'host'), nativeBundle: join(dir, 'native-screens'), output: join(dir, 'out'), distribution: 'development', agent, run: () => {} })
+      const resources = join(result.appPath, 'Contents/Resources')
+      expect(existsSync(join(resources, 'native-screen.js'))).toBe(false)
+      expect(readFileSync(join(resources, 'native-screens/__runtime.js'), 'utf8')).toBe('runtime')
+      expect(readFileSync(join(resources, 'native-screens/Main.js'), 'utf8')).toBe('main')
+      expect(readFileSync(join(resources, 'native-screens/Settings.js'), 'utf8')).toBe('settings')
+      expect(JSON.parse(readFileSync(join(resources, 'desktop-agent.json'), 'utf8')).nativeBundle).toBe('native-screens')
+    }
+    finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+
   test('the Store build embeds the profile and refuses to build without one', () => {
     const dir = fixture()
     try {

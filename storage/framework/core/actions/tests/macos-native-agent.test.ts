@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { resolveMacosDesktop } from '@stacksjs/desktop-build'
-import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, appSchemaDump, buddyMigrateCommand, craftSupportsMaps, craftSupportsWebkit, macosAgentDevManifest, macosAgentEntry, macosHostMinimumVersionProblem } from '../src/build/macos-native'
+import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, appSchemaDump, buddyMigrateCommand, craftSupportsMaps, craftSupportsRouteBundles, craftSupportsWebkit, macosAgentDevManifest, macosAgentEntry, macosHostMinimumVersionProblem } from '../src/build/macos-native'
 
 /**
  * The build side of `macos.agent` and `macos.webkit`: which routes the agent
@@ -54,6 +54,14 @@ describe('craftSupportsMaps', () => {
   test('a host that only mentions maps in prose does not count', () => {
     expect(craftSupportsMaps('/** Compile Craft\'s AppKit host; no maps here. */')).toBe(false)
     expect(craftSupportsMaps('const sourcemaps = true')).toBe(false)
+  })
+})
+
+describe('craftSupportsRouteBundles', () => {
+  test('recognises the exported nativeRouteBundles capability marker', () => {
+    expect(craftSupportsRouteBundles('export const nativeRouteBundles = true')).toBe(true)
+    expect(craftSupportsRouteBundles('var t=!0;export{t as nativeRouteBundles};')).toBe(true)
+    expect(craftSupportsRouteBundles('export function buildMacOSNative() {}')).toBe(false)
   })
 })
 

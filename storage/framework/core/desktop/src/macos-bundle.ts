@@ -183,6 +183,9 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
   mkdirSync(macos, { recursive: true })
   mkdirSync(resources, { recursive: true })
 
+  const isRouteBundleDir = lstatSync(options.nativeBundle).isDirectory()
+  const nativeBundleResource = isRouteBundleDir ? 'native-screens' : 'native-screen.js'
+
   if (options.agent) {
     if (!config.agent) throw new Error('An agent launcher was given for an app whose config has no macos.agent')
     // The launcher is the executable, so the app's identity (its permissions,
@@ -191,7 +194,7 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
     copyFileSync(options.agent.launcher, join(macos, config.executable))
     copyFileSync(options.host, join(macos, AGENT_HOST_EXECUTABLE))
     chmodSync(join(macos, AGENT_HOST_EXECUTABLE), 0o755)
-    const manifest: DesktopAgentManifest = { ...options.agent.manifest, host: `../MacOS/${AGENT_HOST_EXECUTABLE}`, nativeBundle: 'native-screen.js' }
+    const manifest: DesktopAgentManifest = { ...options.agent.manifest, host: `../MacOS/${AGENT_HOST_EXECUTABLE}`, nativeBundle: nativeBundleResource }
 
     if (options.agent.manifest.staticDir) {
       const webDir = join(resources, 'web')
@@ -232,7 +235,16 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
   }
 
   chmodSync(join(macos, config.executable), 0o755)
-  copyFileSync(options.nativeBundle, join(resources, 'native-screen.js'))
+
+  if (isRouteBundleDir) {
+    const routesTarget = join(resources, 'native-screens')
+    cpSync(options.nativeBundle, routesTarget, { recursive: true })
+    ensureBundleTreeReadable(routesTarget)
+  }
+  else {
+    copyFileSync(options.nativeBundle, join(resources, 'native-screen.js'))
+  }
+
   writeFileSync(join(resources, 'craft-app.json'), renderHostConfig(config, options.distribution))
   writeFileSync(join(resources, 'PrivacyInfo.xcprivacy'), renderPrivacyManifest(config))
 

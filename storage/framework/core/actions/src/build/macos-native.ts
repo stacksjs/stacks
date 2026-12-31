@@ -166,6 +166,11 @@ export function craftSupportsTestDriver(source: string): boolean {
   return /\.testDriver\b|[{,]\s*testDriver\s*[,}=]/.test(source)
 }
 
+/** Whether this Craft macOS host supports per-route `native-screens/` directories (`__runtime.js` + `<Route>.js`). */
+export function craftSupportsRouteBundles(source: string): boolean {
+  return /\bnativeRouteBundles\b/.test(source)
+}
+
 /**
  * Whether `DESKTOP_TEST_DRIVER=1` asks for a host that tests can drive: started
  * with `--test-dir <folder>`, the app presses, types and reports its screens as
@@ -183,10 +188,12 @@ type CompileNativeBundle = (options: {
   initialScreen?: string
   minify?: boolean
   outFile?: string
+  routesDir?: string
+  sharedRuntime?: boolean
   root?: string
   app?: string
   shareStorage?: Record<string, string>
-}) => Promise<{ outFile?: string, diagnostics?: Array<{ level?: string, message: string, file?: string }> }>
+}) => Promise<{ outFile?: string, routes?: Record<string, string>, diagnostics?: Array<{ level?: string, message: string, file?: string }> }>
 
 /** `CRAFT_MACOS_SRC` (a Craft checkout's packages/macos/src/index.ts) or the copy of craft-native the desktop package resolves. */
 export function craftMacosEntry(root: string, fallbackRoot?: string): string {
@@ -280,7 +287,10 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
   const work = join(output, '.build')
   mkdirSync(work, { recursive: true })
 
-  // 1. The screens: stx compiled to the script Craft's AppKit host runs.
+  // 1. The screens: stx compiled to the script (or per-route directory) Craft's AppKit host runs.
+  const entry = craftMacosEntry(root, hostRoot)
+  const entryPath = entryFile(entry, root, hostRoot)
+  const entrySource = entryPath && existsSync(entryPath) ? readFileSync(entryPath, 'utf8') : ''
   const screens = Object.fromEntries(Object.entries(macosScreens(config)).map(([name, file]) => [name, join(root, file)]))
   for (const [name, file] of Object.entries(screens)) if (!existsSync(file)) throw new Error(`macos.nativeScreens: screen "${name}" is ${file}, which does not exist`)
   if (options.signal?.aborted)
@@ -288,11 +298,16 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
   // `STX_NATIVE_SRC` (an stx checkout's packages/stx/src/native/index.ts) is the development override, as `CRAFT_MACOS_SRC` is for Craft.
   const { compileNativeBundle } = await import(process.env.STX_NATIVE_SRC ? pathToFileURL(process.env.STX_NATIVE_SRC).href : '@stacksjs/stx/native') as { compileNativeBundle: CompileNativeBundle }
   const app = config.nativeApp ? join(root, config.nativeApp) : undefined
+  const useRouteBundles = (Object.keys(screens).length > 1 || Boolean(app)) && craftSupportsRouteBundles(entrySource)
+  const routesDir = join(work, 'native-screens')
+  const singleOutFile = join(work, 'native-screen.js')
+  rmSync(useRouteBundles ? singleOutFile : routesDir, { recursive: true, force: true })
+  if (useRouteBundles) rmSync(routesDir, { recursive: true, force: true })
   const compiled = await compileNativeBundle({
     screens,
     initialScreen: config.initialScreen,
     minify: true,
-    outFile: join(work, 'native-screen.js'),
+    ...(useRouteBundles ? { routesDir, sharedRuntime: true } : { outFile: singleOutFile }),
     root,
     ...(app ? { app } : {}),
     ...(config.shareStorage && Object.keys(config.shareStorage).length ? { shareStorage: { ...config.shareStorage } } : {}),
@@ -301,12 +316,13 @@ export async function prepareMacosNative(config: ResolvedMacosDesktop, options: 
   const problems = (compiled.diagnostics ?? []).filter(item => item.message !== 'dropped-subtree: script')
   for (const item of problems) await log.warn(`${item.file ? `${item.file}: ` : ''}${item.message}`)
   if (problems.some(item => item.level === 'error')) throw new Error('The native screens did not compile')
-  const nativeBundle = compiled.outFile ?? join(work, 'native-screen.js')
+  const nativeBundle = useRouteBundles && compiled.routes && Object.keys(compiled.routes).length
+    ? routesDir
+    : (compiled.outFile ?? singleOutFile)
   if (options.signal?.aborted)
     throw new Error('Native macOS build cancelled before host build')
 
   // 2. The host: Craft's AppKit renderer, built once per Craft revision.
-  const entry = craftMacosEntry(root, hostRoot)
   const webkit = config.webkit === true
   if (webkit) {
     const file = entryFile(entry, root, hostRoot)

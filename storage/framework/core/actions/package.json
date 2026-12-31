@@ -126,7 +126,7 @@
     "pickier": "^0.4.6"
   },
   "peerDependencies": {
-    "craft-native": ">=0.0.619"
+    "craft-native": ">=0.0.623"
   },
   "peerDependenciesMeta": {
     "craft-native": {

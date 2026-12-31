@@ -25,7 +25,7 @@ export const MACOS_DEFAULTS = {
 } as const
 
 /** What the build writes into `Contents/Resources` itself, so `macos.agent.resources` cannot use these names. */
-export const RESERVED_RESOURCES: ReadonlySet<string> = new Set(['web', 'native-screen.js', 'craft-app.json', 'desktop-agent.json', 'PrivacyInfo.xcprivacy', 'AppIcon.icns'])
+export const RESERVED_RESOURCES: ReadonlySet<string> = new Set(['web', 'native-screen.js', 'native-screens', 'craft-app.json', 'desktop-agent.json', 'PrivacyInfo.xcprivacy', 'AppIcon.icns'])
 
 export interface ResolvedMacosDesktop extends Omit<MacosDesktopConfig, 'agent' | 'appName' | 'bundleId' | 'nativeScreens' | 'updates'> {
   appName: string
