@@ -51,6 +51,7 @@ import {
   forwardRecordToErrorReporters,
   markReportedRecord,
 } from './transports'
+import { consumeExpectedLog } from './testing'
 import { currentTraceContext, flushTraces } from './tracing'
 
 export {
@@ -1456,6 +1457,9 @@ export const log: Log = {
   },
 
   warn: async (message: string, context?: unknown) => {
+    if (consumeExpectedLog('warn', message))
+      return
+
     const suppressed = suppressedAtCurrentLevel('warning')
     if (suppressed && _transports.length === 0)
       return
@@ -1485,6 +1489,9 @@ export const log: Log = {
   },
 
   warning: async (message: string) => {
+    if (consumeExpectedLog('warn', message))
+      return
+
     const suppressed = suppressedAtCurrentLevel('warning')
     if (suppressed && _transports.length === 0)
       return
@@ -1505,6 +1512,8 @@ export const log: Log = {
     //   log.error(err)                — error as the sole arg
     //   log.error(err, { shouldExit }) — legacy fatal options path
     const legacyOptions = isLegacyErrorOptions(error) ? error : undefined
+    if (!legacyOptions?.shouldExit && consumeExpectedLog('error', message))
+      return
 
     const shouldScrub = isScrubbingEnabled()
     const scrubbedMessage = shouldScrub

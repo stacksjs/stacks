@@ -32,6 +32,18 @@ logger() is an async function returning the underlying `@stacksjs/ts-logs`
 Logger, not an exported instance. dump/dd/echo are async inspection helpers;
 dd exits after inspection and does not belong in a serving request path.
 
+## Testing expected failures
+
+Use `expectLog` from `@stacksjs/logging/testing` to verify an intentional
+failure without printing its diagnostic. It returns the operation's result.
+The first argument of `log.warn` (or `log.warning`) or `log.error` must match
+the exact string. The optional fourth argument is the expected count, default 1.
+Other messages, fatal errors and logs outside the operation still go through.
+
+~~~ts
+const result = await expectLog('warn', 'Provider unavailable', () => retryPayment())
+~~~
+
 ## Shutdown and synchronous paths
 
 Ordinary log methods return promises. struct.request/query/slowQuery/job and
