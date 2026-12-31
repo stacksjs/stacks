@@ -9,8 +9,10 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import vm from 'node:vm'
 import { gunzipSync } from 'node:zlib'
-import { assembleMacosApp, loadDesktopConfig, macosBuildRecordFile, macosOutputDirectory, macosScreens, resolveMacosDesktop, validateMacosDesktop } from '@stacksjs/desktop-build'
+import { assembleMacosApp, extractSharedDesktopConfig, inferDesktopProjectDefaults, loadDesktopConfig, macosBuildRecordFile, macosOutputDirectory, macosScreens, resolveMacosDesktop, validateMacosDesktop } from '@stacksjs/desktop-build'
+import { resolveAndroidMobileConfig, resolveIosMobileConfig } from '@stacksjs/mobile'
 import { toCraftAndroidConfig, validateAndroidMobileConfig } from './android-config'
+import { probeMobileProjectDefaults } from './mobile-project-defaults'
 import { findAppOwnedNativeHostSources, writeAndroidShellSupport } from './android-shell'
 import { craftBuilderSpecifier } from './craft-entry'
 import { resolveCraftBuilderProvenance } from './craft-provenance'
@@ -629,11 +631,15 @@ function checkSignal(signal: AbortSignal | undefined, step: string): void {
 
 async function buildMacosTarget(
   root: string,
+  desktop: DesktopConfig,
   rawMacos: MacosDesktopConfig,
   options: BuildNativeApplicationOptions,
   sourceRevision: string | null,
 ): Promise<NativeTargetBuildResult> {
-  const config: ResolvedMacosDesktop = resolveMacosDesktop(rawMacos, readPackageVersion(root))
+  const config: ResolvedMacosDesktop = resolveMacosDesktop(rawMacos, readPackageVersion(root), {
+    shared: extractSharedDesktopConfig(desktop),
+    inferred: inferDesktopProjectDefaults(root),
+  })
   const output = macosOutputDirectory(root, config)
   const distribution = options.macosDistribution ?? 'development'
 
@@ -797,11 +803,12 @@ async function buildIosTarget(
   options: BuildNativeApplicationOptions,
   sourceRevision: string | null,
 ): Promise<NativeTargetBuildResult> {
-  const nativeAssets = resolveNativeAssets(mobile.nativeAssets, rawIos.nativeAssets)
-  const config: IosMobileConfig = {
-    ...rawIos,
-    crashReporting: resolveCrashReporting(mobile.crashReporting, rawIos.crashReporting),
-    nativeGate: rawIos.nativeGate ?? mobile.nativeGate,
+  const resolvedIos = resolveIosMobileConfig({ ...mobile, ios: rawIos }, { env: process.env, inferred: probeMobileProjectDefaults(root) })
+  const nativeAssets = resolveNativeAssets(mobile.nativeAssets, resolvedIos.nativeAssets)
+  const config = {
+    ...resolvedIos,
+    crashReporting: resolveCrashReporting(mobile.crashReporting, resolvedIos.crashReporting),
+    nativeGate: resolvedIos.nativeGate ?? mobile.nativeGate,
     ...(nativeAssets ? { nativeAssets } : {}),
   }
   if (options.requireNoWebView !== false && config.renderer !== 'native')
@@ -976,11 +983,12 @@ async function buildAndroidTarget(
   options: BuildNativeApplicationOptions,
   sourceRevision: string | null,
 ): Promise<NativeTargetBuildResult> {
-  const nativeAssets = resolveNativeAssets(mobile.nativeAssets, rawAndroid.nativeAssets)
-  const config: AndroidMobileConfig = {
-    ...rawAndroid,
-    crashReporting: resolveCrashReporting(mobile.crashReporting, rawAndroid.crashReporting),
-    nativeGate: rawAndroid.nativeGate ?? mobile.nativeGate,
+  const resolvedAndroid = resolveAndroidMobileConfig({ ...mobile, android: rawAndroid }, { env: process.env, inferred: probeMobileProjectDefaults(root) })
+  const nativeAssets = resolveNativeAssets(mobile.nativeAssets, resolvedAndroid.nativeAssets)
+  const config = {
+    ...resolvedAndroid,
+    crashReporting: resolveCrashReporting(mobile.crashReporting, resolvedAndroid.crashReporting),
+    nativeGate: resolvedAndroid.nativeGate ?? mobile.nativeGate,
     ...(nativeAssets ? { nativeAssets } : {}),
   }
   if (options.requireNoWebView !== false && config.renderer !== 'native')
@@ -1223,7 +1231,7 @@ export async function buildNativeApplication(options: BuildNativeApplicationOpti
       if (target === 'macos') {
         if (!desktopConfig?.macos)
           throw new Error('Target "macos" requested, but config/desktop.ts has no macos section')
-        const result = await buildMacosTarget(root, desktopConfig.macos, options, sourceRevision)
+        const result = await buildMacosTarget(root, desktopConfig, desktopConfig.macos, options, sourceRevision)
         results.push(result)
         if (result.status === 'failed' && !failureMessage)
           failureMessage = result.error

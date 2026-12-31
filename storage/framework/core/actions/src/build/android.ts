@@ -5,12 +5,14 @@ import { pathToFileURL } from 'node:url'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import { applyWithheldEnv } from '@stacksjs/env'
+import { resolveAndroidMobileConfig } from '@stacksjs/mobile'
 import { projectPath, storagePath } from '@stacksjs/path'
 import { craftBuilderSpecifier, craftBuilderVersion } from './craft-entry'
 import { resolveCraftBuilderProvenance } from './craft-provenance'
 import { androidRelease, assertCraftSupportsAndroid, assertCraftSupportsAndroidMapProvider, toCraftAndroidConfig, uploadAndroidMapping, validateAndroidMobileConfig } from './android-config'
 import { writeAndroidShellSupport } from './android-shell'
 import { assertCraftSupportsChromeFonts, portablePaths, resolveCrashReporting, resolveMobilePath, resolveNativeFonts, assertCraftSupportsNativeFonts } from './ios-config'
+import { probeMobileProjectDefaults } from './mobile-project-defaults'
 import { resolveNativeAssets, stageNativeAssets } from './native-assets'
 import { ensureAndroidSdkLocalProperties } from './native-app'
 import { assertCraftSupportsRouteConstraints, compileNativeScreens } from './native-screens'
@@ -73,11 +75,12 @@ const androidSection = configModule.default.android as AndroidMobileConfig | und
 if (!androidSection) throw new Error('config/mobile.ts must define an android section')
 // The shared `crashReporting` under Android's own; the shared gate unless
 // Android declares its own, which replaces it whole.
-const nativeAssets = resolveNativeAssets(configModule.default.nativeAssets, androidSection.nativeAssets)
-const config: AndroidMobileConfig = {
-  ...androidSection,
-  crashReporting: resolveCrashReporting(configModule.default.crashReporting, androidSection.crashReporting),
-  nativeGate: androidSection.nativeGate ?? configModule.default.nativeGate,
+const resolvedAndroid = resolveAndroidMobileConfig(configModule.default, { env: process.env, inferred: probeMobileProjectDefaults(projectPath()) })
+const nativeAssets = resolveNativeAssets(configModule.default.nativeAssets, resolvedAndroid.nativeAssets)
+const config = {
+  ...resolvedAndroid,
+  crashReporting: resolveCrashReporting(configModule.default.crashReporting, resolvedAndroid.crashReporting),
+  nativeGate: resolvedAndroid.nativeGate ?? configModule.default.nativeGate,
   ...(nativeAssets ? { nativeAssets } : {}),
 }
 validateAndroidMobileConfig(config)

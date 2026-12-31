@@ -311,8 +311,8 @@ export function toCraftIosConfig(config: IosMobileConfig, nativeSensorCapabiliti
   const declaresAppBoundDomains = (config.appBoundDomains?.length ?? 0) > 0
   const craft: CraftIosConfig = {
     nativeFonts: config.nativeFonts,
-    appName: config.appName,
-    bundleId: config.bundleId,
+    appName: config.appName ?? '',
+    bundleId: config.bundleId ?? '',
     version: config.version,
     buildNumber: config.buildNumber,
     darkMode: config.darkMode,
@@ -379,7 +379,7 @@ export function toCraftIosConfig(config: IosMobileConfig, nativeSensorCapabiliti
 export function validateIosMobileConfig(config: IosMobileConfig): void {
   if (config.tintColor !== undefined && !/^#[0-9a-f]{6}$/i.test(config.tintColor)) throw new Error('ios.tintColor must be a #RRGGBB color')
   if (!config.appName?.trim()) throw new Error('config/mobile.ts must define ios.appName')
-  if (!/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(config.bundleId)) {
+  if (!/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(config.bundleId ?? '')) {
     throw new Error(`Invalid iOS bundle identifier: ${config.bundleId}`)
   }
   if (config.remoteSiteSelection) {
@@ -520,7 +520,7 @@ function escapeXml(value: string): string {
  */
 export function writeIosActivityTypes(output: string, config: MobileConfig): string[] | null {
   const { ios } = config
-  if (!ios)
+  if (!ios?.bundleId)
     return null
   const types = [...new Set([...spotlightActivityTypes(config.spotlight, ios.bundleId), ...(ios.appShortcuts ?? []).map(shortcut => `${ios.bundleId}.${shortcut.id}`)])]
   const path = join(output, 'Info.plist')

@@ -6,6 +6,7 @@ import process from 'node:process'
 import { bold, cyan, dim, green, intro, log, outro, yellow } from '@stacksjs/cli'
 import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
 import { Action } from '@stacksjs/enums'
+import { probeMobileProjectDefaults, resolveAndroidMobileConfig, resolveIosMobileConfig } from '@stacksjs/actions/build/mobile-project-defaults'
 import { projectPath, storagePath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
 import { resultFailed } from '../result'
@@ -268,8 +269,9 @@ export async function runIosDev(options: MobileDevOptions): Promise<void> {
       ? readdirSync(output).find(entry => entry.endsWith('.xcodeproj'))
       : undefined
     if (projectFile) {
+      const resolvedIos = resolveIosMobileConfig(config, { env: process.env, inferred: probeMobileProjectDefaults(root) })
       const derivedData = join(output, 'build/simulator')
-      const scheme = config.ios.appName
+      const scheme = resolvedIos.appName
       log.info(`Compiling ${scheme} for ${device.name}...`)
       const build = await spawnText([
         'xcodebuild',
@@ -287,8 +289,8 @@ export async function runIosDev(options: MobileDevOptions): Promise<void> {
           : undefined
         if (appBundle) {
           await spawnText(['xcrun', 'simctl', 'install', device.udid, join(productsDir, appBundle)], 60_000)
-          await spawnText(['xcrun', 'simctl', 'launch', device.udid, config.ios.bundleId], 60_000)
-          console.log(`  ${green('✓')}  Launched ${bold(config.ios.appName)} on ${device.name} (${device.runtime})`)
+          await spawnText(['xcrun', 'simctl', 'launch', device.udid, resolvedIos.bundleId], 60_000)
+          console.log(`  ${green('✓')}  Launched ${bold(resolvedIos.appName)} on ${device.name} (${device.runtime})`)
         }
       }
       else {
@@ -384,8 +386,9 @@ export async function runAndroidDev(options: MobileDevOptions): Promise<void> {
       return
     }
 
-    await spawnText(['adb', '-s', target, 'shell', 'monkey', '-p', config.android.packageName, '-c', 'android.intent.category.LAUNCHER', '1'], 30_000)
-    console.log(`  ${green('✓')}  Launched ${bold(config.android.appName)} (${config.android.packageName}) on ${target}`)
+    const resolvedAndroid = resolveAndroidMobileConfig(config, { env: process.env, inferred: probeMobileProjectDefaults(root) })
+    await spawnText(['adb', '-s', target, 'shell', 'monkey', '-p', resolvedAndroid.packageName, '-c', 'android.intent.category.LAUNCHER', '1'], 30_000)
+    console.log(`  ${green('✓')}  Launched ${bold(resolvedAndroid.appName)} (${resolvedAndroid.packageName}) on ${target}`)
 
     if (session) {
       console.log(`\n  ${dim('Press Ctrl+C to stop the local dev server.')}\n`)

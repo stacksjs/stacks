@@ -192,10 +192,10 @@ export function toCraftAndroidConfig(config: AndroidMobileConfig, nativeSensorCa
   if (devServerURL) trustedOrigins.add(new URL(devServerURL).origin)
   const native = config.renderer === 'native'
   const craft: CraftAndroidConfig = {
-    mapProvider: config.mapProvider,
     nativeFonts: config.nativeFonts,
-    appName: config.appName,
-    packageName: config.packageName,
+    appName: config.appName ?? '',
+    mapProvider: config.mapProvider,
+    packageName: config.packageName ?? '',
     version: config.version,
     versionCode: config.versionCode,
     minSdk: config.minSdk,
@@ -246,7 +246,7 @@ export function validateAndroidMobileConfig(config: AndroidMobileConfig): void {
   if (config.nativeIcons && config.renderer !== 'native')
     throw new Error('android.nativeIcons configures native screen and chrome icons: set android.renderer to \'native\'')
   if (!config.appName?.trim()) throw new Error('config/mobile.ts must define android.appName')
-  if (!/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(config.packageName)) {
+  if (!/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(config.packageName ?? '')) {
     throw new Error(`Invalid Android package name: ${config.packageName}`)
   }
   if (config.notificationColor !== undefined && !/^#[0-9a-f]{6}$/i.test(config.notificationColor))

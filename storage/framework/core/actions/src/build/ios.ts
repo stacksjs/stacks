@@ -5,12 +5,14 @@ import { pathToFileURL } from 'node:url'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import { applyWithheldEnv } from '@stacksjs/env'
+import { resolveIosMobileConfig } from '@stacksjs/mobile'
 import { projectPath, storagePath } from '@stacksjs/path'
 import { craftBuilderSpecifier, craftBuilderVersion } from './craft-entry'
 import { resolveCraftBuilderProvenance } from './craft-provenance'
 import { RELEASE_BUILD_NUMBER_ENV, releaseBuildNumber } from './ios-build-number'
 import { assertCraftSupportsAppShortcuts, assertCraftSupportsCapabilities, assertCraftSupportsCrashReporting, portablePaths, resolveCrashReporting, resolveMobilePath, resolveNativeFonts, assertCraftSupportsNativeFonts, toCraftIosConfig, validateIosMobileConfig, writeIosActivityTypes } from './ios-config'
 import { generateXcodeProject, resolveXcodegen } from './ios-toolchain'
+import { probeMobileProjectDefaults } from './mobile-project-defaults'
 import { resolveNativeAssets, stageNativeAssets } from './native-assets'
 import { assertCraftSupportsRouteConstraints, compileNativeScreens } from './native-screens'
 import { writeIosShellSupport } from './ios-shell'
@@ -79,9 +81,11 @@ const configModule = await import(`${pathToFileURL(configPath).href}?t=${Date.no
 const mobile = configModule.default
 if (!mobile?.ios)
   throw new Error('Missing ios section in config/mobile.ts. Add an ios section before running `buddy build:ios`.')
-const rawConfig = releaseBuildNumber(mobile.ios, process.env[RELEASE_BUILD_NUMBER_ENV])
+const resolvedIos = resolveIosMobileConfig(mobile, { env: process.env, inferred: probeMobileProjectDefaults(projectPath()) })
+const rawConfig = releaseBuildNumber(resolvedIos, process.env[RELEASE_BUILD_NUMBER_ENV])
 const nativeAssets = resolveNativeAssets(mobile.nativeAssets, rawConfig.nativeAssets)
 const config = nativeAssets ? { ...rawConfig, nativeAssets } : rawConfig
+const resolvedMobile: MobileConfig = { ...mobile, ios: config }
 validateIosMobileConfig(config)
 // The stx router swipes back itself; WebKit's gesture on as well fights it.
 if (config.swipeNavigation === true && config.swipeBack !== 'webview')
@@ -197,7 +201,7 @@ if (crashReporting)
 
 // Declared after the builder, which rewrites Info.plist from its template on
 // every build, and safe before or after xcodegen, which only references it.
-const activityTypes = writeIosActivityTypes(output, mobile)
+const activityTypes = writeIosActivityTypes(output, resolvedMobile)
 if (activityTypes)
   log.info(`Declared ${activityTypes.length} activity types, so a tapped Spotlight or Siri entry reaches the app`)
 
