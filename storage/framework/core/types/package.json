@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/types",
   "type": "module",
-  "version": "0.76.45",
+  "version": "0.76.46",
   "description": "The Stacks framework types.",
   "author": "Chris Breuer",
   "contributors": [

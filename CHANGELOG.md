@@ -1,5 +1,28 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.45...v0.76.46)
+
+## ✨ Features
+
+- **logging**: assert expected diagnostics in async tests ([2749661](https://github.com/stacksjs/stacks/commit/2749661)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **buddy**: scope certificate issuance during single-site deploys ([4f3f1a2](https://github.com/stacksjs/stacks/commit/4f3f1a2)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## 📝 Documentation
+
+- list the logging test helpers in the native catalog ([a709a29](https://github.com/stacksjs/stacks/commit/a709a29)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🔧 Chores
+
+- **deps**: move to stx 0.2.1108 cohort ([c81435d](https://github.com/stacksjs/stacks/commit/c81435d)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.44...v0.76.45)
 
 ## 🐛 Bug Fixes
