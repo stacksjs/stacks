@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.49...v0.76.50)
+
+## 🐛 Bug Fixes
+
+- **desktop**: unpack Craft runtime cleanly under Windows Git Bash ([f3c818e](https://github.com/stacksjs/stacks/commit/f3c818e)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.48...v0.76.49)
 
 ## 🐛 Bug Fixes
