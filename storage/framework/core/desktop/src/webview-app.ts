@@ -1,5 +1,6 @@
-import type { DesktopTargetName, WebviewDesktopConfig } from '@stacksjs/types'
+import type { DesktopTargetName, DesktopUpdatesConfig, WebviewDesktopConfig } from '@stacksjs/types'
 import type { BundleCommand } from './macos-bundle'
+import type { DesktopResolveContext } from './inferred-defaults'
 import type { WebviewAppManifest } from './webview-launcher'
 import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -7,6 +8,7 @@ import process from 'node:process'
 import { gzipSync } from 'node:zlib'
 import { buildOptimizedIcns } from './home-app'
 import { codesignArgs, desktopLauncherCompileArgs, plistValue, renderInfoPlist } from './index'
+import { extractSharedDesktopConfig, inferDesktopProjectDefaults, mergeSharedWebviewDesktopConfig, resolveUpdatesWithFeedUrl } from './inferred-defaults'
 import { loadDesktopConfig } from './macos-app'
 import { makeIcns, runBundleCommand } from './macos-bundle'
 import { desktopUpdatesProblems } from './update-signing'
@@ -30,7 +32,10 @@ export const WEBVIEW_DEFAULTS = {
   category: 'public.app-category.developer-tools',
 } as const
 
-export interface ResolvedWebviewDesktop extends WebviewDesktopConfig {
+export interface ResolvedWebviewDesktop extends Omit<WebviewDesktopConfig, 'appName' | 'appId' | 'updates'> {
+  appName: string
+  appId: string
+  updates?: DesktopUpdatesConfig & { feedUrl: string }
   version: string
   /** `CFBundleVersion`: the configured build number, `DESKTOP_BUILD_NUMBER`, or the version without its pre-release tag. */
   buildNumber: string
@@ -50,7 +55,9 @@ export async function hasWebviewDesktop(root: string): Promise<boolean> {
 
 export async function loadWebviewDesktop(root: string, packageVersion = '0.0.0'): Promise<ResolvedWebviewDesktop | null> {
   const config = await loadDesktopConfig(root)
-  return config?.webview ? resolveWebviewDesktop(config.webview, packageVersion) : null
+  if (!config?.webview) return null
+  const inferred = inferDesktopProjectDefaults(root)
+  return resolveWebviewDesktop(config.webview, packageVersion, process.env, { shared: extractSharedDesktopConfig(config), inferred })
 }
 
 /** Whether this build is the Mac App Store one: `DESKTOP_DISTRIBUTION=app-store`, which `buddy desktop:apple publish` sets. */
@@ -58,22 +65,33 @@ export function isAppStoreDistribution(env: Record<string, string | undefined> =
   return env.DESKTOP_DISTRIBUTION?.trim() === 'app-store'
 }
 
-export function resolveWebviewDesktop(config: WebviewDesktopConfig, packageVersion = '0.0.0', env: Record<string, string | undefined> = process.env): ResolvedWebviewDesktop {
+export function resolveWebviewDesktop(
+  rawConfig: WebviewDesktopConfig,
+  packageVersion = '0.0.0',
+  env: Record<string, string | undefined> = process.env,
+  context?: DesktopResolveContext,
+): ResolvedWebviewDesktop {
+  const config = mergeSharedWebviewDesktopConfig(rawConfig, context)
   const store = isAppStoreDistribution(env)
   const version = (store ? config.appStore?.version : undefined) ?? config.version ?? packageVersion
   // The Store updates its own apps, and App Review refuses one that
   // downloads a newer copy of itself: a Store build has no updater.
-  const { updates, ...rest } = config
+  const { updates: rawUpdates, ...rest } = config
+  const updates = resolveUpdatesWithFeedUrl(rawUpdates, config.homepage)
+  const appName = config.appName ?? ''
+  const appId = config.appId ?? ''
   return {
     ...rest,
+    appName,
+    appId,
     ...(updates && !store ? { updates } : {}),
     version,
     buildNumber: String(config.buildNumber ?? env.DESKTOP_BUILD_NUMBER ?? '').trim() || version.replace(/-.*$/, ''),
-    window: { ...config.window, title: config.window?.title ?? config.appName, width: config.window?.width ?? WEBVIEW_DEFAULTS.width, height: config.window?.height ?? WEBVIEW_DEFAULTS.height },
+    window: { ...config.window, title: config.window?.title ?? appName, width: config.window?.width ?? WEBVIEW_DEFAULTS.width, height: config.window?.height ?? WEBVIEW_DEFAULTS.height },
     agent: { ...config.agent, views: config.agent?.views ?? WEBVIEW_DEFAULTS.views },
     output: config.output ?? WEBVIEW_DEFAULTS.output,
-    executable: config.appName.replace(/[^\w .-]+/g, '').trim() || 'App',
-    slug: config.appName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'app',
+    executable: appName.replace(/[^\w .-]+/g, '').trim() || 'App',
+    slug: appName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'app',
   }
 }
 

@@ -71,7 +71,7 @@ export function isUpdatePublicKey(encoded: string): boolean {
 export function desktopUpdatesProblems(updates: DesktopUpdatesConfig, key: string, options: { decodeKeys?: boolean } = {}): string[] {
   const errors: string[] = []
   try {
-    const url = new URL(updates.feedUrl)
+    const url = new URL(updates.feedUrl ?? '')
     const host = url.hostname.replace(/^\[(.*)\]$/, '$1').toLowerCase()
     const isLoopback = ['localhost', '127.0.0.1', '::1'].includes(host)
     if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopback)) errors.push(`${key}.feedUrl must be https`)

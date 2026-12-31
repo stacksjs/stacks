@@ -4,6 +4,8 @@ import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { plistValue, renderUserlandPlistEntries, xmlEscape } from './index'
+import type { DesktopResolveContext } from './inferred-defaults'
+import { extractSharedDesktopConfig, inferDesktopProjectDefaults, mergeSharedMacosDesktopConfig, resolveUpdatesWithFeedUrl } from './inferred-defaults'
 import { desktopUpdatesProblems } from './update-signing'
 
 /**
@@ -25,7 +27,11 @@ export const MACOS_DEFAULTS = {
 /** What the build writes into `Contents/Resources` itself, so `macos.agent.resources` cannot use these names. */
 export const RESERVED_RESOURCES: ReadonlySet<string> = new Set(['web', 'native-screen.js', 'craft-app.json', 'desktop-agent.json', 'PrivacyInfo.xcprivacy', 'AppIcon.icns'])
 
-export interface ResolvedMacosDesktop extends Omit<MacosDesktopConfig, 'agent'> {
+export interface ResolvedMacosDesktop extends Omit<MacosDesktopConfig, 'agent' | 'appName' | 'bundleId' | 'nativeScreens' | 'updates'> {
+  appName: string
+  bundleId: string
+  nativeScreens: string[] | Record<string, string>
+  updates?: DesktopUpdatesConfig & { feedUrl: string }
   /** `macos.agent`, with `true` spelled out; null when the app talks to a hosted API or runs standalone. */
   agent: MacosAgentConfig | null
   /** Offline standalone native app with no remote URL or local Bun agent. */
@@ -77,7 +83,9 @@ export async function hasMacosDesktop(root: string): Promise<boolean> {
 
 export async function loadMacosDesktop(root: string, packageVersion = '0.0.0'): Promise<ResolvedMacosDesktop | null> {
   const config = await loadDesktopConfig(root)
-  return config?.macos ? resolveMacosDesktop(config.macos, packageVersion) : null
+  if (!config?.macos) return null
+  const inferred = inferDesktopProjectDefaults(root)
+  return resolveMacosDesktop(config.macos, packageVersion, { shared: extractSharedDesktopConfig(config), inferred })
 }
 
 function isRouteMapNativeScreens(nativeScreens: MacosDesktopConfig['nativeScreens']): boolean {
@@ -96,22 +104,36 @@ function screenNameFromTarget(target: string): string {
   return trimmed
 }
 
-export function resolveMacosDesktop(config: MacosDesktopConfig, packageVersion = '0.0.0'): ResolvedMacosDesktop {
+export function resolveMacosDesktop(
+  rawConfig: MacosDesktopConfig,
+  packageVersion = '0.0.0',
+  context?: DesktopResolveContext,
+): ResolvedMacosDesktop {
+  const config = mergeSharedMacosDesktopConfig(rawConfig, context)
   const version = config.version ?? packageVersion
   const agent = config.agent ? (config.agent === true ? {} : { ...config.agent }) : null
-  const routeMap = isRouteMapNativeScreens(config.nativeScreens)
+  const nativeScreens = config.nativeScreens ?? []
+  const routeMap = isRouteMapNativeScreens(nativeScreens)
   const derivedRoutes = routeMap
-    ? Object.fromEntries(Object.entries(config.nativeScreens).map(([pattern, target]) => [pattern, screenNameFromTarget(target)]))
+    ? Object.fromEntries(Object.entries(nativeScreens).map(([pattern, target]) => [pattern, screenNameFromTarget(target)]))
     : undefined
   const routes = derivedRoutes || config.routes
     ? { ...(derivedRoutes ?? {}), ...(config.routes ?? {}) }
     : undefined
-  const screenNames = Object.keys(macosScreens(config))
+  const screenNames = Object.keys(macosScreens({ nativeScreens, nativeScreensDir: config.nativeScreensDir }))
   const defaultInitial = (routeMap ? derivedRoutes?.['/'] : undefined)
     ?? (screenNames.includes('Main') ? 'Main' : screenNames[0])
     ?? MACOS_DEFAULTS.initialScreen
+  const appName = config.appName ?? ''
+  const bundleId = config.bundleId ?? ''
+  const { updates: rawUpdates, ...restConfig } = config
+  const updates = resolveUpdatesWithFeedUrl(rawUpdates, config.url)
   return {
-    ...config,
+    ...restConfig,
+    appName,
+    bundleId,
+    nativeScreens,
+    ...(updates ? { updates } : {}),
     ...(routes ? { routes } : {}),
     agent,
     standalone: config.standalone === true,
@@ -123,7 +145,7 @@ export function resolveMacosDesktop(config: MacosDesktopConfig, packageVersion =
     nativeScreensDir: config.nativeScreensDir ?? MACOS_DEFAULTS.nativeScreensDir,
     initialScreen: config.initialScreen ?? defaultInitial,
     sandbox: config.sandbox !== false,
-    executable: config.appName,
+    executable: appName,
   }
 }
 
@@ -208,7 +230,7 @@ export interface MacosHostUpdates {
 
 export function macosHostUpdates(updates: DesktopUpdatesConfig): MacosHostUpdates {
   return {
-    feedUrl: updates.feedUrl.replace(/\/+$/, ''),
+    feedUrl: (updates.feedUrl ?? '').replace(/\/+$/, ''),
     publicKeys: { ...updates.publicKeys },
     channel: updates.channel || 'stable',
     checkEveryHours: updates.checkEveryHours ?? 24,
@@ -228,6 +250,7 @@ export function macosSelfUpdates(config: Pick<MacosDesktopConfig, 'updates'>, di
 /** Screen name to its `.stx` source, relative to the project root. */
 export function macosScreens(config: Pick<MacosDesktopConfig, 'nativeScreens' | 'nativeScreensDir'>): Record<string, string> {
   const dir = config.nativeScreensDir ?? MACOS_DEFAULTS.nativeScreensDir
+  if (!config.nativeScreens) return {}
   if (Array.isArray(config.nativeScreens)) return Object.fromEntries(config.nativeScreens.map(name => [name, `${dir}/${name}.stx`]))
   const screenMap: Record<string, string> = config.nativeScreens
   if (isRouteMapNativeScreens(screenMap)) {
