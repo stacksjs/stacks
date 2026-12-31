@@ -2408,6 +2408,7 @@ async function deployOverSshWithIdentity(tsCloudConfig: TsCloudConfig, deployEnv
   const cloudApi = await loadTsCloudDeployApi()
   const { createCloudDriver, deployAllComputeSites, ensureManagementDashboard, resolveSiteKind, shipsARelease, buildSiteDeployScript } = cloudApi
   const supportsPublicTlsHold = cloudApi.RPX_PUBLIC_TLS_HOLD_VERSION === 1 && typeof cloudApi.renewRpxCertificates === 'function'
+  const scopedCertificateHostnames = resolveScopedCertificateHostnames(cloudApi)
   if (holdPublicTls && !supportsPublicTlsHold)
     throw new Error('The selected @stacksjs/ts-cloud module does not support managed gateway TLS holds. Upgrade it before deploying with --hold-dns.')
 
@@ -2583,6 +2584,7 @@ async function deployOverSshWithIdentity(tsCloudConfig: TsCloudConfig, deployEnv
             shipsARelease,
             holdPublicTls,
             renewRpxCertificates: supportsPublicTlsHold ? cloudApi.renewRpxCertificates : undefined,
+            scopedCertificateHostnames,
             onlySite: (options).site || undefined,
             persistedAttachBox,
             provider,
@@ -2607,6 +2609,7 @@ async function deployOverSshWithIdentity(tsCloudConfig: TsCloudConfig, deployEnv
         shipsARelease,
         holdPublicTls,
         renewRpxCertificates: supportsPublicTlsHold ? cloudApi.renewRpxCertificates : undefined,
+        scopedCertificateHostnames,
         onlySite: (options).site || undefined,
         persistedAttachBox,
         provider,
@@ -2652,7 +2655,24 @@ async function deployOverSshWithIdentity(tsCloudConfig: TsCloudConfig, deployEnv
  * available for framework development; published apps otherwise use their
  * direct dependency before falling back to Buddy's declared dependency.
  */
-type TsCloudDeployApi = typeof import('@stacksjs/ts-cloud') & { RPX_PUBLIC_TLS_HOLD_VERSION?: number }
+type TsCloudDeployApi = typeof import('@stacksjs/ts-cloud') & {
+  RPX_PUBLIC_TLS_HOLD_VERSION?: number
+  RPX_SCOPED_CERTIFICATE_ISSUANCE_VERSION?: number
+}
+
+/**
+ * Resolve the ts-cloud hostname helper for scoped single-site certificate
+ * issuance when the selected ts-cloud build supports both TLS holds and
+ * scoped certificate issuance. Older builds keep the full renewal flow.
+ */
+export function resolveScopedCertificateHostnames(
+  cloudApi: Pick<TsCloudDeployApi, 'RPX_PUBLIC_TLS_HOLD_VERSION' | 'RPX_SCOPED_CERTIFICATE_ISSUANCE_VERSION' | 'renewRpxCertificates' | 'gatewayHostnames'>,
+): TsCloudDeployApi['gatewayHostnames'] | undefined {
+  const supportsPublicTlsHold = cloudApi.RPX_PUBLIC_TLS_HOLD_VERSION === 1 && typeof cloudApi.renewRpxCertificates === 'function'
+  return supportsPublicTlsHold && cloudApi.RPX_SCOPED_CERTIFICATE_ISSUANCE_VERSION === 1
+    ? cloudApi.gatewayHostnames
+    : undefined
+}
 
 export async function loadTsCloudDeployApi(): Promise<TsCloudDeployApi> {
   const requested = process.env.TS_CLOUD_MODULE?.trim()
@@ -3063,6 +3083,7 @@ export async function shipBoxRelease<Config extends TsCloudConfig>(args: {
   environment: 'production' | 'staging' | 'development'
   sha: string
   holdPublicTls: boolean
+  deferInitialCertificateIssuance?: boolean
   tarballs: ReadonlyMap<string, string>
   logger: { info: (m: string) => void, warn: (m: string) => void, error: (m: string) => void, step: (m: string) => void, success: (m: string) => void }
 }): Promise<{ ok: boolean, deployConfig: Config, rpxConfig: Config }> {
@@ -3078,6 +3099,7 @@ export async function shipBoxRelease<Config extends TsCloudConfig>(args: {
   const ok = await args.deployAllComputeSites({
     config: deployConfig,
     holdPublicTls: args.holdPublicTls,
+    ...(args.deferInitialCertificateIssuance !== undefined ? { deferInitialCertificateIssuance: args.deferInitialCertificateIssuance } : {}),
     // Full deploys let ts-cloud reconcile the one-dashboard-per-server
     // invariant. A narrowed --site deployment must not add or remove dashboard
     // state because it intentionally touches one application site only.
@@ -3116,6 +3138,7 @@ export async function runSshDeploy(args: {
   deployAllComputeSites: TsCloudDeployApi['deployAllComputeSites']
   holdPublicTls?: boolean
   renewRpxCertificates?: TsCloudDeployApi['renewRpxCertificates']
+  scopedCertificateHostnames?: TsCloudDeployApi['gatewayHostnames']
   ensureManagementDashboard?: TsCloudDeployApi['ensureManagementDashboard']
   resolveSiteKind: TsCloudDeployApi['resolveSiteKind']
   shipsARelease: typeof import('@stacksjs/ts-cloud').shipsARelease
@@ -3134,7 +3157,8 @@ export async function runSshDeploy(args: {
   sshTarget?: SshTarget
 }): Promise<void> {
 
-  const { tsCloudConfig, environment, verbose, docker, createCloudDriver, deployAllComputeSites, holdPublicTls = false, renewRpxCertificates, ensureManagementDashboard, resolveSiteKind, shipsARelease, onlySite, persistedAttachBox, provider, sshTarget } = args
+  const { tsCloudConfig, environment, verbose, docker, createCloudDriver, deployAllComputeSites, holdPublicTls = false, renewRpxCertificates, scopedCertificateHostnames, ensureManagementDashboard, resolveSiteKind, shipsARelease, onlySite, persistedAttachBox, provider, sshTarget } = args
+  const deferInitialCertificateIssuance = Boolean(onlySite && scopedCertificateHostnames && !holdPublicTls)
 
   const startTime = performance.now()
   const targetLabel = deployTargetLabel(provider, sshTarget?.profile)
@@ -3368,7 +3392,8 @@ export async function runSshDeploy(args: {
       config: scrubLoopbackSitePortsForFirewall(tsCloudConfig) as Parameters<NonNullable<typeof driver.provisionComputeInfrastructure>>[0]['config'],
       environment,
       holdPublicTls,
-    })
+      deferInitialCertificateIssuance,
+    } as Parameters<NonNullable<typeof driver.provisionComputeInfrastructure>>[0])
     ip = outputs.appPublicIp
     ipv6 = outputs.appPublicIpv6
     instanceId = outputs.appInstanceId
@@ -3779,6 +3804,7 @@ export async function runSshDeploy(args: {
     environment,
     sha,
     holdPublicTls,
+    deferInitialCertificateIssuance,
     tarballs,
     logger: deployLogger,
   })
@@ -3812,19 +3838,16 @@ export async function runSshDeploy(args: {
   // per-domain via ts-cloud's factory (Porkbun/Route53/Cloudflare/GoDaddy from
   // env) and upsert A records → the box IP. Non-fatal: a DNS hiccup shouldn't
   // fail an otherwise-successful release.
-  let publishedDns: string[] = []
-
-  if (ok && dnsAllowed) {
-    // The same autoWww setting the gateway was built with, so the hostnames DNS
-    // publishes and the routes rpx serves stay one set.
-    const autoWww = tsCloudConfig.infrastructure?.compute?.proxy?.autoWww !== undefined
-      ? Boolean(tsCloudConfig.infrastructure.compute.proxy.autoWww)
-      : undefined
-    publishedDns = await reconcileHetznerDns(onlySite ? { [onlySite]: sites[onlySite] } : sites, ip, log, ipv6, autoWww)
-  }
+  const dnsSites = onlySite ? { [onlySite]: sites[onlySite] } : sites
+  // The same autoWww setting the gateway was built with, so the hostnames DNS
+  // publishes and the routes rpx serves stay one set.
+  const autoWww = tsCloudConfig.infrastructure?.compute?.proxy?.autoWww !== undefined
+    ? Boolean(tsCloudConfig.infrastructure.compute.proxy.autoWww)
+    : undefined
+  const publishedDns = ok && dnsAllowed ? await reconcileHetznerDns(dnsSites, ip, log, ipv6, autoWww) : []
 
   // A brand-new subdomain does not resolve until the step above runs, and ACME
-  // cannot issue for a name that does not resolve — so the certificate the
+  // cannot issue for a name that does not resolve - so the certificate the
   // gateway loaded moments earlier does not cover it, and the box answers TLS
   // with another tenant's certificate as the SNI fallback. Re-issue and reload
   // once records have actually landed.
@@ -3832,13 +3855,21 @@ export async function runSshDeploy(args: {
   // gateway first booted with a hold deliberately has no renewal service yet.
   if (ok && dnsAllowed && renewRpxCertificates) {
     try {
+      const domains = onlySite
+        ? scopedCertificateHostnames?.(
+            deployConfig.sites as Parameters<NonNullable<TsCloudDeployApi['gatewayHostnames']>>[0],
+            { autoWww },
+          )
+        : undefined
+
       if (!await renewRpxCertificates({
         config: deployConfig as Parameters<NonNullable<TsCloudDeployApi['renewRpxCertificates']>>[0]['config'],
         rpxConfig: rpxConfig as Parameters<NonNullable<TsCloudDeployApi['renewRpxCertificates']>>[0]['rpxConfig'],
         environment,
         driver,
         logger: deployLogger,
-      }))
+        ...(domains !== undefined ? { domains } : {}),
+      } as Parameters<NonNullable<TsCloudDeployApi['renewRpxCertificates']>>[0]))
         log.warn('Managed gateway certificates are still pending.')
     }
     catch (err) {
